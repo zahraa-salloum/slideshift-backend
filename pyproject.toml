@@ -15,6 +15,13 @@ dependencies = [
     "pyjwt>=2.10",
     "pwdlib[argon2]>=0.2.1",
     "slowapi>=0.1.9",
+    "pymupdf==1.28.2",
+    "python-pptx==1.0.2",
+    "latex2mathml==3.81.1",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "playwright==1.63.0",
+    "python-multipart>=0.0.18",
 ]
 
 [dependency-groups]
@@ -45,6 +52,7 @@ filterwarnings = [
 
 [tool.coverage.run]
 source = ["app"]
+omit = ["app/worker.py"]  # main() only; Worker is covered through its tests
 branch = true
 # SQLAlchemy async runs code in greenlets; without this, lines after an await look uncovered.
 concurrency = ["greenlet", "thread"]
@@ -57,6 +65,8 @@ fail_under = 85
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Copied from slideshift-lab unchanged (scripts/sync_pipeline.py). Linted and tested there.
+extend-exclude = ["pipeline", "tests/pipeline"]
 
 [tool.ruff.lint]
 # E/F pycodestyle and pyflakes, I imports, B bugbear, S bandit security rules,
@@ -73,8 +83,15 @@ ignore = ["B008"]  # FastAPI uses Depends() in default arguments by design
 python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
-exclude = ["alembic/"]
+exclude = ["alembic/", "pipeline/", "tests/pipeline/"]
 
 [[tool.mypy.overrides]]
 module = ["slowapi.*"]
+ignore_missing_imports = true
+
+# The copied lab pipeline is typed loosely; the backend only calls it through
+# app/services/pipeline_runner.py and the deck and look services.
+[[tool.mypy.overrides]]
+module = ["pipeline", "pipeline.*"]
+follow_imports = "skip"
 ignore_missing_imports = true

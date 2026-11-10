@@ -34,11 +34,19 @@ uv run python -m scripts.seed
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
+In a second terminal, start the run worker. It executes the queued runs (model calls, checks, repairs):
+
+```bash
+uv run python -m app.worker
+```
+
 The seed script creates `demo@example.com` with three courses and twelve projects from the Figma design, and prints its password once (or uses `SLIDESHIFT_DEMO_PASSWORD`).
 
 API docs: http://localhost:8000/docs (development only, turned off in production).
 
-To run the API in a container too: `docker compose up --build`.
+To run the API and the worker in containers too: `docker compose up --build`.
+
+The worker uses the offline mock model unless `.env` says otherwise. To use Gemini, set `SLIDESHIFT_PIPELINE_PROVIDER=gemini`, `SLIDESHIFT_PIPELINE_MODEL=models/gemini-3.5-flash-lite` and `GEMINI_API_KEY`. Real runs cost money and count against the lecturer's monthly limit.
 
 ## Check it
 
@@ -54,7 +62,9 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy app
 uv run pip-audit
 ```
 
-Tests use SQLite through the same models, so they need no database, network, mail or model call. CI also runs every migration up and down on a real PostgreSQL.
+Tests use SQLite through the same models, so they need no database, network, mail or model call. The pipeline is exercised with the offline mock model, end to end from upload to a finished run. CI also runs every migration up and down on a real PostgreSQL.
+
+`tests/pipeline/` holds the lab's own tests, copied with the pipeline. Tests that read the lab's sample decks run when `slideshift-lab` sits next to this folder and are skipped otherwise (CI).
 
 ## Layout
 
@@ -67,12 +77,36 @@ app/
   schemas/           Pydantic request and response models, the API contract
   services/          business logic, one class per area, no HTTP in here
   api/v1/            thin routers: validate, call a service, return a schema
+  worker.py          the run worker process
+pipeline/            the SlideShift pipeline, copied unchanged from slideshift-lab
 alembic/             migrations
 scripts/seed.py      demo data for development
-tests/               API, security and migration tests
+scripts/sync_pipeline.py   copies the pipeline and its tests from the lab
+tests/               API, security, wizard, worker and migration tests
+tests/pipeline/      the lab's pipeline tests
 ```
 
 Rule of thumb: routers stay thin, services hold the logic, schemas are the contract with the frontend.
+
+## The pipeline and the worker
+
+The pipeline (ingest, prompts, model calls, renderers, checks, repair) is developed in `slideshift-lab`, where every setting is exposed and measured. It is copied here unchanged:
+
+```bash
+uv run python -m scripts.sync_pipeline
+```
+
+Never edit `pipeline/` by hand: change the lab, then sync. `pipeline/` keeps the lab's own style, so the backend's ruff and mypy skip it. Its tests run here as part of the suite.
+
+The product hides the lab's settings. The wizard offers a few plain choices and `app/services/run_settings.py` maps them to the pipeline settings, fixing everything else to the winners of the lab's settings sweep. Speaker notes are never sent.
+
+How a run flows:
+
+1. `POST /decks` checks the file (type, size, real signature, zip structure) and reads it with the pipeline's reader. No model call.
+2. `POST /projects` checks the usage limit, creates the project and queues a run with everything the pipeline needs.
+3. The worker claims the run with a conditional update (so two workers never take the same run), checks the limit again, starts the pipeline and copies its progress into the run every couple of seconds. That update is also its heartbeat.
+4. At the end it records the cost against the lecturer's month, and sets the project to Ready, Needs review or Failed.
+5. A run whose worker stopped reporting is marked failed by the next worker. A lecturer can stop a run at any time.
 
 ## Security
 
@@ -83,6 +117,7 @@ Rule of thumb: routers stay thin, services hold the logic, schemas are the contr
 * **Reset links** are single use, expire after 30 minutes, are sent in the URL fragment so they never reach a server log, and the response is identical whether or not the account exists.
 * **CSRF.** Cookie endpoints need SameSite=Strict, a custom `X-Requested-With` header and a matching `Origin`.
 * **Authorization.** Every query is scoped to the signed in lecturer. Another lecturer's course or project is reported as not found, so ids can not be probed.
+* **Uploads.** PDF and PPTX only, up to 50 MB, checked by real file signature and zip structure (entry count and unpacked size, against zip bombs) before any parser sees them. Stored under a random id, never under the uploaded name. A failed upload leaves nothing behind. The lecturer must confirm they may send the deck to the model.
 * **Input.** Unknown fields are rejected. Strings are trimmed, length limited and free of control characters. Course defaults are fixed choices, never free text, so nothing there can carry instructions to the model. Request bodies are capped at 1 MB.
 * **Rate limits** on log in, sign up and password reset.
 * **Headers.** Strict CSP, nosniff, no framing, no referrer, HSTS over HTTPS, trusted hosts and a CORS allow list of one origin.
@@ -99,4 +134,4 @@ Rule of thumb: routers stay thin, services hold the logic, schemas are the contr
 
 ## Next
 
-The upload and new project wizard, the pipeline copied from `slideshift-lab`, the editors, the admin pages, and a real mailer for production.
+The template and lesson editors (review and approve each slide, export), the admin pages (costs, runs, models), and a real mailer for production. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.

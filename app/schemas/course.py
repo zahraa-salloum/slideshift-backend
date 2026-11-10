@@ -13,7 +13,7 @@ SlidesLook = Literal["classic", "modern", "minimal"]
 LessonTemplate = Literal["classic", "cards", "story"]
 PageStyle = Literal["scroll", "slides"]
 FigureMode = Literal["keep", "rebuild"]
-ChangeLevel = Literal["light", "balanced", "bold"]
+ChangeLevel = Literal["faithful", "light", "rich"]
 Font = Literal["Inter", "Plus Jakarta Sans", "Source Serif 4"]
 
 

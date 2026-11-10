@@ -1,6 +1,7 @@
 """Test fixtures. Tests use SQLite through the same models; no real database, network,
 mail or model call is needed."""
 
+import os
 import uuid
 from collections.abc import AsyncIterator
 from decimal import Decimal
@@ -21,6 +22,15 @@ from app.services.mailer import MemoryMailer
 
 ORIGIN = "http://localhost:4200"
 PASSWORD = "lecture2026"
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pipeline loads the developer's .env into the process environment
+    (pipeline/config.py load_env). Tests start without any of those values."""
+    for name in list(os.environ):
+        if name.startswith("SLIDESHIFT_") or name == "GEMINI_API_KEY":
+            monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

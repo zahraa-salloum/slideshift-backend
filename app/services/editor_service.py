@@ -1,0 +1,439 @@
+"""The editor: review a finished run, delete slides or screens, undo, change one slide through
+a prompt (with a preview to accept or reject), and download.
+
+Everything here goes through the copied lab pipeline (pipeline/edits.py, patches.py,
+export.py), so the product edits pages exactly the way the lab measured. An edit never
+touches HTML by hand: it changes the plan, code builds the page again and every check runs
+again. Only a prompt change calls the model, and it is checked and costed like a run.
+
+The pipeline calls block (they render pages in a browser), so they run in a worker thread.
+One edit at a time per run: a lock stops two edits racing on the same run files.
+"""
+
+import asyncio
+import uuid
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import anyio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.errors import AppError, NotFoundError
+from app.core.security import create_page_token
+from app.models import (
+    Deck,
+    Project,
+    ProjectMode,
+    ProjectStatus,
+    Run,
+    RunStatus,
+    UsageEvent,
+    UsageKind,
+    User,
+)
+from app.schemas.editor import (
+    CheckOut,
+    DownloadKind,
+    EditIn,
+    EditorItem,
+    EditorOut,
+    PatchIn,
+    PatchOut,
+)
+from app.services.pipeline_runner import result_state
+from app.services.usage_service import UsageService
+
+_LOCKS: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+REPEAT = 1
+CHECK_STATUSES = {"pass", "warn", "fail", "skipped"}
+
+
+class EditRejectedError(AppError):
+    code = "edit_rejected"
+    title = "This change can not be made"
+
+
+# ----------------------------------------------------------------- reading
+
+
+def _checks(raw: list[dict[str, Any]]) -> list[CheckOut]:
+    return [
+        CheckOut(
+            name=str(c.get("name", "")),
+            label=str(c.get("label", c.get("name", ""))),
+            status=c.get("status") if c.get("status") in CHECK_STATUSES else "skipped",
+            summary=str(c.get("summary", "")),
+        )
+        for c in raw
+    ]
+
+
+def _deck_titles(deck: Deck | None) -> dict[int, str]:
+    return {int(s["number"]): str(s.get("title", "")) for s in (deck.slides if deck else [])}
+
+
+def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[EditorItem]:
+    entries = sorted(
+        (e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT),
+        key=lambda e: int(e["slide"]),
+    )
+    items: list[EditorItem] = []
+    shown = 0
+    for entry in entries:
+        deleted = bool(entry.get("deleted"))
+        if not deleted:
+            shown += 1
+        spec = entry.get("spec") or {}
+        number = int(entry["slide"])
+        items.append(
+            EditorItem(
+                key=str(number),
+                number=shown if not deleted else 0,
+                title=str(spec.get("title") or titles.get(number) or f"Slide {number}"),
+                kind=str(spec.get("layout", "")),
+                source_slides=[number],
+                state=result_state(entry),
+                deleted=deleted,
+                edited=bool(entry.get("edited")),
+                figures=len(spec.get("figures") or []),
+                checks=_checks(entry.get("checks") or []),
+            )
+        )
+    return items
+
+
+def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut]]:
+    entry = next((e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT), None)
+    if entry is None:
+        return [], []
+    checks = entry.get("checks") or []
+    page_state = result_state(entry)
+    lost: dict[str, Any] = next((c for c in checks if c.get("name") == "lost_text"), {})
+    recall: dict[str, float] = lost.get("slide_recall") or {}
+    items: list[EditorItem] = []
+    for position, section in enumerate((entry.get("spec") or {}).get("sections", []), start=1):
+        slides = [int(n) for n in section.get("source_slides") or []]
+        # The lesson is checked as one page. A screen needs review when words of its own
+        # slides went missing; a failed page marks every screen.
+        state_of: Any = page_state if page_state == "fail" else "pass"
+        if state_of == "pass" and any(recall.get(str(n), 1.0) < 0.999 for n in slides):
+            state_of = "review"
+        items.append(
+            EditorItem(
+                key=str(section.get("id", f"s{position}")),
+                number=position,
+                title=str(section.get("heading") or section.get("component", "")).strip()
+                or f"Screen {position}",
+                kind=str(section.get("component", "")),
+                source_slides=slides,
+                state=state_of,
+                reason=str(section.get("reason", "")),
+                edited=bool(entry.get("edited")),
+                figures=len(section.get("figures") or []),
+            )
+        )
+    return items, _checks(checks)
+
+
+# ------------------------------------------------------------ pipeline calls
+
+
+def _get_run(pipeline_id: str) -> dict[str, Any]:
+    from pipeline import pipeline
+
+    state: dict[str, Any] | None = pipeline.get_run(pipeline_id)
+    if state is None:
+        raise NotFoundError("The result of this project was not found.", code="result_not_found")
+    return state
+
+
+def _call(fn: Any, *args: Any) -> dict[str, Any]:
+    """Run a pipeline edit and turn its errors into readable API errors."""
+    from pipeline import edits
+
+    try:
+        result: dict[str, Any] = fn(*args)
+    except KeyError as exc:
+        raise NotFoundError("The result of this project was not found.") from exc
+    except edits.EditError as exc:
+        raise EditRejectedError(str(exc)) from exc
+    return result
+
+
+def _edit(pipeline_id: str, action: dict[str, Any]) -> dict[str, Any]:
+    from pipeline import edits
+
+    return _call(edits.add, pipeline_id, action)
+
+
+def _undo(pipeline_id: str) -> dict[str, Any]:
+    from pipeline import edits
+
+    return _call(edits.undo, pipeline_id, REPEAT)
+
+
+def _patch(pipeline_id: str, request: dict[str, Any]) -> dict[str, Any]:
+    from pipeline import patches
+
+    return _call(patches.preview, pipeline_id, request)
+
+
+def _accept(pipeline_id: str) -> dict[str, Any]:
+    from pipeline import patches
+
+    return _call(patches.accept, pipeline_id)
+
+
+def _reject(pipeline_id: str) -> dict[str, Any]:
+    from pipeline import patches
+
+    return _call(patches.reject, pipeline_id)
+
+
+def run_folder(pipeline_id: str) -> Path:
+    from pipeline import pipeline
+
+    return Path(pipeline._run_dir(pipeline_id))
+
+
+def screen_page(state: dict[str, Any], section_id: str) -> str:
+    """One screen of a lecture as its own page, built by the pipeline's renderer."""
+    from pipeline import edits, patches
+
+    entry = next(e for e in state["results"] if e.get("repeat", 1) == REPEAT)
+    spec = entry.get("spec") or {}
+    section = next((s for s in spec.get("sections", []) if s.get("id") == section_id), None)
+    if section is None:
+        raise NotFoundError("This screen was not found.", code="screen_not_found")
+    _, slides, theme, sources = edits._context(state)
+    mine = [a for a in state.get("edits") or [] if a.get("repeat") == REPEAT]
+    sources, _ = edits.figure_choices(
+        sources, mine, state["knobs"]["show_original"], edits.image_loader(state)
+    )
+    html: str = patches._mini_page(
+        [section], spec.get("title", ""), theme, state["knobs"], slides, sources
+    )
+    return html
+
+
+def slide_pdf(html: str) -> bytes:
+    from pipeline.checks import LayoutChecker
+
+    with LayoutChecker() as browser:
+        data, _ = browser.pdf(html, slide=True)
+    return bytes(data)
+
+
+def export_deck(state: dict[str, Any], kind: str) -> tuple[bytes, str, str]:
+    from pipeline import export
+
+    try:
+        data, media, name = export.download(state, REPEAT, kind)
+    except ValueError as exc:
+        raise EditRejectedError(str(exc)) from exc
+    except RuntimeError as exc:
+        raise AppError(str(exc), code="export_unavailable") from exc
+    return bytes(data), str(media), str(name)
+
+
+def original_image(storage_id: str, number: int) -> Path:
+    """The picture of an original slide, made when the deck was read."""
+    from pipeline import pipeline
+
+    deck = pipeline.load_deck(storage_id)
+    slide = next((s for s in deck.slides if s.number == number), None)
+    if slide is None or not slide.image:
+        raise NotFoundError("No picture of this slide.", code="slide_image_not_found")
+    from pipeline import config
+
+    return Path(str(config.DECKS_DIR)) / storage_id / str(slide.image)
+
+
+# ------------------------------------------------------------------ service
+
+
+class EditorService:
+    def __init__(self, db: AsyncSession, user: User, settings: Settings) -> None:
+        self.db = db
+        self.user = user
+        self.settings = settings
+
+    async def _project_run(self, project_id: uuid.UUID) -> tuple[Project, Run, str]:
+        project = await self.db.get(Project, project_id)
+        if project is None or project.owner_id != self.user.id:
+            raise NotFoundError("Project not found.", code="project_not_found")
+        run = (
+            await self.db.execute(
+                select(Run)
+                .where(Run.project_id == project_id, Run.status == RunStatus.DONE)
+                .order_by(Run.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if run is None or not run.pipeline_run_id:
+            raise NotFoundError(
+                "This project has no finished result to review yet.", code="result_not_ready"
+            )
+        return project, run, run.pipeline_run_id
+
+    async def view(self, project_id: uuid.UUID) -> EditorOut:
+        project, _run, pid = await self._project_run(project_id)
+        state = await anyio.to_thread.run_sync(_get_run, pid)
+        return await self._out(project, state)
+
+    async def _out(self, project: Project, state: dict[str, Any]) -> EditorOut:
+        deck = await self.db.get(Deck, project.deck_id) if project.deck_id else None
+        if project.mode is ProjectMode.SLIDES:
+            items = template_items(state, _deck_titles(deck))
+            page_checks: list[CheckOut] = []
+        else:
+            items, page_checks = lesson_items(state)
+        edits = [e for e in state.get("edits") or [] if e.get("repeat") == REPEAT]
+        patch = state.get("patch_preview")
+        patch_out = None
+        if patch:
+            patch_out = PatchOut(
+                prompt=str(patch.get("prompt", "")),
+                target=str(patch.get("section") or patch.get("slide") or ""),
+                status="pass" if patch.get("status") == "pass" else "fail",
+                checks=_checks(patch.get("checks") or []),
+                source_slides=[int(n) for n in patch.get("slides") or []],
+                has_after=bool(patch.get("has_after")),
+            )
+        return EditorOut(
+            project_id=project.id,
+            mode=project.mode,
+            run_status="done",
+            items=items,
+            page_checks=page_checks,
+            can_undo=any(e.get("action") != "figure_image" for e in edits),
+            edit_count=len(edits),
+            patch=patch_out,
+            page_token=create_page_token(self.settings, self.user.id, project.id),
+        )
+
+    async def _after_change(self, project: Project, state: dict[str, Any]) -> EditorOut:
+        """Keep the project's status and counts in step with the rebuilt pages."""
+        out = await self._out(project, state)
+        live = [item for item in out.items if not item.deleted]
+        project.failed_count = sum(1 for i in live if i.state == "fail")
+        project.review_count = sum(1 for i in live if i.state == "review")
+        project.slide_count = (
+            len(live) if project.mode is ProjectMode.SLIDES else project.slide_count
+        )
+        project.status = (
+            ProjectStatus.FAILED
+            if project.failed_count
+            else ProjectStatus.NEEDS_REVIEW
+            if project.review_count
+            else ProjectStatus.READY
+        )
+        await self.db.flush()
+        return out
+
+    async def edit(self, project_id: uuid.UUID, body: EditIn) -> EditorOut:
+        project, _run, pid = await self._project_run(project_id)
+        if body.action == "delete_slide" and (
+            body.slide is None or project.mode is not ProjectMode.SLIDES
+        ):
+            raise EditRejectedError("Name the slide to delete.")
+        if body.action == "delete_section" and (
+            body.section is None or project.mode is not ProjectMode.LESSON
+        ):
+            raise EditRejectedError("Name the screen to delete.")
+        action: dict[str, Any] = {"action": body.action, "repeat": REPEAT}
+        action |= (
+            {"slide": body.slide} if body.action == "delete_slide" else {"section": body.section}
+        )
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_edit, pid, action)
+        return await self._after_change(project, state)
+
+    async def undo(self, project_id: uuid.UUID) -> EditorOut:
+        project, _run, pid = await self._project_run(project_id)
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_undo, pid)
+        return await self._after_change(project, state)
+
+    async def patch(self, project_id: uuid.UUID, body: PatchIn) -> EditorOut:
+        """Ask the model for a change to one slide or screen. Kept as a preview to accept."""
+        project, run, pid = await self._project_run(project_id)
+        if project.mode is ProjectMode.SLIDES and body.slide is None:
+            raise EditRejectedError("Name the slide to change.")
+        if project.mode is ProjectMode.LESSON and body.section is None:
+            raise EditRejectedError("Name the screen to change.")
+        await UsageService(self.db, self.settings).ensure_within_limit(self.user)
+        request: dict[str, Any] = {"prompt": body.prompt, "repeat": REPEAT}
+        request |= (
+            {"slide": body.slide}
+            if project.mode is ProjectMode.SLIDES
+            else {"section": body.section}
+        )
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_patch, pid, request)
+        self._record_patch_cost(run, state)
+        return await self._out(project, state)
+
+    def _record_patch_cost(self, run: Run, state: dict[str, Any]) -> None:
+        from pipeline import config, pipeline
+
+        patch = state.get("patch_preview") or {}
+        attempts = patch.get("attempts") or []
+        tokens_in = sum(int(a.get("input_tokens") or 0) for a in attempts)
+        tokens_out = sum(int(a.get("output_tokens") or 0) for a in attempts)
+        provider = config.get_provider(state["provider"])
+        cost = pipeline.cost_fields(provider, state["model"], tokens_in, tokens_out, 0)["cost"]
+        if cost:
+            self.db.add(
+                UsageEvent(
+                    user_id=self.user.id,
+                    project_id=run.project_id,
+                    kind=UsageKind.PATCH,
+                    model=str(state["model"])[:80],
+                    input_tokens=tokens_in,
+                    output_tokens=tokens_out,
+                    cost_usd=Decimal(str(cost)).quantize(Decimal("0.0001")),
+                )
+            )
+
+    async def accept(self, project_id: uuid.UUID) -> EditorOut:
+        project, _run, pid = await self._project_run(project_id)
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_accept, pid)
+        return await self._after_change(project, state)
+
+    async def reject(self, project_id: uuid.UUID) -> EditorOut:
+        project, _run, pid = await self._project_run(project_id)
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_reject, pid)
+        return await self._out(project, state)
+
+    async def download(
+        self, project_id: uuid.UUID, kind: DownloadKind, slide: int | None
+    ) -> tuple[bytes, str, str]:
+        project, _run, pid = await self._project_run(project_id)
+        state = await anyio.to_thread.run_sync(_get_run, pid)
+        folder = run_folder(pid)
+        safe = "".join(c if c.isalnum() else "_" for c in project.title)[:60] or "slideshift"
+        if kind == "html":
+            if project.mode is not ProjectMode.LESSON:
+                raise EditRejectedError("Slides download as PDF or PowerPoint.")
+            html = (folder / f"s0_r{REPEAT}.html").read_bytes()
+            return html, "text/html; charset=utf-8", f"{safe}.html"
+        if kind == "slide_pdf":
+            if project.mode is not ProjectMode.SLIDES or slide is None:
+                raise EditRejectedError("Name the slide to download.")
+            path = folder / f"s{slide}_r{REPEAT}.html"
+            if not path.exists():
+                raise NotFoundError("This slide has no page.", code="slide_not_found")
+            html_text = path.read_text(encoding="utf-8")
+            data = await anyio.to_thread.run_sync(slide_pdf, html_text)
+            return data, "application/pdf", f"{safe}_slide_{slide}.pdf"
+        if project.mode is not ProjectMode.SLIDES:
+            raise EditRejectedError("An interactive lecture downloads as HTML.")
+        data, media, _ = await anyio.to_thread.run_sync(export_deck, state, kind)
+        return data, media, f"{safe}.{kind}"

@@ -1,0 +1,84 @@
+"""From the lecturer's wizard choices to the pipeline's settings ("knobs").
+
+The lab exposes about fifty knobs. The product shows a handful of plain choices and fixes
+everything else to the values the lab runs showed work best. This module is the single
+place where that mapping lives, so a change found in the lab lands here as one edit.
+"""
+
+from typing import Any
+
+from app.core.config import Settings
+from app.models import Deck, ProjectMode
+from app.schemas.wizard import ProjectCreate
+
+# Fixed for every product run. The values are the winners of the lab's settings sweep on
+# ch01 with Gemini 3.5 Flash Lite (slideshift-lab data/sweeps/ch01/report.md, 2026-10-29):
+# input_mode text, deck_context none, temperature 0.2, slides_per_call 5, repair_loops 1,
+# light changes, positive instructions. "auto" input (images for slides with no text) was
+# not part of that sweep, so it is not used until a run shows it helps.
+FIXED_KNOBS: dict[str, Any] = {
+    "temperature": 0.2,
+    "seed": 42,
+    "input_mode": "text",
+    # Product rule: speaker notes never reach the model.
+    "include_notes": False,
+    "deck_context": "none",
+    "slides_per_call": 5,
+    "repeats": 1,
+    "repair_loops": 1,
+    "auto_fit": True,
+    "auto_nest": True,
+    "instruction_style": "positive",
+    "use_tools": False,
+    # Long lectures are planned in parts, then joined and checked as one page.
+    "lesson_part_size": 20,
+    "lesson_part_split": "count",
+}
+
+UNVERIFIED = {"keep_original": "fallback", "show_with_warning": "show"}
+
+
+def theme_from_colors(colors: list[str]) -> dict[str, str]:
+    """Wizard order is main, second, text, background; the pipeline names them differently."""
+    main, second, text, background = colors
+    return {"primary": main, "accent": second, "text": text, "background": background}
+
+
+def build_knobs(data: ProjectCreate) -> dict[str, Any]:
+    knobs = dict(FIXED_KNOBS)
+    if data.mode is ProjectMode.SLIDES:
+        ai = data.slides_ai
+        knobs |= {
+            "output_mode": "template",
+            "enhancement": ai.change_level,
+            # Figures are always allowed: kept pictures need a place on the slide.
+            "components": [*ai.layouts, "figure"],
+            "figure_mode": ai.figure_mode,
+        }
+    else:
+        lesson = data.lesson_ai
+        knobs |= {
+            "output_mode": "lesson",
+            "lesson_structure": lesson.structure,
+            "lesson_layout": lesson.page_style,
+            "lesson_components": list(lesson.components),
+            "ai_explanations": lesson.ai_explanations,
+            "figure_mode": lesson.figure_mode,
+            "diagram_kinds": list(lesson.diagram_kinds),
+            "unverified_diagrams": UNVERIFIED[lesson.unverified],
+            "show_original": lesson.show_original_button,
+        }
+    return knobs
+
+
+def build_request(data: ProjectCreate, deck: Deck, settings: Settings) -> dict[str, Any]:
+    """The pipeline RunRequest, stored with the run so the worker needs nothing else."""
+    return {
+        "deck_id": deck.storage_id,
+        "slides": list(data.slides),
+        "provider": settings.pipeline_provider,
+        "model": settings.pipeline_model,
+        "theme": theme_from_colors(list(data.look.colors)),
+        "knobs": build_knobs(data),
+        "label": data.title[:80],
+    }

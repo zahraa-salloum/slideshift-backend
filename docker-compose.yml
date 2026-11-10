@@ -1,6 +1,6 @@
 # Local development stack.
-#   docker compose up -d db        PostgreSQL only (run the API with uv on the host)
-#   docker compose up --build      PostgreSQL and the API in containers
+#   docker compose up -d db        PostgreSQL only (run the API and worker with uv on the host)
+#   docker compose up --build      PostgreSQL, the API and the run worker in containers
 services:
   db:
     image: postgres:17-alpine
@@ -20,17 +20,39 @@ services:
       retries: 10
 
   api:
-    build: .
+    build:
+      context: .
+      target: api
     depends_on:
       db:
         condition: service_healthy
     env_file: .env
-    environment:
+    environment: &app-env
       SLIDESHIFT_DATABASE_URL: postgresql+asyncpg://slideshift:${POSTGRES_PASSWORD:-slideshift}@db:5432/slideshift
       SLIDESHIFT_ALLOWED_HOSTS: '["localhost","127.0.0.1","api"]'
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - decks:/app/data
     read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  worker:
+    build:
+      context: .
+      target: worker
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started   # the API container runs the migrations
+    env_file: .env
+    environment: *app-env
+    volumes:
+      - decks:/app/data
     tmpfs:
       - /tmp
     security_opt:
@@ -38,3 +60,4 @@ services:
 
 volumes:
   pgdata:
+  decks:

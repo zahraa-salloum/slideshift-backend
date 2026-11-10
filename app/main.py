@@ -59,7 +59,12 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
         max_age=600,
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
-    app.add_middleware(BodySizeLimit, max_bytes=settings.max_request_body_bytes)
+    app.add_middleware(
+        BodySizeLimit,
+        max_bytes=settings.max_request_body_bytes,
+        # Room for the multipart envelope around the largest allowed deck.
+        larger={f"{settings.api_prefix}/decks": settings.max_upload_bytes + 1_048_576},
+    )
 
     app.include_router(api_router, prefix=settings.api_prefix)
     return app

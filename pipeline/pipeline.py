@@ -1,0 +1,1118 @@
+"""The conversion pipeline: prompt, model call, parse, render, check, repair.
+
+Nothing here knows about HTTP or the UI, so this file (with checks/,
+render.py, llm.py and schemas.py) is the part to copy into the main project.
+"""
+from __future__ import annotations
+
+import dataclasses
+import difflib
+import json
+import re
+import threading
+import time
+import uuid
+from datetime import datetime
+from itertools import combinations
+from pathlib import Path
+
+import pymupdf
+from pydantic import ValidationError
+
+from . import config, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, prompts, replies
+from . import tools as tool_defs
+from .checks import LayoutChecker, has_overflow, run_checks, visible_text
+from .checks.structure import nest_items
+from .llm import LLMError, LLMResult, call_llm, call_with_tools
+from .render import fit_scales, render_slide
+from .schemas import Deck, RunRequest, SlideElement, SlideIR, SlideSpec, Theme
+from .tools import Toolbox
+
+_MARKER = re.compile(r"^\s*=+\s*SLIDE\s+(\d+)\s*=+\s*$", re.IGNORECASE | re.MULTILINE)
+_FENCE = re.compile(r"^\s*```[a-zA-Z]*\s*\n?|\n?\s*```\s*$")
+MAX_CONSECUTIVE_ERRORS = 3
+TOOL_STEPS = ("render", "browser", "checks")     # the timed steps of our own code, per attempt
+SHAPES_FOR_IMAGE = 4      # with "auto" input, a slide with this many drawn shapes is also sent as an image
+
+RUNS: dict[str, dict] = {}
+_CANCELLED: set[str] = set()
+_LOCK = threading.Lock()
+
+
+# ------------------------------------------------------------------ storage
+def load_deck(deck_id: str) -> Deck:
+    if not config.ID_PATTERN.match(deck_id):
+        raise KeyError("Bad deck id")
+    path = config.DECKS_DIR / deck_id / "deck.json"
+    if not path.exists():
+        raise KeyError("Deck not found. Upload it again.")
+    return Deck.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def _run_dir(run_id: str) -> Path:
+    return config.RUNS_DIR / run_id
+
+
+def _save(run: dict) -> None:
+    path = _run_dir(run["id"]) / "run.json"
+    with _LOCK:
+        text = json.dumps(run, ensure_ascii=False, indent=1)
+    path.write_text(text, encoding="utf-8")
+
+
+def cost_fields(provider: dict, model: str, input_tokens: int, output_tokens: int, passed: int) -> dict:
+    """Cost of a run in USD and, for a provider with its own billing unit, in that unit."""
+    in_price, out_price = _price(provider, model)
+    fields = {"cost": None, "cost_per_pass": None, "usage_units": None, "usage_unit_name": None,
+              "usage_free_per_day": None}
+    if in_price is None or out_price is None:
+        return fields
+    cost = (input_tokens * in_price + output_tokens * out_price) / 1_000_000
+    fields["cost"] = round(cost, 6)
+    fields["cost_per_pass"] = round(cost / passed, 6) if passed else None
+    unit = provider.get("usage_unit") or {}
+    if unit.get("usd_per_unit"):
+        fields.update(usage_units=round(cost / unit["usd_per_unit"], 1), usage_unit_name=unit.get("name", "units"),
+                      usage_free_per_day=unit.get("free_per_day"))
+    return fields
+
+
+def _with_cost(run: dict, providers: dict[str, dict] | None = None) -> dict:
+    """Fill in the cost of a finished run that was saved before its model had a price."""
+    summary = run.get("summary") or {}
+    if not summary.get("slides") or summary.get("cost") is not None:
+        return run
+    try:
+        provider = (providers or {}).get(run["provider"]) or config.get_provider(run["provider"])
+    except KeyError:
+        return run
+    summary.update(cost_fields(provider, run["model"], summary.get("input_tokens", 0),
+                               summary.get("output_tokens", 0), summary.get("passed", 0)))
+    return run
+
+
+def get_run(run_id: str, providers: dict[str, dict] | None = None) -> dict | None:
+    if not config.ID_PATTERN.match(run_id):
+        return None
+    with _LOCK:
+        if run_id in RUNS:
+            return _with_cost(json.loads(json.dumps(RUNS[run_id])), providers)
+    path = _run_dir(run_id) / "run.json"
+    if path.exists():
+        run = json.loads(path.read_text(encoding="utf-8"))
+        if run.get("status") == "running":      # the server was restarted in the middle of it
+            run["status"] = "error"
+            run["error"] = "The server stopped before this run finished."
+        return _with_cost(run, providers)
+    return None
+
+
+def list_runs() -> list[dict]:
+    """Newest first, without the heavy per slide data."""
+    rows = []
+    if not config.RUNS_DIR.exists():
+        return rows
+    providers = {provider["id"]: provider for provider in config.load_providers()}
+    for folder in config.RUNS_DIR.iterdir():
+        run = get_run(folder.name, providers) if folder.is_dir() else None
+        if not run:
+            continue
+        rows.append({key: run.get(key) for key in
+                     ("id", "created", "status", "label", "deck_id", "deck_name", "provider", "model",
+                      "knobs", "theme", "slides", "summary", "error", "slide_input")})
+    rows.sort(key=lambda row: row["created"], reverse=True)
+    return rows
+
+
+def cancel_run(run_id: str) -> None:
+    _CANCELLED.add(run_id)
+
+
+# ------------------------------------------------------------------ prompts
+def _element_text(element: SlideElement) -> str:
+    """The element as the model sees it: "- " marks a bullet, indentation a sub-bullet."""
+    if not element.paragraphs:
+        return element.text
+    # An item has one "sub" list, so a deeper bullet is shown as a sub-bullet too (slide 70 of ch01).
+    return "\n".join("  " * min(paragraph.level, 1) + ("- " if paragraph.bullet else "") + paragraph.text
+                     for paragraph in element.paragraphs)
+
+
+def places_figures(knobs: dict) -> bool:
+    """Template and lesson mode place figures by id. In raw HTML mode the model can not embed them."""
+    return knobs["output_mode"] != "raw_html"
+
+
+def _with_legend(slides: list[SlideIR], text: str, figures: bool = False, knobs: dict | None = None) -> str:
+    """Put the reading notes the slides need in front of them, so they reach the model even
+    when the prompts were edited in the UI."""
+    knobs = knobs or {}
+    bullets = any(paragraph.bullet for slide in slides for element in slide.elements
+                  for paragraph in element.paragraphs)
+    notes = ([prompts.pick(knobs, prompts.SOURCE_LEGEND, prompts.SOURCE_LEGEND_POSITIVE)] if bullets else []) + \
+            ([prompts.pick(knobs, figure_tools.FIGURES_NOTE, figure_tools.FIGURES_NOTE_POSITIVE)]
+             if figures and any(slide.figures for slide in slides) else [])
+    return "\n\n".join(notes + [text])
+
+
+def format_slide(slide: SlideIR, include_notes: bool, text_visible: bool, image_index: int | None,
+                 figures: bool = False) -> str:
+    lines = [prompts.SLIDE_MARKER.replace("{n}", str(slide.number))]
+    if image_index is not None:
+        lines.append(f"(Image {image_index} attached to this message shows this slide.)")
+    if figures and slide.figures:
+        lines.append(figure_tools.prompt_line(slide))
+    if text_visible:
+        if not slide.elements:
+            lines.append("(No text could be extracted from this slide.)")
+        for element in slide.elements:
+            lines.append(f"[{element.kind}]\n{_element_text(element)}")
+        if include_notes and slide.notes:
+            lines.append(f"[speaker notes]\n{slide.notes}")
+        if slide.pictures and not (figures and slide.figures):
+            lines.append(f"(The original slide also contains {slide.pictures} picture(s).)")
+    return "\n".join(lines)
+
+
+def _slide_image(deck: Deck, slide: SlideIR, width: int) -> bytes | None:
+    if not slide.image:
+        return None
+    path = config.DECKS_DIR / deck.id / slide.image
+    if not path.exists():
+        return None
+    pixmap = pymupdf.Pixmap(str(path))
+    if pixmap.width > width:
+        height = max(1, round(pixmap.height * width / pixmap.width))
+        pixmap = pymupdf.Pixmap(pixmap, width, height)
+    return pixmap.tobytes("png")
+
+
+def slide_input(slide: SlideIR, mode: str) -> str:
+    """What the model sees of one slide: "text", "image" or "both".
+
+    With "auto" a fixed rule decides. A slide with no text (scanned) is sent as an image. A slide
+    with drawn shapes (a diagram, or a table drawn with lines) gets its image as well, because the
+    text alone loses how the words are connected. Every other slide is text only: figures are
+    placed by id, so the model does not need to see them.
+    """
+    if mode != "auto":
+        return mode
+    if not slide.elements:
+        return "image"
+    if slide.shapes >= SHAPES_FOR_IMAGE:
+        return "both"
+    return "text"
+
+
+def slides_block(deck: Deck, slides: list[SlideIR], knobs: dict) -> tuple[str, list[bytes]]:
+    """The slides as the model sees them: (text for the {slides} placeholder, images)."""
+    images: list[bytes] = []
+    blocks = []
+    text_shown = False
+    for slide in slides:
+        choice = slide_input(slide, knobs["input_mode"])
+        image = _slide_image(deck, slide, knobs["image_width"]) if choice in ("image", "both") else None
+        index = None
+        if image is not None:
+            images.append(image)
+            index = len(images)
+        # With no image available we always fall back to text, so the model is never sent nothing.
+        text_visible = choice in ("text", "both") or image is None
+        text_shown = text_shown or text_visible
+        blocks.append(format_slide(slide, knobs["include_notes"], text_visible, index, places_figures(knobs)))
+    text = "\n\n".join(blocks)
+    return (_with_legend(slides, text, places_figures(knobs), knobs) if text_shown else text), images
+
+
+def neighbours(deck: Deck, slides: list[SlideIR], before: int, after: int) -> list[SlideIR]:
+    """The slides around the ones being converted, in deck order, never one that is being converted."""
+    numbers = {slide.number for slide in slides}
+    positions = [index for index, slide in enumerate(deck.slides) if slide.number in numbers]
+    wanted: set[int] = set()
+    for position in positions:
+        wanted.update(range(max(0, position - before), position))
+        wanted.update(range(position + 1, min(len(deck.slides), position + 1 + after)))
+    return [deck.slides[index] for index in sorted(wanted) if deck.slides[index].number not in numbers]
+
+
+def neighbours_block(deck: Deck, slides: list[SlideIR], knobs: dict) -> str:
+    """Nearby slides as plain text, for context only. No notes, images or figures, and no slide
+    marker, so the model does not mistake them for slides to convert."""
+    nearby = neighbours(deck, slides, knobs["context_before"], knobs["context_after"])
+    if not nearby:
+        return ""
+    blocks = []
+    for slide in nearby:
+        lines = [f"--- nearby slide {slide.number}, context only ---"]
+        lines += [_element_text(element) for element in slide.elements if element.kind != "notes"] or ["(no text)"]
+        blocks.append("\n".join(lines))
+    note = prompts.pick(knobs, prompts.NEIGHBOURS_NOTE, prompts.NEIGHBOURS_NOTE_POSITIVE)
+    return (prompts.fill(note, {"marker": prompts.SLIDE_MARKER.replace("{n}", "n")}) + "\n\n"
+            + "\n\n".join(blocks) + "\n\n")
+
+
+# The original and the positive default of each system prompt knob.
+SYSTEM_DEFAULTS = {
+    "system_template": (prompts.SYSTEM_TEMPLATE, prompts.SYSTEM_TEMPLATE_POSITIVE),
+    "system_raw": (prompts.SYSTEM_RAW, prompts.SYSTEM_RAW_POSITIVE),
+    "system_lesson": (lesson.SYSTEM_LESSON, lesson.SYSTEM_LESSON_POSITIVE),
+}
+
+
+def system_text(knobs: dict, key: str) -> str:
+    """The system prompt of knob `key`. Left at either default it follows the instruction style.
+    A prompt edited in the UI is used as written."""
+    text = knobs[key]
+    original, positive_text = SYSTEM_DEFAULTS[key]
+    if text not in (original, positive_text):
+        return text
+    return positive_text if prompts.positive(knobs) else original
+
+
+def deck_context(deck: Deck, slides: list[SlideIR], knobs: dict) -> str:
+    """The Deck context block for a call about `slides`, or "" when the knob is off."""
+    if knobs["deck_context"] == "outline":
+        titles = "\n".join(f"{slide.number}. {slide.title or '(no title)'}" for slide in deck.slides)
+        return f"{prompts.pick(knobs, prompts.OUTLINE_NOTE, prompts.OUTLINE_NOTE_POSITIVE)}\n{titles}\n\n"
+    if knobs["deck_context"] == "neighbours":
+        return neighbours_block(deck, slides, knobs)
+    return ""
+
+
+def build_prompt(deck: Deck, slides: list[SlideIR], theme: Theme, knobs: dict) -> tuple[str, str, list[bytes]]:
+    """Return (system prompt, user prompt, images) for one model call."""
+    slides_text, images = slides_block(deck, slides, knobs)
+    outline = deck_context(deck, slides, knobs)
+
+    values = {
+        "theme": "\n".join(f"--{name}: {value}" for name, value in theme.colors().items()),
+        "components": "\n".join([f"- {prompts.COMPONENT_DOCS[name]}" for name in knobs["components"]]
+                                + [prompts.ITEMS_NOTE]),
+        "enhancement": prompts.pick(knobs, prompts.ENHANCEMENT_TEXT[knobs["enhancement"]],
+                                    prompts.ENHANCEMENT_TEXT_POSITIVE[knobs["enhancement"]]),
+        "count": str(len(slides)),
+        "outline": outline,
+        "slides": slides_text,
+    }
+    system_key = "system_template" if knobs["output_mode"] == "template" else "system_raw"
+    return prompts.fill(system_text(knobs, system_key), values), prompts.fill(knobs["user_prompt"], values), images
+
+
+# ------------------------------------------------------------------ parsing
+def split_reply(text: str, numbers: list[int]) -> dict[int, str]:
+    """Cut a model reply into one chunk per slide using the === SLIDE n === markers.
+
+    With one slide in the call, a reply with one marker of another number is still that slide's
+    reply: the model copied the number of a nearby slide it was shown (see marker_notes).
+    """
+    matches = list(_MARKER.finditer(text))
+    if not matches:
+        return {numbers[0]: text} if len(numbers) == 1 else {}
+    if len(numbers) == 1 and len(matches) == 1:
+        return {numbers[0]: text[matches[0].end():]}
+    chunks: dict[int, str] = {}
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        chunks.setdefault(int(match.group(1)), text[match.end():end])
+    return chunks
+
+
+def marker_notes(text: str, number: int, chunks: dict[int, str]) -> list[str]:
+    """What to tell about the slide markers of a reply, for slide `number`.
+
+    Run 5e0fc2abf03c, slide 10: the reply had 159 tokens but was reported as empty, because
+    its marker named another slide. Now that is said, and the reply is kept to read.
+    """
+    marked = [int(match.group(1)) for match in _MARKER.finditer(text)]
+    if number in chunks:
+        if marked and number not in marked:
+            return [f"{replies.WRONG_MARKER}: the reply was marked as slide {marked[0]}, not slide {number}. "
+                    "It was used for this slide."]
+        return []
+    if text.strip():
+        return [f"{replies.NO_MARKER}: no part of the reply was marked === SLIDE {number} ===. "
+                f"The marks found were {marked or 'none'}."]
+    return []
+
+
+def _strip_fences(text: str) -> str:
+    text = text.strip()
+    previous = None
+    while previous != text:
+        previous = text
+        text = _FENCE.sub("", text).strip()
+    return text
+
+
+def parse_template(chunk: str, allowed: list[str]) -> tuple[SlideSpec | None, list[str]]:
+    """The slide spec in one slide's reply. With a spec, the list holds warnings, without one, the problems."""
+    try:
+        data, rest = replies.read_object(_strip_fences(chunk))
+    except json.JSONDecodeError as error:
+        return None, [f"The JSON is not valid: {error.msg} at character {error.pos}."]
+    except ValueError:
+        return None, ["The reply does not contain a JSON object."]
+    try:
+        spec = SlideSpec.model_validate(data)
+    except ValidationError as error:
+        problems = [f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}" for item in error.errors()[:6]]
+        return None, ["The JSON does not match the slide schema. " + "; ".join(problems)]
+    problems = spec.problems(allowed)
+    return (None, problems) if problems else (spec, replies.extra_note(rest))
+
+
+def parse_raw_html(chunk: str) -> tuple[str | None, list[str]]:
+    text = _strip_fences(chunk)
+    if not text:
+        return None, ["The reply is empty."]
+    lower = text.lower()
+    start = lower.find("<!doctype")
+    if start < 0:
+        start = lower.find("<html")
+    end = lower.rfind("</html>")
+    if start >= 0 and end > start:
+        return text[start:end + len("</html>")], []
+    if start >= 0:
+        return text[start:], ["The HTML document has no closing </html> tag. The reply was probably cut off."]
+    if "<" in text and ">" in text:
+        return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"></head><body>'
+                + text + "</body></html>"), []
+    return None, ["The reply does not contain HTML."]
+
+
+# ------------------------------------------------------------- one attempt
+def _tables(slide: SlideIR) -> int:
+    return sum(1 for element in slide.elements if element.kind == "table")
+
+
+def _format_check(problems: list[str], fatal: bool) -> dict:
+    return {
+        "name": "format", "label": "Valid output",
+        "status": "fail" if problems and fatal else ("warn" if problems else "pass"),
+        "summary": problems[0] if problems else "The reply could be read",
+        "findings": [{"kind": "format", "detail": problem, "error_type": errors.reply_type(problem)}
+                     for problem in problems],
+    }
+
+
+def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs: dict,
+             browser: LayoutChecker | None, truncated: bool, figures: dict[str, dict] | None = None,
+             notes: list[str] | None = None) -> dict:
+    """Parse one slide's chunk, render it if needed and run every check. `figures` are the
+    pictures of the slides, from figures.sources(). `notes` are from marker_notes()."""
+    started = time.perf_counter()
+    problems: list[str] = list(notes or [])
+    spec = html = None
+    if chunk is None or not chunk.strip():
+        problems = problems or ["The model returned nothing for this slide."]
+    elif knobs["output_mode"] == "template":
+        spec, found = parse_template(chunk, knobs["components"])
+        problems += found
+        if spec:
+            spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
+            problems += figure_tools.dropped_note(dropped)
+            html = render_slide(spec, theme, slide.number, total, 1.0, knobs["min_font_px"], figures)
+    else:
+        html, found = parse_raw_html(chunk)
+        problems += found
+    if truncated:
+        problems.append("The reply hit the max output tokens limit and was cut off.")
+
+    timings = {"render": round(time.perf_counter() - started, 4)}
+    outcome = {"html": html, "spec": spec.model_dump() if spec else None, "raw": chunk or "",
+               "scale": 1.0, "screenshot": None, "timings": timings}
+    if html is None:
+        outcome["checks"] = [_format_check(problems, fatal=True)]
+        return outcome
+    checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
+                                    theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide))
+    outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures)
+    outcome["screenshot"] = screenshot
+    return outcome
+
+
+def _figure_checks(spec: SlideSpec | None, slide: SlideIR, html: str,
+                   figures: dict[str, dict] | None = None) -> list[dict]:
+    """The figures check of one slide, and the diagrams check when figures were rebuilt,
+    or nothing when the slide has no figures to check."""
+    if spec is None:
+        return [figure_tools.skipped("Raw HTML mode can not place figures")] if slide.figures else []
+    check = figure_tools.check_figures([(figure_id, [slide.number]) for figure_id in spec.figures], [slide],
+                                       html=html)
+    rebuilt = diagrams.page_check(html, figures)
+    return [found for found in (check, rebuilt) if found]
+
+
+def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dict,
+              browser: LayoutChecker | None, figures: dict[str, dict] | None = None) -> dict | None:
+    """Template mode only: give the items the bullet structure of the source slide. No model call.
+
+    Moves flattened sub-bullets back under their bullet and takes the bullet off plain lines.
+    """
+    outline = slide.outline()
+    if not (knobs["auto_nest"] and outcome.get("spec") and outline):
+        return None
+    structure = next((check for check in outcome["checks"] if check["name"] == "structure"), None)
+    if not structure or not any(finding["kind"] in ("flattened", "extra_bullet")
+                                for finding in structure["findings"]):
+        return None
+    spec = SlideSpec.model_validate(outcome["spec"])
+    counts = [nest_items(column.items, outline) for column in (spec, spec.left, spec.right) if column is not None]
+    moved, unbulleted = sum(count[0] for count in counts), sum(count[1] for count in counts)
+    if not moved and not unbulleted:
+        return None
+    note = "; ".join(part for part in (
+        f"{moved} sub-bullet(s) moved under their bullet" if moved else "",
+        f"bullet removed from {unbulleted} plain line(s)" if unbulleted else "") if part)
+    started = time.perf_counter()
+    html = render_slide(spec, theme, slide.number, total, 1.0, knobs["min_font_px"], figures)
+    timings = {"render": round(time.perf_counter() - started, 4)}
+    checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
+                                    theme.colors(), knobs, browser, outline, timings, _tables(slide))
+    return {**outcome, "html": html, "spec": spec.model_dump(), "screenshot": screenshot,
+            "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "note": note,
+            "timings": timings}
+
+
+def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dict,
+             browser: LayoutChecker | None, figures: dict[str, dict] | None = None) -> dict | None:
+    """Template mode only: shrink text step by step until the slide fits. No model call."""
+    if not (knobs["auto_fit"] and outcome.get("spec") and browser and browser.available):
+        return None
+    layout = next((check for check in outcome["checks"] if check["name"] == "layout"), None)
+    if not layout or not has_overflow(layout):
+        return None
+    spec = SlideSpec.model_validate(outcome["spec"])
+    best = None
+    timings: dict[str, float] = {}
+    for scale in fit_scales(knobs["min_font_px"])[1:]:
+        started = time.perf_counter()
+        html = render_slide(spec, theme, slide.number, total, scale, knobs["min_font_px"], figures)
+        timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
+        checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
+                                        theme.colors(), knobs, browser, slide.outline(), timings,
+                                        _tables(slide))
+        best = {**outcome, "html": html, "scale": scale, "screenshot": screenshot,
+                "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "timings": timings}
+        layout = next(check for check in checks if check["name"] == "layout")
+        if not has_overflow(layout):
+            break
+    return best
+
+
+def fail_count(checks: list[dict]) -> int:
+    return sum(1 for check in checks if check["status"] == "fail")
+
+
+def worse(candidate: list[dict], best: list[dict]) -> bool:
+    """Whether a repair's checks are worse than the version kept so far. A reply that can not be
+    read runs only the format check, so it shows one failure. Counted alone it beat a plan with
+    three, and a whole lesson part was dropped (row 98). So a readable reply always comes first.
+    With as many failures as before, a repair that breaks a check which passed (it fixed lost text
+    but dropped a figure) is worse too, so the earlier version is kept."""
+    def rank(checks: list[dict]) -> tuple[bool, int]:
+        unreadable = any(check["name"] == "format" and check["status"] == "fail" for check in checks)
+        return unreadable, fail_count(checks)
+    if rank(candidate) != rank(best):
+        return rank(candidate) > rank(best)
+    passed = {check["name"] for check in best if check["status"] != "fail"}
+    return any(check["status"] == "fail" and check["name"] in passed for check in candidate)
+
+
+def _attempt_record(kind: str, outcome: dict, result: LLMResult | None, share: float = 1.0, note: str = "") -> dict:
+    return {
+        "kind": kind, "note": note,
+        # What the model wrote in this attempt, kept so a failed first attempt can be read later.
+        "raw": outcome.get("raw", "")[:20000] if result else "",
+        "checks": {check["name"]: check["status"] for check in outcome["checks"]},
+        "scale": outcome.get("scale", 1.0),
+        "input_tokens": round(result.input_tokens * share) if result else 0,
+        "output_tokens": round(result.output_tokens * share) if result else 0,
+        "latency": round(result.latency * share, 3) if result else 0.0,
+        # Model time split in two: waiting for the first piece of text, then generating the rest.
+        "first_token": result.first_token if result else None,
+        "generation": round(result.generation * share, 3) if result and result.generation is not None else None,
+        "usage_estimated": bool(result and result.usage_estimated),
+        "truncated": bool(result and result.truncated),
+        "retries": result.retries if result else 0,
+        # What went wrong in this model call, counted by summarise(). Steps without a call add nothing.
+        "errors": errors.from_checks(outcome["checks"]) if result else [],
+        "sent": result.sent if result else {},
+        # With Use tools: every tool call of this attempt (tools.Toolbox.run) and the model requests it took.
+        "tool_calls": list(result.tool_log) if result else [],
+        "rounds": result.rounds if result else 0,
+        # Seconds our own code spent on this attempt: building the HTML, the browser, the other checks.
+        "timings": dict(outcome.get("timings") or {}),
+    }
+
+
+def _findings_text(checks: list[dict]) -> str:
+    lines = []
+    for check in checks:
+        if check["status"] != "fail":
+            continue
+        for finding in check["findings"][:6]:
+            lines.append(f"- [{check['label']}] {finding['detail']}")
+    return "\n".join(lines[:14])
+
+
+# ----------------------------------------------------------------- the run
+def _price(provider: dict, model: str) -> tuple[float | None, float | None]:
+    for entry in provider.get("models", []):
+        if entry.get("id") == model:
+            return entry.get("input_price"), entry.get("output_price")
+    return None, None
+
+
+def start_run(request: RunRequest) -> dict:
+    """Validate the request, register the run and start it in a background thread."""
+    deck = load_deck(request.deck_id)
+    knobs = knob_defs.validate(request.knobs)
+    provider = config.get_provider(request.provider)
+    if not request.model.strip():
+        raise ValueError("Choose a model first.")
+    if provider["type"] == "openai" and provider["missing"]:
+        raise ValueError(f"Provider '{provider['id']}' is not set up. Add {', '.join(provider['missing'])} "
+                         "to the .env file, then press Reload providers.")
+    if tools_on(knobs) and provider["type"] not in ("openai", "mock"):
+        raise ValueError("Tools work with OpenAI compatible providers (Gemini among them) and the mock model. "
+                         "Switch Use tools off for this provider.")
+    known = {slide.number for slide in deck.slides}
+    numbers = sorted(set(request.slides) & known) or sorted(known)
+
+    run_id = uuid.uuid4().hex[:12]
+    run = {
+        "id": run_id, "created": datetime.now().isoformat(timespec="seconds"), "status": "running",
+        "label": request.label.strip()[:80], "deck_id": deck.id, "deck_name": deck.name,
+        "provider": provider["id"], "model": request.model.strip(), "theme": request.theme.colors(),
+        "knobs": knobs, "slides": numbers,
+        "progress": {"done": 0, "message": "Starting",
+                     "total": knobs["repeats"] * (1 if knobs["output_mode"] == "lesson" else len(numbers))},
+        "results": [], "summary": {}, "error": "", "browser": "",
+        "browser_start_seconds": 0.0, "deck_read_seconds": round(sum(deck.timings.values()), 3),
+        # What the model sees of each slide ("text", "image" or "both"), decided by slide_input().
+        "slide_input": {str(slide.number): slide_input(slide, knobs["input_mode"])
+                        for slide in deck.slides if slide.number in numbers},
+    }
+    _run_dir(run_id).mkdir(parents=True, exist_ok=True)
+    with _LOCK:
+        RUNS[run_id] = run
+    _save(run)
+    threading.Thread(target=_execute, args=(run, deck, provider, request.theme), daemon=True).start()
+    return get_run(run_id)
+
+
+def _failed_call(error: LLMError) -> dict:
+    """The attempt record of a repair call that got no reply."""
+    return {"kind": "repair", "note": f"Repair call failed: {error}", "raw": "", "checks": {}, "scale": 1.0,
+            "input_tokens": 0, "output_tokens": 0, "latency": 0.0, "retries": 0, "sent": {},
+            "errors": [error.error_type]}
+
+
+def _store_result(run: dict, slide: SlideIR, repeat: int, outcome: dict | None, attempts: list[dict],
+                  error: LLMError | None = None, parts: list[dict] | None = None) -> None:
+    name = f"s{slide.number}_r{repeat}"
+    folder = _run_dir(run["id"])
+    has_html = bool(outcome and outcome.get("html"))
+    if has_html:
+        (folder / f"{name}.html").write_text(outcome["html"], encoding="utf-8")
+    if outcome and outcome.get("screenshot"):
+        (folder / f"{name}.png").write_bytes(outcome["screenshot"])
+    checks = outcome["checks"] if outcome else []
+    status = "error" if error else ("fail" if fail_count(checks) else "pass")
+    entry = {
+        "slide": slide.number, "repeat": repeat, "status": status, "error": str(error) if error else "",
+        "error_type": error.error_type if error else "",
+        "has_html": has_html, "has_screenshot": bool(outcome and outcome.get("screenshot")),
+        "spec": outcome.get("spec") if outcome else None,
+        "raw": (outcome.get("raw") if outcome else "")[:20000],
+        "scale": outcome.get("scale", 1.0) if outcome else 1.0,
+        "checks": checks, "attempts": attempts,
+        "input_tokens": sum(a["input_tokens"] for a in attempts),
+        "output_tokens": sum(a["output_tokens"] for a in attempts),
+        "latency": round(sum(a["latency"] for a in attempts), 3),
+        "calls": sum(1 for a in attempts if a["kind"] in ("generate", "repair")),
+        "timings": {key: round(sum((a.get("timings") or {}).get(key, 0) for a in attempts), 3)
+                    for key in TOOL_STEPS},
+        "text": visible_text(outcome["html"]) if has_html else "",
+        # A lesson split into parts (lesson_part_size): one record per part, see _part_record().
+        "parts": parts or [],
+    }
+    with _LOCK:
+        run["results"].append(entry)
+        run["progress"]["done"] += 1
+
+
+def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: SlideIR, repeat: int,
+                   chunk: str | None, result: LLMResult, share: float, browser: LayoutChecker,
+                   figures: dict[str, dict], notes: list[str] | None = None) -> None:
+    knobs = run["knobs"]
+    total = len(deck.slides)
+    attempts: list[dict] = []
+
+    def consider(outcome: dict, kind: str, llm_result: LLMResult | None, part: float = 1.0) -> dict:
+        attempts.append(_attempt_record(kind, outcome, llm_result, part))
+        nested = auto_nest(outcome, slide, total, theme, knobs, browser, figures)
+        if nested is not None:
+            attempts.append(_attempt_record("auto_nest", nested, None, note=nested["note"]))
+            outcome = nested
+        fitted = auto_fit(outcome, slide, total, theme, knobs, browser, figures)
+        if fitted is not None:
+            attempts.append(_attempt_record("auto_fit", fitted, None,
+                                            note=f"text scaled to {fitted['scale']:.0%}"))
+            return fitted
+        return outcome
+
+    first = evaluate(chunk, slide, total, theme, knobs, browser, result.truncated, figures, notes)
+    if chunk is None:
+        first["raw"] = result.text          # nothing in it was marked for this slide, but it can be read
+    best = consider(first, "generate", result, share)
+    loops = knobs["repair_loops"]
+    while fail_count(best["checks"]) and loops > 0 and run["id"] not in _CANCELLED:
+        loops -= 1
+        attempt_number = knobs["repair_loops"] - loops
+        with _LOCK:
+            run["progress"]["message"] = f"Repairing slide {slide.number} (attempt {attempt_number})"
+        values = {
+            "number": str(slide.number),
+            "findings": _findings_text(best["checks"]),
+            "slides": _with_legend([slide], format_slide(slide, knobs["include_notes"], True, None,
+                                                         places_figures(knobs)), places_figures(knobs), knobs),
+            "previous": best["raw"][:12000],
+        }
+        system, _, images = build_prompt(deck, [slide], theme, knobs)
+        context = {"slides": [slide.model_dump()], "theme": theme.colors(), "mode": knobs["output_mode"],
+                   "enhancement": knobs["enhancement"], "components": knobs["components"],
+                   "include_notes": knobs["include_notes"], "repeat": repeat, "repair": True,
+                   "attempt": attempt_number}
+        try:
+            repaired = _ask(provider, run["model"], system, prompts.fill(knobs["repair_prompt"], values), images,
+                            knobs, context, _toolbox(run, deck, provider, theme, [slide], browser, figures))
+        except LLMError as error:
+            attempts.append(_failed_call(error))
+            break
+        new_chunk = split_reply(repaired.text, [slide.number]).get(slide.number, repaired.text)
+        candidate = consider(evaluate(new_chunk, slide, total, theme, knobs, browser, repaired.truncated,
+                                      figures), "repair", repaired)
+        if not worse(candidate["checks"], best["checks"]):
+            best = candidate
+        else:
+            attempts[-1]["note"] = (attempts[-1]["note"] + " " if attempts[-1]["note"] else "") + \
+                "Worse than the earlier version, so the earlier one was kept."
+    _store_result(run, slide, repeat, best, attempts)
+
+
+LESSON_SLIDE = SlideIR(number=0)     # a lesson is stored as "slide 0" so results keep one shape
+
+
+def _lesson_rules(deck: Deck, slides: list[SlideIR], knobs: dict, part: tuple[int, int] | None,
+                  with_context: bool) -> str:
+    """The lines added to a lesson call: the structure settings and, for one part of a split lesson,
+    which part it is and the Deck context. A repair leaves the context out, it only fixes findings."""
+    rules = lesson.structure_rules(knobs)
+    if part is None:
+        return rules
+    rules = (rules or "\n") + prompts.fill(lesson.PART_RULE, {"part": str(part[0]), "parts": str(part[1])}) + "\n"
+    return rules + ("\n" + deck_context(deck, slides, knobs) if with_context else "")
+
+
+def _repair_input(deck: Deck, slides: list[SlideIR], knobs: dict, best: dict, slides_text: str,
+                  images: list[bytes]) -> tuple[str, str, list[bytes], dict]:
+    """What a lesson repair is sent: (slides text, previous plan, images, record for the attempt).
+
+    Lesson repair input "full" sends every slide and the plan up to the MAX_PREVIOUS_CHARS cut, and
+    records the failing sections that fell past the cut. "focused" sends the failing sections in
+    full, the rest as one line each, and only the slides the findings are about."""
+    previous = best["spec"]
+    if not previous:
+        return slides_text, best["raw"][:20000], images, {"repair_input": "full", "hidden_sections": []}
+    failing, named = lesson.focus(previous, best["checks"], [slide.number for slide in slides])
+    if knobs["lesson_repair_input"] != "focused":
+        shown = lesson.shown_sections(previous)
+        return slides_text, lesson.numbered_plan(previous), images, {
+            "repair_input": "full", "hidden_sections": [number for number in failing if number > shown]}
+    if not (failing or named):
+        return slides_text, lesson.numbered_plan(previous), images, {
+            "repair_input": "full, the findings name no section or slide", "hidden_sections": []}
+    chosen = [slide for slide in slides if slide.number in named]
+    if chosen:
+        slides_text, images = slides_block(deck, chosen, knobs)
+        slides_text = f"{lesson.FOCUSED_SLIDES_NOTE}\n{slides_text}"
+    return slides_text, lesson.focused_plan(previous, failing), images, {
+        "repair_input": "focused", "hidden_sections": [], "focused_sections": failing,
+        "focused_slides": [slide.number for slide in chosen]}
+
+
+def _plan_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR], repeat: int,
+                 browser: LayoutChecker, figures: dict[str, dict],
+                 part: tuple[int, int] | None = None) -> tuple[dict | None, list[dict], LLMError | None]:
+    """One planning call for `slides`, then render, check and repair. `part` is (part, parts) when
+    the lesson is split. Returns (best outcome, attempts, the error of the planning call)."""
+    knobs = run["knobs"]
+    where = f" (part {part[0]} of {part[1]})" if part else ""
+    with _LOCK:
+        run["progress"]["message"] = ("Planning the lesson" + where
+                                      + (f", repeat {repeat}" if knobs["repeats"] > 1 else ""))
+    slides_text, images = slides_block(deck, slides, knobs)
+    system = prompts.fill(system_text(knobs, "system_lesson"), lesson.prompt_values(knobs))
+    context = {"slides": [slide.model_dump() for slide in slides], "theme": theme.colors(), "mode": "lesson",
+               "include_notes": knobs["include_notes"], "repeat": repeat, "repair": False, "attempt": 0}
+    try:
+        result = _ask(provider, run["model"], system,
+                      prompts.fill(lesson.USER_LESSON, {"count": str(len(slides)), "slides": slides_text,
+                                                        "rules": _lesson_rules(deck, slides, knobs, part, True)}),
+                      images, knobs, context, _toolbox(run, deck, provider, theme, slides, browser, figures))
+    except LLMError as error:
+        return None, [], error
+    best = lesson.evaluate(result.text, slides, theme, knobs, browser, result.truncated, figures)
+    attempts = [_attempt_record("generate", best, result)]
+    loops = knobs["repair_loops"]
+    while fail_count(best["checks"]) and loops > 0 and run["id"] not in _CANCELLED:
+        loops -= 1
+        attempt_number = knobs["repair_loops"] - loops
+        with _LOCK:
+            run["progress"]["message"] = f"Repairing the lesson{where} (attempt {attempt_number})"
+        # With a usable plan the model returns only its changes. Without one there is nothing to patch.
+        previous = best["spec"]
+        repair_text, shown, repair_images, record = _repair_input(deck, slides, knobs, best, slides_text, images)
+        values = {"findings": _findings_text(best["checks"]), "slides": repair_text, "previous": shown,
+                  "rules": _lesson_rules(deck, slides, knobs, part, False)}
+        try:
+            repaired = _ask(provider, run["model"], system,
+                            prompts.fill(lesson.REPAIR_PATCH if previous else lesson.REPAIR_LESSON, values),
+                            repair_images, knobs, {**context, "repair": True, "attempt": attempt_number,
+                                                   "previous": previous},
+                            _toolbox(run, deck, provider, theme, slides, browser, figures, previous))
+        except LLMError as error:
+            attempts.append(_failed_call(error))
+            break
+        candidate = (lesson.evaluate_patch(previous, repaired.text, slides, theme, knobs, browser,
+                                           repaired.truncated, figures) if previous else
+                     lesson.evaluate(repaired.text, slides, theme, knobs, browser, repaired.truncated, figures))
+        attempts.append({**_attempt_record("repair", candidate, repaired), **record})
+        if not worse(candidate["checks"], best["checks"]):
+            best = candidate
+        else:
+            attempts[-1]["note"] = "Worse than the earlier version, so the earlier one was kept."
+    return best, attempts, None
+
+
+def _part_record(number: int, slides: list[SlideIR], best: dict | None, attempts: list[dict],
+                 error: LLMError | None) -> dict:
+    """One part of a split lesson, as kept in the result: its slides, how its own checks ended, and
+    its cost. The joined page is checked again as a whole, so this shows where a failure came from."""
+    checks = best["checks"] if best else []
+    lost = next((check for check in checks if check["name"] == "lost_text"), {})
+    return {
+        "part": number, "slides": [slide.number for slide in slides],
+        "status": "error" if error else ("fail" if fail_count(checks) else "pass"),
+        "error": str(error) if error else "",
+        "checks": {check["name"]: check["status"] for check in checks},
+        "recall": lost.get("recall"),
+        "truncated": any(attempt.get("truncated") for attempt in attempts),
+        "calls": len(attempts),
+        "input_tokens": sum(attempt["input_tokens"] for attempt in attempts),
+        "output_tokens": sum(attempt["output_tokens"] for attempt in attempts),
+    }
+
+
+def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR], repeat: int,
+                    browser: LayoutChecker, figures: dict[str, dict]) -> None:
+    """Lesson mode: plan, render, check and repair the selected slides as one lesson. With Slides per
+    lesson part above 0 a long selection is planned part by part, then the parts are joined into
+    one page and the whole page is checked again."""
+    knobs = run["knobs"]
+    parts = lesson.split_parts(slides, knobs["lesson_part_size"], knobs["lesson_part_split"])
+    if len(parts) == 1:
+        best, attempts, error = _plan_lesson(run, deck, provider, theme, slides, repeat, browser, figures)
+        _store_result(run, LESSON_SLIDE, repeat, best, attempts, error=error)
+        return
+    attempts: list[dict] = []
+    specs: list[dict | None] = []
+    records: list[dict] = []
+    for number, part_slides in enumerate(parts, start=1):
+        if run["id"] in _CANCELLED:
+            raise InterruptedError
+        best, part_attempts, error = _plan_lesson(run, deck, provider, theme, part_slides, repeat, browser,
+                                                  figures, (number, len(parts)))
+        if error:
+            part_attempts = [{**_failed_call(error), "kind": "generate",
+                              "note": f"Planning call failed: {error}"}]
+        for attempt in part_attempts:
+            attempt["part"] = number
+        attempts += part_attempts
+        specs.append(best["spec"] if best else None)
+        records.append(_part_record(number, part_slides, best, part_attempts, error))
+    with _LOCK:
+        run["progress"]["message"] = f"Joining {len(parts)} parts into one lesson"
+    joined = lesson.join_plans(specs)
+    final = lesson.evaluate(json.dumps(joined, ensure_ascii=False) if joined else "", slides, theme, knobs,
+                            browser, False, figures)
+    attempts.append(_attempt_record("join", final, None,
+                                    note=f"{len(parts)} parts joined into one page and checked again as a whole."))
+    _store_result(run, LESSON_SLIDE, repeat, final, attempts, parts=records)
+
+
+# -------------------------------------------------------------------- tools
+def tools_on(knobs: dict) -> bool:
+    """Use tools is on and the mode has tools: template and lesson, never raw HTML (the baseline)."""
+    return bool(knobs.get("use_tools")) and places_figures(knobs)
+
+
+def model_reads_figures(knobs: dict) -> bool:
+    """With figure mode "rebuild", the read_figure tool decides which figures are read, so they are
+    not all read before the run."""
+    return tools_on(knobs) and "read_figure" in knobs["tools"]
+
+
+def _ask(provider: dict, model: str, system: str, user: str, images: list[bytes], knobs: dict, context: dict,
+         toolbox: Toolbox | None) -> LLMResult:
+    """One model call, with tools when `toolbox` is given."""
+    if toolbox is None:
+        return call_llm(provider, model, system, user, images, knobs, context)
+    return call_with_tools(provider, model, system, user, images, knobs, context, toolbox)
+
+
+def _figure_call(run: dict, provider: dict):
+    def call(system: str, user: str, images: list[bytes], context: dict) -> LLMResult:
+        return call_llm(provider, run["model"], system, user, images, run["knobs"], context)
+    return call
+
+
+def _toolbox(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR],
+             browser: LayoutChecker | None, figures: dict[str, dict], previous: dict | None = None) -> Toolbox | None:
+    """The tools for one call about `slides`, or None when tools are off. `previous` is the plan a
+    lesson repair patches, so check_output checks the changes the same way the repair will be."""
+    knobs = run["knobs"]
+    if not tools_on(knobs):
+        return None
+    total = len(deck.slides)
+
+    def check(draft: str, number: int | None) -> dict:
+        if knobs["output_mode"] == "lesson":
+            outcome = (lesson.evaluate_patch(previous, draft, slides, theme, knobs, browser, False, figures)
+                       if previous else lesson.evaluate(draft, slides, theme, knobs, browser, False, figures))
+        else:
+            slide = next(item for item in slides if item.number == number)
+            chunk = split_reply(draft, [number]).get(number, draft)
+            outcome = evaluate(chunk, slide, total, theme, knobs, browser, False, figures)
+            # The same free fixes the real answer gets, so the model is not asked to fix what code fixes.
+            outcome = auto_nest(outcome, slide, total, theme, knobs, browser, figures) or outcome
+            outcome = auto_fit(outcome, slide, total, theme, knobs, browser, figures) or outcome
+        failed = [found for found in outcome["checks"] if found["status"] == "fail"]
+        return {"passed": not failed, "failed_checks": [found["label"] for found in failed],
+                "problems": _findings_text(outcome["checks"]).splitlines()}
+
+    return Toolbox(names=list(knobs["tools"]), mode=knobs["output_mode"], slides=slides,
+                   include_notes=knobs["include_notes"], max_calls=knobs["max_tool_calls"], check=check,
+                   read_figure=_figure_reader(run, deck, provider, slides, figures),
+                   describe=lambda slide: format_slide(slide, knobs["include_notes"], True, None, True))
+
+
+def _figure_reader(run: dict, deck: Deck, provider: dict, slides: list[SlideIR], figures: dict[str, dict]):
+    """The read_figure tool: the text inside a figure, and with figure mode "rebuild" the figure is
+    read and drawn again (once per run). Its record joins run["diagrams"] like an up front rebuild."""
+    knobs = run["knobs"]
+    deck_dir = config.DECKS_DIR / deck.id
+
+    def read(figure_id: str) -> dict:
+        slide = next(item for item in slides if any(figure.id == figure_id for figure in item.figures))
+        figure = next(item for item in slide.figures if item.id == figure_id)
+        inside = diagrams.figure_texts(diagrams.source_pdf(deck_dir), [slide]).get(figure_id, "")
+        found = {"figure": figure_id, "slide": slide.number,
+                 "text_inside": inside or "(no text inside, the figure is a picture)"}
+        if knobs["figure_mode"] != "rebuild":
+            return found
+        record = (figures.get(figure_id) or {}).get("record")
+        if record is None:
+            records = diagrams.rebuild([slide.model_copy(update={"figures": [figure]})], figures, provider,
+                                       run["model"], knobs, deck_dir, _figure_call(run, provider),
+                                       lambda: run["id"] in _CANCELLED)
+            record = records[0]
+            with _LOCK:
+                run.setdefault("diagrams", []).append(record)
+        return {**found, "status": record["status"], "kind": record["kind"], "reason": record["reason"],
+                "shown_as": "a rebuilt diagram" if record["status"] == "rebuilt" else "the original picture"}
+
+    return read
+
+
+def _rebuild_figures(run: dict, deck: Deck, provider: dict, slides: list[SlideIR], figures: dict[str, dict]) -> None:
+    """Figure mode "rebuild": every figure is read by the model and drawn again where it passes
+    its checks (diagrams.py). `figures` is updated in place, so every page after this uses it."""
+    knobs = run["knobs"]
+
+    def progress(message: str) -> None:
+        with _LOCK:
+            run["progress"]["message"] = message
+
+    records = diagrams.rebuild(slides, figures, provider, run["model"], knobs, config.DECKS_DIR / deck.id,
+                               _figure_call(run, provider), lambda: run["id"] in _CANCELLED, progress)
+    with _LOCK:
+        run["diagrams"] = records
+    _save(run)
+
+
+def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
+    knobs = run["knobs"]
+    started = time.perf_counter()
+    slides = [slide for slide in deck.slides if slide.number in run["slides"]]
+    size = knobs["slides_per_call"]
+    batches = [slides[i:i + size] for i in range(0, len(slides), size)]
+    consecutive_errors = 0
+    figures = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
+    try:
+        if knobs["figure_mode"] == "rebuild" and places_figures(knobs) and figures:
+            if model_reads_figures(knobs):
+                run["diagrams"] = []          # filled by read_figure, only for the figures the model asks for
+            else:
+                _rebuild_figures(run, deck, provider, slides, figures)
+        browser_started = time.perf_counter()
+        with LayoutChecker() as browser:
+            with _LOCK:
+                run["browser"] = browser.browser_name if browser.available else browser.reason
+                run["browser_start_seconds"] = round(time.perf_counter() - browser_started, 3)
+            for repeat in range(1, knobs["repeats"] + 1):
+                if knobs["output_mode"] == "lesson":
+                    if run["id"] in _CANCELLED:
+                        raise InterruptedError
+                    _process_lesson(run, deck, provider, theme, slides, repeat, browser, figures)
+                    _save(run)
+                    continue
+                for batch in batches:
+                    if run["id"] in _CANCELLED:
+                        raise InterruptedError
+                    numbers = [slide.number for slide in batch]
+                    label = f"slide {numbers[0]}" if len(numbers) == 1 else f"slides {numbers[0]} to {numbers[-1]}"
+                    with _LOCK:
+                        run["progress"]["message"] = (f"Generating {label}"
+                                                      + (f", repeat {repeat}" if knobs["repeats"] > 1 else ""))
+                    system, user, images = build_prompt(deck, batch, theme, knobs)
+                    context = {"slides": [slide.model_dump() for slide in batch], "theme": theme.colors(),
+                               "mode": knobs["output_mode"], "enhancement": knobs["enhancement"],
+                               "components": knobs["components"], "include_notes": knobs["include_notes"],
+                               "repeat": repeat, "repair": False, "attempt": 0}
+                    try:
+                        result = _ask(provider, run["model"], system, user, images, knobs, context,
+                                      _toolbox(run, deck, provider, theme, batch, browser, figures))
+                        consecutive_errors = 0
+                    except LLMError as error:
+                        consecutive_errors += 1
+                        for slide in batch:
+                            _store_result(run, slide, repeat, None, [], error=error)
+                        _save(run)
+                        if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                            raise RuntimeError(f"Stopped after {MAX_CONSECUTIVE_ERRORS} failed model calls "
+                                               f"in a row. Last error: {error}") from error
+                        continue
+                    chunks = split_reply(result.text, numbers)
+                    for position, slide in enumerate(batch):
+                        # The tool calls of a call with several slides are counted once, with its first slide.
+                        shared = result if position == 0 else dataclasses.replace(result, tool_log=[])
+                        _process_slide(run, deck, provider, theme, slide, repeat, chunks.get(slide.number),
+                                       shared, 1 / len(batch), browser, figures,
+                                       marker_notes(result.text, slide.number, chunks))
+                    _save(run)
+        status, message = "done", ""
+    except InterruptedError:
+        status, message = "cancelled", "Stopped by the user."
+    except Exception as error:  # noqa: BLE001 - report every failure to the UI instead of dying silently
+        status, message = "error", str(error) or type(error).__name__
+    with _LOCK:
+        run["status"] = status
+        run["error"] = message
+        run["progress"]["message"] = "Finished" if status == "done" else message
+        run["summary"] = summarise(run, provider, time.perf_counter() - started)
+    _save(run)
+    _CANCELLED.discard(run["id"])
+
+
+def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
+    results = run["results"]
+    checks: dict[str, dict[str, int]] = {}
+    for entry in results:
+        for check in entry["checks"]:
+            bucket = checks.setdefault(check["name"], {"label": check["label"], "pass": 0, "fail": 0,
+                                                       "warn": 0, "skipped": 0})
+            bucket[check["status"]] = bucket.get(check["status"], 0) + 1
+    figure_step = diagrams.summary(run.get("diagrams") or [])
+    # The figure reading calls are part of the run, so their tokens are part of its cost.
+    input_tokens = sum(entry["input_tokens"] for entry in results) + figure_step["input_tokens"]
+    output_tokens = sum(entry["output_tokens"] for entry in results) + figure_step["output_tokens"]
+    passed = sum(1 for entry in results if entry["status"] == "pass")
+    money = cost_fields(provider, run["model"], input_tokens, output_tokens, passed)
+
+    consistency: dict[str, float] = {}
+    by_slide: dict[int, list[dict]] = {}
+    for entry in results:
+        by_slide.setdefault(entry["slide"], []).append(entry)
+    for number, entries in by_slide.items():
+        texts = [entry["text"] for entry in entries if entry["has_html"]]
+        if len(texts) > 1:
+            ratios = [difflib.SequenceMatcher(None, a, b).ratio() for a, b in combinations(texts, 2)]
+            consistency[str(number)] = round(sum(ratios) / len(ratios), 4)
+
+    error_types: dict[str, dict] = {}
+    found = [entry["error_type"] for entry in results if entry.get("error_type")]
+    found += [kind for entry in results for attempt in entry["attempts"] for kind in attempt.get("errors", [])]
+    found += ["diagram_fallback" for record in run.get("diagrams") or [] if record["status"] == "fallback"]
+    for kind in found:
+        bucket = error_types.setdefault(kind, {"label": errors.LABELS.get(kind, kind), "count": 0})
+        bucket["count"] += 1
+
+    scores = [check["closeness"]["score"] for entry in results for check in entry["checks"]
+              if check.get("closeness")]
+
+    attempts = [attempt for entry in results for attempt in entry["attempts"]]
+    firsts = [attempt["first_token"] for attempt in attempts if attempt.get("first_token") is not None]
+    generation = sum(attempt["generation"] for attempt in attempts if attempt.get("generation"))
+    generated = sum(attempt["output_tokens"] for attempt in attempts if attempt.get("generation"))
+    tool = {key: round(sum((entry.get("timings") or {}).get(key, 0) for entry in results), 2) for key in TOOL_STEPS}
+    tool_calls = [call for attempt in attempts for call in attempt.get("tool_calls") or []]
+    # Figures read by the read_figure tool are already inside the time of the call that asked for them.
+    figure_seconds = 0.0 if model_reads_figures(run.get("knobs") or {}) else figure_step["seconds"]
+    model_seconds = round(sum(entry["latency"] for entry in results) + figure_seconds, 2)
+    browser_start = run.get("browser_start_seconds") or 0.0
+
+    return {
+        # Where the time went. "other" is what is left: saving files, waiting between retries and so on.
+        "first_token_mean": round(sum(firsts) / len(firsts), 3) if firsts else None,
+        "tokens_per_second": round(generated / generation, 1) if generation else None,
+        "render_seconds": tool["render"], "browser_seconds": tool["browser"], "check_seconds": tool["checks"],
+        "browser_start_seconds": browser_start,
+        "other_seconds": round(max(0.0, wall_seconds - model_seconds - sum(tool.values()) - browser_start), 2),
+        "deck_read_seconds": run.get("deck_read_seconds"),
+        "tokens_estimated": any(attempt.get("usage_estimated") for attempt in attempts),
+        "slides": len(results), "passed": passed,
+        "failed": sum(1 for entry in results if entry["status"] == "fail"),
+        "errors": sum(1 for entry in results if entry["status"] == "error"),
+        "checks": checks,
+        # Failed calls and unusable replies by type, across every attempt (see errors.py).
+        "error_types": error_types,
+        "input_tokens": input_tokens, "output_tokens": output_tokens,
+        "calls": sum(entry["calls"] for entry in results)
+                 + sum(1 for record in run.get("diagrams") or [] if record["input_tokens"]),
+        # The figure step (figure mode "rebuild"): figures rebuilt, kept, put back, and its own tokens.
+        "diagrams": figure_step if run.get("diagrams") else None,
+        "retries": sum(a["retries"] for entry in results for a in entry["attempts"]),
+        "model_seconds": model_seconds,
+        "wall_seconds": round(wall_seconds, 2),
+        **money,
+        "consistency": consistency,
+        "consistency_mean": round(sum(consistency.values()) / len(consistency), 4) if consistency else None,
+        # How near the output is to the source, from 0 to 1. Sits beside pass or fail (checks/closeness.py).
+        "closeness_mean": round(sum(scores) / len(scores), 4) if scores else None,
+        # Long lessons: how many parts, replies cut off, what the repairs cost, and repairs whose
+        # failing section fell past the cut of the previous plan (lesson repair input "full").
+        "lesson_parts": sum(len(entry.get("parts") or []) for entry in results),
+        "truncated_calls": sum(1 for attempt in attempts if attempt.get("truncated")),
+        "repair_input_tokens": sum(attempt["input_tokens"] for attempt in attempts if attempt["kind"] == "repair"),
+        "repairs_with_hidden_sections": sum(1 for attempt in attempts if attempt.get("hidden_sections")),
+        # Use tools: model requests (a call with tools is several), and the tool calls by name.
+        "model_requests": sum(attempt.get("rounds") or 1 for attempt in attempts
+                              if attempt["kind"] in ("generate", "repair") and attempt.get("input_tokens")),
+        "tool_calls": len(tool_calls),
+        "tool_calls_by_name": {name: sum(1 for call in tool_calls if call["name"] == name) for name in tool_defs.NAMES},
+        "tool_errors": sum(1 for call in tool_calls if call.get("error")),
+        "tool_seconds": round(sum(call.get("seconds", 0) for call in tool_calls), 2),
+    }

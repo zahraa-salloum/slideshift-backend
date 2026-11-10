@@ -1,0 +1,314 @@
+"""Layout check: load the slide in a real browser and measure it.
+
+Finds content outside the 1280 by 720 slide, elements that overlap, clipped
+or scrolling boxes, text that is too small and any attempt to load an
+external file. It also returns the colors the browser actually applied, so
+the color check can verify what is really on screen.
+
+Uses Playwright with a browser that is already installed (Edge or Chrome),
+so nothing has to be downloaded. All network access is blocked while a slide
+is being checked.
+"""
+from __future__ import annotations
+
+from .. import config
+
+MEASURE_JS = r"""
+([W, H, MIN_FONT]) => {
+  const out = {overflow: [], overlaps: [], clipped: [], small: [], colors: [], page: null, scrolls: []};
+  const MEDIA = new Set(['IMG', 'SVG', 'CANVAS', 'VIDEO', 'TABLE', 'IFRAME']);
+  const describe = el => {
+    let name = el.tagName.toLowerCase();
+    if (el.id) name += '#' + el.id;
+    const cls = (el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+    if (cls.length) name += '.' + cls.join('.');
+    const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (text) name += ' "' + text + '"';
+    /* A lesson page numbers its sections, so a finding can say which section of the plan it is in. */
+    const section = el.closest('[data-section]');
+    return section ? name + ' in section ' + section.dataset.section : name;
+  };
+  const hasOwnText = el => Array.from(el.childNodes).some(
+    n => n.nodeType === 3 && n.textContent.trim().length > 0);
+  const insideSvg = el => el.closest('svg') !== null && el.tagName.toUpperCase() !== 'SVG';
+
+  const doc = document.documentElement;
+  const pageW = Math.max(doc.scrollWidth, document.body ? document.body.scrollWidth : 0);
+  const pageH = Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0);
+  // Only a page that can really scroll counts. With overflow hidden on html or body
+  // nothing scrolls, and content outside the slide is caught element by element below.
+  const rootStyle = getComputedStyle(doc);
+  const bodyStyle = document.body ? getComputedStyle(document.body) : rootStyle;
+  const scrolls = axis => {
+    const value = rootStyle['overflow' + axis] !== 'visible' ? rootStyle['overflow' + axis] : bodyStyle['overflow' + axis];
+    return value !== 'hidden' && value !== 'clip';
+  };
+  if ((scrolls('X') && pageW > W + 2) || (scrolls('Y') && pageH > H + 2)) out.page = {width: pageW, height: pageH};
+
+  const items = [];
+  const all = Array.from(document.body ? document.body.querySelectorAll('*') : []).slice(0, 3000);
+  const seenColor = new Set();
+  const addColor = (prop, value, el) => {
+    if (!value || value === 'none' || value === 'transparent') return;
+    const key = prop + '|' + value;
+    if (seenColor.has(key) || seenColor.size > 200) return;
+    seenColor.add(key);
+    out.colors.push({prop: prop, color: value, where: describe(el)});
+  };
+
+  if (document.body) {
+    const bs = getComputedStyle(document.body);
+    addColor('background-color', bs.backgroundColor, document.body);
+    addColor('background-color', getComputedStyle(doc).backgroundColor, doc);
+  }
+
+  for (const el of all) {
+    const tag = el.tagName.toUpperCase();
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'BR') continue;
+    const style = getComputedStyle(el);
+    if (style.display === 'none') continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) continue;
+    const ownText = hasOwnText(el);
+    const svgChild = insideSvg(el);
+
+    // colors as rendered
+    if (ownText) addColor(svgChild ? 'fill' : 'color', svgChild ? style.fill : style.color, el);
+    addColor('background-color', style.backgroundColor, el);
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      if (parseFloat(style['border' + side + 'Width']) > 0 && style['border' + side + 'Style'] !== 'none') {
+        addColor('border-color', style['border' + side + 'Color'], el);
+      }
+    }
+    if (svgChild && !ownText) {
+      addColor('fill', style.fill, el);
+      if (parseFloat(style.strokeWidth) > 0) addColor('stroke', style.stroke, el);
+    }
+
+    // clipped or scrolling boxes. A box the page made to scroll sideways on purpose (data-scroll="x",
+    // a wide equation on a phone) is reported apart, as long as nothing is cut off from top to bottom.
+    if (el !== document.body && !svgChild && ['hidden', 'clip', 'auto', 'scroll'].some(
+        v => style.overflowX === v || style.overflowY === v)) {
+      const tall = el.scrollHeight > el.clientHeight + 2, wide = el.scrollWidth > el.clientWidth + 2;
+      if (wide && !tall && el.getAttribute('data-scroll') === 'x') out.scrolls.push(describe(el));
+      else if (tall || wide) out.clipped.push(describe(el));
+    }
+    // Inside such a box only the part on screen counts.
+    const scroller = el.parentElement ? el.parentElement.closest('[data-scroll="x"]') : null;
+    const view = scroller ? scroller.getBoundingClientRect() : null;
+
+    // content boxes used for the overflow and overlap tests
+    let rect = null;
+    if (MEDIA.has(tag) && !svgChild) {
+      rect = box;
+    } else if (ownText) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      rect = range.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) rect = box;
+      // SVG text shrinks with its drawing, so its size on screen is the font size times the drawing's scale.
+      const ctm = svgChild && el.getScreenCTM ? el.getScreenCTM() : null;
+      // Indices and limits in an equation are smaller by design, so an equation is measured at its own size.
+      const math = el.closest('math');
+      const size = math ? parseFloat(getComputedStyle(math).fontSize)
+                        : parseFloat(style.fontSize) * (ctm ? Math.hypot(ctm.a, ctm.b) : 1);
+      if (size && size < MIN_FONT && style.visibility !== 'hidden') {
+        out.small.push(describe(el) + ' at ' + size.toFixed(1) + 'px');
+      }
+    }
+    if (!rect) continue;
+    if (view) {
+      const l = Math.max(rect.left, view.left), r = Math.min(rect.right, view.right);
+      if (r - l < 1) continue;
+      rect = {left: l, right: r, top: rect.top, bottom: rect.bottom, width: r - l, height: rect.height};
+    }
+    if (rect.right > W + 2 || rect.bottom > H + 2 || rect.left < -2 || rect.top < -2) {
+      out.overflow.push(describe(el) + ' reaches ' + Math.round(rect.right) + ' x ' + Math.round(rect.bottom));
+    }
+    items.push({el: el, svg: svgChild, l: rect.left, t: rect.top, r: rect.right, b: rect.bottom,
+                area: rect.width * rect.height});
+  }
+
+  for (let i = 0; i < items.length && out.overlaps.length < 25; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+      const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+      if (w <= 1 || h <= 1) continue;
+      const shared = w * h;
+      if (shared > 40 && shared > 0.15 * Math.min(a.area, b.area)) {
+        out.overlaps.push(describe(a.el) + '  overlaps  ' + describe(b.el));
+        if (out.overlaps.length >= 25) break;
+      }
+    }
+  }
+  return out;
+}
+"""
+
+
+class LayoutChecker:
+    """Opens one browser for a whole run. Use as a context manager."""
+
+    def __init__(self) -> None:
+        self.available = False
+        self.reason = ""
+        self.browser_name = ""
+        self._playwright = None
+        self._browser = None
+        self._page = None
+        self.blocked: list[str] = []
+
+    def __enter__(self) -> "LayoutChecker":
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.reason = "Playwright is not installed"
+            return self
+        try:
+            self._playwright = sync_playwright().start()
+        except Exception as error:  # noqa: BLE001
+            self.reason = f"Playwright could not start: {error}"
+            return self
+        errors = []
+        for channel in ("msedge", "chrome", None):
+            try:
+                if channel:
+                    self._browser = self._playwright.chromium.launch(channel=channel, headless=True)
+                else:
+                    self._browser = self._playwright.chromium.launch(headless=True)
+                self.browser_name = channel or "chromium"
+                break
+            except Exception as error:  # noqa: BLE001
+                errors.append(f"{channel or 'chromium'}: {str(error).splitlines()[0]}")
+        if not self._browser:
+            self.reason = "No browser could be started (" + "; ".join(errors) + ")"
+            self._playwright.stop()
+            self._playwright = None
+            return self
+        context = self._browser.new_context(
+            viewport={"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT},
+            java_script_enabled=True,
+        )
+        context.route("**/*", self._block)
+        self._page = context.new_page()
+        self.available = True
+        return self
+
+    def _block(self, route) -> None:
+        url = route.request.url
+        if url.startswith(("data:", "about:", "blob:")):
+            route.continue_()
+            return
+        self.blocked.append(url[:200])
+        route.abort()
+
+    def __exit__(self, *exc) -> None:
+        try:
+            if self._browser:
+                self._browser.close()
+            if self._playwright:
+                self._playwright.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def measure(self, html: str, min_font_px: int, width: int | None = None, free_height: bool = False,
+                mark: str = "", probe: str = "") -> tuple[dict | None, bytes | None, list[str]]:
+        """Return (measurements, screenshot png, blocked urls).
+
+        The defaults measure a fixed 1280 by 720 slide. A lesson page passes its own
+        `width`, `free_height=True` (the page may be as tall as it likes, only sideways
+        overflow counts) and `mark`, a class set on <html> before measuring so the page
+        can lay out its hidden parts. `probe` is a JavaScript function run on the page as
+        a reader sees it, before `mark` is set. Its result is returned as data["probe"].
+        """
+        if not self.available:
+            return None, None, []
+        self.blocked = []
+        width = width or config.SLIDE_WIDTH
+        self._page.set_viewport_size({"width": width, "height": config.SLIDE_HEIGHT})
+        self._page.set_content(html, wait_until="load", timeout=15000)
+        self._page.wait_for_timeout(120)
+        shot = self._page.screenshot(type="png", full_page=free_height)
+        probed = self._page.evaluate(probe) if probe else None
+        if mark:
+            self._page.evaluate("name => document.documentElement.classList.add(name)", mark)
+        height = 10_000_000 if free_height else config.SLIDE_HEIGHT
+        data = self._page.evaluate(MEASURE_JS, [width, height, min_font_px])
+        data["probe"] = probed
+        return data, shot, list(dict.fromkeys(self.blocked))
+
+
+    def pdf(self, html: str, slide: bool) -> tuple[bytes, dict]:
+        """The page printed to PDF as the browser prints it, and what was on it.
+
+        A template slide prints on one 1280 by 720 page. A lesson prints on A4 pages, using its
+        print styles: every screen and hidden part shown, buttons and sliders hidden, and each
+        chart with its table of numbers. Returns (pdf bytes, {"figures": ids shown, "hidden": ids
+        placed but not shown in print}). Raises RuntimeError when no browser is available.
+        """
+        if not self.available:
+            raise RuntimeError(self.reason or "No browser is available to print the page")
+        self._page.set_viewport_size({"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT})
+        self._page.set_content(html, wait_until="load", timeout=15000)
+        self._page.emulate_media(media="print")
+        try:
+            seen = self._page.evaluate(PRINT_PROBE)
+            if slide:
+                data = self._page.pdf(width=f"{config.SLIDE_WIDTH}px", height=f"{config.SLIDE_HEIGHT}px",
+                                      print_background=True, page_ranges="1")
+            else:
+                data = self._page.pdf(format="A4", print_background=True,
+                                      margin={"top": "12mm", "bottom": "12mm", "left": "12mm", "right": "12mm"})
+        finally:
+            self._page.emulate_media(media="screen")
+        return data, seen
+
+
+PRINT_PROBE = r"""
+() => {
+  const shown = [], hidden = [];
+  for (const el of document.querySelectorAll('[data-figure]')) {
+    const box = el.getBoundingClientRect();
+    (box.width > 1 && box.height > 1 ? shown : hidden).push(el.getAttribute('data-figure'));
+  }
+  return {figures: shown, hidden: hidden};
+}
+"""
+
+
+def check_layout(data: dict | None, blocked: list[str], reason: str = "") -> dict:
+    """Turn raw measurements into a check result."""
+    if data is None:
+        return {
+            "name": "layout", "label": "Layout fits and nothing overlaps", "status": "skipped",
+            "summary": reason or "Browser check not available", "findings": [],
+        }
+    findings: list[dict] = []
+    if data.get("page"):
+        page = data["page"]
+        findings.append({"kind": "overflow",
+                         "detail": f"The page is {page['width']} x {page['height']} pixels and scrolls. "
+                                   f"A slide must fit in {config.SLIDE_WIDTH} x {config.SLIDE_HEIGHT}."})
+    findings += [{"kind": "overflow", "detail": f"Outside the slide: {item}"} for item in data["overflow"][:10]]
+    findings += [{"kind": "overlap", "detail": item} for item in data["overlaps"][:10]]
+    findings += [{"kind": "clipped", "detail": f"Content is cut off or scrolls inside {item}"}
+                 for item in (data["clipped"] + data.get("scrolls", []))[:10]]
+    findings += [{"kind": "small_text", "detail": f"Text too small: {item}"} for item in data["small"][:10]]
+    findings += [{"kind": "external", "detail": f"Tried to load an external file: {url}"} for url in blocked[:10]]
+
+    counts: dict[str, int] = {}
+    for finding in findings:
+        counts[finding["kind"]] = counts.get(finding["kind"], 0) + 1
+    summary = ", ".join(f"{count} {kind.replace('_', ' ')}" for kind, count in counts.items())
+    return {
+        "name": "layout", "label": "Layout fits and nothing overlaps",
+        "status": "fail" if findings else "pass",
+        "summary": summary or "Everything fits inside the slide with no overlaps",
+        "findings": findings,
+    }
+
+
+def has_overflow(check: dict) -> bool:
+    return any(finding["kind"] in ("overflow", "clipped") for finding in check.get("findings", []))

@@ -22,6 +22,8 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
+      # The layout check in the pipeline renders pages in a headless browser.
+      - run: uv run playwright install --with-deps chromium
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy app
@@ -58,7 +60,8 @@ jobs:
     needs: quality
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t slideshift-backend:ci .
+      - run: docker build --target api -t slideshift-backend:ci .
+      - run: docker build --target worker -t slideshift-worker:ci .
       - name: Scan image
         uses: aquasecurity/trivy-action@0.28.0
         with:

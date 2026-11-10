@@ -31,3 +31,16 @@ class UsageKind(StrEnum):
     REPAIR = "repair"
     PATCH = "patch"
     IMAGE = "image"
+
+
+class RunStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class DeckKind(StrEnum):
+    PDF = "pdf"
+    PPTX = "pptx"

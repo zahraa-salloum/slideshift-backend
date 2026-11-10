@@ -50,3 +50,8 @@ class ProjectQuery(ApiModel):
     sort: ProjectSort = "last_edited"
     limit: int = Field(default=12, ge=1, le=100)
     offset: int = Field(default=0, ge=0, le=10_000)
+
+
+class ProjectCreated(OutModel):
+    project: ProjectOut
+    run_id: uuid.UUID

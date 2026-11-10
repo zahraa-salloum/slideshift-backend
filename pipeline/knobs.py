@@ -1,0 +1,574 @@
+"""Every setting the lab exposes, in one list.
+
+The UI builds its form from KNOBS, and the server validates a run request
+against the same list, so a knob is defined exactly once.
+
+type:      number | int | select | bool | text | textarea | multi | json
+optional:  the knob has an on/off switch. When off it is NOT sent to the model
+           at all, so the provider default applies.
+expect:    what to expect from different values, shown under the control.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from . import diagrams, lesson, prompts, tools
+
+COMPONENTS = list(prompts.COMPONENT_DOCS.keys())
+
+KNOBS: list[dict[str, Any]] = [
+    # ------------------------------------------------------------- sampling
+    {
+        "key": "temperature", "group": "Sampling", "label": "Temperature",
+        "type": "number", "min": 0, "max": 2, "step": 0.05, "default": 0.2,
+        "optional": True, "enabled": True,
+        "help": "How much randomness the model uses when picking each next word.",
+        "expect": [
+            ["0", "Most repeatable. Same deck gives nearly the same result each run. Best for faithful conversion."],
+            ["0.2 to 0.5", "Small variation in wording and layout choice. Usually still faithful."],
+            ["0.7 to 1.0", "Noticeably different results between runs. More creative layouts, more risk of added or changed text."],
+            ["above 1.2", "Unstable. Expect broken JSON, invented content and off theme styling."],
+        ],
+        "note": "Newest Claude models (Opus 5.5, Sonnet 5.5, Haiku 5.5) reject this setting. Switch it off for them and use Effort instead.",
+    },
+    {
+        "key": "top_p", "group": "Sampling", "label": "Top p (nucleus sampling)",
+        "type": "number", "min": 0, "max": 1, "step": 0.05, "default": 1.0,
+        "optional": True, "enabled": False,
+        "help": "The model only picks from the most likely words whose probabilities add up to this value.",
+        "expect": [
+            ["1.0", "No restriction. Temperature alone controls randomness."],
+            ["0.8 to 0.95", "Cuts off unlikely words. Fewer odd word choices, still some variety."],
+            ["below 0.5", "Very conservative and repetitive. Similar effect to a low temperature."],
+        ],
+        "note": "Change temperature or top p, not both, or you can not tell which one caused the difference.",
+    },
+    {
+        "key": "top_k", "group": "Sampling", "label": "Top k",
+        "type": "int", "min": 1, "max": 500, "step": 1, "default": 40,
+        "optional": True, "enabled": False,
+        "help": "The model only picks from the k most likely next words. Not every provider supports it.",
+        "expect": [
+            ["1", "Always the single most likely word (greedy). Fully deterministic on most models."],
+            ["20 to 60", "A typical safe range."],
+            ["200 or more", "Almost no restriction."],
+        ],
+        "note": "OpenAI does not accept top k. Cloudflare, Ollama and older Claude models do.",
+    },
+    {
+        "key": "max_tokens", "group": "Sampling", "label": "Max output tokens",
+        "type": "int", "min": 256, "max": 64000, "step": 256, "default": 4096,
+        "help": "Hard limit on the length of one model reply. The model does not know about it and is simply cut off.",
+        "expect": [
+            ["too low", "The reply is cut in the middle. You get broken JSON or half an HTML page, and the slide fails."],
+            ["4096", "Enough for one slide in either output mode."],
+            ["8000 or more", "Needed when several slides are sent per call, or for raw HTML with a lot of styling."],
+        ],
+    },
+    {
+        "key": "seed", "group": "Sampling", "label": "Seed",
+        "type": "int", "min": 0, "max": 2147483647, "step": 1, "default": 42,
+        "optional": True, "enabled": False,
+        "help": "A fixed number that makes the model's random choices repeatable, where the provider supports it.",
+        "expect": [
+            ["off", "Each run uses fresh randomness."],
+            ["same seed", "Same input should give the same output, even at a higher temperature. Good for fair comparisons."],
+            ["different seeds", "Use with repeats to measure how much the result varies."],
+        ],
+        "note": "Claude ignores seeds. The mock model always honours it.",
+    },
+    {
+        "key": "frequency_penalty", "group": "Sampling", "label": "Frequency penalty",
+        "type": "number", "min": -2, "max": 2, "step": 0.1, "default": 0.0,
+        "optional": True, "enabled": False,
+        "help": "Punishes words in proportion to how often they were already used.",
+        "expect": [
+            ["0", "No effect."],
+            ["0.3 to 1.0", "Less repetition. Risky here, because faithful conversion must repeat the slide's own words."],
+            ["negative", "Encourages repetition."],
+        ],
+    },
+    {
+        "key": "presence_penalty", "group": "Sampling", "label": "Presence penalty",
+        "type": "number", "min": -2, "max": 2, "step": 0.1, "default": 0.0,
+        "optional": True, "enabled": False,
+        "help": "Punishes any word that has appeared at all, which pushes the model toward new topics.",
+        "expect": [
+            ["0", "No effect."],
+            ["positive", "More new content. For this project that usually means more added text, so expect the added text check to fail more."],
+        ],
+    },
+    {
+        "key": "effort", "group": "Sampling", "label": "Reasoning effort",
+        "type": "select", "default": "medium",
+        "options": [["low", "low"], ["medium", "medium"], ["high", "high"]],
+        "optional": True, "enabled": False,
+        "help": "How much the model thinks before answering. Only reasoning models use it (Claude, and OpenAI style reasoning models).",
+        "expect": [
+            ["low", "Fastest and cheapest. Fine for simple bullet slides."],
+            ["medium", "A balance. Good default for mixed decks."],
+            ["high", "Slower and more expensive. Helps on dense slides, tables and diagrams."],
+        ],
+    },
+    {
+        "key": "json_mode", "group": "Sampling", "label": "Force JSON reply",
+        "type": "bool", "default": False,
+        "help": "Asks an OpenAI compatible provider to guarantee the reply is valid JSON. Only used in template mode with one slide per call.",
+        "expect": [
+            ["off", "The model is only asked for JSON in the prompt. Weaker models sometimes wrap it in extra text."],
+            ["on", "Fewer broken replies, but some providers and models reject the option."],
+        ],
+    },
+    {
+        "key": "extra_params", "group": "Sampling", "label": "Extra request parameters (JSON)",
+        "type": "json", "default": "{}",
+        "help": "Anything else you want to send to the provider, merged into the request as is. Example: {\"repetition_penalty\": 1.1}",
+        "expect": [
+            ["{}", "Nothing extra is sent."],
+        ],
+    },
+    # ---------------------------------------------------------------- input
+    {
+        "key": "input_mode", "group": "What the model sees", "label": "Slide input",
+        "type": "select", "default": "text",
+        "options": [["text", "Extracted text only"], ["image", "Slide image only"], ["both", "Text and image"],
+                    ["auto", "Auto: the image only where the text is not enough"]],
+        "help": "What is sent to the model for each slide.",
+        "expect": [
+            ["auto", "A fixed rule chooses per slide. Text only, or text with figures: text. No text (a scanned slide): the image. Lines and shapes drawn on the slide (a diagram, or a table drawn with lines): text and image. Most slides cost text price. The summary says which slides got an image."],
+            ["text", "Cheapest and works with every model. The model can not see diagrams, layout or pictures."],
+            ["image", "The model reads the slide like a person would. Needs a vision model. Risk of misread words and numbers."],
+            ["both", "Usually the most accurate. The text keeps wording exact and the image shows structure. Costs the most."],
+        ],
+    },
+    {
+        "key": "image_width", "group": "What the model sees", "label": "Image width (pixels)",
+        "type": "int", "min": 384, "max": 2000, "step": 64, "default": 1024,
+        "help": "Slide images are resized to this width before being sent.",
+        "expect": [
+            ["512", "Cheap and fast. Small text and equations become unreadable."],
+            ["1024", "Good balance for normal slides."],
+            ["1600 or more", "Needed for dense slides and small labels. More tokens and slower."],
+        ],
+    },
+    {
+        "key": "include_notes", "group": "What the model sees", "label": "Include speaker notes",
+        "type": "bool", "default": False,
+        "help": "Send the speaker notes of a PPTX slide along with its text.",
+        "expect": [
+            ["off", "Only what is on the slide is sent."],
+            ["on", "The model has more context, and text from the notes then counts as allowed source text. Notes are also a classic place to hide prompt injection."],
+        ],
+    },
+    {
+        "key": "deck_context", "group": "What the model sees", "label": "Deck context",
+        "type": "select", "default": "none",
+        "options": [["none", "None"], ["outline", "Titles of all slides"],
+                    ["neighbours", "Full text of nearby slides"]],
+        "help": "Whether the model is told what the rest of the deck is about. In lesson mode only when the lesson is split into parts (Slides per lesson part), since one lesson call already sees all selected slides.",
+        "expect": [
+            ["none", "Each slide is converted in isolation. Most predictable."],
+            ["outline", "More consistent layout choices across the deck, slightly more input tokens, and a small risk of text leaking in from other slides."],
+            ["neighbours", "The model sees the text of the slides around this one (set how many below), so terms and layout stay coherent. More input tokens, and the highest risk of text leaking in. A leak fails the text check."],
+        ],
+    },
+    {
+        "key": "context_before", "group": "What the model sees", "label": "Nearby slides before",
+        "type": "int", "min": 0, "max": 5, "step": 1, "default": 1,
+        "help": "With Deck context set to nearby slides: how many slides before the converted one are sent as context. In lesson mode, how many slides before each lesson part.",
+        "expect": [
+            ["0", "Nothing before. Use with slides after to test one side only."],
+            ["1", "The slide just before. Usually enough to keep the thread."],
+            ["3 to 5", "Wider context, many more input tokens, more chances of text leaking in."],
+        ],
+    },
+    {
+        "key": "context_after", "group": "What the model sees", "label": "Nearby slides after",
+        "type": "int", "min": 0, "max": 5, "step": 1, "default": 1,
+        "help": "With Deck context set to nearby slides: how many slides after the converted one are sent as context. In lesson mode, how many slides after each lesson part.",
+        "expect": [
+            ["0", "Nothing after. The model only knows what came before, like a student reading in order."],
+            ["1", "The slide just after. Helps when a topic continues on the next slide."],
+            ["3 to 5", "Wider context, many more input tokens, more chances of text leaking in."],
+        ],
+    },
+    {
+        "key": "slides_per_call", "group": "What the model sees", "label": "Slides per call",
+        "type": "int", "min": 1, "max": 10, "step": 1, "default": 5,
+        "help": "How many slides are sent to the model in one request.",
+        "expect": [
+            ["1", "One slide at a time. Easiest to debug. Most requests."],
+            ["3 to 5", "Fewer requests and more consistent style. Raise max output tokens. Weak models start mixing slides up or skipping one. 5 won the ch01 sweep with Gemini 3.5 Flash Lite: 97% of slides passed against 93% for 1, at lower cost."],
+            ["10", "Whole small deck in one go. Cheapest per slide, highest risk of a cut off or missing slide."],
+        ],
+    },
+    # --------------------------------------------------------------- output
+    {
+        "key": "output_mode", "group": "What the model produces", "label": "Output mode",
+        "type": "select", "default": "template",
+        "options": [["template", "Model fills fixed templates"], ["raw_html", "Model writes raw HTML"],
+                    ["lesson", "Lesson page: model plans, code renders"]],
+        "help": "The most important design choice in the project.",
+        "expect": [
+            ["lesson", "The model reads all the selected slides together and decides how each block of content is best shown (cards, tabs, a timeline and so on). Our code builds one responsive page from that plan, so the structure follows the model's judgment while colors and layout stay fixed. See the Lesson page settings below."],
+            ["template", "The model only returns a small JSON description. Our code builds the HTML, so colors and positions can not drift. Less visual freedom."],
+            ["raw_html", "The model writes the whole page. More freedom, and this is where wrong colors, extra footers and overlaps come from. Use it to measure how bad the problem is."],
+        ],
+    },
+    {
+        "key": "enhancement", "group": "What the model produces", "label": "Enhancement level",
+        "type": "select", "default": "light",
+        "options": [["faithful", "Faithful"], ["light", "Light"], ["rich", "Rich"]],
+        "help": "How far the model may go beyond a plain copy of the slide.",
+        "expect": [
+            ["faithful", "Closest to the original. Almost no interactivity."],
+            ["light", "Step by step reveal for sequences and two columns for comparisons. All text kept."],
+            ["rich", "Quizzes and more interactive layouts. A quiz adds new sentences, so the added text check will flag them for lecturer approval."],
+        ],
+    },
+    {
+        "key": "components", "group": "What the model produces", "label": "Allowed template layouts",
+        "type": "multi", "default": COMPONENTS,
+        "options": [[c, c] for c in COMPONENTS],
+        "help": "Template mode only. The model must pick one of the ticked layouts.",
+        "expect": [
+            ["few", "More uniform deck. Slides that do not fit get forced into the wrong layout."],
+            ["all", "Best fit per slide, less uniform."],
+        ],
+    },
+    {
+        "key": "repeats", "group": "What the model produces", "label": "Repeats per slide",
+        "type": "int", "min": 1, "max": 5, "step": 1, "default": 1,
+        "help": "Generate every slide this many times with the same settings, to measure how stable the result is.",
+        "expect": [
+            ["1", "Normal run."],
+            ["3 to 5", "You get a consistency score per slide. Use it to compare temperatures. Cost multiplies by the same number."],
+        ],
+    },
+    # --------------------------------------------------------------- lesson
+    {
+        "key": "lesson_components", "group": "Lesson page", "label": "Components the model may choose",
+        "type": "multi", "default": lesson.DEFAULT_COMPONENTS,
+        "options": [[name, name.replace("_", " ")] for name in lesson.COMPONENTS],
+        "help": "Lesson mode only. Tick what may appear in the lesson. The model picks, for each block of content, the ticked component that fits it best and gives its reason.",
+        "expect": [
+            ["few", "A plainer, more uniform page. Content that fits none of them is forced into the closest one."],
+            ["all", "The model has the most freedom to match each block to a fitting visual."],
+            ["quiz ticked", "A self test is added. Its questions are new text, labelled AI added and listed for approval."],
+        ],
+    },
+    {
+        "key": "ai_explanations", "group": "Lesson page", "label": "Allow AI written explanations",
+        "type": "bool", "default": False,
+        "help": "Lesson mode only. Lets the model write one sentence definitions on the back of flip cards and short notes under a section. They are labelled AI added on the page and listed for lecturer approval.",
+        "expect": [
+            ["off", "Every sentence of content comes from the slides. Flip cards are only usable when the slide itself gives the definitions."],
+            ["on", "Richer study material. New sentences appear that the lecturer did not write, so they must be reviewed."],
+        ],
+    },
+    {
+        "key": "lesson_layout", "group": "Lesson page", "label": "Page style",
+        "type": "select", "default": "scroll",
+        "options": [["scroll", "One scrolling page"], ["slides", "Slides, one screen at a time"]],
+        "help": "Lesson mode only. How the finished HTML is read.",
+        "expect": [
+            ["scroll", "One long page that the reader scrolls, like an article. Good on phones and for reading at home."],
+            ["slides", "One screen at a time, like a presentation. The Space bar, the arrow keys, a swipe or the Previous and Next buttons move between screens. The layout check also reports any screen that is too tall to fit."],
+        ],
+        "note": "In the lab preview, click inside the page first so it receives the keys. Space on a focused button presses that button, so use the arrow keys after clicking a card.",
+    },
+    {
+        "key": "lesson_structure", "group": "Lesson page", "label": "Slide structure",
+        "type": "select", "default": "free",
+        "options": [["free", "AI may regroup the slides into screens"], ["keep", "Keep the original slides"]],
+        "help": "Lesson mode only. Whether the lesson follows the original slide by slide.",
+        "expect": [
+            ["free", "The model groups content as it sees fit. One slide may become several screens and several slides may become one, so the number of screens can differ from the original. The wording still has to come from the slides, as in keep."],
+            ["keep", "The same number of slides as the original, in the same order, each with only its own content. The model still picks the best component inside each slide. Two extra checks enforce it: Original slides kept, and text compared slide by slide."],
+        ],
+        "note": "With kept slides shown as slides there is no separate title screen, so the count matches the original exactly.",
+    },
+    {
+        "key": "lesson_part_size", "group": "Lesson page", "label": "Slides per lesson part",
+        "type": "int", "min": 0, "max": 40, "step": 1, "default": 20,
+        "help": "Lesson mode only. Splits a long selection into parts of this many slides. Each part is its own planning call with its own checks and repair, then code joins the parts into one page and checks the whole page again. With Deck context set to nearby slides, each part also sees the slides around it, for context only.",
+        "expect": [
+            ["0", "All selected slides in one call, as before. Fine for a short selection. A full lecture risks a cut off reply, skipped slides and a very heavy input."],
+            ["5 to 10", "Many small calls. Each part is reliable, but the lesson is planned in small pieces and the joins between parts are weaker."],
+            ["15 to 20", "The sweet spot for a full lecture. 20 won the ch01 sweep (70 slides, Gemini 3.5 Flash Lite): 0 was cut off and rendered nothing, 10 scored 0.48 and 20 scored 0.67. A selection of 20 slides or fewer is still one call."],
+            ["30 or more", "Close to one call, with the same risk of a cut off reply and skipped slides."],
+        ],
+    },
+    {
+        "key": "lesson_part_split", "group": "Lesson page", "label": "How lesson parts are cut",
+        "type": "select", "default": "count",
+        "options": [["count", "A fixed number of slides"], ["topic", "Where the slide title changes"]],
+        "help": "Lesson mode, with Slides per lesson part above 0. Where one part ends and the next begins.",
+        "expect": [
+            ["count", "Every part has the same number of slides, the last one may be shorter. Predictable and easy to compare."],
+            ["topic", "Slides that share a title (such as \"Sorting\" and \"Sorting (cont.)\") stay in one part, and a part never goes over the size above. Parts follow the lecture more naturally but their size varies."],
+        ],
+    },
+    {
+        "key": "lesson_repair_input", "group": "Lesson page", "label": "What a lesson repair sees",
+        "type": "select", "default": "full",
+        "options": [["full", "All slides and the whole plan"], ["focused", "Only the failing sections and their slides"]],
+        "help": "Lesson mode only. What is sent to the model when a lesson fails its checks. Either way the model returns only the sections it changes.",
+        "expect": [
+            ["full", "As before: every source slide and the plan up to 20000 characters. In a long plan a failing section can fall past that cut, and the model is then asked to fix a section it can not see. The run records when that happens."],
+            ["focused", "The failing sections in full, only the slides they come from or that the findings name, and one line per other section so the model keeps the structure. Much smaller input on a long lesson. When the findings name no section or slide (a wrong color, for example) the full input is used."],
+        ],
+    },
+    # -------------------------------------------------------------- figures
+    {
+        "key": "figure_mode", "group": "Figures", "label": "Figures on the page",
+        "type": "select", "default": "keep",
+        "options": [["keep", "Keep the original pictures"], ["rebuild", "Rebuild as diagrams where possible"]],
+        "help": "What happens to the pictures, charts and diagrams cropped from the slides. Template and lesson modes only.",
+        "expect": [
+            ["keep", "Every figure is shown as the picture from the slide, exactly as before. No extra model calls."],
+            ["rebuild", "Each figure is sent on its own to the model, which says what it shows. Charts, equations, flows and function plots are drawn again by code, interactive and in the theme colors. One extra call per figure (cached, so a rerun is free). Any figure that fails a check keeps its picture, and the reason is listed."],
+        ],
+        "note": "The model must accept images. The figure is the only picture sent, with the slide title.",
+    },
+    {
+        "key": "diagram_kinds", "group": "Figures", "label": "Diagram types to rebuild",
+        "type": "multi", "default": list(diagrams.KINDS),
+        "options": [[kind, diagrams.KIND_NAMES[kind]] for kind in diagrams.KINDS],
+        "help": "The kinds of diagram the model may choose. Anything else keeps its picture.",
+        "expect": [
+            ["all", "The model picks the kind that fits each figure."],
+            ["fewer", "Fewer rebuilt figures, and fewer ways to go wrong. Useful to test one kind at a time."],
+        ],
+    },
+    {
+        "key": "unverified_diagrams", "group": "Figures", "label": "Diagrams that can not be verified",
+        "type": "select", "default": "show",
+        "options": [["show", "Show them, with a warning"], ["fallback", "Keep the original picture"]],
+        "help": "Labels are checked against the text inside the figure. A figure that is a pure picture has no such text, so what the model read can not be checked.",
+        "expect": [
+            ["show", "More figures rebuilt. The diagrams check warns for each one, so a person can compare it with the original."],
+            ["fallback", "Only diagrams whose labels were verified are shown. On decks made of screenshots, most figures stay pictures."],
+        ],
+    },
+    {
+        "key": "show_original", "group": "Figures", "label": "Show original button",
+        "type": "bool", "default": True,
+        "help": "Adds a button under each rebuilt diagram that shows the original picture.",
+        "expect": [
+            ["on", "Readers can compare the diagram with the slide. The page is larger, since the picture is inside it."],
+            ["off", "Smaller page, but nobody can see what the diagram was rebuilt from."],
+        ],
+    },
+    # ---------------------------------------------------------------- tools
+    {
+        "key": "use_tools", "group": "Tools", "label": "Use tools",
+        "type": "bool", "default": False,
+        "help": "Template and lesson modes. Lets the model call the tools ticked below before it answers, in the first call and in every repair. The tools only read the slides or run our checks. The model still returns the same JSON and code still builds the page. Raw HTML mode never gets tools, since it is the baseline. Works with OpenAI compatible providers (Gemini among them) and the mock model.",
+        "expect": [
+            ["off", "One request per call, as before. The baseline for the comparison."],
+            ["on", "Each call becomes a short conversation: the model asks for a tool, gets the result and asks again. More requests, tokens and time per call. Worth it only if pass rate goes up or repairs go down. Replies are not streamed, so first token time is not measured."],
+        ],
+    },
+    {
+        "key": "tools", "group": "Tools", "label": "Tools the model may call",
+        "type": "multi", "default": list(tools.NAMES),
+        "options": [[name, tools.LABELS[name]] for name in tools.NAMES],
+        "help": "With Use tools on. Untick a tool to measure the run without it. An unticked tool is never offered to the model.",
+        "expect": [
+            ["check_output", "The model checks its own draft with our checks before it answers. Expect fewer repair loops, and more tokens per call."],
+            ["find_text", "The model looks up the exact wording on the slides. Expect fewer added text and footer text failures."],
+            ["read_figure", "The text inside a figure. With figure mode rebuild, figures are no longer all read up front: only the ones the model asks for are read and drawn again, the others stay pictures. Fewer figure reading calls, and a choice made by the model."],
+            ["get_slide", "The text of one slide again. Mostly useful on long selections, where the slide is far back in the prompt."],
+        ],
+    },
+    {
+        "key": "max_tool_calls", "group": "Tools", "label": "Max tool calls per model call",
+        "type": "int", "min": 1, "max": 20, "step": 1, "default": 6,
+        "help": "With Use tools on. How many tool calls one generate or repair call may make. After that the model is told to answer and can call no more.",
+        "expect": [
+            ["1 to 2", "Cheap. The model can check once and has no second try."],
+            ["6", "Room to look up a few phrases and check the draft twice."],
+            ["15 or more", "A model that keeps calling tools can make a call slow and costly. The run records every tool call, so you can see if that happens."],
+        ],
+    },
+    # --------------------------------------------------------------- checks
+    {
+        "key": "auto_fit", "group": "Checks and repair", "label": "Automatic fit (no model call)",
+        "type": "bool", "default": True,
+        "help": "When content runs outside the slide, our code shrinks the text before asking the model for anything. Template mode, and lesson pages in slides style, where a screen up to 15% too tall is shrunk to fit. Text never goes below the smallest allowed size.",
+        "expect": [
+            ["on", "Most overflow problems are fixed for free and deterministically."],
+            ["off", "Every overflow goes to the repair loop, or stays as a failure."],
+        ],
+    },
+    {
+        "key": "auto_nest", "group": "Checks and repair", "label": "Automatic bullet structure (no model call)",
+        "type": "bool", "default": True,
+        "help": "Template mode only. Our code gives the items the bullet structure read from the original slide: a sub-bullet shown as a main bullet is moved back under its bullet, and a plain line shown with a bullet loses it.",
+        "expect": [
+            ["on", "Sub-bullets and plain lines are fixed for free and deterministically. The steps line shows when it happened."],
+            ["off", "You see how well the model keeps the structure on its own. Mistakes go to the repair loop, or stay as a failure."],
+        ],
+    },
+    {
+        "key": "repair_loops", "group": "Checks and repair", "label": "Repair loops",
+        "type": "int", "min": 0, "max": 3, "step": 1, "default": 1,
+        "help": "How many times the failed checks are sent back to the model for a corrected version.",
+        "expect": [
+            ["0", "You see the raw first attempt. Best for measuring the model itself."],
+            ["1", "Fixes most simple failures. One extra call for each failed slide."],
+            ["2 to 3", "Small extra gain. If a slide still fails after two repairs it normally needs a human."],
+        ],
+    },
+    {
+        "key": "color_tolerance", "group": "Checks and repair", "label": "Color tolerance",
+        "type": "int", "min": 0, "max": 60, "step": 1, "default": 6,
+        "help": "How far a color may be from a theme color and still count as the same. Measured per red, green and blue channel on a 0 to 255 scale.",
+        "expect": [
+            ["0", "Exact match only. Strictest. This is what a brand color really needs."],
+            ["6", "Allows tiny rounding differences."],
+            ["30 or more", "A visibly different red would pass. Too loose for brand colors."],
+        ],
+    },
+    {
+        "key": "allow_neutrals", "group": "Checks and repair", "label": "Allow white, black and grays",
+        "type": "bool", "default": False,
+        "help": "Whether neutral colors that are not in the theme are accepted.",
+        "expect": [
+            ["off", "Only the four theme colors are allowed anywhere."],
+            ["on", "Pure grays, white and black pass. Useful for raw HTML, where models like gray borders."],
+        ],
+    },
+    {
+        "key": "text_match", "group": "Checks and repair", "label": "Text match strictness",
+        "type": "number", "min": 0.5, "max": 1, "step": 0.05, "default": 0.85,
+        "help": "Share of the words in a piece of output text that must exist in the source slide. Also the share of source words that must survive.",
+        "expect": [
+            ["1.0", "Every word must come from the source. Small rewording fails."],
+            ["0.85", "Allows a joining word or two. Catches real additions such as a new footer."],
+            ["0.6", "Loose. Paraphrased or partly invented sentences pass."],
+        ],
+    },
+    {
+        "key": "ui_text", "group": "Checks and repair", "label": "Allowed interface words",
+        "type": "text", "default": "Next, Back, Show answer, Answer, Reset",
+        "help": "Button labels that are allowed even though they are not on the original slide. Separate with commas.",
+        "expect": [
+            ["short list", "Anything else the model writes on a button is flagged as added text."],
+        ],
+    },
+    {
+        "key": "min_font_px", "group": "Checks and repair", "label": "Smallest allowed text (pixels)",
+        "type": "int", "min": 8, "max": 28, "step": 1, "default": 14,
+        "help": "Text smaller than this on the 1280 by 720 slide is reported as hard to read. It also limits how far automatic fit may shrink text.",
+        "expect": [
+            ["10", "Lets very dense slides pass. Unreadable when projected."],
+            ["14", "A reasonable lower limit."],
+            ["18 or more", "Strict. Dense slides will fail and should be split."],
+        ],
+    },
+    # -------------------------------------------------------------- prompts
+    {
+        "key": "instruction_style", "group": "Prompts", "label": "Instruction style",
+        "type": "select", "default": "positive",
+        "options": [["negative", "Original (\"do not\" rules)"], ["positive", "Positive (what to do instead)"]],
+        "help": "How the built in rules are worded. Lecture C4 says a \"do not X\" rule makes the model focus on X, so the positive style says what to do instead. It changes every system prompt left at its default, the reading notes, the enhancement text and the figure reading prompt. A system prompt you edited below is sent as written.",
+        "expect": [
+            ["original", "The prompts the runs before 27 October 2026 used. Use it as the baseline."],
+            ["positive", "The default. Same rules, said as what to do. Compare format, added text and footer failures with the original on the same decks and seeds."],
+        ],
+        "note": "The prompt boxes below show the positive text. With the original style the original version is sent in their place while they are unchanged.",
+    },
+    {
+        "key": "system_template", "group": "Prompts", "label": "System prompt (template mode)",
+        "type": "textarea", "default": prompts.SYSTEM_TEMPLATE_POSITIVE,
+        "help": "The standing instructions when the model fills templates. Placeholders: {components} {enhancement} {theme}",
+        "expect": [],
+    },
+    {
+        "key": "system_raw", "group": "Prompts", "label": "System prompt (raw HTML mode)",
+        "type": "textarea", "default": prompts.SYSTEM_RAW_POSITIVE,
+        "help": "The standing instructions when the model writes HTML itself. Placeholders: {theme} {enhancement}",
+        "expect": [],
+    },
+    {
+        "key": "system_lesson", "group": "Prompts", "label": "System prompt (lesson mode)",
+        "type": "textarea", "default": lesson.SYSTEM_LESSON_POSITIVE,
+        "help": "The standing instructions for the lesson planner. Placeholders: {components} {explanations}",
+        "expect": [],
+    },
+    {
+        "key": "user_prompt", "group": "Prompts", "label": "User prompt",
+        "type": "textarea", "default": prompts.USER_PROMPT,
+        "help": "The message that carries the slides. Placeholders: {outline} {count} {slides}",
+        "expect": [],
+    },
+    {
+        "key": "repair_prompt", "group": "Prompts", "label": "Repair prompt",
+        "type": "textarea", "default": prompts.REPAIR_PROMPT,
+        "help": "Sent when checks fail. Placeholders: {number} {findings} {slides} {previous}",
+        "expect": [],
+    },
+]
+
+KNOB_INDEX = {knob["key"]: knob for knob in KNOBS}
+
+
+def defaults() -> dict[str, Any]:
+    values: dict[str, Any] = {}
+    for knob in KNOBS:
+        if knob.get("optional") and not knob.get("enabled", False):
+            values[knob["key"]] = None
+        else:
+            values[knob["key"]] = knob["default"]
+    return values
+
+
+def validate(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Coerce and bound incoming knob values. Unknown keys are dropped.
+
+    A value of None on an optional knob means "do not send it".
+    Raises ValueError with a readable message on bad input.
+    """
+    raw = raw or {}
+    values = defaults()
+    for key, value in raw.items():
+        knob = KNOB_INDEX.get(key)
+        if knob is None:
+            continue
+        if value is None:
+            if knob.get("optional"):
+                values[key] = None
+            continue
+        kind = knob["type"]
+        try:
+            if kind in ("number", "int"):
+                number = float(value)
+                number = max(knob["min"], min(knob["max"], number))
+                values[key] = int(round(number)) if kind == "int" else number
+            elif kind == "bool":
+                values[key] = bool(value)
+            elif kind == "select":
+                allowed = [option[0] for option in knob["options"]]
+                if value not in allowed:
+                    raise ValueError(f"must be one of {allowed}")
+                values[key] = value
+            elif kind == "multi":
+                allowed = [option[0] for option in knob["options"]]
+                chosen = [item for item in value if item in allowed]
+                if not chosen:
+                    raise ValueError("pick at least one")
+                values[key] = chosen
+            elif kind == "json":
+                text = str(value).strip() or "{}"
+                parsed = json.loads(text)
+                if not isinstance(parsed, dict):
+                    raise ValueError("must be a JSON object such as {}")
+                values[key] = text
+            else:
+                values[key] = str(value)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"Setting '{knob['label']}': {error}") from error
+    return values

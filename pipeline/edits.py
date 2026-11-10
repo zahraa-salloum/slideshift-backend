@@ -1,0 +1,504 @@
+"""Editing a result after its run: the lecturer deletes a section or a slide, edits the numbers of a
+chart, asks an image model for a new picture of a figure, and chooses what each figure shows: the
+original picture, the rebuilt diagram or one of the new pictures. A change made through a prompt
+(patches.py) is accepted into the same list, as the sections or slide spec the model returned.
+
+An edit never touches the HTML. It changes the saved plan (lesson mode) or the list of slides
+(template mode), then code builds the page again and runs every check again, with no model call.
+Each edit is kept as an action in run["edits"], and a page is always built from the result's
+original plan with every action applied in order, so undo is the same list without its last action.
+
+The run's summary is not changed by an edit: it stays the evidence for what the model did. Each
+edited result keeps its first version in "original" and is marked "edited".
+"""
+from __future__ import annotations
+
+import base64
+import json
+import math
+import re
+import shutil
+import uuid
+from datetime import datetime
+from typing import Callable
+
+from pydantic import ValidationError
+
+from . import config, diagram_render, diagrams, figures as figure_tools, images, lesson, pipeline
+from .llm import LLMError
+from .checks import LayoutChecker
+from .checks.lesson_text import Source
+from .schemas import SlideIR, Theme
+
+ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image")
+FIGURE_ACTIONS = ("figure", "figure_data", "figure_image")      # they change a figure, not the plan or slide list
+FIGURE_CHOICES = ("original", "generated", "image")     # generated is the rebuilt diagram, image a new picture
+IMAGES_DIR = "images"                                   # new pictures, in the run folder
+IMAGE_NAME = re.compile(r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
+IMAGE_KINDS = ("flow",)         # rebuilt kinds that may also get a new picture; any picture may
+CHART_KINDS = ("line_chart", "bar_chart")
+MAX_VALUE = 1e12                # a typed number larger than this is a mistake, not a chart value
+# The parts of a result that an edit replaces, saved once in "original" before the first edit.
+KEPT = ("status", "spec", "checks", "has_html", "has_screenshot", "scale", "text")
+
+
+class EditError(ValueError):
+    """An edit that can not be made: a wrong target, or a run that is still going."""
+
+
+# ------------------------------------------------------------- lesson mode
+def section_texts(section: dict) -> list[str]:
+    """Every piece of text a section shows, for telling which slide text went with it."""
+    texts = [section.get(key) or "" for key in ("heading", "text", "note", "attribution")]
+    for item in section.get("items") or []:
+        texts += [item.get("title") or "", item.get("text") or "", item.get("detail") or "", *(item.get("sub") or [])]
+    for group in section.get("groups") or []:
+        texts += [group.get("label") or "", *(group.get("items") or [])]
+    texts += [*(section.get("headers") or []), *(cell for row in section.get("rows") or [] for cell in row)]
+    for question in section.get("questions") or []:
+        texts += [question.get("question") or "", *(question.get("options") or []), question.get("explanation") or ""]
+    return [text for text in texts if str(text).strip()]
+
+
+def slide_of(sections: list[dict], numbers: list[int]) -> list[int | None]:
+    """The slide each section is shown with, as lesson_render.group_by_slide decides: the first of its
+    source slides that is in `numbers`, or the slide of the section above."""
+    owners: list[int | None] = []
+    current = numbers[0] if numbers else None
+    for section in sections:
+        own = next((number for number in section.get("source_slides") or [] if number in numbers), None)
+        current = own if own is not None else current
+        owners.append(current)
+    return owners
+
+
+def _without(slide: SlideIR, gone) -> SlideIR:
+    """The slide without the text `gone(text)` says the lecturer deleted, so the checks no longer
+    ask for it. The rest of the slide is unchanged."""
+    elements = []
+    for element in slide.elements:
+        if element.paragraphs:
+            kept = [paragraph for paragraph in element.paragraphs if not gone(paragraph.text)]
+            if kept:
+                elements.append(element.model_copy(update={
+                    "paragraphs": kept, "text": "\n".join(paragraph.text for paragraph in kept)}))
+        elif element.kind == "table":
+            rows = [row for row in element.text.splitlines() if row.strip() and not gone(row)]
+            if rows:
+                elements.append(element.model_copy(update={"text": "\n".join(rows)}))
+        elif element.kind == "notes" or not gone(element.text):
+            elements.append(element)
+    return slide.model_copy(update={"elements": elements})
+
+
+def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictness: float
+                 ) -> tuple[dict, list[SlideIR], list[str]]:
+    """(plan, slides to check against, notes) after `actions`, in order, on the original `spec`.
+
+    delete_section removes one section by id. delete_slide removes every section shown with that
+    slide, takes the slide out of the lesson and out of every other section's source slides.
+    Slide text that only a deleted section showed is taken out of the slides the checks compare
+    against, since the lecturer chose to remove it. Text a remaining section still shows stays.
+    """
+    sections = lesson.with_ids(list(spec.get("sections") or []))
+    numbers = [slide.number for slide in slides]
+    removed: list[dict] = []
+    dropped: set[int] = set()
+    notes: list[str] = []
+    for action in actions:
+        if action["action"] == "delete_section":
+            index = next((i for i, section in enumerate(sections) if section["id"] == action["section"]), None)
+            if index is None:
+                raise EditError(f"The lesson has no section {action['section']}.")
+            removed.append(sections.pop(index))
+            notes.append(f"Section {action['section']} deleted.")
+        elif action["action"] == "delete_slide":
+            number = action["slide"]
+            shown = [n for n in numbers if n not in dropped]
+            if number not in shown:
+                raise EditError(f"Slide {number} is not in this lesson.")
+            owners = slide_of(sections, shown)
+            removed += [section for section, owner in zip(sections, owners) if owner == number]
+            sections = [{**section, "source_slides": [n for n in section.get("source_slides") or [] if n != number]}
+                        for section, owner in zip(sections, owners) if owner != number]
+            dropped.add(number)
+            notes.append(f"Slide {number} deleted.")
+        elif action["action"] == "patch":
+            targets = action["sections"]
+            if not targets or any(all(s["id"] != target for s in sections) for target in targets):
+                raise EditError("A change made through a prompt names a section the lesson no longer has.")
+            first = next(i for i, section in enumerate(sections) if section["id"] in targets)
+            others = [section for section in sections if section["id"] not in targets]
+            before = sum(1 for section in sections[:first] if section["id"] not in targets)
+            sections = lesson.with_ids(others[:before] + list(action["replacement"]) + others[before:])
+            where = f"slide {action['slide']}" if "slide" in action else f"section {action.get('section')}"
+            notes.append(f"The sections of {where} changed through a prompt: {action['prompt']}")
+        elif action["action"] not in FIGURE_ACTIONS:
+            raise EditError(f"Unknown edit {action['action']}.")
+    if not sections:
+        raise EditError("This would delete every section of the lesson.")
+    # A slide whose sections were all deleted leaves the lesson too.
+    named = {number for section in sections for number in section.get("source_slides") or []}
+    dropped |= {number for section in removed for number in section.get("source_slides") or []} - named
+    remaining = Source([text for section in sections for text in section_texts(section)], strictness)
+    deleted = Source([text for section in removed for text in section_texts(section)], strictness)
+
+    def gone(text: str) -> bool:
+        return bool(text.strip()) and deleted.covers(text) and not remaining.covers(text)
+
+    kept = [_without(slide, gone) if removed else slide for slide in slides if slide.number not in dropped]
+    return {**spec, "sections": sections}, kept, notes
+
+
+# ----------------------------------------------------------------- figures
+def chart_values(spec: dict, values: list) -> dict:
+    """The chart `spec` with new numbers, one list per series, checked as a model reply would be.
+    Only the numbers change: the categories, the series names and the kind stay as they were read."""
+    if spec.get("kind") not in CHART_KINDS:
+        raise EditError("Only the numbers of a line or bar chart can be edited.")
+    series = spec.get("series") or []
+    if not isinstance(values, list) or len(values) != len(series):
+        raise EditError(f"Give one list of numbers for each of the {len(series)} series.")
+    rows = []
+    for own, given in zip(series, values):
+        if not isinstance(given, list) or len(given) != len(spec.get("categories") or []):
+            raise EditError(f"Series '{own.get('name', '')}' needs one value for each of the "
+                            f"{len(spec.get('categories') or [])} categories.")
+        clean = []
+        for value in given:
+            if value is None or value == "":
+                clean.append(None)
+                continue
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                raise EditError(f'"{str(value)[:20]}" is not a number.') from None
+            if not math.isfinite(number) or abs(number) > MAX_VALUE:
+                raise EditError(f"{str(value)[:20]} is not a number a chart can show.")
+            clean.append(number)
+        rows.append({**own, "values": clean})
+    edited = {**spec, "series": rows}
+    try:
+        chart = diagrams._ADAPTER.validate_python(edited)
+    except ValidationError as error:
+        raise EditError(f"The chart is not valid: {error.errors()[0]['msg']}.") from None
+    if chart.problems():
+        raise EditError("The chart is not valid: " + "; ".join(chart.problems()) + ".")
+    return chart.model_dump(by_alias=True)
+
+
+def can_have_image(figure: dict) -> bool:
+    """A new picture is offered for a figure shown as a picture (never rebuilt, kept by the model, or put
+    back after a problem) and for a rebuilt flow diagram. Charts, equations and plots are drawn by code
+    from what the model read, which a new picture could only make less exact."""
+    record = figure.get("record") or {}
+    return not figure.get("diagram") or record.get("kind") in IMAGE_KINDS
+
+
+def figure_choices(sources: dict[str, dict], actions: list[dict], show_original: bool = True,
+                   load_image: Callable[[str], bytes] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
+    """(sources, notes) with the lecturer's edits to each figure. A note is (figure id, text).
+
+    figure_data gives a chart new numbers: the diagram is drawn again from the edited spec, and its
+    record says the numbers are the lecturer's, since they can no longer be checked against the picture.
+    For the choice, the last one counts. "original" shows the picture from the slide in place of the
+    rebuilt diagram, and its record says so, so the diagrams check does not warn about a picture the
+    lecturer chose. "generated" shows the diagram again. Only a figure that was rebuilt has both.
+    "image" shows one of the new pictures made for that figure (figure_image), marked as AI generated,
+    and its record says so, so the diagrams check warns that nothing checked what it shows."""
+    updated = dict(sources)
+    notes = []
+    for action in actions:
+        if action["action"] != "figure_data":
+            continue
+        figure = updated.get(action["figure"])
+        if not figure or not figure.get("diagram") or not figure.get("record", {}).get("spec"):
+            raise EditError(f"Figure {action['figure']} was not rebuilt as a chart, so it has no numbers to edit.")
+        spec = chart_values(figure["record"]["spec"], action["values"])
+        drawn = diagrams._ADAPTER.validate_python(spec)
+        try:
+            diagram = diagram_render.render(drawn, action["figure"], figure, show_original)
+        except diagram_render.DiagramError as error:
+            raise EditError(f"The chart can not be drawn with these numbers: {error}") from None
+        updated[action["figure"]] = {**figure, "diagram": diagram, "fits_slide": diagram_render.fits_fixed_slide(drawn),
+                                     "record": {**figure["record"], "spec": spec, "labels": "edited"}}
+        notes.append((action["figure"], f"Figure {action['figure']}: numbers edited by the lecturer."))
+    made = {action["image"]: action for action in actions if action["action"] == "figure_image"}
+    chosen = {action["figure"]: action for action in actions if action["action"] == "figure"}
+    for figure_id, action in chosen.items():
+        choice = action["choice"]
+        figure = updated.get(figure_id)
+        if choice == "image":
+            image = made.get(action.get("image") or "")
+            if not figure or not image or image["figure"] != figure_id or load_image is None:
+                raise EditError(f"There is no such new picture for figure {figure_id}.")
+            png, width, height = images.clean_picture(load_image(image["image"]))
+            record = {"figure": figure_id, "slide": 0, "kind": "", "labels": "", **(figure.get("record") or {}),
+                      "status": "image", "image_model": image["model"],
+                      "reason": f"the lecturer chose a new picture made by {image['model']}"}
+            updated[figure_id] = {**{key: value for key, value in figure.items() if key != "diagram"},
+                                  "src": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
+                                  "width": width, "height": height, "ai_image": True, "record": record}
+            notes.append((figure_id, f"Figure {figure_id} shown as a new picture made by {image['model']} "
+                                     "(AI generated, not checked)."))
+            continue
+        if figure and choice == "original" and not figure.get("diagram"):    # back from a new picture
+            notes.append((figure_id, f"Figure {figure_id} shown as the original picture."))
+            continue
+        if not figure or not figure.get("diagram"):
+            raise EditError(f"Figure {figure_id} was not rebuilt as a diagram, so it only has its picture.")
+        if choice == "original":
+            record = {**figure["record"], "status": "kept", "reason": "the lecturer kept the original picture"}
+            updated[figure_id] = {**{key: value for key, value in figure.items() if key != "diagram"},
+                                  "record": record}
+            notes.append((figure_id, f"Figure {figure_id} shown as the original picture."))
+        else:
+            notes.append((figure_id, f"Figure {figure_id} shown as the rebuilt diagram."))
+    return updated, notes
+
+
+# ----------------------------------------------------------- template mode
+def template_numbers(deck_slides: list[SlideIR], deleted: set[int]) -> tuple[dict[int, int], int]:
+    """({deck slide number: number shown in the footer}, total) once `deleted` are gone. The numbers
+    stay those of the deck, closed up over the deleted slides, so "3 / 20" means the same as before."""
+    left = [slide.number for slide in deck_slides if slide.number not in deleted]
+    return {number: position for position, number in enumerate(left, start=1)}, len(left)
+
+
+def template_spec(entry: dict, actions: list[dict]) -> dict | None:
+    """A template slide's spec: the last change accepted through a prompt, or what the model made."""
+    patched = [action["spec"] for action in actions if action["action"] == "patch" and action.get("slide") == entry["slide"]]
+    return patched[-1] if patched else (entry.get("original") or entry).get("spec")
+
+
+def image_loader(run: dict) -> Callable[[str], bytes]:
+    folder = pipeline._run_dir(run["id"]) / IMAGES_DIR
+    return lambda name: (folder / name).read_bytes()
+
+
+# --------------------------------------------------------------- the edits
+def _context(run: dict) -> tuple:
+    deck = pipeline.load_deck(run["deck_id"])
+    slides = [slide for slide in deck.slides if slide.number in run["slides"]]
+    sources = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
+    if run.get("diagrams"):
+        sources = diagrams.restore(sources, run["diagrams"], run["knobs"])
+    return deck, slides, Theme(**run["theme"]), sources
+
+
+def _snapshot(run: dict, entry: dict) -> None:
+    """Saves a result's first version once, before it is built again."""
+    if "original" in entry:
+        return
+    entry["original"] = {key: entry.get(key) for key in KEPT}
+    folder = pipeline._run_dir(run["id"])
+    name = f"s{entry['slide']}_r{entry['repeat']}"
+    for suffix in (".html", ".png"):
+        if (folder / f"{name}{suffix}").exists():
+            shutil.copyfile(folder / f"{name}{suffix}", folder / f"{name}.original{suffix}")
+
+
+def _restore(run: dict, entry: dict) -> None:
+    """Puts a result back as the model left it, when no edit applies to it any more."""
+    if "original" not in entry:
+        return
+    folder = pipeline._run_dir(run["id"])
+    name = f"s{entry['slide']}_r{entry['repeat']}"
+    for suffix in (".html", ".png"):
+        if (folder / f"{name}.original{suffix}").exists():
+            shutil.copyfile(folder / f"{name}.original{suffix}", folder / f"{name}{suffix}")
+    entry.update(entry.pop("original"))
+    entry.pop("edit_notes", None)
+    entry["edited"] = False
+    entry["deleted"] = False
+
+
+def _store(run: dict, entry: dict, outcome: dict, notes: list[str]) -> None:
+    folder = pipeline._run_dir(run["id"])
+    name = f"s{entry['slide']}_r{entry['repeat']}"
+    if outcome.get("html"):
+        (folder / f"{name}.html").write_text(outcome["html"], encoding="utf-8")
+    if outcome.get("screenshot"):
+        (folder / f"{name}.png").write_bytes(outcome["screenshot"])
+    checks = outcome["checks"]
+    entry.update(status="fail" if pipeline.fail_count(checks) else "pass", spec=outcome.get("spec"), checks=checks,
+                 has_html=bool(outcome.get("html")), has_screenshot=bool(outcome.get("screenshot")),
+                 scale=outcome.get("scale", 1.0),
+                 text=pipeline.visible_text(outcome["html"]) if outcome.get("html") else "",
+                 edited=True, deleted=False, edit_notes=notes)
+
+
+def _apply_lesson(run: dict, entry: dict, actions: list[dict], slides: list[SlideIR], theme: Theme,
+                  sources: dict, browser: LayoutChecker, figure_notes: list[tuple[str, str]]) -> None:
+    if not actions:
+        _restore(run, entry)
+        return
+    original = (entry.get("original") or entry).get("spec")
+    if not original:
+        raise EditError("This result has no plan to edit, since the model reply could not be read.")
+    knobs = run["knobs"]
+    spec, kept, notes = lesson_state(original, slides, actions, knobs["text_match"])
+    _snapshot(run, entry)
+    outcome = lesson.evaluate(json.dumps(spec, ensure_ascii=False), kept, theme, knobs, browser, False, sources)
+    _store(run, entry, outcome, notes + [note for _, note in figure_notes])
+
+
+def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, slides: list[SlideIR], theme: Theme,
+                    sources: dict, browser: LayoutChecker, figure_notes: list[tuple[str, str]]) -> None:
+    deleted = set()
+    for action in actions:
+        if action["action"] in FIGURE_ACTIONS:
+            continue
+        if action["action"] == "patch":
+            if all(entry["slide"] != action["slide"] for entry in entries) or action["slide"] in deleted:
+                raise EditError(f"Slide {action['slide']} is not in this run.")
+            continue
+        if action["action"] != "delete_slide":
+            raise EditError("Template mode can only delete a whole slide.")
+        if action["slide"] in deleted or all(entry["slide"] != action["slide"] for entry in entries):
+            raise EditError(f"Slide {action['slide']} is not in this run.")
+        deleted.add(action["slide"])
+    shown, total = template_numbers(deck.slides, deleted)
+    knobs = run["knobs"]
+    by_number = {slide.number: slide for slide in slides}
+    for entry in entries:
+        if not actions:
+            _restore(run, entry)
+            continue
+        if entry["slide"] in deleted:
+            _snapshot(run, entry)
+            entry.update(deleted=True, edited=True, edit_notes=[f"Slide {entry['slide']} deleted."])
+            continue
+        original = template_spec(entry, actions)
+        if not original:                    # nothing to build again, the slide had no usable reply
+            continue
+        _snapshot(run, entry)
+        slide = by_number[entry["slide"]].model_copy(update={"number": shown[entry["slide"]]})
+        outcome = pipeline.evaluate(json.dumps(original, ensure_ascii=False), slide, total, theme, knobs, browser,
+                                    False, sources)
+        outcome = (pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources) or outcome)
+        outcome = (pipeline.auto_fit(outcome, slide, total, theme, knobs, browser, sources) or outcome)
+        own = [note for figure_id, note in figure_notes
+               if figure_id in {figure.id for figure in by_number[entry["slide"]].figures}]
+        prompted = [f"Changed through a prompt: {action['prompt']}" for action in actions
+                    if action["action"] == "patch" and action["slide"] == entry["slide"]]
+        _store(run, entry, outcome, ([f"Shown as slide {shown[entry['slide']]} of {total} after "
+                                      f"{len(deleted)} deleted slide(s)."] if deleted else []) + prompted + own)
+
+
+def _rebuild(run: dict, repeat: int) -> None:
+    """Builds every result of `repeat` again from its original version and the edits that apply."""
+    every = [action for action in run.get("edits") or [] if action["repeat"] == repeat]
+    # A new picture only counts once it is chosen, so a run with only new pictures is as the model left it.
+    actions = [action for action in every if action["action"] != "figure_image"]
+    entries = [entry for entry in run["results"] if entry["repeat"] == repeat]
+    if run["knobs"]["output_mode"] not in ("lesson", "template"):
+        raise EditError("Raw HTML mode has no plan to edit. It is only the baseline.")
+    deck, slides, theme, sources = _context(run)
+    sources, figure_notes = figure_choices(sources, every, run["knobs"]["show_original"], image_loader(run))
+    with LayoutChecker() as browser:
+        if run["knobs"]["output_mode"] == "lesson":
+            for entry in entries:
+                _apply_lesson(run, entry, actions, slides, theme, sources, browser, figure_notes)
+        else:
+            _apply_template(run, entries, actions, deck, slides, theme, sources, browser, figure_notes)
+
+
+def _load(run_id: str) -> dict:
+    run = pipeline.get_run(run_id)
+    if run is None:
+        raise KeyError("Run not found")
+    if run["status"] == "running":
+        raise EditError("Wait for the run to finish before editing it.")
+    return run
+
+
+def add(run_id: str, action: dict) -> dict:
+    """Adds one edit to a finished run and builds its pages again. Returns the run."""
+    run = _load(run_id)
+    if action.get("action") not in ACTIONS:
+        raise EditError(f"Unknown edit {action.get('action')}.")
+    clean = {"action": action["action"], "repeat": int(action.get("repeat") or 1),
+             "at": datetime.now().isoformat(timespec="seconds")}
+    if clean["action"] == "delete_section":
+        if not lesson.SECTION_ID.match(str(action.get("section") or "")):
+            raise EditError("Name the section to delete by its id, such as s3.")
+        clean["section"] = action["section"]
+    elif clean["action"] == "figure":
+        if action.get("choice") not in FIGURE_CHOICES or not isinstance(action.get("figure"), str):
+            raise EditError("Name the figure and choose original, generated or image.")
+        clean.update(figure=action["figure"][:40], choice=action["choice"])
+        if action["choice"] == "image":
+            if not IMAGE_NAME.match(str(action.get("image") or "")):
+                raise EditError("Name the new picture to show.")
+            clean["image"] = action["image"]
+    elif clean["action"] == "figure_image":
+        run["edits"] = list(run.get("edits") or []) + [_new_image(run, action, clean)]
+        _save(run)                          # a new picture changes no page until it is chosen
+        return run
+    elif clean["action"] == "figure_data":
+        values = action.get("values")
+        if not isinstance(action.get("figure"), str) or not isinstance(values, list) or len(values) > 6 \
+                or any(not isinstance(row, list) or len(row) > 60 for row in values):
+            raise EditError("Name the figure and give its numbers, one list per series.")
+        clean.update(figure=action["figure"][:40], values=values)     # checked by chart_values() when built
+    else:
+        clean["slide"] = int(action.get("slide") or 0)
+    run["edits"] = list(run.get("edits") or []) + [clean]
+    _rebuild(run, clean["repeat"])          # an EditError is raised before anything is written
+    _save(run)
+    return run
+
+
+def _new_image(run: dict, action: dict, clean: dict) -> dict:
+    """Asks the image model for one new picture of a figure, from the prompt and the original picture,
+    and keeps it in the run folder. The action records the prompt, the model and the cost."""
+    figure_id = str(action.get("figure") or "")[:20]
+    deck, slides, _, sources = _context(run)
+    current, _ = figure_choices(sources, [a for a in run.get("edits") or []
+                                          if a["repeat"] == clean["repeat"] and a["action"] == "figure_data"])
+    figure = current.get(figure_id)
+    if not figure or not figure_id.isalnum():
+        raise EditError(f"This run has no figure {figure_id}.")
+    if not can_have_image(figure):
+        raise EditError(f"Figure {figure_id} is a rebuilt chart, equation or plot. A new picture is offered for "
+                        "pictures and flow diagrams only.")
+    owner = next(slide for slide in slides for item in slide.figures if item.id == figure_id)
+    original = config.DECKS_DIR / deck.id / next(item.file for item in owner.figures if item.id == figure_id)
+    try:
+        provider = config.get_provider(str(action.get("provider") or ""))
+    except KeyError as error:
+        raise EditError(str(error.args[0])) from None
+    prompt = str(action.get("prompt") or "") or images.default_prompt(owner.title)
+    try:
+        result = images.generate(provider, str(action.get("model") or ""), prompt, original.read_bytes())
+    except LLMError as error:
+        raise EditError(str(error)) from None
+    name = f"{figure_id}_{uuid.uuid4().hex[:8]}.png"
+    folder = pipeline._run_dir(run["id"]) / IMAGES_DIR
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_bytes(result.png)
+    return {**clean, "figure": figure_id, "image": name, "prompt": result.sent["prompt"], "provider": provider["id"],
+            "model": result.sent["model"], "width": result.width, "height": result.height, "cost": result.cost,
+            "latency": result.latency}
+
+
+def undo(run_id: str, repeat: int) -> dict:
+    """Takes back the last edit of `repeat` and builds its pages again."""
+    run = _load(run_id)
+    edits = list(run.get("edits") or [])
+    last = next((index for index in range(len(edits) - 1, -1, -1) if edits[index]["repeat"] == repeat), None)
+    if last is None:
+        raise EditError("There is no edit to undo.")
+    run["edits"] = edits[:last] + edits[last + 1:]
+    if edits[last]["action"] != "figure_image":     # a picture that was never chosen changed no page
+        _rebuild(run, repeat)
+    _save(run)
+    return run
+
+
+def _save(run: dict) -> None:
+    with pipeline._LOCK:
+        if run["id"] in pipeline.RUNS:
+            pipeline.RUNS[run["id"]] = run
+    pipeline._save(run)

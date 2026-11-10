@@ -22,3 +22,7 @@ def signup_limit() -> str:
 
 def reset_limit() -> str:
     return get_settings().reset_rate_limit
+
+
+def upload_limit() -> str:
+    return get_settings().upload_rate_limit

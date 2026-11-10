@@ -1,0 +1,349 @@
+{
+  "_help": [
+    "Each provider is one place the lab can send a prompt to.",
+    "type: 'openai' = any OpenAI compatible chat API, 'anthropic' = Claude through the Anthropic SDK, 'mock' = offline fake model.",
+    "Keys are never written here. api_key_env names a variable in the .env file.",
+    "A {NAME} inside base_url is replaced by the .env variable with that name.",
+    "models: optional shortlist shown in the UI. vision = can read slide images. input_price and output_price are USD per 1 million tokens (leave null if unknown).",
+    "The UI also has a 'Fetch model list' button and a free text model box, so this list does not have to be complete.",
+    "free_tier: shown only for providers that have a free tier. Free limits change often, so confirm on the provider's pricing page.",
+    "usage_unit: optional, for a provider that bills in its own unit. name, usd_per_unit and free_per_day let the lab show how many units a run used and what share of the free daily allowance that is.",
+    "reference_tasks: optional, other kinds of model (such as image models) that the lab lists for reference only under Show other models. They can not be picked for a run.",
+    "models_url, models_id_field, models_task: optional, for a provider whose model list is not at <base_url>/models. The address of the list, the field that holds the model id, and the task to keep.",
+    "image_api and image_models: optional, for making a new picture of a figure (Generate a new image). image_api says how the provider is called: 'gemini', 'openai', 'cloudflare' or 'mock'. price_per_image is USD per picture (leave null if unknown, billed by tokens, or not checked)."
+  ],
+  "providers": [
+    {
+      "id": "mock",
+      "label": "Mock (offline, no key needed)",
+      "type": "mock",
+      "models": [
+        {
+          "id": "mock-model",
+          "vision": true,
+          "input_price": 0,
+          "output_price": 0
+        }
+      ],
+      "image_api": "mock",
+      "image_models": [
+        {
+          "id": "mock-image",
+          "price_per_image": 0
+        }
+      ]
+    },
+    {
+      "id": "cloudflare",
+      "label": "Cloudflare Workers AI",
+      "free_tier": "Yes. A free daily allowance of 10,000 neurons, no card needed. Some of the largest models need the paid plan.",
+      "type": "openai",
+      "base_url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1",
+      "api_key_env": "CLOUDFLARE_API_TOKEN",
+      "max_tokens_param": "max_tokens",
+      "models": [
+        {
+          "id": "@cf/meta/llama-4-scout-17b-16e-instruct",
+          "vision": true,
+          "input_price": 0.27,
+          "output_price": 0.85
+        },
+        {
+          "id": "@cf/meta/llama-3.2-11b-vision-instruct",
+          "vision": true,
+          "input_price": 0.049,
+          "output_price": 0.676
+        },
+        {
+          "id": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+          "vision": true,
+          "input_price": 0.351,
+          "output_price": 0.555
+        },
+        {
+          "id": "@cf/openai/gpt-oss-120b",
+          "vision": false,
+          "input_price": 0.35,
+          "output_price": 0.75
+        },
+        {
+          "id": "@cf/openai/gpt-oss-20b",
+          "vision": false,
+          "input_price": 0.2,
+          "output_price": 0.3
+        },
+        {
+          "id": "@cf/google/gemma-4-26b-a4b-it",
+          "vision": true,
+          "input_price": 0.1,
+          "output_price": 0.3
+        },
+        {
+          "id": "@cf/qwen/qwen3.8-27b",
+          "vision": true,
+          "input_price": 0.45,
+          "output_price": 3.2
+        },
+        {
+          "id": "@cf/qwen/qwen3-30b-a3b-fp8",
+          "vision": false,
+          "input_price": 0.051,
+          "output_price": 0.335
+        },
+        {
+          "id": "@cf/nvidia/nemotron-3-120b-a12b",
+          "vision": false,
+          "input_price": 0.5,
+          "output_price": 1.5
+        },
+        {
+          "id": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+          "vision": false,
+          "input_price": 0.293,
+          "output_price": 2.253
+        },
+        {
+          "id": "@cf/zai-org/glm-5.3-flash",
+          "vision": true,
+          "input_price": 0.15,
+          "output_price": 0.5
+        },
+        {
+          "id": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+          "vision": false,
+          "input_price": 0.3,
+          "output_price": 1.2
+        },
+        {
+          "id": "@cf/deepseek-ai/deepseek-v4-flash-0731",
+          "vision": false,
+          "input_price": 0.44,
+          "output_price": 1.32
+        },
+        {
+          "id": "@cf/deepseek-ai/deepseek-v4-pro-0813",
+          "vision": false,
+          "input_price": 1.32,
+          "output_price": 3.96
+        },
+        {
+          "id": "@cf/moonshotai/kimi-k2.6",
+          "vision": true,
+          "input_price": 0.95,
+          "output_price": 4.0
+        }
+      ],
+      "usage_unit": {
+        "name": "Neurons",
+        "usd_per_unit": 1.1e-05,
+        "free_per_day": 10000
+      },
+      "prices_checked": "2026-10-20, developers.cloudflare.com/workers-ai/platform/pricing. The pricing page says glm-5.3-flash, kimi-k2.6 and the deepseek-v4 models need a paid plan or prepaid credits, so the free allowance does not cover them.",
+      "models_url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/models/search",
+      "models_id_field": "name",
+      "models_task": "Text Generation",
+      "reference_tasks": [
+        "Text-to-Image",
+        "Image-to-Text"
+      ],
+      "image_api": "cloudflare",
+      "image_models": [
+        {
+          "id": "@cf/black-forest-labs/flux-2-klein-9b",
+          "price_per_image": null
+        },
+        {
+          "id": "@cf/black-forest-labs/flux-2-dev",
+          "price_per_image": null
+        }
+      ]
+    },
+    {
+      "id": "anthropic",
+      "label": "Anthropic Claude",
+      "type": "anthropic",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "models": [
+        {
+          "id": "claude-opus-5-5",
+          "vision": true,
+          "input_price": 4.0,
+          "output_price": 20.0
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "vision": true,
+          "input_price": 2.0,
+          "output_price": 10.0
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "vision": true,
+          "input_price": 0.1,
+          "output_price": 0.5
+        }
+      ]
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "type": "openai",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "max_tokens_param": "max_completion_tokens",
+      "models": [],
+      "image_api": "openai",
+      "image_models": [
+        {
+          "id": "gpt-image-2.5-flare",
+          "price_per_image": null
+        },
+        {
+          "id": "gpt-image-2.5-sunburst",
+          "price_per_image": null
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini (OpenAI compatible endpoint)",
+      "free_tier": "Yes. A free tier through Google AI Studio, limited by requests per minute and per day. Google may use free tier requests to improve its models.",
+      "type": "openai",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "api_key_env": "GEMINI_API_KEY",
+      "max_tokens_param": "max_tokens",
+      "models": [
+        {
+          "id": "models/gemini-3.8-flash",
+          "vision": true,
+          "input_price": 0.75,
+          "output_price": 3.75
+        },
+        {
+          "id": "models/gemini-3.6-flash",
+          "vision": true,
+          "input_price": 0.75,
+          "output_price": 3.75
+        },
+        {
+          "id": "models/gemini-3.5-flash-lite",
+          "vision": true,
+          "input_price": 0.3,
+          "output_price": 2.5
+        },
+        {
+          "id": "models/gemini-3.1-flash-lite",
+          "vision": true,
+          "input_price": 0.25,
+          "output_price": 1.5
+        },
+        {
+          "id": "models/gemini-3.1-pro-preview",
+          "vision": true,
+          "input_price": 2.0,
+          "output_price": 12.0
+        }
+      ],
+      "prices_checked": "2026-10-16, ai.google.dev/gemini-api/docs/pricing (page updated 2026-10-15). Paid tier prices. Every model here except 3.1 Pro Preview also has a free tier. 3.8 and 3.6 Flash double on 2027-01-01. Left out: gemini-3.5-flash (no price listed, busy with 503), gemini-2.5-flash (listed, but the API answered 404 no longer available).",
+      "image_api": "gemini",
+      "image_models": [
+        {
+          "id": "gemini-3.1-flash-lite-image",
+          "price_per_image": 0.034
+        },
+        {
+          "id": "gemini-nano-banana-2.1",
+          "price_per_image": null
+        },
+        {
+          "id": "gemini-3.1-flash-image",
+          "price_per_image": null
+        },
+        {
+          "id": "gemini-3-pro-image",
+          "price_per_image": 0.134
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "free_tier": "Partly. Only models whose id ends in :free, with a low daily request cap.",
+      "type": "openai",
+      "base_url": "https://openrouter.ai/api/v1",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "max_tokens_param": "max_tokens",
+      "models": []
+    },
+    {
+      "id": "groq",
+      "label": "Groq",
+      "free_tier": "Yes. A free tier with rate limits.",
+      "type": "openai",
+      "base_url": "https://api.groq.com/openai/v1",
+      "api_key_env": "GROQ_API_KEY",
+      "max_tokens_param": "max_tokens",
+      "models": []
+    },
+    {
+      "id": "ollama",
+      "label": "Ollama (local models on this computer)",
+      "free_tier": "Yes. Runs on this computer, so it is free and private.",
+      "type": "openai",
+      "base_url": "http://localhost:11434/v1",
+      "api_key_env": null,
+      "max_tokens_param": "max_tokens",
+      "models": []
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral",
+      "free_tier": "Yes. A free tier for trying things out, with low rate limits.",
+      "type": "openai",
+      "base_url": "https://api.mistral.ai/v1",
+      "api_key_env": "MISTRAL_API_KEY",
+      "max_tokens_param": "max_tokens",
+      "models": []
+    },
+    {
+      "id": "github",
+      "label": "GitHub Models",
+      "free_tier": "Yes. Free with a GitHub account, with low daily request and size limits.",
+      "type": "openai",
+      "base_url": "https://models.github.ai/inference",
+      "api_key_env": "GITHUB_MODELS_TOKEN",
+      "max_tokens_param": "max_tokens",
+      "models": []
+    },
+    {
+      "id": "cerebras",
+      "label": "Cerebras",
+      "free_tier": "Yes. A free tier with rate limits.",
+      "type": "openai",
+      "base_url": "https://api.cerebras.ai/v1",
+      "api_key_env": "CEREBRAS_API_KEY",
+      "max_tokens_param": "max_tokens",
+      "models": []
+    },
+    {
+      "id": "huggingface",
+      "label": "Hugging Face Inference Providers",
+      "free_tier": "Partly. A small free monthly credit, then pay per use.",
+      "type": "openai",
+      "base_url": "https://router.huggingface.co/v1",
+      "api_key_env": "HF_TOKEN",
+      "max_tokens_param": "max_tokens",
+      "models": []
+    },
+    {
+      "id": "nvidia",
+      "label": "NVIDIA (build.nvidia.com)",
+      "free_tier": "Partly. Free credits for hosted open models, then a limit.",
+      "type": "openai",
+      "base_url": "https://integrate.api.nvidia.com/v1",
+      "api_key_env": "NVIDIA_API_KEY",
+      "max_tokens_param": "max_tokens",
+      "models": []
+    }
+  ]
+}

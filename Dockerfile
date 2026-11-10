@@ -1,6 +1,10 @@
 # syntax=docker/dockerfile:1.7
-# Multi stage build: dependencies are installed with uv into a virtualenv, then copied
-# into a slim runtime image that runs as an unprivileged user.
+# Multi stage build. Dependencies are installed with uv into a virtualenv, then copied into
+# slim runtime images that run as an unprivileged user.
+#
+#   api     the HTTP API (default target)
+#   worker  the run worker: also needs a headless browser for the layout check and
+#           LibreOffice to turn PowerPoint decks into slide images
 
 FROM python:3.11-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.10.12 /uv /usr/local/bin/uv
@@ -9,14 +13,29 @@ WORKDIR /src
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-FROM python:3.11-slim AS runtime
+FROM python:3.11-slim AS base
 ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-RUN groupadd --system app && useradd --system --gid app --no-create-home app
+RUN groupadd --system app && useradd --system --gid app --create-home app
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY --chown=app:app app ./app
+COPY --chown=app:app pipeline ./pipeline
+COPY --chown=app:app providers.json palettes.json alembic.ini ./
 COPY --chown=app:app alembic ./alembic
-COPY --chown=app:app alembic.ini ./
+# Decks and runs are written here (a volume shared by the API and the worker).
+RUN mkdir -p /app/data && chown app:app /app/data
+
+FROM base AS worker
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libreoffice-impress fonts-dejavu \
+    && playwright install --with-deps chromium \
+    && chmod -R a+rX /opt/browsers \
+    && rm -rf /var/lib/apt/lists/*
+USER app
+CMD ["python", "-m", "app.worker"]
+
+FROM base AS api
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \

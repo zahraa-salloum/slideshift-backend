@@ -1,0 +1,30 @@
+{
+  "_about": [
+    "Ready made theme palettes. Picking one fills the four locked theme colors, which can still be edited.",
+    "Taken from popular palettes on https://colorhunt.co on 16 October 2026. Each source link opens the original palette.",
+    "Only palettes whose color pairs stay readable on our pages are kept (see app/palettes.py). 16 of the 320 most popular passed.",
+    "In the main project an admin adds palettes. The same readability rule decides whether one is accepted."
+  ],
+  "palettes": [
+    {"id": "navy-night", "name": "Navy Night (dark)", "source": "https://colorhunt.co/palette/f9f7f7dbe2ef3f72af112d4e",
+     "primary": "#DBE2EF", "accent": "#3F72AF", "background": "#112D4E", "text": "#F9F7F7"},
+    {"id": "teal-mist", "name": "Teal Mist", "source": "https://colorhunt.co/palette/2c3333395b64a5c9cae7f6f2",
+     "primary": "#395B64", "accent": "#A5C9CA", "background": "#E7F6F2", "text": "#2C3333"},
+    {"id": "slate", "name": "Slate", "source": "https://colorhunt.co/palette/f1f6f9394867212a3e9ba4b5",
+     "primary": "#394867", "accent": "#9BA4B5", "background": "#F1F6F9", "text": "#212A3E"},
+    {"id": "charcoal-teal", "name": "Charcoal and Teal", "source": "https://colorhunt.co/palette/22283131363f76abaeeeeeee",
+     "primary": "#31363F", "accent": "#76ABAE", "background": "#EEEEEE", "text": "#222831"},
+    {"id": "midnight", "name": "Midnight (dark)", "source": "https://colorhunt.co/palette/dcf2f17fc7d93654860f1035",
+     "primary": "#7FC7D9", "accent": "#365486", "background": "#0F1035", "text": "#DCF2F1"},
+    {"id": "forest-cream", "name": "Forest and Cream", "source": "https://colorhunt.co/palette/12372a436850adbc9ffbfada",
+     "primary": "#436850", "accent": "#ADBC9F", "background": "#FBFADA", "text": "#12372A"},
+    {"id": "navy-sand", "name": "Navy and Sand (dark)", "source": "https://colorhunt.co/palette/2135553e5879d8c4b6f5efe7",
+     "primary": "#D8C4B6", "accent": "#3E5879", "background": "#213555", "text": "#F5EFE7"},
+    {"id": "crimson", "name": "Crimson (dark)", "source": "https://colorhunt.co/palette/7d0a0abf3131ead196f3edc8",
+     "primary": "#EAD196", "accent": "#BF3131", "background": "#7D0A0A", "text": "#F3EDC8"},
+    {"id": "plum-linen", "name": "Plum and Linen", "source": "https://colorhunt.co/palette/352f445c5470b9b4c7faf0e6",
+     "primary": "#5C5470", "accent": "#B9B4C7", "background": "#FAF0E6", "text": "#352F44"},
+    {"id": "moss", "name": "Moss", "source": "https://colorhunt.co/palette/191a191e51284e9f3dd8e9a8",
+     "primary": "#1E5128", "accent": "#4E9F3D", "background": "#D8E9A8", "text": "#191A19"}
+  ]
+}

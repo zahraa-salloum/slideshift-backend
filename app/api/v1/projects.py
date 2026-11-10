@@ -3,9 +3,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from app.api.deps import CurrentUser, DbDep
-from app.schemas.project import ProjectOut, ProjectPage, ProjectQuery, ProjectUpdate
+from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.schemas.project import ProjectCreated, ProjectOut, ProjectPage, ProjectQuery, ProjectUpdate
+from app.schemas.run import RunOut
+from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
 from app.services.project_service import ProjectService
+from app.services.run_service import RunService
+from app.services.wizard_service import WizardService, estimate
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -15,6 +19,30 @@ async def list_projects(
     query: Annotated[ProjectQuery, Query()], user: CurrentUser, db: DbDep
 ) -> ProjectPage:
     return await ProjectService(db, user.id).list_page(query)
+
+
+@router.post("", response_model=ProjectCreated, status_code=status.HTTP_201_CREATED)
+async def create_project(
+    body: ProjectCreate, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> ProjectCreated:
+    """Create the project and queue its first run. The worker does the model calls."""
+    project, run_id = await WizardService(db, user, settings).create(body)
+    return ProjectCreated(project=project, run_id=run_id)
+
+
+@router.post("/estimate", response_model=EstimateOut)
+async def estimate_run(body: EstimateRequest, _: CurrentUser, settings: SettingsDep) -> EstimateOut:
+    return estimate(body, settings)
+
+
+@router.get("/{project_id}/run", response_model=RunOut)
+async def get_run(project_id: uuid.UUID, user: CurrentUser, db: DbDep) -> RunOut:
+    return await RunService(db, user.id).get(project_id)
+
+
+@router.post("/{project_id}/run/cancel", response_model=RunOut)
+async def cancel_run(project_id: uuid.UUID, user: CurrentUser, db: DbDep) -> RunOut:
+    return await RunService(db, user.id).cancel(project_id)
 
 
 @router.get("/{project_id}", response_model=ProjectOut)

@@ -1,0 +1,173 @@
+"""The editor endpoints, and the generated pages it shows in a sandboxed iframe."""
+
+import re
+import uuid
+from typing import Annotated
+
+import anyio
+from fastapi import APIRouter, Query
+from fastapi.responses import Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import CurrentUser, DbDep, SettingsDep
+from app.core.config import Settings
+from app.core.errors import NotFoundError
+from app.core.security import decode_page_token
+from app.models import Deck, Project, Run, RunStatus
+from app.schemas.editor import DownloadKind, EditIn, EditorOut, PatchIn
+from app.services import editor_service
+from app.services.editor_service import EditorService
+
+router = APIRouter(prefix="/projects/{project_id}", tags=["editor"])
+
+# A generated page may run its own small scripts (steps, tabs, flip cards) and nothing else:
+# no network, no forms, no plugins, no top navigation, and it can not read the app's cookies
+# or storage (sandbox without allow-same-origin gives it an opaque origin).
+PAGE_CSP = (
+    "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; "
+    "script-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'"
+)
+PAGE_HEADERS = {
+    "Content-Security-Policy": PAGE_CSP,
+    "X-Frame-Options": "SAMEORIGIN",
+    "Cache-Control": "private, no-store",
+}
+PAGE_NAME = re.compile(r"^(lesson|slide-\d{1,3}|screen-s\d{1,3}|patch-before|patch-after)$")
+
+
+@router.get("/editor", response_model=EditorOut)
+async def view(
+    project_id: uuid.UUID, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    """The finished result: slides or screens, checks, edits. Never calls the model."""
+    return await EditorService(db, user, settings).view(project_id)
+
+
+@router.post("/editor/edits", response_model=EditorOut)
+async def edit(
+    project_id: uuid.UUID, body: EditIn, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    """Delete a slide or a screen. The page is built and checked again, no model call."""
+    return await EditorService(db, user, settings).edit(project_id, body)
+
+
+@router.post("/editor/undo", response_model=EditorOut)
+async def undo(
+    project_id: uuid.UUID, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    return await EditorService(db, user, settings).undo(project_id)
+
+
+@router.post("/editor/patch", response_model=EditorOut)
+async def patch(
+    project_id: uuid.UUID, body: PatchIn, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    """Change one slide or screen through a prompt. One model call, checked, kept as a preview."""
+    return await EditorService(db, user, settings).patch(project_id, body)
+
+
+@router.post("/editor/patch/accept", response_model=EditorOut)
+async def accept(
+    project_id: uuid.UUID, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    return await EditorService(db, user, settings).accept(project_id)
+
+
+@router.post("/editor/patch/reject", response_model=EditorOut)
+async def reject(
+    project_id: uuid.UUID, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    return await EditorService(db, user, settings).reject(project_id)
+
+
+@router.get("/editor/download")
+async def download(
+    project_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+    kind: Annotated[DownloadKind, Query()],
+    slide: Annotated[int | None, Query(ge=1, le=500)] = None,
+) -> Response:
+    data, media, name = await EditorService(db, user, settings).download(project_id, kind, slide)
+    return Response(
+        data,
+        media_type=media,
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+async def _owned_run(
+    project_id: uuid.UUID, token: str, db: AsyncSession, settings: Settings
+) -> tuple[Project, Run]:
+    user_id = decode_page_token(settings, token, project_id)
+    project = await db.get(Project, project_id)
+    if project is None or project.owner_id != user_id:
+        raise NotFoundError("Not found.")
+    run = (
+        await db.execute(
+            select(Run)
+            .where(Run.project_id == project_id, Run.status == RunStatus.DONE)
+            .order_by(Run.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if run is None or not run.pipeline_run_id:
+        raise NotFoundError("Not found.")
+    return project, run
+
+
+@router.get("/pages/{name}", include_in_schema=False)
+async def page(
+    project_id: uuid.UUID,
+    name: str,
+    db: DbDep,
+    settings: SettingsDep,
+    token: Annotated[str, Query(min_length=20, max_length=2000)],
+) -> Response:
+    """A generated page for the editor's iframe. Opened with a short lived page token."""
+    if not PAGE_NAME.match(name):
+        raise NotFoundError("Not found.")
+    _, run = await _owned_run(project_id, token, db, settings)
+    pid = str(run.pipeline_run_id)
+    folder = editor_service.run_folder(pid)
+    if name.startswith("screen-"):
+        state = await anyio.to_thread.run_sync(editor_service._get_run, pid)
+        html = await anyio.to_thread.run_sync(editor_service.screen_page, state, name[7:])
+        return Response(html, media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
+    file = {
+        "lesson": "s0_r1.html",
+        "patch-before": "patch_before.html",
+        "patch-after": "patch_after.html",
+    }.get(name) or f"s{name[6:]}_r1.html"
+    path = folder / file
+    if not path.exists():
+        raise NotFoundError("Not found.")
+    return Response(path.read_bytes(), media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
+
+
+@router.get("/originals/{number}", include_in_schema=False)
+async def original(
+    project_id: uuid.UUID,
+    number: int,
+    db: DbDep,
+    settings: SettingsDep,
+    token: Annotated[str, Query(min_length=20, max_length=2000)],
+) -> Response:
+    """The picture of an original slide, for "Original slide" next to the result."""
+    project, _ = await _owned_run(project_id, token, db, settings)
+    deck = await db.get(Deck, project.deck_id) if project.deck_id else None
+    if deck is None:
+        raise NotFoundError("Not found.")
+    path = await anyio.to_thread.run_sync(editor_service.original_image, deck.storage_id, number)
+    if not path.exists():
+        raise NotFoundError("Not found.")
+    return Response(
+        path.read_bytes(),
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"},
+    )

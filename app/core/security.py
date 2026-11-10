@@ -91,3 +91,43 @@ def hash_opaque_token(token: str) -> str:
 
 def tokens_match(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
+PAGE_TOKEN_MINUTES = 30
+
+
+def create_page_token(settings: Settings, user_id: uuid.UUID, project_id: uuid.UUID) -> str:
+    """A short lived token for loading one project's generated pages and slide images.
+
+    Generated pages load in a sandboxed iframe, which can not send the bearer token, so the
+    page URL carries this token instead. It only opens pages of this project, read only.
+    """
+    now = datetime.now(UTC)
+    claims: dict[str, Any] = {
+        "sub": str(user_id),
+        "pid": str(project_id),
+        "typ": "page",
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
+        "iat": now,
+        "exp": now + timedelta(minutes=PAGE_TOKEN_MINUTES),
+    }
+    return jwt.encode(claims, settings.jwt_secret.get_secret_value(), settings.jwt_algorithm)
+
+
+def decode_page_token(settings: Settings, token: str, project_id: uuid.UUID) -> uuid.UUID:
+    """Return the user id if the token is a valid page token for this project."""
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=[settings.jwt_algorithm],
+            audience=settings.jwt_audience,
+            issuer=settings.jwt_issuer,
+            options={"require": ["exp", "sub", "typ", "pid"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise AuthenticationError("This page link expired.", code="page_token_invalid") from exc
+    if claims.get("typ") != "page" or claims.get("pid") != str(project_id):
+        raise AuthenticationError("This page link is not valid.", code="page_token_invalid")
+    return uuid.UUID(str(claims["sub"]))
