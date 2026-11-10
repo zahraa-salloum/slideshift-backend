@@ -1,5 +1,7 @@
 """Import every model here so Alembic and `Base.metadata` see all tables."""
 
+from app.models.ai_text import AiTextApproval
+from app.models.app_setting import SETTINGS_ROW, AppSettings
 from app.models.course import Course
 from app.models.deck import Deck
 from app.models.enums import (
@@ -13,9 +15,12 @@ from app.models.enums import (
 )
 from app.models.project import Project, UsageEvent
 from app.models.run import Run
-from app.models.user import PasswordResetToken, RefreshToken, User
+from app.models.user import PasswordResetToken, RefreshToken, User, UserPhoto
 
 __all__ = [
+    "SETTINGS_ROW",
+    "AiTextApproval",
+    "AppSettings",
     "Course",
     "Deck",
     "DeckKind",
@@ -31,4 +36,5 @@ __all__ = [
     "UsageEvent",
     "UsageKind",
     "User",
+    "UserPhoto",
 ]

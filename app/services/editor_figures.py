@@ -1,0 +1,217 @@
+"""Figures and AI written text of a finished run, as the editor shows them.
+
+Figures: every picture, chart or diagram cropped from the selected slides, with the
+versions it has (the original picture, the rebuilt diagram, new pictures from an image
+model), which one is on the page, and whether its labels could be checked. Changing a
+figure goes through the lab's own edit actions (pipeline/edits.py: figure, figure_data,
+figure_image), so the page is built and checked again.
+
+AI text: what the pipeline's AI text check lists (headings and card titles the model
+wrote, labelled notes and quiz questions). Approval is the lecturer's decision and lives
+in the database (AiTextApproval), never in the pipeline's files.
+"""
+
+import hashlib
+import re
+from pathlib import Path
+from typing import Any
+
+from app.core.errors import NotFoundError
+from app.schemas.editor import (
+    AiTextOut,
+    ChartData,
+    ChartSeries,
+    FigureOut,
+    FigureVersion,
+)
+
+REPEAT = 1
+CHART_KINDS = ("line_chart", "bar_chart")
+_QUOTED = re.compile(r'"(.*)"\s*$', re.DOTALL)
+
+
+# ------------------------------------------------------------------ figures
+
+
+def _actions(state: dict[str, Any]) -> list[dict[str, Any]]:
+    return [a for a in state.get("edits") or [] if a.get("repeat") == REPEAT]
+
+
+def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]]:
+    """Every figure of the run's slides, and the figure sources with numbers edited.
+
+    The second value is what the figure files endpoint draws from.
+    """
+    from pipeline import edits
+
+    deck, slides, _, sources = edits._context(state)
+    actions = _actions(state)
+    numbers = [a for a in actions if a.get("action") == "figure_data"]
+    try:
+        with_numbers, _ = edits.figure_choices(sources, numbers)
+    except edits.EditError:
+        with_numbers = sources
+    images: dict[str, list[dict[str, Any]]] = {}
+    for action in actions:
+        if action.get("action") == "figure_image":
+            images.setdefault(str(action["figure"]), []).append(action)
+    chosen: dict[str, dict[str, Any]] = {}
+    for action in actions:
+        if action.get("action") == "figure":
+            chosen[str(action["figure"])] = action
+
+    out: list[FigureOut] = []
+    for slide in slides:
+        for figure in slide.figures:
+            source = with_numbers.get(figure.id)
+            if source is None:
+                continue
+            record: dict[str, Any] = source.get("record") or {}
+            has_diagram = bool(source.get("diagram"))
+            choice = chosen.get(figure.id)
+            if choice is None:
+                on_page = "diagram" if has_diagram else "original"
+            elif choice["choice"] == "image":
+                on_page = f"image:{choice.get('image')}"
+            elif choice["choice"] == "generated":
+                on_page = "diagram"
+            else:
+                on_page = "original"
+
+            versions = [
+                FigureVersion(key="original", label="Original", on_page=on_page == "original")
+            ]
+            if has_diagram:
+                versions.append(
+                    FigureVersion(key="diagram", label="Diagram", on_page=on_page == "diagram")
+                )
+            for index, made in enumerate(images.get(figure.id, []), start=1):
+                key = f"image:{made['image']}"
+                versions.append(FigureVersion(key=key, label=f"AI {index}", on_page=on_page == key))
+
+            if on_page.startswith("image:"):
+                status = "ai_image"
+            elif on_page == "diagram":
+                labels = record.get("labels")
+                status = (
+                    "edited"
+                    if labels == "edited"
+                    else "verified"
+                    if labels == "verified"
+                    else "unverified"
+                )
+            else:
+                status = "picture"
+
+            chart = None
+            spec = record.get("spec") or {}
+            if has_diagram and spec.get("kind") in CHART_KINDS:
+                chart = ChartData(
+                    kind=str(spec["kind"]),
+                    categories=[str(c) for c in spec.get("categories") or []],
+                    series=[
+                        ChartSeries(
+                            name=str(s.get("name", "")),
+                            values=[None if v is None else float(v) for v in s.get("values") or []],
+                        )
+                        for s in spec.get("series") or []
+                    ],
+                )
+            out.append(
+                FigureOut(
+                    id=figure.id,
+                    slide=slide.number,
+                    kind=str(record.get("kind") or "picture") if has_diagram else "picture",
+                    status=status,
+                    versions=versions,
+                    can_new_picture=bool(edits.can_have_image(source)),
+                    chart=chart,
+                )
+            )
+    return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}
+
+
+def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[bytes, str]:
+    """One version of a figure: the original picture, a new picture (PNG), or the diagram (HTML)."""
+    from pipeline import config, edits, pipeline
+
+    _, context = figure_state(state)
+    owner = next((f for s in context["slides"] for f in s.figures if f.id == figure_id), None)
+    if owner is None:
+        raise NotFoundError("Figure not found.", code="figure_not_found")
+    if version == "original":
+        path = Path(str(config.DECKS_DIR)) / context["deck_id"] / owner.file
+        return path.read_bytes(), "image/png"
+    if version == "diagram":
+        diagram = (context["sources"].get(figure_id) or {}).get("diagram")
+        if not diagram:
+            raise NotFoundError("This figure has no diagram.", code="figure_not_found")
+        page = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            "<style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#fff}"
+            "figure{margin:0}svg{max-width:100%;height:auto}</style></head>"
+            f"<body>{diagram}</body></html>"
+        )
+        return page.encode("utf-8"), "text/html; charset=utf-8"
+    if version.startswith("image:"):
+        name = version[6:]
+        if not edits.IMAGE_NAME.match(name) or not name.startswith(f"{figure_id}_"):
+            raise NotFoundError("Picture not found.", code="figure_not_found")
+        path = Path(pipeline._run_dir(state["id"])) / edits.IMAGES_DIR / name
+        if not path.exists():
+            raise NotFoundError("Picture not found.", code="figure_not_found")
+        return path.read_bytes(), "image/png"
+    raise NotFoundError("Figure version not found.", code="figure_not_found")
+
+
+# ------------------------------------------------------------------ AI text
+
+
+def text_hash(kind: str, text: str) -> str:
+    return hashlib.sha256(f"{kind}\n{' '.join(text.split())}".encode()).hexdigest()
+
+
+def _written(checks: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """(kind, text) of every piece of text the AI text check says the model wrote."""
+    found: list[tuple[str, str]] = []
+    for check in checks:
+        if check.get("name") != "ai_text":
+            continue
+        for finding in check.get("findings") or []:
+            kind = finding.get("kind")
+            match = _QUOTED.search(str(finding.get("detail", "")))
+            if kind in ("heading", "label", "ai") and match:
+                found.append((str(kind), match.group(1).strip()))
+    return list(dict.fromkeys(found))
+
+
+def _section_of(text: str, sections: list[dict[str, Any]]) -> str | None:
+    from pipeline import edits
+
+    probe = text[:120]
+    for section in sections:
+        if any(probe in piece or piece in text for piece in edits.section_texts(section)):
+            return str(section.get("id"))
+    return None
+
+
+def ai_texts(state: dict[str, Any], lesson: bool, approved: set[str]) -> list[AiTextOut]:
+    entries = [e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT]
+    out: list[AiTextOut] = []
+    for entry in entries:
+        if entry.get("deleted"):
+            continue
+        sections = (entry.get("spec") or {}).get("sections", []) if lesson else []
+        for kind, text in _written(entry.get("checks") or []):
+            digest = text_hash(kind, text)
+            key = _section_of(text, sections) if lesson else str(entry.get("slide"))
+            out.append(
+                AiTextOut(
+                    id=digest[:16],
+                    kind=kind,
+                    text=text,
+                    item_key=key,
+                    approved=digest in approved,
+                )
+            )
+    return out

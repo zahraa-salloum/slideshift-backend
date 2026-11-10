@@ -25,6 +25,7 @@ from app.core.config import Settings
 from app.core.errors import AppError, NotFoundError
 from app.core.security import create_page_token
 from app.models import (
+    AiTextApproval,
     Deck,
     Project,
     ProjectMode,
@@ -41,9 +42,14 @@ from app.schemas.editor import (
     EditIn,
     EditorItem,
     EditorOut,
+    FigureChoiceIn,
+    FigureNumbersIn,
+    FigurePictureIn,
     PatchIn,
     PatchOut,
 )
+from app.services import editor_figures
+from app.services.model_service import ModelService
 from app.services.pipeline_runner import result_state
 from app.services.usage_service import UsageService
 
@@ -304,17 +310,50 @@ class EditorService:
                 source_slides=[int(n) for n in patch.get("slides") or []],
                 has_after=bool(patch.get("has_after")),
             )
+        figures, _ = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
+        approved = await self._approved(project.id)
+        texts = editor_figures.ai_texts(state, project.mode is ProjectMode.LESSON, approved)
+        by_item: dict[str, int] = {}
+        for text in texts:
+            if not text.approved and text.item_key is not None:
+                by_item[text.item_key] = by_item.get(text.item_key, 0) + 1
+        entries = [e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT]
+        if project.mode is ProjectMode.LESSON:
+            spec = (entries[0].get("spec") or {}) if entries else {}
+            owned = {
+                str(x.get("id")): list(x.get("figures") or []) for x in spec.get("sections", [])
+            }
+        else:
+            owned = {
+                str(e.get("slide")): list((e.get("spec") or {}).get("figures") or [])
+                for e in entries
+            }
+        for item in items:
+            item.figure_ids = owned.get(item.key, [])
+            item.figures = len(item.figure_ids)
+            item.unapproved_ai_text = by_item.get(item.key, 0)
+            # Text the model wrote waits for the lecturer: the item needs review until approved.
+            if item.unapproved_ai_text and item.state == "pass":
+                item.state = "review"
         return EditorOut(
             project_id=project.id,
             mode=project.mode,
             run_status="done",
             items=items,
             page_checks=page_checks,
-            can_undo=any(e.get("action") != "figure_image" for e in edits),
+            can_undo=bool(edits),
             edit_count=len(edits),
             patch=patch_out,
+            figures=figures,
+            ai_texts=texts,
             page_token=create_page_token(self.settings, self.user.id, project.id),
         )
+
+    async def _approved(self, project_id: uuid.UUID) -> set[str]:
+        rows = await self.db.execute(
+            select(AiTextApproval.text_hash).where(AiTextApproval.project_id == project_id)
+        )
+        return set(rows.scalars())
 
     async def _after_change(self, project: Project, state: dict[str, Any]) -> EditorOut:
         """Keep the project's status and counts in step with the rebuilt pages."""
@@ -437,3 +476,111 @@ class EditorService:
             raise EditRejectedError("An interactive lecture downloads as HTML.")
         data, media, _ = await anyio.to_thread.run_sync(export_deck, state, kind)
         return data, media, f"{safe}.{kind}"
+
+    # ------------------------------------------------------------- figures
+
+    async def _figure_edit(self, project_id: uuid.UUID, action: dict[str, Any]) -> EditorOut:
+        project, _run, pid = await self._project_run(project_id)
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_edit, pid, {**action, "repeat": REPEAT})
+        return await self._after_change(project, state)
+
+    async def choose_figure(
+        self, project_id: uuid.UUID, figure_id: str, body: FigureChoiceIn
+    ) -> EditorOut:
+        """Show the original picture, the rebuilt diagram, or one of the new pictures."""
+        choice = {"original": "original", "diagram": "generated", "image": "image"}[body.version]
+        action: dict[str, Any] = {"action": "figure", "figure": figure_id, "choice": choice}
+        if body.version == "image":
+            if not body.image:
+                raise EditRejectedError("Name the new picture to show.")
+            action["image"] = body.image
+        return await self._figure_edit(project_id, action)
+
+    async def figure_numbers(
+        self, project_id: uuid.UUID, figure_id: str, body: FigureNumbersIn
+    ) -> EditorOut:
+        """New numbers for a rebuilt chart. The chart is drawn again and marked as edited."""
+        return await self._figure_edit(
+            project_id, {"action": "figure_data", "figure": figure_id, "values": body.values}
+        )
+
+    async def new_picture(
+        self, project_id: uuid.UUID, figure_id: str, body: FigurePictureIn
+    ) -> EditorOut:
+        """Ask the image model for a new picture. It is kept as a version, not put on the page."""
+        project, _run, pid = await self._project_run(project_id)
+        await UsageService(self.db, self.settings).ensure_within_limit(self.user)
+        action = {
+            "action": "figure_image",
+            "repeat": REPEAT,
+            "figure": figure_id,
+            "prompt": body.prompt,
+            "provider": self.settings.image_provider,
+            "model": await ModelService(self.db, self.settings).image_model(),
+        }
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_edit, pid, action)
+        made = next(
+            (a for a in reversed(state.get("edits") or []) if a.get("action") == "figure_image"),
+            None,
+        )
+        if made and made.get("cost"):
+            self.db.add(
+                UsageEvent(
+                    user_id=self.user.id,
+                    project_id=project.id,
+                    kind=UsageKind.IMAGE,
+                    model=str(made.get("model", ""))[:80],
+                    cost_usd=Decimal(str(made["cost"])).quantize(Decimal("0.0001")),
+                )
+            )
+        return await self._out(project, state)
+
+    async def figure_file(
+        self, project_id: uuid.UUID, figure_id: str, version: str
+    ) -> tuple[bytes, str]:
+        _project, _run, pid = await self._project_run(project_id)
+        state = await anyio.to_thread.run_sync(_get_run, pid)
+        result: tuple[bytes, str] = await anyio.to_thread.run_sync(
+            editor_figures.figure_file, state, figure_id, version
+        )
+        return result
+
+    # ------------------------------------------------------------- AI text
+
+    async def approve_text(self, project_id: uuid.UUID, text_id: str, approve: bool) -> EditorOut:
+        """Record (or take back) the lecturer's approval of one piece of AI written text."""
+        project, _run, pid = await self._project_run(project_id)
+        state = await anyio.to_thread.run_sync(_get_run, pid)
+        approved = await self._approved(project.id)
+        lesson = project.mode is ProjectMode.LESSON
+        text = next(
+            (t for t in editor_figures.ai_texts(state, lesson, approved) if t.id == text_id), None
+        )
+        if text is None:
+            raise NotFoundError(
+                "This AI text is not on the page any more.", code="ai_text_not_found"
+            )
+        digest = editor_figures.text_hash(text.kind, text.text)
+        existing = (
+            await self.db.execute(
+                select(AiTextApproval).where(
+                    AiTextApproval.project_id == project.id, AiTextApproval.text_hash == digest
+                )
+            )
+        ).scalar_one_or_none()
+        if approve and existing is None:
+            self.db.add(
+                AiTextApproval(
+                    project_id=project.id,
+                    owner_id=self.user.id,
+                    text_hash=digest,
+                    kind=text.kind,
+                    text=text.text[:2000],
+                )
+            )
+        elif not approve and existing is not None:
+            await self.db.delete(existing)
+        await self.db.flush()
+        return await self._after_change(project, state)

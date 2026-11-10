@@ -1,12 +1,13 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, File, Response, UploadFile, status
 
 from app.api.deps import CurrentUser, DbDep, MailerDep, SettingsDep
-from app.core.errors import AppError
+from app.core.errors import AppError, NotFoundError
 from app.core.security import verify_password
-from app.schemas.usage import UsageSummary
+from app.schemas.usage import UsageDetails, UsageSummary
 from app.schemas.user import PasswordChange, UserOut, UserUpdate
+from app.services.account_service import MAX_PHOTO_BYTES, AccountService
 from app.services.auth_service import AuthService
 from app.services.usage_service import UsageService
 
@@ -41,3 +42,33 @@ async def change_password(
 @router.get("/usage", response_model=UsageSummary)
 async def my_usage(user: CurrentUser, db: DbDep, settings: SettingsDep) -> UsageSummary:
     return await UsageService(db, settings).summary(user)
+
+
+@router.get("/usage/details", response_model=UsageDetails)
+async def my_usage_details(user: CurrentUser, db: DbDep, settings: SettingsDep) -> UsageDetails:
+    """The Usage and plan page for this month."""
+    return await AccountService(db, settings, user).usage()
+
+
+@router.post("/photo", response_model=UserOut)
+async def set_photo(
+    user: CurrentUser, db: DbDep, settings: SettingsDep, photo: UploadFile = File(...)
+) -> UserOut:
+    """A PNG or JPEG up to 2 MB. The server keeps a small redrawn copy, never the file."""
+    data = await photo.read(MAX_PHOTO_BYTES + 1)
+    await AccountService(db, settings, user).set_photo(data)
+    return UserOut.model_validate(user)
+
+
+@router.get("/photo")
+async def get_photo(user: CurrentUser, db: DbDep, settings: SettingsDep) -> Response:
+    png = await AccountService(db, settings, user).photo()
+    if png is None:
+        raise NotFoundError("No photo.", code="no_photo")
+    return Response(png, media_type="image/png", headers={"Cache-Control": "private, no-store"})
+
+
+@router.delete("/photo", response_model=UserOut)
+async def remove_photo(user: CurrentUser, db: DbDep, settings: SettingsDep) -> UserOut:
+    await AccountService(db, settings, user).remove_photo()
+    return UserOut.model_validate(user)

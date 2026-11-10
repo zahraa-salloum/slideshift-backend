@@ -5,7 +5,7 @@ import uuid
 from typing import Annotated
 
 import anyio
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,8 +14,16 @@ from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.core.config import Settings
 from app.core.errors import NotFoundError
 from app.core.security import decode_page_token
-from app.models import Deck, Project, Run, RunStatus
-from app.schemas.editor import DownloadKind, EditIn, EditorOut, PatchIn
+from app.models import Deck, Project, Run, RunStatus, User
+from app.schemas.editor import (
+    DownloadKind,
+    EditIn,
+    EditorOut,
+    FigureChoiceIn,
+    FigureNumbersIn,
+    FigurePictureIn,
+    PatchIn,
+)
 from app.services import editor_service
 from app.services.editor_service import EditorService
 
@@ -171,3 +179,97 @@ async def original(
         media_type="image/png",
         headers={"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"},
     )
+
+
+# ----------------------------------------------------------------- figures
+
+FIGURE_ID = r"^s\d{1,3}f\d{1,3}$"
+FIGURE_VERSION = re.compile(r"^(original|diagram|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png)$")
+FigureId = Annotated[str, Path(pattern=FIGURE_ID)]
+TextId = Annotated[str, Path(pattern=r"^[a-f0-9]{16}$")]
+
+
+@router.post("/editor/figures/{figure_id}/choice", response_model=EditorOut)
+async def choose_figure(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigureChoiceIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """Which version of a figure is on the page. Rebuilt and checked again, no model call."""
+    return await EditorService(db, user, settings).choose_figure(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/numbers", response_model=EditorOut)
+async def figure_numbers(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigureNumbersIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    return await EditorService(db, user, settings).figure_numbers(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/picture", response_model=EditorOut)
+async def new_picture(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigurePictureIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """One paid call to the image model. The picture becomes a version to choose, not a change."""
+    return await EditorService(db, user, settings).new_picture(project_id, figure_id, body)
+
+
+@router.get("/figures/{figure_id}/{version}", include_in_schema=False)
+async def figure_version(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    version: str,
+    db: DbDep,
+    settings: SettingsDep,
+    token: Annotated[str, Query(min_length=20, max_length=2000)],
+) -> Response:
+    """One version of a figure for the figure editor, opened with the page token."""
+    if not FIGURE_VERSION.match(version):
+        raise NotFoundError("Not found.")
+    project, _ = await _owned_run(project_id, token, db, settings)
+    user = await db.get(User, project.owner_id)
+    if user is None:
+        raise NotFoundError("Not found.")
+    data, media = await EditorService(db, user, settings).figure_file(
+        project_id, figure_id, version
+    )
+    headers = (
+        PAGE_HEADERS
+        if media.startswith("text/html")
+        else {
+            "Cache-Control": "private, max-age=600",
+            "X-Content-Type-Options": "nosniff",
+        }
+    )
+    return Response(data, media_type=media, headers=headers)
+
+
+# ----------------------------------------------------------------- AI text
+
+
+@router.post("/editor/ai-text/{text_id}/approve", response_model=EditorOut)
+async def approve_text(
+    project_id: uuid.UUID, text_id: TextId, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    """The lecturer approves one piece of text the model wrote. Nothing on the page changes."""
+    return await EditorService(db, user, settings).approve_text(project_id, text_id, True)
+
+
+@router.post("/editor/ai-text/{text_id}/revoke", response_model=EditorOut)
+async def revoke_text(
+    project_id: uuid.UUID, text_id: TextId, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    return await EditorService(db, user, settings).approve_text(project_id, text_id, False)

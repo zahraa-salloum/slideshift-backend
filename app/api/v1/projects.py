@@ -7,6 +7,7 @@ from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.schemas.project import ProjectCreated, ProjectOut, ProjectPage, ProjectQuery, ProjectUpdate
 from app.schemas.run import RunOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
+from app.services.model_service import ModelService
 from app.services.project_service import ProjectService
 from app.services.run_service import RunService
 from app.services.wizard_service import WizardService, estimate
@@ -31,8 +32,11 @@ async def create_project(
 
 
 @router.post("/estimate", response_model=EstimateOut)
-async def estimate_run(body: EstimateRequest, _: CurrentUser, settings: SettingsDep) -> EstimateOut:
-    return estimate(body, settings)
+async def estimate_run(
+    body: EstimateRequest, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EstimateOut:
+    model = await ModelService(db, settings).run_model(user)
+    return estimate(body, settings, model)
 
 
 @router.get("/{project_id}/run", response_model=RunOut)

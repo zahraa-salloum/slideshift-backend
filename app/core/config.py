@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     # Pipeline. Lecturers never see the model name. "mock" is the offline fake model.
     pipeline_provider: Literal["mock", "gemini"] = "mock"
     pipeline_model: str = "mock-model"
+    # Image model for "New picture with AI" on a figure. "mock" draws offline, for free.
+    image_provider: Literal["mock", "gemini"] = "mock"
+    image_model: str = "mock-image"
     worker_poll_seconds: float = Field(default=2.0, ge=0.1, le=60)
     # A running run whose worker has not reported for this long is marked as failed.
     run_stale_seconds: int = Field(default=180, ge=30, le=3600)

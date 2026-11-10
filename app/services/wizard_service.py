@@ -18,6 +18,7 @@ from app.schemas.project import ProjectOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
 from app.services.course_service import CourseService
 from app.services.deck_service import DeckService
+from app.services.model_service import ModelService, prices
 from app.services.project_service import to_out
 from app.services.run_settings import FIXED_KNOBS, build_request
 from app.services.usage_service import UsageService
@@ -29,18 +30,8 @@ TOKENS_IN_PER_CALL = 2_500  # system prompt and rules, paid on every call
 TOKENS_PER_FIGURE = (1_500, 400)
 
 
-def model_prices(settings: Settings) -> tuple[float, float]:
-    """USD per million input and output tokens of the configured model, from providers.json."""
-    from pipeline import config
-
-    provider = config.get_provider(settings.pipeline_provider)
-    for model in provider.get("models", []):
-        if model.get("id") == settings.pipeline_model:
-            return float(model.get("input_price") or 0), float(model.get("output_price") or 0)
-    return 0.0, 0.0
-
-
-def estimate(data: EstimateRequest, settings: Settings) -> EstimateOut:
+def estimate(data: EstimateRequest, settings: Settings, model: str) -> EstimateOut:
+    """A price range for the run, at the prices of the model this lecturer's runs use."""
     per_call = (
         int(FIXED_KNOBS["slides_per_call"])
         if data.mode is ProjectMode.SLIDES
@@ -48,7 +39,7 @@ def estimate(data: EstimateRequest, settings: Settings) -> EstimateOut:
     )
     calls = math.ceil(data.slide_count / per_call)
     figure_calls = data.figure_count if data.figure_mode == "rebuild" else 0
-    price_in, price_out = model_prices(settings)
+    price_in, price_out = prices(settings, model)
     tokens_in = calls * TOKENS_IN_PER_CALL + data.slide_count * TOKENS_IN_PER_SLIDE
     tokens_out = data.slide_count * TOKENS_OUT_PER_SLIDE
     base = (tokens_in * price_in + tokens_out * price_out) / 1_000_000
@@ -98,11 +89,13 @@ class WizardService:
         )
         self.db.add(project)
         await self.db.flush()
+        model = await ModelService(self.db, self.settings).run_model(self.user)
         run = Run(
             project_id=project.id,
             owner_id=self.user.id,
             status=RunStatus.QUEUED,
-            request=build_request(data, deck, self.settings),
+            model=model,
+            request=build_request(data, deck, self.settings, model),
             progress={"done": 0, "total": len(data.slides), "message": "Waiting to start"},
             summary={},
             cost_usd=Decimal("0"),

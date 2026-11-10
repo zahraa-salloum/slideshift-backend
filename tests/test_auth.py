@@ -172,21 +172,59 @@ async def test_refresh_rotates_and_detects_reuse(
     assert latest.status_code == 401
 
 
-async def test_concurrent_refresh_inside_grace_window_does_not_revoke(
+async def test_a_renewed_cookie_that_never_arrived_does_not_log_out(
     client: httpx.AsyncClient,
 ) -> None:
+    """A refresh succeeds on the server, but the page reloads before the browser stores the
+    new cookie (or two tabs refresh at once). The old cookie comes back within seconds. The
+    lecturer must stay logged in, and every cookie the browser may end up with must work."""
     await signup(client)
-    first_cookie = client.cookies.get("ss_refresh")
+    first_cookie = client.cookies.get("ss_refresh") or ""
     assert (await client.post("/auth/refresh", headers=CSRF)).status_code == 200
-    second_cookie = client.cookies.get("ss_refresh")
+    second_cookie = client.cookies.get("ss_refresh") or ""
+
     client.cookies.clear()
-    client.cookies.set("ss_refresh", first_cookie or "")
+    client.cookies.set("ss_refresh", first_cookie)
     late = await client.post("/auth/refresh", headers=CSRF)
-    assert late.json()["code"] == "session_rotated"
+    assert late.status_code == 200, late.text
+    assert late.json()["access_token"]
+    third_cookie = late.cookies.get("ss_refresh") or ""
+    assert third_cookie not in ("", first_cookie, second_cookie)
+    me = await client.get("/me", headers=bearer(late.json()))
+    assert me.status_code == 200
+
+    for cookie in (third_cookie, second_cookie):
+        client.cookies.clear()
+        client.cookies.set("ss_refresh", cookie)
+        assert (await client.post("/auth/refresh", headers=CSRF)).status_code == 200
+
+
+@pytest.mark.parametrize("how", ["logout", "password"])
+async def test_an_ended_session_can_not_be_renewed_inside_the_grace_window(
+    client: httpx.AsyncClient, how: str
+) -> None:
+    """The grace window only covers a renewal. A logout or a password change ends the
+    session at once, even for a cookie that was rotated a moment before."""
+    tokens = await signup(client)
+    first_cookie = client.cookies.get("ss_refresh") or ""
+    renewed = await client.post("/auth/refresh", headers=CSRF)
+    assert renewed.status_code == 200
+    if how == "logout":
+        assert (await client.post("/auth/logout", headers=CSRF)).status_code == 204
+    else:
+        changed = await client.post(
+            "/me/password",
+            json={"current_password": PASSWORD, "new_password": "another2026pass"},
+            headers=bearer(renewed.json()),
+        )
+        assert changed.status_code == 204, changed.text
+    assert tokens
+
     client.cookies.clear()
-    client.cookies.set("ss_refresh", second_cookie or "")
-    still_ok = await client.post("/auth/refresh", headers=CSRF)
-    assert still_ok.status_code == 200
+    client.cookies.set("ss_refresh", first_cookie)
+    response = await client.post("/auth/refresh", headers=CSRF)
+    assert response.status_code == 401
+    assert response.json()["code"] == "session_revoked"
 
 
 async def test_refresh_requires_csrf_header_and_origin(client: httpx.AsyncClient) -> None:

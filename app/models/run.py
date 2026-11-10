@@ -25,6 +25,8 @@ class Run(IdMixin, Base):
     status: Mapped[RunStatus] = mapped_column(
         str_enum(RunStatus), default=RunStatus.QUEUED, index=True
     )
+    # The model the run was sent to, copied from `request` so the admin pages can filter on it.
+    model: Mapped[str] = mapped_column(String(120), default="", server_default="", index=True)
     # Everything the pipeline needs: deck, slides, theme and the pipeline settings.
     request: Mapped[dict[str, Any]] = mapped_column(JSONVariant)
     # {"done": 3, "total": 12, "message": "...", "slides": {"1": "pass", ...}, "cost": 0.01}

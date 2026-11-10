@@ -234,7 +234,11 @@ class Worker:
 
 
 def _summary(state: dict[str, Any]) -> dict[str, Any]:
-    """The parts of the pipeline summary worth keeping on the run row."""
+    """The parts of the pipeline summary worth keeping on the run row, plus repair counts.
+
+    The admin pages read only this, so they never open the pipeline's run folders to list
+    or count runs.
+    """
     summary = state.get("summary") or {}
     keep = (
         "slides",
@@ -247,8 +251,27 @@ def _summary(state: dict[str, Any]) -> dict[str, Any]:
         "output_tokens",
         "checks",
         "error_types",
+        "calls",
+        "diagrams",
+        "wall_seconds",
+        "model_seconds",
+        "render_seconds",
+        "browser_seconds",
+        "browser_start_seconds",
+        "check_seconds",
+        "other_seconds",
     )
-    return {key: summary.get(key) for key in keep if key in summary}
+    kept = {key: summary.get(key) for key in keep if key in summary}
+    results = state.get("results") or []
+    repaired = [
+        r for r in results if any(a.get("kind") == "repair" for a in r.get("attempts") or [])
+    ]
+    kept["repairs"] = sum(
+        1 for r in results for a in r.get("attempts") or [] if a.get("kind") == "repair"
+    )
+    kept["repair_needed"] = len(repaired)
+    kept["repair_fixed"] = sum(1 for r in repaired if r.get("status") == "pass")
+    return kept
 
 
 def _readable(exc: Exception) -> str:

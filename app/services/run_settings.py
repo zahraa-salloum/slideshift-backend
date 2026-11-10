@@ -71,13 +71,15 @@ def build_knobs(data: ProjectCreate) -> dict[str, Any]:
     return knobs
 
 
-def build_request(data: ProjectCreate, deck: Deck, settings: Settings) -> dict[str, Any]:
+def build_request(
+    data: ProjectCreate, deck: Deck, settings: Settings, model: str
+) -> dict[str, Any]:
     """The pipeline RunRequest, stored with the run so the worker needs nothing else."""
     return {
         "deck_id": deck.storage_id,
         "slides": list(data.slides),
         "provider": settings.pipeline_provider,
-        "model": settings.pipeline_model,
+        "model": model,
         "theme": theme_from_colors(list(data.look.colors)),
         "knobs": build_knobs(data),
         "label": data.title[:80],

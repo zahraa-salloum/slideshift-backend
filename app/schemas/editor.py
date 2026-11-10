@@ -18,6 +18,46 @@ class CheckOut(OutModel):
     summary: str
 
 
+FigureStatus = Literal["picture", "verified", "unverified", "edited", "ai_image"]
+
+
+class FigureVersion(OutModel):
+    key: str  # "original", "diagram" or "image:<name>"
+    label: str
+    on_page: bool
+
+
+class ChartSeries(OutModel):
+    name: str
+    values: list[float | None]
+
+
+class ChartData(OutModel):
+    kind: str
+    categories: list[str]
+    series: list[ChartSeries]
+
+
+class FigureOut(OutModel):
+    id: str
+    slide: int
+    kind: str  # "picture", or the rebuilt kind such as bar_chart or flow
+    status: FigureStatus
+    versions: list[FigureVersion]
+    can_new_picture: bool
+    chart: ChartData | None = None
+
+
+class AiTextOut(OutModel):
+    """Text the model wrote itself (a heading, a card title, a note or a quiz question)."""
+
+    id: str
+    kind: Literal["heading", "label", "ai"]
+    text: str
+    item_key: str | None
+    approved: bool
+
+
 class EditorItem(OutModel):
     """A slide (Slides mode) or a screen, one section of the page (Interactive lecture)."""
 
@@ -31,6 +71,8 @@ class EditorItem(OutModel):
     deleted: bool = False
     edited: bool = False
     figures: int = 0
+    figure_ids: list[str] = Field(default_factory=list)
+    unapproved_ai_text: int = 0
     checks: list[CheckOut] = Field(default_factory=list)
 
 
@@ -53,6 +95,8 @@ class EditorOut(OutModel):
     can_undo: bool
     edit_count: int
     patch: PatchOut | None
+    figures: list[FigureOut] = Field(default_factory=list)
+    ai_texts: list[AiTextOut] = Field(default_factory=list)
     page_token: str
 
 
@@ -71,3 +115,17 @@ class PatchIn(ApiModel):
 
 
 DownloadKind = Literal["pdf", "pptx", "html", "slide_pdf"]
+
+
+class FigureChoiceIn(ApiModel):
+    version: Literal["original", "diagram", "image"]
+    image: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
+
+
+class FigureNumbersIn(ApiModel):
+    # One list per series, one value per category. Empty means a gap in the chart.
+    values: list[list[float | None]] = Field(min_length=1, max_length=6)
+
+
+class FigurePictureIn(ApiModel):
+    prompt: str = Field(min_length=3, max_length=1000)

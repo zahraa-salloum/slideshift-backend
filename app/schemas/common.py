@@ -2,9 +2,10 @@
 of control characters before it reaches a service."""
 
 import re
+from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, PlainSerializer, StringConstraints
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -38,6 +39,8 @@ Text32 = Annotated[
 Text120 = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120), _Clean
 ]
+# Like Text120, but may be empty (a field the user clears).
+OptionalText120 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120), _Clean]
 Text200 = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), _Clean
 ]
@@ -59,3 +62,9 @@ class ApiModel(BaseModel):
 
 class OutModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+# Money leaves the API as a string ("7.40") so no float rounding happens in transit.
+Money = Annotated[Decimal, PlainSerializer(lambda v: f"{v:.2f}", return_type=str)]
+# Small amounts such as the cost of one slide ("0.020").
+Money3 = Annotated[Decimal, PlainSerializer(lambda v: f"{v:.3f}", return_type=str)]

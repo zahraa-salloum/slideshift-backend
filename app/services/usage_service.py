@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.core.errors import UsageLimitError
 from app.models import UsageEvent, User
 from app.schemas.usage import UsageSummary
+from app.services.model_service import ModelService
 
 
 def month_bounds(today: date) -> tuple[datetime, date]:
@@ -37,7 +38,7 @@ class UsageService:
             )
         ).scalar_one()
         spent = Decimal(str(spent))
-        limit = user.monthly_limit_usd or self.settings.default_monthly_limit_usd
+        limit = await ModelService(self.db, self.settings).limit_for(user)
         return UsageSummary(
             spent_usd=spent, limit_usd=limit, resets_on=resets_on, limit_reached=spent >= limit
         )

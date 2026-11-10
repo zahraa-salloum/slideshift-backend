@@ -115,6 +115,15 @@ How a run flows:
 * delete a slide or a screen, and undo the last edit (no model call)
 * change one slide or screen through a prompt: one model call (with repairs), shown as a preview, applied only when the lecturer accepts it, refused if it fails a check, costed against the monthly limit
 * download every slide as PDF or PowerPoint (one picture per slide), one slide as PDF, or a lecture as HTML
+* figures: choose the original picture, the rebuilt diagram or a new picture for each figure; edit the numbers of a rebuilt chart (drawn again and marked as the lecturer's numbers); ask the image model for a new picture (`SLIDESHIFT_IMAGE_PROVIDER`, mock by default), kept as a version until chosen and costed against the limit
+* AI written text (headings, card titles, notes, quiz questions the pipeline lists): the lecturer approves it, saved in `ai_text_approvals`. A slide or screen with unapproved AI text needs review. Editing or removing that text is a pipeline action, planned in the lab
+
+## Account and admin
+
+* `/me`: name, university, department and theme. The email and the role can not be changed here. `/me/photo` takes a PNG or JPEG up to 2 MB; the server draws it again as a 256 pixel PNG (no metadata, nothing hidden after the picture) and keeps only that, in `user_photos`. `/me/usage/details` feeds the Usage and plan page.
+* `/admin/*` needs the admin role on every request: costs, errors by kind, runs with filters and paging, one run with its attempts and the pipeline's `run.json`, lecturers with their spend, and the models page. Admin changes are logged with the admin's id.
+* Which model a run uses: the lecturer's own model (Users), else the admin default (Models, stored in `app_settings`), else `SLIDESHIFT_PIPELINE_MODEL`. Only models of the configured provider can be chosen, and a stored model the provider no longer lists is ignored. The same order applies to the monthly limit and to the picture model.
+* There is no screen to make an admin, on purpose. Someone with access to the server runs `uv run python -m scripts.make_admin someone@example.com` (or `--remove`). It ends that person's access tokens so the new role applies at once.
 
 Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-scripts`, no same origin, a CSP that blocks every network request). The iframe can not send the bearer token, so page and slide image URLs carry a short lived page token that only opens pages of that one project.
 
@@ -122,7 +131,7 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 
 * **Passwords** are hashed with Argon2id and upgraded automatically when the parameters change. Login spends the same time on unknown emails, and the error never says which part was wrong.
 * **Sessions.** A short access token (15 minutes, JWT with issuer, audience, type and version) is kept in memory by the web app. The refresh token is a random string in an HttpOnly, SameSite=Strict cookie limited to `/api/v1/auth`. Only its SHA 256 hash is stored.
-* **Rotation and theft detection.** Every refresh replaces the token. If an old token comes back, the whole login family is revoked. Two tabs refreshing at the same moment get a short grace window instead.
+* **Rotation and theft detection.** Every refresh replaces the token. If an old token comes back, the whole login family is revoked. Within 10 seconds of a renewal the old token is renewed again instead, as long as the login is still live: that covers two tabs refreshing at once and a page reload that lost the new cookie. A logout, password change or revocation leaves no live token, so the grace window never brings a session back.
 * **Password change or reset** ends every session at once (token version and refresh revocation).
 * **Reset links** are single use, expire after 30 minutes, are sent in the URL fragment so they never reach a server log, and the response is identical whether or not the account exists.
 * **CSRF.** Cookie endpoints need SameSite=Strict, a custom `X-Requested-With` header and a matching `Origin`.
@@ -144,4 +153,4 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 
 ## Next
 
-In the editors: the Figures tab and figure editor (rebuild, chart numbers, new picture), approving and editing AI written text, the compare overlay. Then the admin pages (costs, runs, models) and a real mailer for production. Edits and prompt changes run inside the API process today; moving prompt changes to the worker would keep long model calls off the API. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.
+Templates (once the lab has them), editing and removing AI written text (a lab action first, then synced), a real mailer for production, and the first real Gemini runs. Edits and prompt changes run inside the API process today; moving prompt changes to the worker would keep long model calls off the API. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.

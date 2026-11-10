@@ -63,7 +63,11 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
         BodySizeLimit,
         max_bytes=settings.max_request_body_bytes,
         # Room for the multipart envelope around the largest allowed deck.
-        larger={f"{settings.api_prefix}/decks": settings.max_upload_bytes + 1_048_576},
+        larger={
+            f"{settings.api_prefix}/decks": settings.max_upload_bytes + 1_048_576,
+            # A profile photo is at most 2 MB (app/services/account_service.py).
+            f"{settings.api_prefix}/me/photo": 2 * 1024 * 1024 + 65_536,
+        },
     )
 
     app.include_router(api_router, prefix=settings.api_prefix)

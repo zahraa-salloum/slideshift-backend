@@ -80,11 +80,19 @@ class AuthService:
         now = datetime.now(UTC)
         if token is None:
             raise AuthenticationError("Please log in.", code="invalid_session")
-        if token.revoked_at is not None and now - _aware(token.revoked_at) < ROTATION_GRACE:
-            # Two tabs refreshed at the same moment. The browser already holds the new
-            # cookie, so the client simply retries once.
-            raise AuthenticationError("Session was just renewed.", code="session_rotated")
         if token.revoked_at is not None:
+            renewed_moments_ago = now - _aware(token.revoked_at) < ROTATION_GRACE
+            if renewed_moments_ago and await self._family_is_live(token.family_id, now):
+                # The token was renewed seconds ago, but its new cookie never reached the
+                # browser (the page reloaded during the request) or another tab renewed at
+                # the same moment. Renew again in the same family instead of logging out.
+                # A family with no live token was ended on purpose (log out, password
+                # change, theft), so that case falls through to the revocation below.
+                user = await self.db.get(User, token.user_id)
+                if user is None or not user.is_active:
+                    raise AuthenticationError("Please log in.", code="invalid_session")
+                logger.info("refresh_token_renewed_again", extra={"user_id": str(user.id)})
+                return await self._issue(user, family_id=token.family_id)
             # A rotated token came back: someone replayed it. End every session in its family.
             await self._revoke_family(token.family_id, now)
             # Commit now: the error below makes the request scope roll back, and the
@@ -99,6 +107,15 @@ class AuthService:
             raise AuthenticationError("Please log in.", code="invalid_session")
         token.revoked_at = now
         return await self._issue(user, family_id=token.family_id)
+
+    async def _family_is_live(self, family_id: uuid.UUID, now: datetime) -> bool:
+        """True while one token of this login is still usable, so the login was not ended."""
+        rows = await self.db.execute(
+            select(RefreshToken.expires_at).where(
+                RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None)
+            )
+        )
+        return any(_aware(expires) > now for (expires,) in rows.all())
 
     async def logout(self, raw_token: str | None) -> None:
         if not raw_token:
