@@ -108,6 +108,16 @@ How a run flows:
 4. At the end it records the cost against the lecturer's month, and sets the project to Ready, Needs review or Failed.
 5. A run whose worker stopped reporting is marked failed by the next worker. A lecturer can stop a run at any time.
 
+## The editor
+
+`/projects/{id}/editor` returns the finished result: slides (Slides mode) or screens (Interactive lecture), each with its layout or component, source slides and checks. Edits go through the lab's own edit code (`pipeline/edits.py`, `patches.py`, `export.py`), so the page is always rebuilt from the plan and checked again:
+
+* delete a slide or a screen, and undo the last edit (no model call)
+* change one slide or screen through a prompt: one model call (with repairs), shown as a preview, applied only when the lecturer accepts it, refused if it fails a check, costed against the monthly limit
+* download every slide as PDF or PowerPoint (one picture per slide), one slide as PDF, or a lecture as HTML
+
+Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-scripts`, no same origin, a CSP that blocks every network request). The iframe can not send the bearer token, so page and slide image URLs carry a short lived page token that only opens pages of that one project.
+
 ## Security
 
 * **Passwords** are hashed with Argon2id and upgraded automatically when the parameters change. Login spends the same time on unknown emails, and the error never says which part was wrong.
@@ -134,4 +144,4 @@ How a run flows:
 
 ## Next
 
-The template and lesson editors (review and approve each slide, export), the admin pages (costs, runs, models), and a real mailer for production. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.
+In the editors: the Figures tab and figure editor (rebuild, chart numbers, new picture), approving and editing AI written text, the compare overlay. Then the admin pages (costs, runs, models) and a real mailer for production. Edits and prompt changes run inside the API process today; moving prompt changes to the worker would keep long model calls off the API. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.
