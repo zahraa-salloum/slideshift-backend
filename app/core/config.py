@@ -1,0 +1,82 @@
+"""Application settings, read once from the environment (and `.env` in development).
+
+Every tunable value lives here so there is one place to look. Secrets are typed as
+`SecretStr` so they never appear in logs or reprs by accident.
+"""
+
+from decimal import Decimal
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import AnyHttpUrl, Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+Environment = Literal["development", "test", "production"]
+
+_DEV_SECRET = "dev-only-secret-change-me-dev-only-secret-change-me"  # noqa: S105
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="SLIDESHIFT_",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    environment: Environment = "development"
+    app_name: str = "SlideShift API"
+    api_prefix: str = "/api/v1"
+
+    database_url: str = "postgresql+asyncpg://slideshift:slideshift@localhost:5432/slideshift"
+    database_echo: bool = False
+
+    # Auth
+    jwt_secret: SecretStr = SecretStr(_DEV_SECRET)
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_issuer: str = "slideshift-api"
+    jwt_audience: str = "slideshift-web"
+    access_token_minutes: int = Field(default=15, ge=1, le=60)
+    refresh_token_days: int = Field(default=14, ge=1, le=60)
+    password_reset_minutes: int = Field(default=30, ge=5, le=120)
+
+    # Web client
+    frontend_origin: AnyHttpUrl = AnyHttpUrl("http://localhost:4200")
+    allowed_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
+
+    # Limits
+    default_monthly_limit_usd: Decimal = Decimal("20.00")
+    max_request_body_bytes: int = 1_048_576  # JSON bodies; uploads get their own limit
+    login_rate_limit: str = "10/minute"
+    signup_rate_limit: str = "5/minute"
+    reset_rate_limit: str = "5/minute"
+
+    # Development only: password for the demo account created by scripts/seed.py.
+    demo_password: SecretStr | None = None
+
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    @property
+    def cookie_secure(self) -> bool:
+        # Browsers drop Secure cookies on plain http://localhost in some setups, so only
+        # production requires it. Production must run behind HTTPS.
+        return self.is_production
+
+    @model_validator(mode="after")
+    def _check_production_secrets(self) -> "Settings":
+        if self.is_production:
+            secret = self.jwt_secret.get_secret_value()
+            if secret == _DEV_SECRET or len(secret) < 32:
+                raise ValueError("SLIDESHIFT_JWT_SECRET must be set to 32+ random characters")
+            if self.frontend_origin.scheme != "https":
+                raise ValueError("SLIDESHIFT_FRONTEND_ORIGIN must use https in production")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

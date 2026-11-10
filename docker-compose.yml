@@ -1,0 +1,40 @@
+# Local development stack.
+#   docker compose up -d db        PostgreSQL only (run the API with uv on the host)
+#   docker compose up --build      PostgreSQL and the API in containers
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: slideshift
+      POSTGRES_USER: slideshift
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-slideshift}
+    ports:
+      - "127.0.0.1:5432:5432"   # bound to localhost only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U slideshift -d slideshift"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      SLIDESHIFT_DATABASE_URL: postgresql+asyncpg://slideshift:${POSTGRES_PASSWORD:-slideshift}@db:5432/slideshift
+      SLIDESHIFT_ALLOWED_HOSTS: '["localhost","127.0.0.1","api"]'
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pgdata:

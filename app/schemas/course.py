@@ -1,0 +1,68 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
+
+from app.schemas.common import ApiModel, HexColor, OutModel, Text32, Text120
+
+# Brand colours of SlideShift itself: the recommended start for a new course.
+DEFAULT_COURSE_COLORS = ["#0b6e85", "#4f9eaf", "#000000", "#ffffff"]
+
+SlidesLook = Literal["classic", "modern", "minimal"]
+LessonTemplate = Literal["classic", "cards", "story"]
+PageStyle = Literal["scroll", "slides"]
+FigureMode = Literal["keep", "rebuild"]
+ChangeLevel = Literal["light", "balanced", "bold"]
+Font = Literal["Inter", "Plus Jakarta Sans", "Source Serif 4"]
+
+
+class CourseDefaults(ApiModel):
+    """What a new project in this course starts with. Every value is a fixed choice,
+    never free text, so nothing here can carry instructions to the model."""
+
+    slides_look: SlidesLook = "classic"
+    slides_change_level: ChangeLevel = "light"
+    lesson_template: LessonTemplate = "classic"
+    lesson_page_style: PageStyle = "scroll"
+    keep_slide_structure: bool = False
+    include_quiz: bool = False
+    figure_mode: FigureMode = "keep"
+    font: Font = "Inter"
+
+
+class CourseCreate(ApiModel):
+    code: Text32
+    name: Text120
+    term: Text32
+    colors: list[HexColor] = Field(
+        default_factory=lambda: list(DEFAULT_COURSE_COLORS), min_length=4, max_length=4
+    )
+    defaults: CourseDefaults = Field(default_factory=CourseDefaults)
+
+
+class CourseUpdate(ApiModel):
+    code: Text32 | None = None
+    name: Text120 | None = None
+    term: Text32 | None = None
+    colors: list[HexColor] | None = Field(default=None, min_length=4, max_length=4)
+    defaults: CourseDefaults | None = None
+
+
+class CourseOut(OutModel):
+    id: uuid.UUID
+    code: str
+    name: str
+    term: str
+    colors: list[str]
+    defaults: CourseDefaults
+    project_count: int = 0
+    needs_review_count: int = 0
+    failed_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class CourseRef(OutModel):
+    id: uuid.UUID
+    code: str
