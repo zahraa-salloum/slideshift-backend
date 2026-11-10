@@ -31,16 +31,8 @@ def make_pdf(titles: list[str]) -> bytes:
 
 
 @pytest.fixture(autouse=True)
-def storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Decks and runs go to a temporary folder, never to the real data folder."""
-    from pipeline import config
-
-    decks, runs = tmp_path / "decks", tmp_path / "runs"
-    decks.mkdir()
-    runs.mkdir()
-    monkeypatch.setattr(config, "DECKS_DIR", decks)
-    monkeypatch.setattr(config, "RUNS_DIR", runs)
-    return tmp_path
+def storage(pipeline_storage: Path) -> Path:
+    return pipeline_storage
 
 
 async def upload(

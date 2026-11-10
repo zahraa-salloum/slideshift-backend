@@ -34,6 +34,18 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def pipeline_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Decks and runs go to a temporary folder, never to the real data folder."""
+    from pipeline import config
+
+    for name in ("decks", "runs"):
+        (tmp_path / name).mkdir()
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path / "decks")
+    monkeypatch.setattr(config, "RUNS_DIR", tmp_path / "runs")
+    return tmp_path
+
+
+@pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     # _env_file=None: tests never read a developer's .env.
     return Settings(

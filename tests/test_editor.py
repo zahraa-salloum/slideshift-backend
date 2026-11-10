@@ -1,0 +1,291 @@
+"""The editor: review, page links, delete and undo, change through a prompt, downloads.
+
+Every test runs the real copied pipeline with the offline mock model, so edits and checks
+are the lab's own code, end to end.
+"""
+
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import Settings
+from app.services.pipeline_runner import LabPipeline
+from app.worker import Worker
+from tests.conftest import bearer, create_course, signup
+from tests.test_wizard import make_pdf, upload, wizard_body
+
+TITLES = ["Sorting", "Insertion sort", "Merge sort"]
+
+
+@pytest.fixture(autouse=True)
+def storage(pipeline_storage: Path) -> Path:
+    return pipeline_storage
+
+
+async def finished_project(
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    mode: str = "slides",
+) -> str:
+    course = await create_course(client, headers)
+    deck = (await upload(client, headers, make_pdf(TITLES))).json()
+    body = wizard_body(course["id"], deck["id"], mode=mode, slides=[1, 2, 3])
+    created = (await client.post("/projects", json=body, headers=headers)).json()
+    fast = settings.model_copy(update={"worker_poll_seconds": 0.2})
+    await Worker(factory, fast, LabPipeline()).run_once()
+    project_id: str = created["project"]["id"]
+    return project_id
+
+
+async def view(client: httpx.AsyncClient, headers: dict[str, str], pid: str) -> dict[str, Any]:
+    response = await client.get(f"/projects/{pid}/editor", headers=headers)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+async def test_the_editor_lists_slides_with_checks(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    editor = await view(client, auth, pid)
+    assert editor["mode"] == "slides"
+    assert [i["number"] for i in editor["items"]] == [1, 2, 3]
+    assert [i["title"] for i in editor["items"]] == TITLES
+    assert all(i["checks"] for i in editor["items"])
+    assert {c["name"] for c in editor["items"][0]["checks"]} >= {"colors", "lost_text"}
+    assert editor["can_undo"] is False
+    assert editor["patch"] is None
+    assert len(editor["page_token"]) > 20
+
+
+async def test_no_editor_before_the_run_finishes(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    course = await create_course(client, auth)
+    deck = (await upload(client, auth, make_pdf(TITLES))).json()
+    created = (
+        await client.post("/projects", json=wizard_body(course["id"], deck["id"]), headers=auth)
+    ).json()
+    response = await client.get(f"/projects/{created['project']['id']}/editor", headers=auth)
+    assert response.json()["code"] == "result_not_ready"
+
+
+async def test_pages_open_only_with_a_page_token_for_that_project(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    token = (await view(client, auth, pid))["page_token"]
+
+    page = await client.get(f"/projects/{pid}/pages/slide-1", params={"token": token})
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    csp = page.headers["content-security-policy"]
+    assert "sandbox allow-scripts" in csp
+    assert "allow-same-origin" not in csp
+    assert "default-src 'none'" in csp
+    assert page.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "Sorting" in page.text
+
+    image = await client.get(f"/projects/{pid}/originals/1", params={"token": token})
+    assert image.status_code == 200
+    assert image.headers["content-type"] == "image/png"
+
+    # No token, a forged token, a bad page name, a path trick.
+    assert (await client.get(f"/projects/{pid}/pages/slide-1")).status_code == 422
+    forged = await client.get(f"/projects/{pid}/pages/slide-1", params={"token": "x" * 40})
+    assert forged.status_code == 401
+    for name in ("../run.json", "slide-1.html", "run", "s1_r1"):
+        bad = await client.get(f"/projects/{pid}/pages/{name}", params={"token": token})
+        assert bad.status_code == 404, name
+
+    # The access token is not a page token, and a page token is not an access token.
+    access = auth["Authorization"].split()[1]
+    assert (
+        await client.get(f"/projects/{pid}/pages/slide-1", params={"token": access})
+    ).status_code == 401
+    as_bearer = await client.get(
+        f"/projects/{pid}/editor", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert as_bearer.status_code == 401
+
+
+async def test_page_tokens_do_not_open_other_projects(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    mine = await finished_project(client, auth, session_factory, settings)
+    client.cookies.clear()
+    other = bearer(await signup(client, email="razan@mail.aub.edu", name="Razan"))
+    theirs = await finished_project(client, other, session_factory, settings)
+    their_token = (await view(client, other, theirs))["page_token"]
+    response = await client.get(f"/projects/{mine}/pages/slide-1", params={"token": their_token})
+    assert response.status_code == 401
+    assert (await client.get(f"/projects/{mine}/editor", headers=other)).status_code == 404
+
+
+async def test_delete_and_undo_rebuild_and_recheck(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    deleted = await client.post(
+        f"/projects/{pid}/editor/edits", json={"action": "delete_slide", "slide": 2}, headers=auth
+    )
+    assert deleted.status_code == 200, deleted.text
+    items = deleted.json()["items"]
+    assert [i["deleted"] for i in items] == [False, True, False]
+    assert [i["number"] for i in items if not i["deleted"]] == [1, 2]  # renumbered
+    assert deleted.json()["can_undo"] is True
+    project = (await client.get(f"/projects/{pid}", headers=auth)).json()
+    assert project["slide_count"] == 2
+
+    undone = await client.post(f"/projects/{pid}/editor/undo", headers=auth)
+    assert [i["deleted"] for i in undone.json()["items"]] == [False, False, False]
+    nothing = await client.post(f"/projects/{pid}/editor/undo", headers=auth)
+    assert nothing.json()["code"] == "edit_rejected"
+
+    wrong = await client.post(
+        f"/projects/{pid}/editor/edits",
+        json={"action": "delete_section", "section": "s1"},
+        headers=auth,
+    )
+    assert wrong.json()["code"] == "edit_rejected"
+
+
+async def test_change_through_a_prompt_needs_acceptance(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    preview = await client.post(
+        f"/projects/{pid}/editor/patch",
+        json={"prompt": "Make the step titles shorter", "slide": 2},
+        headers=auth,
+    )
+    assert preview.status_code == 200, preview.text
+    patch = preview.json()["patch"]
+    assert patch["prompt"] == "Make the step titles shorter"
+    assert patch["target"] == "2"
+    token = preview.json()["page_token"]
+    assert (
+        await client.get(f"/projects/{pid}/pages/patch-before", params={"token": token})
+    ).status_code == 200
+
+    rejected = await client.post(f"/projects/{pid}/editor/patch/reject", headers=auth)
+    assert rejected.json()["patch"] is None
+    assert rejected.json()["edit_count"] == 0
+
+    await client.post(
+        f"/projects/{pid}/editor/patch",
+        json={"prompt": "Use two columns", "slide": 1},
+        headers=auth,
+    )
+    accepted = await client.post(f"/projects/{pid}/editor/patch/accept", headers=auth)
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["patch"] is None
+    assert accepted.json()["edit_count"] == 1
+    assert accepted.json()["can_undo"] is True
+
+    nothing = await client.post(f"/projects/{pid}/editor/patch/accept", headers=auth)
+    assert nothing.json()["code"] == "edit_rejected"
+
+
+async def test_prompt_validation(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    for body in (
+        {"prompt": "", "slide": 1},
+        {"prompt": "x" * 501, "slide": 1},
+        {"prompt": "ok then"},
+    ):
+        response = await client.post(f"/projects/{pid}/editor/patch", json=body, headers=auth)
+        assert response.status_code in (400, 422), body
+
+
+async def test_downloads(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    pdf = await client.get(f"/projects/{pid}/editor/download", params={"kind": "pdf"}, headers=auth)
+    assert pdf.status_code == 200, pdf.text
+    assert pdf.content.startswith(b"%PDF")
+    assert "attachment" in pdf.headers["content-disposition"]
+    pptx = await client.get(
+        f"/projects/{pid}/editor/download", params={"kind": "pptx"}, headers=auth
+    )
+    assert pptx.content.startswith(b"PK")
+    one = await client.get(
+        f"/projects/{pid}/editor/download", params={"kind": "slide_pdf", "slide": 2}, headers=auth
+    )
+    assert one.content.startswith(b"%PDF")
+    html = await client.get(
+        f"/projects/{pid}/editor/download", params={"kind": "html"}, headers=auth
+    )
+    assert html.json()["code"] == "edit_rejected"  # slides download as PDF or PowerPoint
+
+
+async def test_the_lecture_editor(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings, mode="lesson")
+    editor = await view(client, auth, pid)
+    assert editor["mode"] == "lesson"
+    assert editor["page_checks"]
+    screens = editor["items"]
+    assert screens
+    assert all(s["key"].startswith("s") for s in screens)
+    token = editor["page_token"]
+    first = screens[0]["key"]
+    screen = await client.get(f"/projects/{pid}/pages/screen-{first}", params={"token": token})
+    assert screen.status_code == 200
+    whole = await client.get(f"/projects/{pid}/pages/lesson", params={"token": token})
+    assert whole.status_code == 200
+
+    html = await client.get(
+        f"/projects/{pid}/editor/download", params={"kind": "html"}, headers=auth
+    )
+    assert html.status_code == 200
+    assert b"<html" in html.content.lower()
+
+    if len(screens) > 1:
+        deleted = await client.post(
+            f"/projects/{pid}/editor/edits",
+            json={"action": "delete_section", "section": screens[-1]["key"]},
+            headers=auth,
+        )
+        assert deleted.status_code in (200, 400), deleted.text
+    preview = await client.post(
+        f"/projects/{pid}/editor/patch",
+        json={"prompt": "Use cards", "section": first},
+        headers=auth,
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["patch"]["target"] == first

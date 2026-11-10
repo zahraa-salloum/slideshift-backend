@@ -20,14 +20,8 @@ from tests.test_wizard import make_pdf, upload, wizard_body
 
 
 @pytest.fixture(autouse=True)
-def storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    from pipeline import config
-
-    for name in ("decks", "runs"):
-        (tmp_path / name).mkdir()
-    monkeypatch.setattr(config, "DECKS_DIR", tmp_path / "decks")
-    monkeypatch.setattr(config, "RUNS_DIR", tmp_path / "runs")
-    return tmp_path
+def storage(pipeline_storage: Path) -> Path:
+    return pipeline_storage
 
 
 @pytest.fixture
