@@ -1,13 +1,17 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Request, UploadFile, status
+import anyio
+from fastapi import APIRouter, File, Form, Path, Query, Request, Response, UploadFile, status
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
-from app.core.errors import AppError
+from app.core.config import Settings
+from app.core.errors import AppError, NotFoundError
 from app.core.rate_limit import limiter, upload_limit
+from app.core.security import create_page_token, decode_page_token
+from app.models import Deck
 from app.schemas.deck import DeckOut
-from app.services.deck_service import DeckService
+from app.services.deck_service import DeckService, slide_picture
 
 router = APIRouter(prefix="/decks", tags=["decks"])
 
@@ -28,11 +32,40 @@ async def upload_deck(
             "Confirm that you are allowed to send this deck to the AI model.",
             code="consent_required",
         )
-    return await DeckService(db, user.id).upload(
+    deck = await DeckService(db, user.id).upload(
         file.filename, file.file, settings.max_upload_bytes
     )
+    return _with_token(deck, user.id, settings)
 
 
 @router.get("/{deck_id}", response_model=DeckOut)
-async def get_deck(deck_id: uuid.UUID, user: CurrentUser, db: DbDep) -> DeckOut:
-    return await DeckService(db, user.id).get(deck_id)
+async def get_deck(
+    deck_id: uuid.UUID, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> DeckOut:
+    return _with_token(await DeckService(db, user.id).get(deck_id), user.id, settings)
+
+
+@router.get("/{deck_id}/slides/{number}/picture", include_in_schema=False)
+async def slide_picture_file(
+    deck_id: uuid.UUID,
+    number: Annotated[int, Path(ge=1, le=1000)],
+    db: DbDep,
+    settings: SettingsDep,
+    token: Annotated[str, Query(min_length=20, max_length=2000)],
+) -> Response:
+    """A small picture of one slide, for "Choose the slides". Only for the deck's owner."""
+    owner = decode_page_token(settings, token, deck_id, kind="deck")
+    deck = await db.get(Deck, deck_id)
+    if deck is None or deck.owner_id != owner:
+        raise NotFoundError("Not found.")
+    path = await anyio.to_thread.run_sync(slide_picture, deck.storage_id, number)
+    return Response(
+        path.read_bytes(),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+def _with_token(deck: DeckOut, user_id: uuid.UUID, settings: Settings) -> DeckOut:
+    token = create_page_token(settings, user_id, deck.id, kind="deck")
+    return deck.model_copy(update={"picture_token": token})

@@ -346,3 +346,51 @@ async def test_cancel_a_queued_run(client: httpx.AsyncClient, auth: dict[str, st
     stopped = await client.post(f"/projects/{project_id}/run/cancel", headers=auth)
     assert stopped.json()["status"] == "cancelled"
     assert (await client.get(f"/projects/{project_id}", headers=auth)).json()["status"] == "failed"
+
+
+# ------------------------------------------------------------------ slide pictures
+
+
+async def test_slide_pictures_for_choosing_slides(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    deck = (await upload(client, auth, make_pdf(["One", "Two"]))).json()
+    token = deck["picture_token"]
+    url = f"/decks/{deck['id']}/slides/1/picture"
+
+    picture = await client.get(url, params={"token": token})
+    assert picture.status_code == 200
+    assert picture.headers["content-type"] == "image/jpeg"
+    assert picture.headers["x-content-type-options"] == "nosniff"
+    small = pymupdf.Pixmap(picture.content)  # type: ignore[no-untyped-call]
+    assert 200 <= small.width < 800  # made smaller than the 1600 px upload picture
+    # Kept after the first time: the same bytes again.
+    assert (await client.get(url, params={"token": token})).content == picture.content
+
+    # Reading the deck again gives a fresh token.
+    again = (await client.get(f"/decks/{deck['id']}", headers=auth)).json()
+    assert again["picture_token"]
+
+    missing = await client.get(f"/decks/{deck['id']}/slides/3/picture", params={"token": token})
+    assert missing.status_code == 404
+
+
+async def test_slide_pictures_only_for_the_owner(
+    client: httpx.AsyncClient, auth: dict[str, str], settings: Settings
+) -> None:
+    from app.core.security import create_page_token
+
+    deck = (await upload(client, auth, make_pdf(["One"]))).json()
+    url = f"/decks/{deck['id']}/slides/1/picture"
+
+    other = await me_id(client, bearer(await signup(client, "other@mail.aub.edu", "Other")))
+    stranger = create_page_token(settings, uuid.UUID(other), uuid.UUID(deck["id"]), kind="deck")
+    assert (await client.get(url, params={"token": stranger})).status_code == 404
+
+    # A page token of a project never opens a deck picture, and a deck token is for one deck.
+    owner = uuid.UUID(await me_id(client, auth))
+    page_kind = create_page_token(settings, owner, uuid.UUID(deck["id"]))
+    assert (await client.get(url, params={"token": page_kind})).status_code == 401
+    wrong_deck = create_page_token(settings, owner, uuid.uuid4(), kind="deck")
+    assert (await client.get(url, params={"token": wrong_deck})).status_code == 401
+    assert (await client.get(url, params={"token": "x" * 40})).status_code == 401

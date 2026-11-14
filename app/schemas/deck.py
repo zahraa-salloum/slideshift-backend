@@ -22,6 +22,9 @@ class DeckOut(OutModel):
     warnings: list[str]
     suggested_colors: list[str]
     created_at: datetime
+    # For the slide pictures (<img> can not send the bearer token). Lasts 30 minutes;
+    # reading the deck again gives a new one.
+    picture_token: str = ""
 
 
 class Palette(OutModel):

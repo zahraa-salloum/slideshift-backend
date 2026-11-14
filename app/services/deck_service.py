@@ -26,6 +26,8 @@ from app.schemas.deck import DeckOut
 logger = logging.getLogger(__name__)
 
 CHUNK = 1024 * 1024
+# Slide pictures for "Choose the slides": the 1600 px pictures made at upload, made smaller.
+PICTURE_WIDTH = 400
 MAX_ZIP_ENTRIES = 5_000
 MAX_UNPACKED_BYTES = 600 * 1024 * 1024
 _UNSAFE_NAME = re.compile(r"[\x00-\x1f\x7f<>:\"/\\|?*]")
@@ -140,6 +142,36 @@ def decks_dir() -> Path:
     from pipeline import config
 
     return Path(config.DECKS_DIR)
+
+
+def slide_picture(storage_id: str, number: int) -> Path:
+    """A small JPEG of one slide, made from the upload's picture on first use and kept."""
+    folder = decks_dir() / storage_id
+    small = folder / "small" / f"slide_{number}.jpg"
+    if small.exists():
+        return small
+    from pipeline import pipeline
+
+    deck = pipeline.load_deck(storage_id)
+    slide = next((s for s in deck.slides if s.number == number), None)
+    source = folder / str(slide.image) if slide is not None and slide.image else None
+    if source is None or not source.is_file():
+        raise NotFoundError("No picture of this slide.", code="slide_image_not_found")
+
+    import pymupdf
+
+    picture = pymupdf.Pixmap(str(source))  # type: ignore[no-untyped-call]
+    while picture.width >= PICTURE_WIDTH * 2:
+        picture.shrink(1)  # type: ignore[no-untyped-call]  # halves the width and height
+    if picture.alpha:
+        picture = pymupdf.Pixmap(picture, 0)  # type: ignore[no-untyped-call]
+    data = picture.tobytes("jpeg", jpg_quality=80)  # type: ignore[no-untyped-call]
+    small.parent.mkdir(exist_ok=True)
+    # Written aside and moved in, so two requests at once never read half a file.
+    partial = small.with_name(f"{small.stem}.{uuid.uuid4().hex}.part")
+    partial.write_bytes(data)
+    partial.replace(small)
+    return small
 
 
 class DeckService:
