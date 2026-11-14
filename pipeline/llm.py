@@ -200,15 +200,18 @@ def _openai_content(user_text: str, images: list[bytes]) -> object:
 
 
 def _openai_params(provider: dict, knobs: dict) -> dict:
+    # A provider can refuse a field it does not know (Gemini answers HTTP 400 to "seed").
+    # providers.json lists those under unsupported_params, and they are never sent.
+    unsupported = set(provider.get("unsupported_params") or [])
     params: dict = {provider.get("max_tokens_param") or "max_tokens": knobs["max_tokens"]}
     for key in ("temperature", "top_p", "top_k", "seed", "frequency_penalty", "presence_penalty"):
-        if knobs.get(key) is not None:
+        if knobs.get(key) is not None and key not in unsupported:
             params[key] = knobs[key]
     if knobs.get("effort"):
         params["reasoning_effort"] = knobs["effort"]
     if knobs.get("json_mode") and knobs.get("output_mode") == "template" and knobs.get("slides_per_call") == 1:
         params["response_format"] = {"type": "json_object"}
-    params.update(_extra(knobs))
+    params.update({k: v for k, v in _extra(knobs).items() if k not in unsupported})
     return params
 
 

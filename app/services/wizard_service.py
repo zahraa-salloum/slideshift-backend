@@ -1,5 +1,8 @@
 """The last step of the wizard: create the project and queue its first run.
 
+A failed project can be generated again: the wizard opens with its saved choices
+(`setup`), and `rerun` queues a new run on the same project with the choices sent back.
+
 Nothing calls the model here. The run is queued and the worker (app/worker.py) picks it
 up. The usage limit is checked before queueing, and again by the worker before it starts.
 """
@@ -11,15 +14,15 @@ from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import AppError
-from app.models import Project, ProjectMode, ProjectStatus, Run, RunStatus, User
+from app.core.errors import AppError, ConflictError, NotFoundError
+from app.models import Course, Deck, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
 from app.schemas.course import CourseDefaults
 from app.schemas.project import ProjectOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
 from app.services.course_service import CourseService
 from app.services.deck_service import DeckService
 from app.services.model_service import ModelService, prices
-from app.services.project_service import to_out
+from app.services.project_service import ProjectService, to_out
 from app.services.run_settings import FIXED_KNOBS, build_request
 from app.services.usage_service import UsageService
 
@@ -68,27 +71,81 @@ class WizardService:
         self.settings = settings
 
     async def create(self, data: ProjectCreate) -> tuple[ProjectOut, uuid.UUID]:
-        courses = CourseService(self.db, self.user.id)
-        course = await courses.get_model(data.course_id)
+        course, deck = await self._checked(data)
+        project = Project(owner_id=self.user.id)
+        self._fill(project, data)
+        self.db.add(project)
+        await self.db.flush()
+        run_id = await self._queue(project, course, deck, data)
+        await self.db.refresh(project)
+        return to_out(project, course), run_id
+
+    async def setup(self, project_id: uuid.UUID) -> ProjectCreate:
+        """The choices a project was made with, to open the wizard again with them."""
+        project, _ = await ProjectService(self.db, self.user.id).get_pair(project_id)
+        deck = await self.db.get(Deck, project.deck_id) if project.deck_id else None
+        if deck is None or deck.owner_id != self.user.id:
+            raise NotFoundError(
+                "The deck of this project is gone. Upload it again in a new project.",
+                code="deck_not_found",
+            )
+        return ProjectCreate.model_validate(
+            {
+                **project.settings,
+                "course_id": project.course_id,
+                "deck_id": deck.id,
+                "title": project.title,
+                "save_as_course_default": False,
+            }
+        )
+
+    async def rerun(
+        self, project_id: uuid.UUID, data: ProjectCreate
+    ) -> tuple[ProjectOut, uuid.UUID]:
+        """Generate a failed project again, with the choices sent (changed or not).
+
+        Only a failed project: a finished one has a result, and edits, that a new run would
+        hide. The old run stays in the history.
+        """
+        project, _ = await ProjectService(self.db, self.user.id).get_pair(project_id)
+        if project.status is not ProjectStatus.FAILED:
+            raise ConflictError(
+                "Only a project that failed can be generated again.", code="rerun_not_failed"
+            )
+        course, deck = await self._checked(data)
+        self._fill(project, data)
+        project.review_count = 0
+        project.failed_count = 0
+        await self.db.flush()
+        run_id = await self._queue(project, course, deck, data)
+        await self.db.refresh(project)
+        return to_out(project, course), run_id
+
+    async def _checked(self, data: ProjectCreate) -> tuple[Course, Deck]:
+        course = await CourseService(self.db, self.user.id).get_model(data.course_id)
         deck = await DeckService(self.db, self.user.id).get_model(data.deck_id)
         known = {int(s["number"]) for s in deck.slides}
         unknown = sorted(set(data.slides) - known)
         if unknown:
             raise AppError(f"Slide {unknown[0]} is not in this deck.", code="slides_not_in_deck")
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
+        return course, deck
 
-        project = Project(
-            owner_id=self.user.id,
-            course_id=course.id,
-            deck_id=deck.id,
-            title=data.title,
-            mode=data.mode,
-            status=ProjectStatus.PROCESSING,
-            slide_count=len(data.slides),
-            settings=data.model_dump(mode="json", exclude={"course_id", "deck_id", "title"}),
+    @staticmethod
+    def _fill(project: Project, data: ProjectCreate) -> None:
+        project.course_id = data.course_id
+        project.deck_id = data.deck_id
+        project.title = data.title
+        project.mode = data.mode
+        project.status = ProjectStatus.PROCESSING
+        project.slide_count = len(data.slides)
+        project.settings = data.model_dump(
+            mode="json", exclude={"course_id", "deck_id", "title", "save_as_course_default"}
         )
-        self.db.add(project)
-        await self.db.flush()
+
+    async def _queue(
+        self, project: Project, course: Course, deck: Deck, data: ProjectCreate
+    ) -> uuid.UUID:
         model = await ModelService(self.db, self.settings).run_model(self.user)
         run = Run(
             project_id=project.id,
@@ -123,5 +180,4 @@ class WizardService:
             course.colors = list(data.look.colors)
 
         await self.db.flush()
-        await self.db.refresh(project)
-        return to_out(project, course), run.id
+        return run.id

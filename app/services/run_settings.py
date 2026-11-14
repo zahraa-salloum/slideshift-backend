@@ -18,7 +18,8 @@ from app.schemas.wizard import ProjectCreate
 # not part of that sweep, so it is not used until a run shows it helps.
 FIXED_KNOBS: dict[str, Any] = {
     "temperature": 0.2,
-    "seed": 42,
+    # No seed: Gemini refuses the field (HTTP 400 "Unknown name seed", failure matrix row
+    # 140), and the lab's sweep never set one.
     "input_mode": "text",
     # Product rule: speaker notes never reach the model.
     "include_notes": False,

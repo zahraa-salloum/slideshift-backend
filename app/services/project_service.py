@@ -95,6 +95,10 @@ class ProjectService:
         project, _ = await self._get_pair(project_id)
         await self.db.delete(project)
 
+    async def get_pair(self, project_id: uuid.UUID) -> tuple[Project, Course]:
+        """The lecturer's own project and its course; not found for anyone else's."""
+        return await self._get_pair(project_id)
+
     async def _get_pair(self, project_id: uuid.UUID) -> tuple[Project, Course]:
         row = (await self.db.execute(self._base().where(Project.id == project_id))).first()
         if row is None:

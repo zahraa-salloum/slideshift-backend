@@ -49,6 +49,29 @@ async def cancel_run(project_id: uuid.UUID, user: CurrentUser, db: DbDep) -> Run
     return await RunService(db, user.id).cancel(project_id)
 
 
+@router.get("/{project_id}/setup", response_model=ProjectCreate)
+async def project_setup(
+    project_id: uuid.UUID, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> ProjectCreate:
+    """The wizard choices of a project, for "Generate again". Never calls the model."""
+    return await WizardService(db, user, settings).setup(project_id)
+
+
+@router.post(
+    "/{project_id}/rerun", response_model=ProjectCreated, status_code=status.HTTP_201_CREATED
+)
+async def rerun_project(
+    project_id: uuid.UUID,
+    body: ProjectCreate,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> ProjectCreated:
+    """Queue a new run of a failed project with these choices. The worker does the calls."""
+    project, run_id = await WizardService(db, user, settings).rerun(project_id, body)
+    return ProjectCreated(project=project, run_id=run_id)
+
+
 @router.get("/{project_id}", response_model=ProjectOut)
 async def get_project(project_id: uuid.UUID, user: CurrentUser, db: DbDep) -> ProjectOut:
     # Opening a project only reads stored results. It never calls the model.

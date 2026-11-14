@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
-from app.models import Course, Run, RunStatus
+from app.models import Course, Project, ProjectStatus, Run, RunStatus
 from tests.conftest import add_usage, bearer, create_course, me_id, signup
 
 
@@ -394,3 +394,92 @@ async def test_slide_pictures_only_for_the_owner(
     wrong_deck = create_page_token(settings, owner, uuid.uuid4(), kind="deck")
     assert (await client.get(url, params={"token": wrong_deck})).status_code == 401
     assert (await client.get(url, params={"token": "x" * 40})).status_code == 401
+
+
+# ------------------------------------------------------------------ generate again
+
+
+async def test_a_failed_project_can_be_generated_again(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    course = await create_course(client, auth)
+    deck = (await upload(client, auth, make_pdf(["One", "Two", "Three"]))).json()
+    body = wizard_body(course["id"], deck["id"], slides=[1, 3])
+    created = (await client.post("/projects", json=body, headers=auth)).json()
+    project_id = created["project"]["id"]
+
+    # Not while it has a result (or is still running).
+    early = await client.post(f"/projects/{project_id}/rerun", json=body, headers=auth)
+    assert early.status_code == 409
+    assert early.json()["code"] == "rerun_not_failed"
+
+    async with session_factory() as session:
+        project = await session.get(Project, uuid.UUID(project_id))
+        assert project is not None
+        project.status = ProjectStatus.FAILED
+        project.failed_count = 2
+        await session.commit()
+
+    # The wizard opens with the same choices.
+    setup = await client.get(f"/projects/{project_id}/setup", headers=auth)
+    assert setup.status_code == 200, setup.text
+    choices = setup.json()
+    assert (choices["course_id"], choices["deck_id"], choices["title"]) == (
+        course["id"],
+        deck["id"],
+        "Introduction to Algorithms",
+    )
+    assert choices["slides"] == [1, 3]
+    assert choices["look"]["colors"] == body["look"]["colors"]
+    assert choices["save_as_course_default"] is False
+
+    # Sent back (here with one change), it queues a new run on the same project.
+    choices["slides"] = [1, 2, 3]
+    again = await client.post(f"/projects/{project_id}/rerun", json=choices, headers=auth)
+    assert again.status_code == 201, again.text
+    out = again.json()
+    assert out["project"]["id"] == project_id
+    assert out["project"]["status"] == "processing"
+    assert out["project"]["slide_count"] == 3
+    assert out["run_id"] != created["run_id"]
+    async with session_factory() as session:
+        runs = (
+            (await session.execute(select(Run).where(Run.project_id == uuid.UUID(project_id))))
+            .scalars()
+            .all()
+        )
+        assert len(runs) == 2  # the failed run stays in the history
+        project = await session.get(Project, uuid.UUID(project_id))
+        assert project is not None
+        assert project.failed_count == 0
+
+
+async def test_generate_again_only_for_the_owner_and_the_deck(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    course = await create_course(client, auth)
+    deck = (await upload(client, auth, make_pdf(["One", "Two"]))).json()
+    body = wizard_body(course["id"], deck["id"])
+    project_id = (await client.post("/projects", json=body, headers=auth)).json()["project"]["id"]
+    async with session_factory() as session:
+        project = await session.get(Project, uuid.UUID(project_id))
+        assert project is not None
+        project.status = ProjectStatus.FAILED
+        await session.commit()
+
+    other = bearer(await signup(client, "other@mail.aub.edu", "Other Person"))
+    assert (await client.get(f"/projects/{project_id}/setup", headers=other)).status_code == 404
+    stolen = await client.post(f"/projects/{project_id}/rerun", json=body, headers=other)
+    assert stolen.status_code == 404
+
+    bad = await client.post(
+        f"/projects/{project_id}/rerun",
+        json=wizard_body(course["id"], deck["id"], slides=[1, 9]),
+        headers=auth,
+    )
+    assert bad.status_code == 400
+    assert bad.json()["code"] == "slides_not_in_deck"

@@ -10,7 +10,8 @@
     "usage_unit: optional, for a provider that bills in its own unit. name, usd_per_unit and free_per_day let the lab show how many units a run used and what share of the free daily allowance that is.",
     "reference_tasks: optional, other kinds of model (such as image models) that the lab lists for reference only under Show other models. They can not be picked for a run.",
     "models_url, models_id_field, models_task: optional, for a provider whose model list is not at <base_url>/models. The address of the list, the field that holds the model id, and the task to keep.",
-    "image_api and image_models: optional, for making a new picture of a figure (Generate a new image). image_api says how the provider is called: 'gemini', 'openai', 'cloudflare' or 'mock'. price_per_image is USD per picture (leave null if unknown, billed by tokens, or not checked)."
+    "image_api and image_models: optional, for making a new picture of a figure (Generate a new image). image_api says how the provider is called: 'gemini', 'openai', 'cloudflare' or 'mock'. price_per_image is USD per picture (leave null if unknown, billed by tokens, or not checked).",
+    "unsupported_params: optional, request fields the provider refuses. They are never sent, even when a setting asks for them."
   ],
   "providers": [
     {
@@ -212,6 +213,9 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "api_key_env": "GEMINI_API_KEY",
       "max_tokens_param": "max_tokens",
+      "unsupported_params": [
+        "seed"
+      ],
       "models": [
         {
           "id": "models/gemini-4-carbon",
