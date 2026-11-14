@@ -3,7 +3,7 @@ mail or model call is needed."""
 
 import os
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -25,12 +25,28 @@ PASSWORD = "lecture2026"
 
 
 @pytest.fixture(autouse=True)
+def no_gemini_list(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """No test asks Google for its model list. Tests that need one give a fake list."""
+    from app.services import gemini_catalog
+
+    async def refuse(api_key: str) -> list[dict[str, Any]]:
+        raise AssertionError("A test tried to call the Gemini model list.")
+
+    gemini_catalog.reset()
+    monkeypatch.setattr(gemini_catalog, "fetch_pages", refuse)
+    yield
+    gemini_catalog.reset()
+
+
+@pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """The pipeline loads the developer's .env into the process environment
-    (pipeline/config.py load_env). Tests start without any of those values."""
+    (pipeline/config.py load_env). Tests start without any of those values, and the .env
+    is never read again during a test, so a real key can not reach one (or its output)."""
     for name in list(os.environ):
-        if name.startswith("SLIDESHIFT_") or name == "GEMINI_API_KEY":
+        if name.startswith("SLIDESHIFT_") or name.endswith("_API_KEY"):
             monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr("pipeline.config.load_env", lambda: None)
 
 
 @pytest.fixture

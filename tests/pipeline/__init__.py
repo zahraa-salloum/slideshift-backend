@@ -1,4 +1,4 @@
-"""Lab tests, copied by scripts/sync_pipeline.py. Do not edit by hand."""
+"""Pipeline tests, first copied from the lab. Kept and changed here now."""
 
 import os
 from pathlib import Path

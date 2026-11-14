@@ -281,14 +281,14 @@ async def test_runs_use_the_lecturers_own_model_then_the_admin_default(
     saved = await client.patch(
         "/admin/settings",
         json={
-            "pipeline_model": "models/gemini-3.1-flash-lite",
+            "pipeline_model": "models/gemini-3.8-flash",
             "image_model": "mock-image",
             "monthly_limit_usd": "25.00",
         },
         headers=admin,
     )
     assert saved.status_code == 200, saved.text
-    assert await new_run_model() == "models/gemini-3.1-flash-lite"
+    assert await new_run_model() == "models/gemini-3.8-flash"
 
     own = await client.patch(
         f"/admin/users/{lecturer}",
@@ -311,7 +311,7 @@ async def test_runs_use_the_lecturers_own_model_then_the_admin_default(
         f"/admin/users/{lecturer}", json={"pipeline_model": None}, headers=admin
     )
     assert back.json()["pipeline_model"] is None
-    assert await new_run_model() == "models/gemini-3.1-flash-lite"
+    assert await new_run_model() == "models/gemini-3.8-flash"
 
 
 async def test_the_admin_limit_applies_to_everyone_without_their_own(

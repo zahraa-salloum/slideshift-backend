@@ -213,11 +213,17 @@ class ModelOption(OutModel):
     price_per_image: float | None
     note: str
     recommended: bool
+    # False: listed by the provider but without a price, so it can not be chosen yet.
+    available: bool
 
 
 class AdminSettingsOut(OutModel):
     provider: str
     image_provider: str
+    # When the Gemini model list was read; null when the saved providers.json list is shown.
+    listed_at: datetime | None
+    # Why the live list could not be read, if it could not.
+    list_error: str | None
     models: list[ModelOption]
     image_models: list[ModelOption]
     pipeline_model: str

@@ -4,20 +4,36 @@ Order, most specific first: the lecturer's own model (Admin, Users), the admin d
 (Admin, Models, stored in `app_settings`), then the server settings. Only models of the
 configured provider can be chosen, so an admin can not point runs at a provider the server
 has no key for.
+
+With Gemini, the models listed are the ones Gemini offers now (`gemini_catalog`), and only
+those with a price in providers.json can be chosen: spend and the limits are counted from
+those prices. Without the live list (another process, or Gemini not answering) the
+providers.json list is used, with the same rules.
 """
 
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.models import SETTINGS_ROW, AppSettings, User
+from app.services import gemini_catalog
+from app.services.gemini_catalog import ListedModel, is_image_model, is_text_model
 
 # What the lab found, shown next to each model on the Models page. Unknown models get none.
 MODEL_NOTES = {
+    "models/gemini-4-hydrogen": "Newest everyday model. Not tested in the lab yet.",
+    "models/gemini-4-argon": (
+        "Gemini 4 reasoning, faster than Carbon. No free tier. "
+        "The price doubles on 1 December 2026."
+    ),
+    "models/gemini-4-carbon": (
+        "Strongest. No free tier. The price doubles on 1 December 2026. Not tested in the lab yet."
+    ),
     "models/gemini-3.5-flash-lite": (
         "Tested in the lab: follows the format and plans rich lectures."
     ),
@@ -28,6 +44,9 @@ MODEL_NOTES = {
     "mock-model": "Offline fake model for development. Costs nothing.",
 }
 IMAGE_NOTES = {
+    "gemini-nano-banana-2.1": "Newer version of 3.1 Flash Image, at the Flash Lite price.",
+    "gemini-3.1-flash-image": "Twice the price of Flash Lite Image.",
+    "gemini-2.5-flash-image": "Older. Google shuts it down on 15 March 2027.",
     "gemini-3-pro-image": "Better text inside pictures.",
     "mock-image": "Offline fake image model for development.",
 }
@@ -41,6 +60,8 @@ class ModelInfo:
     output_price: float | None = None
     price_per_image: float | None = None
     note: str = ""
+    # False when providers.json has no price for it: listed, but it can not be chosen.
+    available: bool = True
 
 
 def model_label(model_id: str) -> str:
@@ -52,42 +73,83 @@ def model_label(model_id: str) -> str:
     return " ".join(words)
 
 
+NO_PRICE = "No price in providers.json yet, so its spend could not count. Add one to use it."
+
+
 def text_models(settings: Settings) -> list[ModelInfo]:
     from pipeline import config
 
     provider = config.get_provider(settings.pipeline_provider)
-    return [
-        ModelInfo(
-            id=m["id"],
-            label=model_label(m["id"]),
-            input_price=m.get("input_price"),
-            output_price=m.get("output_price"),
-            note=MODEL_NOTES.get(m["id"], ""),
-        )
-        for m in provider.get("models", [])
-    ]
+    priced = {m["id"]: m for m in provider.get("models", [])}
+    if settings.pipeline_provider != "gemini":
+        return [_text_info(m["id"], m) for m in priced.values()]
+    catalog = gemini_catalog.current()
+    listed = (
+        catalog.models
+        if catalog
+        else tuple(ListedModel(id=i, methods=frozenset({"generateContent"})) for i in priced)
+    )
+    found = [_text_info(m.id, priced.get(m.id)) for m in listed if is_text_model(m)]
+    return _ordered(found)
 
 
 def image_models(settings: Settings) -> list[ModelInfo]:
     from pipeline import config
 
     provider = config.get_provider(settings.image_provider)
-    return [
-        ModelInfo(
-            id=m["id"],
-            label=model_label(m["id"]),
-            price_per_image=m.get("price_per_image"),
-            note=IMAGE_NOTES.get(m["id"], ""),
+    priced = {m["id"]: m for m in provider.get("image_models", [])}
+    if settings.image_provider != "gemini":
+        return [_image_info(m["id"], m) for m in priced.values()]
+    catalog = gemini_catalog.current()
+    listed = (
+        catalog.models
+        if catalog
+        else tuple(
+            ListedModel(id=f"models/{i}", methods=frozenset({"generateContent"})) for i in priced
         )
-        for m in provider.get("image_models", [])
-    ]
+    )
+    # Image model ids go to the image API without "models/", as in providers.json.
+    found = [_image_info(m.name, priced.get(m.name)) for m in listed if is_image_model(m)]
+    return _ordered(found)
+
+
+def _text_info(model_id: str, entry: dict[str, Any] | None) -> ModelInfo:
+    available = entry is not None and entry.get("input_price") is not None
+    return ModelInfo(
+        id=model_id,
+        label=model_label(model_id),
+        input_price=entry.get("input_price") if entry else None,
+        output_price=entry.get("output_price") if entry else None,
+        note=MODEL_NOTES.get(model_id, "") if available else NO_PRICE,
+        available=available or model_id.startswith("mock"),
+    )
+
+
+def _image_info(model_id: str, entry: dict[str, Any] | None) -> ModelInfo:
+    available = entry is not None and entry.get("price_per_image") is not None
+    return ModelInfo(
+        id=model_id,
+        label=model_label(model_id),
+        price_per_image=entry.get("price_per_image") if entry else None,
+        note=IMAGE_NOTES.get(model_id, "") if available else NO_PRICE,
+        available=available or model_id.startswith("mock"),
+    )
+
+
+def _ordered(models: list[ModelInfo]) -> list[ModelInfo]:
+    """Models that can be chosen first, newest name first within each group."""
+    ready = sorted((m for m in models if m.available), key=lambda m: m.id, reverse=True)
+    rest = sorted((m for m in models if not m.available), key=lambda m: m.id, reverse=True)
+    return ready + rest
 
 
 def prices(settings: Settings, model_id: str) -> tuple[float, float]:
     """USD per million input and output tokens, 0 when the model has no price."""
-    for model in text_models(settings):
-        if model.id == model_id:
-            return float(model.input_price or 0), float(model.output_price or 0)
+    from pipeline import config
+
+    for model in config.get_provider(settings.pipeline_provider).get("models", []):
+        if model["id"] == model_id:
+            return float(model.get("input_price") or 0), float(model.get("output_price") or 0)
     return 0.0, 0.0
 
 
@@ -110,7 +172,7 @@ class ModelService:
     async def image_model(self) -> str:
         row = await self.row()
         chosen = row.image_model if row else None
-        known = {m.id for m in image_models(self.settings)}
+        known = {m.id for m in image_models(self.settings) if m.available}
         return chosen if chosen in known else self.settings.image_model
 
     async def default_limit(self) -> Decimal:
@@ -145,4 +207,5 @@ class ModelService:
         """A stored model that the provider no longer lists is ignored, not sent."""
         if not model_id:
             return None
-        return model_id if model_id in {m.id for m in text_models(self.settings)} else None
+        known = {m.id for m in text_models(self.settings) if m.available}
+        return model_id if model_id in known else None

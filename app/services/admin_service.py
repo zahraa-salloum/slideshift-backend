@@ -59,6 +59,7 @@ from app.schemas.admin import (
     RunRow,
     TimeSegment,
 )
+from app.services import gemini_catalog
 from app.services.model_service import ModelService, image_models, model_label, text_models
 
 logger = logging.getLogger("slideshift.admin")
@@ -617,7 +618,14 @@ class AdminService:
 
     # ---------------------------------------------------------- models
 
-    async def model_settings(self) -> AdminSettingsOut:
+    async def model_settings(self, *, refresh: bool = False) -> AdminSettingsOut:
+        """`refresh` asks Gemini for its model list now instead of using the kept one."""
+        uses_gemini = "gemini" in (self.settings.pipeline_provider, self.settings.image_provider)
+        if uses_gemini:
+            from pipeline import config
+
+            await gemini_catalog.refresh(config.get_provider("gemini")["api_key"], force=refresh)
+        catalog = gemini_catalog.current() if uses_gemini else None
         recommended = self.settings.pipeline_model
         own_model = (
             await self.db.execute(
@@ -632,6 +640,8 @@ class AdminService:
         return AdminSettingsOut(
             provider=self.settings.pipeline_provider,
             image_provider=self.settings.image_provider,
+            listed_at=catalog.listed_at if catalog else None,
+            list_error=gemini_catalog.last_error() if uses_gemini else None,
             models=[
                 ModelOption(
                     id=m.id,
@@ -641,6 +651,7 @@ class AdminService:
                     price_per_image=None,
                     note=m.note,
                     recommended=m.id == recommended,
+                    available=m.available,
                 )
                 for m in text_models(self.settings)
             ],
@@ -653,6 +664,7 @@ class AdminService:
                     price_per_image=m.price_per_image,
                     note=m.note,
                     recommended=m.id == self.settings.image_model,
+                    available=m.available,
                 )
                 for m in image_models(self.settings)
             ],
@@ -665,7 +677,7 @@ class AdminService:
 
     async def save_model_settings(self, body: AdminSettingsIn) -> AdminSettingsOut:
         self._check_text_model(body.pipeline_model)
-        if body.image_model not in {m.id for m in image_models(self.settings)}:
+        if body.image_model not in {m.id for m in image_models(self.settings) if m.available}:
             raise AppError("Choose one of the listed image models.", code="unknown_model")
         await self.models.save(
             self.admin.id, body.pipeline_model, body.image_model, body.monthly_limit_usd
@@ -682,7 +694,7 @@ class AdminService:
         return await self.model_settings()
 
     def _check_text_model(self, model_id: str) -> None:
-        if model_id not in {m.id for m in text_models(self.settings)}:
+        if model_id not in {m.id for m in text_models(self.settings) if m.available}:
             raise AppError("Choose one of the listed models.", code="unknown_model")
 
 

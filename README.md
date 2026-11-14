@@ -81,22 +81,18 @@ app/
 pipeline/            the SlideShift pipeline, copied unchanged from slideshift-lab
 alembic/             migrations
 scripts/seed.py      demo data for development
-scripts/sync_pipeline.py   copies the pipeline and its tests from the lab
+scripts/sync_pipeline.py   copied the pipeline from the lab once; refuses to run now
 tests/               API, security, wizard, worker and migration tests
-tests/pipeline/      the lab's pipeline tests
+tests/pipeline/      the pipeline tests, first copied from the lab
 ```
 
 Rule of thumb: routers stay thin, services hold the logic, schemas are the contract with the frontend.
 
 ## The pipeline and the worker
 
-The pipeline (ingest, prompts, model calls, renderers, checks, repair) is developed in `slideshift-lab`, where every setting is exposed and measured. It is copied here unchanged:
+The pipeline (ingest, prompts, model calls, renderers, checks, repair) was built in `slideshift-lab`, where every setting is exposed and measured, and copied here on 10 November 2026. Since 14 November 2026 it is changed here, in `pipeline/` and `tests/pipeline/`: the lab belongs to someone else and the two are merged by hand later.
 
-```bash
-uv run python -m scripts.sync_pipeline
-```
-
-Never edit `pipeline/` by hand: change the lab, then sync. `pipeline/` keeps the lab's own style, so the backend's ruff and mypy skip it. Its tests run here as part of the suite.
+`scripts/sync_pipeline.py` would copy the lab over this folder and lose those changes, so it refuses to run unless given `--overwrite-backend`. A pipeline fix follows the lab's rule: a new failure gets a row in `FAILURE_MATRIX.md` and a test in `tests/pipeline/` first. `pipeline/` keeps the lab's own style, so the backend's ruff and mypy skip it. Its tests run here as part of the suite.
 
 The product hides the lab's settings. The wizard offers a few plain choices and `app/services/run_settings.py` maps them to the pipeline settings, fixing everything else to the winners of the lab's settings sweep. Speaker notes are never sent.
 
@@ -116,13 +112,14 @@ How a run flows:
 * change one slide or screen through a prompt: one model call (with repairs), shown as a preview, applied only when the lecturer accepts it, refused if it fails a check, costed against the monthly limit
 * download every slide as PDF or PowerPoint (one picture per slide), one slide as PDF, or a lecture as HTML
 * figures: choose the original picture, the rebuilt diagram or a new picture for each figure; edit the numbers of a rebuilt chart (drawn again and marked as the lecturer's numbers); ask the image model for a new picture (`SLIDESHIFT_IMAGE_PROVIDER`, mock by default), kept as a version until chosen and costed against the limit
-* AI written text (headings, card titles, notes, quiz questions the pipeline lists): the lecturer approves it, saved in `ai_text_approvals`. A slide or screen with unapproved AI text needs review. Editing or removing that text is a pipeline action, planned in the lab
+* AI written text (headings, card titles, notes, quiz questions the pipeline lists): the lecturer approves it, saved in `ai_text_approvals`. A slide or screen with unapproved AI text needs review. Editing or removing that text is a pipeline action, still to build in `pipeline/`
 
 ## Account and admin
 
 * `/me`: name, university, department and theme. The email and the role can not be changed here. `/me/photo` takes a PNG or JPEG up to 2 MB; the server draws it again as a 256 pixel PNG (no metadata, nothing hidden after the picture) and keeps only that, in `user_photos`. `/me/usage/details` feeds the Usage and plan page.
 * `/admin/*` needs the admin role on every request: costs, errors by kind, runs with filters and paging, one run with its attempts and the pipeline's `run.json`, lecturers with their spend, and the models page. Admin changes are logged with the admin's id.
 * Which model a run uses: the lecturer's own model (Users), else the admin default (Models, stored in `app_settings`), else `SLIDESHIFT_PIPELINE_MODEL`. Only models of the configured provider can be chosen, and a stored model the provider no longer lists is ignored. The same order applies to the monthly limit and to the picture model.
+* With Gemini, the Models page shows the models Gemini offers now (`app/services/gemini_catalog.py`, the free `GET /v1beta/models` list, kept 15 minutes, `?refresh=true` reads it again). Text models: Gemini 3.5 and newer that write text. Pictures: every Gemini image model (Imagen can not edit a picture, so it is left out). The list has no prices, and spend and the limits are counted from `providers.json`, so a model without a price there is shown but can not be chosen until its price is added. If Gemini does not answer, the priced `providers.json` models are shown. Tests never call Google (`no_gemini_list` in `tests/conftest.py`).
 * The first admin is made on the server: `uv run python -m scripts.make_admin someone@example.com`. After that an admin can make any lecturer an admin on the Users page (`PATCH /admin/users/{id}` with `role`). Once an admin, always an admin: the API refuses to turn an admin back into a lecturer (`admin_stays`), so the admin pages always have someone. Only someone with server access can undo it, with `make_admin --remove`, which also ends that person's sessions.
 
 Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-scripts`, no same origin, a CSP that blocks every network request). The iframe can not send the bearer token, so page and slide image URLs carry a short lived page token that only opens pages of that one project.
@@ -151,6 +148,10 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 * Each lecturer has a monthly limit (20 dollars unless the admin sets another). At the limit AI actions stop, while viewing, editing by hand and downloading keep working (`UsageService.ensure_within_limit`).
 * The model name is stored for admins only and never sent to lecturers.
 
+## Failure matrix
+
+`FAILURE_MATRIX.md` (a course deliverable) lists every failure found in testing, with its regression test. It was copied from the lab on 14 November 2026 and is kept here from now on: a new failure gets a row (from 139) and a test first. The lab copy stays separate until the two are merged.
+
 ## Next
 
-Templates (once the lab has them), editing and removing AI written text (a lab action first, then synced), a real mailer for production, and the first real Gemini runs. Edits and prompt changes run inside the API process today; moving prompt changes to the worker would keep long model calls off the API. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.
+Templates (once the lab has them), editing and removing AI written text (a pipeline action, built here), a real mailer for production, and the first real Gemini runs. Edits and prompt changes run inside the API process today; moving prompt changes to the worker would keep long model calls off the API. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.

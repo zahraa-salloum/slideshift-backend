@@ -214,6 +214,24 @@
       "max_tokens_param": "max_tokens",
       "models": [
         {
+          "id": "models/gemini-4-carbon",
+          "vision": true,
+          "input_price": 2.0,
+          "output_price": 10.0
+        },
+        {
+          "id": "models/gemini-4-argon",
+          "vision": true,
+          "input_price": 2.0,
+          "output_price": 10.0
+        },
+        {
+          "id": "models/gemini-4-hydrogen",
+          "vision": true,
+          "input_price": 1.5,
+          "output_price": 7.5
+        },
+        {
           "id": "models/gemini-3.8-flash",
           "vision": true,
           "input_price": 0.75,
@@ -244,7 +262,7 @@
           "output_price": 12.0
         }
       ],
-      "prices_checked": "2026-10-16, ai.google.dev/gemini-api/docs/pricing (page updated 2026-10-15). Paid tier prices. Every model here except 3.1 Pro Preview also has a free tier. 3.8 and 3.6 Flash double on 2027-01-01. Left out: gemini-3.5-flash (no price listed, busy with 503), gemini-2.5-flash (listed, but the API answered 404 no longer available).",
+      "prices_checked": "2026-11-14, aistudio.google.com/docs/pricing (Standard, paid tier). Gemini 4 Carbon and Argon double on 2026-12-01 (4.00 / 20.00) and have no free tier. 3.8 and 3.6 Flash double on 2027-01-01 (1.50 / 7.50). Pictures are priced at 1K, the size the image call asks for. Gemini 2.5 Flash Image shuts down on 2027-03-15. Not on the pricing page, so left without a price: gemini-3.5-flash, gemini-3.7-flash, gemini-3.1-flash-image-preview, gemini-3-pro-image-preview.",
       "image_api": "gemini",
       "image_models": [
         {
@@ -253,15 +271,19 @@
         },
         {
           "id": "gemini-nano-banana-2.1",
-          "price_per_image": null
+          "price_per_image": 0.0336
         },
         {
           "id": "gemini-3.1-flash-image",
-          "price_per_image": null
+          "price_per_image": 0.067
         },
         {
           "id": "gemini-3-pro-image",
           "price_per_image": 0.134
+        },
+        {
+          "id": "gemini-2.5-flash-image",
+          "price_per_image": 0.039
         }
       ]
     },

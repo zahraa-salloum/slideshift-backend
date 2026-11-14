@@ -115,8 +115,11 @@ async def update_user(
 
 
 @router.get("/settings", response_model=AdminSettingsOut)
-async def model_settings(admin: AdminUser, db: DbDep, settings: SettingsDep) -> AdminSettingsOut:
-    return await AdminService(db, settings, admin).model_settings()
+async def model_settings(
+    admin: AdminUser, db: DbDep, settings: SettingsDep, refresh: bool = False
+) -> AdminSettingsOut:
+    """`?refresh=true` asks Gemini for its model list again (it is kept for 15 minutes)."""
+    return await AdminService(db, settings, admin).model_settings(refresh=refresh)
 
 
 @router.patch("/settings", response_model=AdminSettingsOut)

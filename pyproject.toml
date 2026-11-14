@@ -65,7 +65,7 @@ fail_under = 85
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# Copied from slideshift-lab unchanged (scripts/sync_pipeline.py). Linted and tested there.
+# First copied from slideshift-lab. It keeps the lab's own style, so ruff skips it.
 extend-exclude = ["pipeline", "tests/pipeline"]
 
 [tool.ruff.lint]
