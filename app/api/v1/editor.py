@@ -181,6 +181,26 @@ async def original(
     )
 
 
+@router.get("/pictures/{slide}", include_in_schema=False)
+async def slide_picture(
+    project_id: uuid.UUID,
+    slide: Annotated[int, Path(ge=1, le=1000)],
+    db: DbDep,
+    settings: SettingsDep,
+    token: Annotated[str, Query(min_length=20, max_length=2000)],
+) -> Response:
+    """A small picture of the new slide, for the slide list. `v` in the address changes
+    after an edit, so the browser may keep each version."""
+    _, run = await _owned_run(project_id, token, db, settings)
+    pipeline_id = str(run.pipeline_run_id)
+    path = await anyio.to_thread.run_sync(editor_service.slide_picture, pipeline_id, slide)
+    return Response(
+        path.read_bytes(),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 # ----------------------------------------------------------------- figures
 
 FIGURE_ID = r"^s\d{1,3}f\d{1,3}$"

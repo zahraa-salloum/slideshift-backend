@@ -4,14 +4,19 @@ Every test runs the real copied pipeline with the offline mock model, so edits a
 are the lab's own code, end to end.
 """
 
+import os
+import uuid
 from pathlib import Path
 from typing import Any
 
 import httpx
+import pymupdf
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.models import Run
 from app.services.pipeline_runner import LabPipeline
 from app.worker import Worker
 from tests.conftest import bearer, create_course, signup
@@ -289,3 +294,52 @@ async def test_the_lecture_editor(
     )
     assert preview.status_code == 200, preview.text
     assert preview.json()["patch"]["target"] == first
+
+
+async def test_slide_list_pictures_of_the_new_slides(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    from pipeline import pipeline
+
+    pid = await finished_project(client, auth, session_factory, settings)
+    editor = await view(client, auth, pid)
+    token = editor["page_token"]
+    first = editor["items"][0]
+
+    async with session_factory() as db:
+        run = (await db.execute(select(Run).where(Run.project_id == uuid.UUID(pid)))).scalar_one()
+        folder = Path(pipeline._run_dir(str(run.pipeline_run_id)))
+    shot = folder / "s1_r1.png"
+    if not first["picture"]:
+        # No browser in this test run, so no picture was taken: give slide 1 one.
+        pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 1280, 720), False)  # type: ignore[no-untyped-call]
+        pixmap.set_rect(pixmap.irect, (200, 30, 60))  # type: ignore[no-untyped-call]
+        shot.write_bytes(pixmap.tobytes("png"))  # type: ignore[no-untyped-call]
+        state = pipeline.get_run(str(run.pipeline_run_id))
+        state["results"][0]["has_screenshot"] = True
+        pipeline._save(state)
+        if state["id"] in pipeline.RUNS:
+            pipeline.RUNS[state["id"]] = state
+        first = (await view(client, auth, pid))["items"][0]
+    assert first["picture"]
+
+    url = f"/projects/{pid}/pictures/1"
+    small = await client.get(url, params={"token": token, "v": first["picture"]})
+    assert small.status_code == 200
+    assert small.headers["content-type"] == "image/jpeg"
+    assert pymupdf.Pixmap(small.content).width < 800  # type: ignore[no-untyped-call]
+
+    # An edit writes a new picture: the version changes and a new small picture is made.
+    old = first["picture"]
+    shot.write_bytes(shot.read_bytes())
+    os.utime(shot, ns=(shot.stat().st_atime_ns, shot.stat().st_mtime_ns + 10_000_000))
+    assert (await view(client, auth, pid))["items"][0]["picture"] != old
+    assert (await client.get(url, params={"token": token})).status_code == 200
+
+    # Only with this project's page token.
+    assert (await client.get(url, params={"token": "x" * 40})).status_code == 401
+    missing = await client.get(f"/projects/{pid}/pictures/9", params={"token": token})
+    assert missing.status_code == 404

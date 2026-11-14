@@ -74,6 +74,9 @@ class EditorItem(OutModel):
     figure_ids: list[str] = Field(default_factory=list)
     unapproved_ai_text: int = 0
     checks: list[CheckOut] = Field(default_factory=list)
+    # A picture of the new slide exists (Slides mode). Changes when the slide is edited, so
+    # the list asks for the new picture; empty when there is none (a failed slide).
+    picture: str = ""
 
 
 class PatchOut(OutModel):

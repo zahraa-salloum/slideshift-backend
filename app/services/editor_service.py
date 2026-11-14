@@ -89,6 +89,7 @@ def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[Editor
     )
     items: list[EditorItem] = []
     shown = 0
+    folder = _run_folder(state)
     for entry in entries:
         deleted = bool(entry.get("deleted"))
         if not deleted:
@@ -107,9 +108,42 @@ def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[Editor
                 edited=bool(entry.get("edited")),
                 figures=len(spec.get("figures") or []),
                 checks=_checks(entry.get("checks") or []),
+                picture=_picture_version(folder, number) if entry.get("has_screenshot") else "",
             )
         )
     return items
+
+
+def _run_folder(state: dict[str, Any]) -> Path | None:
+    from pipeline import pipeline
+
+    run_id = state.get("id")
+    return Path(pipeline._run_dir(str(run_id))) if run_id else None
+
+
+def _picture_version(folder: Path | None, slide: int) -> str:
+    """When the slide's picture was written: a new value after every edit of the slide."""
+    if folder is None:
+        return ""
+    try:
+        return str((folder / f"s{slide}_r{REPEAT}.png").stat().st_mtime_ns)
+    except OSError:
+        return ""
+
+
+def slide_picture(pipeline_run_id: str, slide: int) -> Path:
+    """A small JPEG of the new slide, remade when the slide's picture changed."""
+    from app.services.deck_service import make_small
+    from pipeline import pipeline
+
+    folder = Path(pipeline._run_dir(pipeline_run_id))
+    source = folder / f"s{slide}_r{REPEAT}.png"
+    if not source.is_file():
+        raise NotFoundError("No picture of this slide.", code="slide_image_not_found")
+    small = folder / "small" / f"s{slide}_r{REPEAT}.jpg"
+    if not small.exists() or small.stat().st_mtime_ns < source.stat().st_mtime_ns:
+        make_small(source, small)
+    return small
 
 
 def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut]]:

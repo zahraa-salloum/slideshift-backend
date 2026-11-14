@@ -157,7 +157,12 @@ def slide_picture(storage_id: str, number: int) -> Path:
     source = folder / str(slide.image) if slide is not None and slide.image else None
     if source is None or not source.is_file():
         raise NotFoundError("No picture of this slide.", code="slide_image_not_found")
+    make_small(source, small)
+    return small
 
+
+def make_small(source: Path, small: Path) -> None:
+    """Write a JPEG about PICTURE_WIDTH wide of a PNG, for lists of slides."""
     import pymupdf
 
     picture = pymupdf.Pixmap(str(source))  # type: ignore[no-untyped-call]
@@ -171,7 +176,6 @@ def slide_picture(storage_id: str, number: int) -> Path:
     partial = small.with_name(f"{small.stem}.{uuid.uuid4().hex}.part")
     partial.write_bytes(data)
     partial.replace(small)
-    return small
 
 
 class DeckService:
