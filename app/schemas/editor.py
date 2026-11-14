@@ -18,7 +18,7 @@ class CheckOut(OutModel):
     summary: str
 
 
-FigureStatus = Literal["picture", "verified", "unverified", "edited", "ai_image"]
+FigureStatus = Literal["picture", "verified", "unverified", "checked", "edited", "ai_image"]
 
 
 class FigureVersion(OutModel):

@@ -539,6 +539,10 @@ class EditorService:
             project_id, {"action": "figure_data", "figure": figure_id, "values": body.values}
         )
 
+    async def check_figure(self, project_id: uuid.UUID, figure_id: str) -> EditorOut:
+        """The lecturer compared a diagram that could not be checked with the original: it is right."""
+        return await self._figure_edit(project_id, {"action": "figure_check", "figure": figure_id})
+
     async def new_picture(
         self, project_id: uuid.UUID, figure_id: str, body: FigurePictureIn
     ) -> EditorOut:

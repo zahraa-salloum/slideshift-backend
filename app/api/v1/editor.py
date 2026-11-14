@@ -234,6 +234,18 @@ async def figure_numbers(
     return await EditorService(db, user, settings).figure_numbers(project_id, figure_id, body)
 
 
+@router.post("/editor/figures/{figure_id}/checked", response_model=EditorOut)
+async def check_figure(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """The lecturer compared the diagram with the original and it is right. Rebuilt, no model call."""
+    return await EditorService(db, user, settings).check_figure(project_id, figure_id)
+
+
 @router.post("/editor/figures/{figure_id}/picture", response_model=EditorOut)
 async def new_picture(
     project_id: uuid.UUID,

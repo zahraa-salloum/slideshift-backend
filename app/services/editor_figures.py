@@ -46,7 +46,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
 
     deck, slides, _, sources = edits._context(state)
     actions = _actions(state)
-    numbers = [a for a in actions if a.get("action") == "figure_data"]
+    numbers = [a for a in actions if a.get("action") in ("figure_data", "figure_check")]
     try:
         with_numbers, _ = edits.figure_choices(sources, numbers)
     except edits.EditError:
@@ -96,6 +96,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 status = (
                     "edited"
                     if labels == "edited"
+                    else "checked"
+                    if labels == "checked"
                     else "verified"
                     if labels == "verified"
                     else "unverified"

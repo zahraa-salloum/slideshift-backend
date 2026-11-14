@@ -30,8 +30,8 @@ from .checks import LayoutChecker
 from .checks.lesson_text import Source
 from .schemas import SlideIR, Theme
 
-ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image")
-FIGURE_ACTIONS = ("figure", "figure_data", "figure_image")      # they change a figure, not the plan or slide list
+ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check")
+FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check")      # they change a figure, not the plan or slide list
 FIGURE_CHOICES = ("original", "generated", "image")     # generated is the rebuilt diagram, image a new picture
 IMAGES_DIR = "images"                                   # new pictures, in the run folder
 IMAGE_NAME = re.compile(r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
@@ -206,7 +206,10 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
     lecturer chose. "generated" shows the diagram again. Only a figure that was rebuilt has both.
     "image" shows one of the new pictures made for that figure (figure_image), marked as AI generated,
     and its record says so. The lecturer chose it, so the diagrams check passes and only says the
-    page has an AI generated picture."""
+    page has an AI generated picture.
+    figure_check is the lecturer saying they compared a diagram whose labels could not be checked
+    with the original and it is right. Its record says "checked", so the diagrams check no longer
+    warns about it. Numbers the lecturer edited stay "edited", which already says they are theirs."""
     updated = dict(sources)
     notes = []
     for action in actions:
@@ -224,6 +227,16 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
         updated[action["figure"]] = {**figure, "diagram": diagram, "fits_slide": diagram_render.fits_fixed_slide(drawn),
                                      "record": {**figure["record"], "spec": spec, "labels": "edited"}}
         notes.append((action["figure"], f"Figure {action['figure']}: numbers edited by the lecturer."))
+    for action in actions:
+        if action["action"] != "figure_check":
+            continue
+        figure = updated.get(action["figure"])
+        if not figure or not figure.get("diagram") or not figure.get("record"):
+            raise EditError(f"Figure {action['figure']} was not rebuilt as a diagram, so there is nothing to check.")
+        if figure["record"].get("labels") != "unverified":
+            continue
+        updated[action["figure"]] = {**figure, "record": {**figure["record"], "labels": "checked"}}
+        notes.append((action["figure"], f"Figure {action['figure']}: checked against the original by the lecturer."))
     made = {action["image"]: action for action in actions if action["action"] == "figure_image"}
     chosen = {action["figure"]: action for action in actions if action["action"] == "figure"}
     for figure_id, action in chosen.items():
@@ -443,6 +456,10 @@ def add(run_id: str, action: dict) -> dict:
                 or any(not isinstance(row, list) or len(row) > 60 for row in values):
             raise EditError("Name the figure and give its numbers, one list per series.")
         clean.update(figure=action["figure"][:40], values=values)     # checked by chart_values() when built
+    elif clean["action"] == "figure_check":
+        if not isinstance(action.get("figure"), str):
+            raise EditError("Name the figure you checked.")
+        clean["figure"] = action["figure"][:40]
     else:
         clean["slide"] = int(action.get("slide") or 0)
     run["edits"] = list(run.get("edits") or []) + [clean]

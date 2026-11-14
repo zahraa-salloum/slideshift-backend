@@ -437,3 +437,28 @@ def test_a_new_picture_on_a_template_slide_passes_the_text_checks(tmp_path, monk
     assert "AI generated image" in page(run_id, 2)
     assert slide["status"] == "pass", [c for c in slide["checks"] if c["status"] == "fail"]
 
+
+
+# ------------------------------------------------------ checked by the lecturer
+def diagrams_check(run: dict, slide: int = 2) -> dict:
+    result = {r["slide"]: r for r in run["results"]}[slide]
+    return {c["name"]: c for c in result["checks"]}["diagrams"]
+
+
+def test_a_diagram_the_lecturer_checked_no_longer_warns(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, mode="template", figure={**RECORD, "labels": "unverified"})
+    assert diagrams_check(pipeline.get_run(run_id))["status"] == "warn"
+    run = edits.add(run_id, {"action": "figure_check", "figure": "s2f1", "repeat": 1})
+    assert diagrams_check(run)["status"] == "pass"
+    by_slide = {r["slide"]: r for r in run["results"]}
+    assert "Figure s2f1: checked against the original by the lecturer." in by_slide[2]["edit_notes"]
+    edits.undo(run_id, 1)
+    assert diagrams_check(pipeline.get_run(run_id))["status"] == "warn"
+
+
+def test_only_a_rebuilt_diagram_can_be_checked(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, figure="picture")
+    with pytest.raises(edits.EditError):
+        edits.add(run_id, {"action": "figure_check", "figure": "s2f1", "repeat": 1})
+    with pytest.raises(edits.EditError):
+        edits.add(run_id, {"action": "figure_check", "repeat": 1})
