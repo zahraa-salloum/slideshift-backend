@@ -205,7 +205,8 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
     rebuilt diagram, and its record says so, so the diagrams check does not warn about a picture the
     lecturer chose. "generated" shows the diagram again. Only a figure that was rebuilt has both.
     "image" shows one of the new pictures made for that figure (figure_image), marked as AI generated,
-    and its record says so, so the diagrams check warns that nothing checked what it shows."""
+    and its record says so. The lecturer chose it, so the diagrams check passes and only says the
+    page has an AI generated picture."""
     updated = dict(sources)
     notes = []
     for action in actions:

@@ -369,15 +369,15 @@ def test_a_new_picture_is_kept_but_changes_no_page_until_it_is_chosen(tmp_path, 
     assert page(run_id) == before and not run["results"][0].get("edited")
 
 
-def test_a_chosen_new_picture_is_marked_as_ai_and_the_check_warns(tmp_path, monkeypatch):
+def test_a_chosen_new_picture_is_marked_as_ai_and_the_check_passes(tmp_path, monkeypatch):
     run_id = finished_run(tmp_path, monkeypatch, figure="picture")
     image = edits.add(run_id, MOCK_IMAGE)["edits"][0]["image"]
     run = edits.add(run_id, {"action": "figure", "figure": "s2f1", "choice": "image", "image": image, "repeat": 1})
     html = page(run_id)
     assert '<figcaption class="ai-image" data-role="ui">AI generated image</figcaption>' in html
     checks = {c["name"]: c for c in run["results"][0]["checks"]}
-    assert checks["diagrams"]["status"] == "warn"
-    assert "mock-image" in checks["diagrams"]["findings"][0]["detail"]
+    assert checks["diagrams"]["status"] == "pass" and not checks["diagrams"]["findings"]
+    assert "contains 1 AI generated picture you chose" in checks["diagrams"]["summary"]
     assert run["results"][0]["status"] == "pass", [c for c in checks.values() if c["status"] == "fail"]
 
 

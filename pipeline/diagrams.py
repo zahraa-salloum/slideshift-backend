@@ -489,8 +489,10 @@ def page_check(html: str, figures: dict[str, dict] | None) -> dict | None:
     """What happened to the figures of this page: rebuilt, kept as pictures, or put back after a problem.
 
     Never fails the page, since a problem already put the picture back. It warns when a diagram
-    on the page has labels that could not be verified, or when a figure fell back. None when
-    figures were not rebuilt in this run. `figures` are the sources after rebuild().
+    on the page has labels that could not be verified, or when a figure fell back. A new picture
+    from an image model is only there because the lecturer chose it, and the page marks it as AI
+    generated, so it passes and the summary says the page has one. None when figures were not
+    rebuilt in this run. `figures` are the sources after rebuild().
     """
     records = [figure["record"] for figure in (figures or {}).values() if figure.get("record")]
     if not records:
@@ -498,6 +500,7 @@ def page_check(html: str, figures: dict[str, dict] | None) -> dict | None:
     shown = {figure_id for figure_id, _ in _ON_PAGE.findall(html)}
     placed = set(re.findall(r'data-figure="([^"]+)"', html))
     findings = []
+    chosen_images = 0
     for record in records:
         if record["figure"] not in placed:
             continue
@@ -508,9 +511,7 @@ def page_check(html: str, figures: dict[str, dict] | None) -> dict | None:
                                            "read from a picture that has no text of its own in the PDF, so its "
                                            "labels and numbers could not be checked. Compare it with the original."})
         elif record["status"] == "image":
-            findings.append({"kind": "ai_image",
-                             "detail": f"{record['figure']}: a new picture made by {record.get('image_model', 'an image model')}. "
-                                       "Nothing checks what it shows, so compare it with the original."})
+            chosen_images += 1
         elif record["status"] == "fallback":
             findings.append({"kind": "diagram_fallback",
                              "detail": f"{record['figure']}: original picture used, because {record['reason']}."})
@@ -522,10 +523,14 @@ def page_check(html: str, figures: dict[str, dict] | None) -> dict | None:
     on_page = [r for r in records if r["figure"] in placed]
     if not on_page:
         return None
+    summary = f"{rebuilt} of {len(on_page)} figure(s) rebuilt as diagrams"
+    if chosen_images:
+        summary += (f", contains {chosen_images} AI generated picture" + ("s" if chosen_images > 1 else "")
+                    + " you chose")
+    if findings:
+        summary += f", {len(findings)} to look at"
     return {"name": "diagrams", "label": LABEL, "status": "warn" if findings else "pass",
-            "summary": f"{rebuilt} of {len(on_page)} figure(s) rebuilt as diagrams"
-                       + (f", {len(findings)} to look at" if findings else ""),
-            "findings": findings}
+            "summary": summary, "findings": findings}
 
 
 # ---------------------------------------------------------------- mock model
