@@ -131,6 +131,35 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}
 
 
+def diagram_page(diagram: str, state: dict[str, Any]) -> str:
+    """A rebuilt diagram on its own page, drawn as it is on the slide or screen.
+
+    It needs what the real page gives it: the theme colors (the bars use them, without them they
+    are black), the diagram stylesheet (it hides the number table and sizes the chart) and, on a
+    fixed template slide, the rule that hides the buttons a slide can not use. A lesson keeps the
+    buttons and their script, as on the page.
+    """
+    from pipeline.diagram_render import page_assets
+    from pipeline.render import STATIC_DIAGRAMS
+    from pipeline.schemas import Theme
+
+    css, script = page_assets(diagram)
+    theme = state.get("theme")
+    variables = (
+        ";".join(f"--{name}:{value}" for name, value in Theme(**theme).colors().items()) if theme else ""
+    )
+    lesson = (state.get("knobs") or {}).get("output_mode") == "lesson"
+    script_tag = f"<script>{script}</script>" if script and lesson else ""
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f"<style>:root{{{variables}}}"
+        "body{margin:0;padding:16px;font-family:system-ui,sans-serif;color:var(--text,#1f1f1f);"
+        "background:var(--background,#fff)}figure{margin:0}svg{max-width:100%;height:auto}"
+        f"{css}{'' if lesson else STATIC_DIAGRAMS}</style></head>"
+        f"<body>{diagram}{script_tag}</body></html>"
+    )
+
+
 def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[bytes, str]:
     """One version of a figure: the original picture, a new picture (PNG), or the diagram (HTML)."""
     from pipeline import config, edits, pipeline
@@ -146,13 +175,7 @@ def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[by
         diagram = (context["sources"].get(figure_id) or {}).get("diagram")
         if not diagram:
             raise NotFoundError("This figure has no diagram.", code="figure_not_found")
-        page = (
-            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            "<style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#fff}"
-            "figure{margin:0}svg{max-width:100%;height:auto}</style></head>"
-            f"<body>{diagram}</body></html>"
-        )
-        return page.encode("utf-8"), "text/html; charset=utf-8"
+        return diagram_page(diagram, state).encode("utf-8"), "text/html; charset=utf-8"
     if version.startswith("image:"):
         name = version[6:]
         if not edits.IMAGE_NAME.match(name) or not name.startswith(f"{figure_id}_"):

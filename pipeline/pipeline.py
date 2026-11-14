@@ -395,11 +395,20 @@ def _format_check(problems: list[str], fatal: bool) -> dict:
     }
 
 
+def footer_numbers(selected: list[int], deleted: set[int] | None = None) -> tuple[dict[int, int], int]:
+    """({deck slide number: number in the footer}, total) for the slides of a run. The footer counts
+    the slides the lecturer chose, closed up over deleted ones, so 7 slides out of a 70 slide deck
+    read "1 / 7" to "7 / 7", not their place in the deck."""
+    left = [number for number in sorted(selected) if number not in (deleted or set())]
+    return {number: position for position, number in enumerate(left, start=1)}, len(left)
+
+
 def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs: dict,
              browser: LayoutChecker | None, truncated: bool, figures: dict[str, dict] | None = None,
-             notes: list[str] | None = None) -> dict:
+             notes: list[str] | None = None, shown: int | None = None) -> dict:
     """Parse one slide's chunk, render it if needed and run every check. `figures` are the
-    pictures of the slides, from figures.sources(). `notes` are from marker_notes()."""
+    pictures of the slides, from figures.sources(). `notes` are from marker_notes(). `shown` is the
+    number in the footer, "shown / total", when it is not the deck number (see footer_numbers())."""
     started = time.perf_counter()
     problems: list[str] = list(notes or [])
     spec = html = None
@@ -411,7 +420,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         if spec:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
-            html = render_slide(spec, theme, slide.number, total, 1.0, knobs["min_font_px"], figures)
+            html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures)
     else:
         html, found = parse_raw_html(chunk)
         problems += found
@@ -444,7 +453,8 @@ def _figure_checks(spec: SlideSpec | None, slide: SlideIR, html: str,
 
 
 def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dict,
-              browser: LayoutChecker | None, figures: dict[str, dict] | None = None) -> dict | None:
+              browser: LayoutChecker | None, figures: dict[str, dict] | None = None,
+              shown: int | None = None) -> dict | None:
     """Template mode only: give the items the bullet structure of the source slide. No model call.
 
     Moves flattened sub-bullets back under their bullet and takes the bullet off plain lines.
@@ -465,7 +475,7 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
         f"{moved} sub-bullet(s) moved under their bullet" if moved else "",
         f"bullet removed from {unbulleted} plain line(s)" if unbulleted else "") if part)
     started = time.perf_counter()
-    html = render_slide(spec, theme, slide.number, total, 1.0, knobs["min_font_px"], figures)
+    html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures)
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide))
@@ -475,7 +485,8 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
 
 
 def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dict,
-             browser: LayoutChecker | None, figures: dict[str, dict] | None = None) -> dict | None:
+             browser: LayoutChecker | None, figures: dict[str, dict] | None = None,
+             shown: int | None = None) -> dict | None:
     """Template mode only: shrink text step by step until the slide fits. No model call."""
     if not (knobs["auto_fit"] and outcome.get("spec") and browser and browser.available):
         return None
@@ -487,7 +498,7 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
     timings: dict[str, float] = {}
     for scale in fit_scales(knobs["min_font_px"])[1:]:
         started = time.perf_counter()
-        html = render_slide(spec, theme, slide.number, total, scale, knobs["min_font_px"], figures)
+        html = render_slide(spec, theme, shown or slide.number, total, scale, knobs["min_font_px"], figures)
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
@@ -647,23 +658,24 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
                    chunk: str | None, result: LLMResult, share: float, browser: LayoutChecker,
                    figures: dict[str, dict], notes: list[str] | None = None) -> None:
     knobs = run["knobs"]
-    total = len(deck.slides)
+    numbers, total = footer_numbers(run.get("slides") or [item.number for item in deck.slides])
+    shown = numbers.get(slide.number)
     attempts: list[dict] = []
 
     def consider(outcome: dict, kind: str, llm_result: LLMResult | None, part: float = 1.0) -> dict:
         attempts.append(_attempt_record(kind, outcome, llm_result, part))
-        nested = auto_nest(outcome, slide, total, theme, knobs, browser, figures)
+        nested = auto_nest(outcome, slide, total, theme, knobs, browser, figures, shown)
         if nested is not None:
             attempts.append(_attempt_record("auto_nest", nested, None, note=nested["note"]))
             outcome = nested
-        fitted = auto_fit(outcome, slide, total, theme, knobs, browser, figures)
+        fitted = auto_fit(outcome, slide, total, theme, knobs, browser, figures, shown)
         if fitted is not None:
             attempts.append(_attempt_record("auto_fit", fitted, None,
                                             note=f"text scaled to {fitted['scale']:.0%}"))
             return fitted
         return outcome
 
-    first = evaluate(chunk, slide, total, theme, knobs, browser, result.truncated, figures, notes)
+    first = evaluate(chunk, slide, total, theme, knobs, browser, result.truncated, figures, notes, shown)
     if chunk is None:
         first["raw"] = result.text          # nothing in it was marked for this slide, but it can be read
     best = consider(first, "generate", result, share)
@@ -693,7 +705,7 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
             break
         new_chunk = split_reply(repaired.text, [slide.number]).get(slide.number, repaired.text)
         candidate = consider(evaluate(new_chunk, slide, total, theme, knobs, browser, repaired.truncated,
-                                      figures), "repair", repaired)
+                                      figures, shown=shown), "repair", repaired)
         if not worse(candidate["checks"], best["checks"]):
             best = candidate
         else:
@@ -886,7 +898,7 @@ def _toolbox(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[S
     knobs = run["knobs"]
     if not tools_on(knobs):
         return None
-    total = len(deck.slides)
+    numbers, total = footer_numbers(run.get("slides") or [item.number for item in deck.slides])
 
     def check(draft: str, number: int | None) -> dict:
         if knobs["output_mode"] == "lesson":
@@ -895,10 +907,11 @@ def _toolbox(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[S
         else:
             slide = next(item for item in slides if item.number == number)
             chunk = split_reply(draft, [number]).get(number, draft)
-            outcome = evaluate(chunk, slide, total, theme, knobs, browser, False, figures)
+            shown = numbers.get(slide.number)
+            outcome = evaluate(chunk, slide, total, theme, knobs, browser, False, figures, shown=shown)
             # The same free fixes the real answer gets, so the model is not asked to fix what code fixes.
-            outcome = auto_nest(outcome, slide, total, theme, knobs, browser, figures) or outcome
-            outcome = auto_fit(outcome, slide, total, theme, knobs, browser, figures) or outcome
+            outcome = auto_nest(outcome, slide, total, theme, knobs, browser, figures, shown) or outcome
+            outcome = auto_fit(outcome, slide, total, theme, knobs, browser, figures, shown) or outcome
         failed = [found for found in outcome["checks"] if found["status"] == "fail"]
         return {"passed": not failed, "failed_checks": [found["label"] for found in failed],
                 "problems": _findings_text(outcome["checks"]).splitlines()}

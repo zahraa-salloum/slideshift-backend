@@ -259,11 +259,10 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
 
 
 # ----------------------------------------------------------- template mode
-def template_numbers(deck_slides: list[SlideIR], deleted: set[int]) -> tuple[dict[int, int], int]:
-    """({deck slide number: number shown in the footer}, total) once `deleted` are gone. The numbers
-    stay those of the deck, closed up over the deleted slides, so "3 / 20" means the same as before."""
-    left = [slide.number for slide in deck_slides if slide.number not in deleted]
-    return {number: position for position, number in enumerate(left, start=1)}, len(left)
+def template_numbers(selected: list[int], deleted: set[int]) -> tuple[dict[int, int], int]:
+    """({deck slide number: number shown in the footer}, total) once `deleted` are gone: the slides
+    the lecturer chose for the run, numbered from 1 and closed up over the deleted ones."""
+    return pipeline.footer_numbers(selected, deleted)
 
 
 def template_spec(entry: dict, actions: list[dict]) -> dict | None:
@@ -359,7 +358,7 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         if action["slide"] in deleted or all(entry["slide"] != action["slide"] for entry in entries):
             raise EditError(f"Slide {action['slide']} is not in this run.")
         deleted.add(action["slide"])
-    shown, total = template_numbers(deck.slides, deleted)
+    shown, total = template_numbers(run["slides"], deleted)
     knobs = run["knobs"]
     by_number = {slide.number: slide for slide in slides}
     for entry in entries:
@@ -374,11 +373,12 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         if not original:                    # nothing to build again, the slide had no usable reply
             continue
         _snapshot(run, entry)
-        slide = by_number[entry["slide"]].model_copy(update={"number": shown[entry["slide"]]})
+        # The slide keeps its deck number, which its figures belong to. Only the footer uses `number`.
+        slide, number = by_number[entry["slide"]], shown[entry["slide"]]
         outcome = pipeline.evaluate(json.dumps(original, ensure_ascii=False), slide, total, theme, knobs, browser,
-                                    False, sources)
-        outcome = (pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources) or outcome)
-        outcome = (pipeline.auto_fit(outcome, slide, total, theme, knobs, browser, sources) or outcome)
+                                    False, sources, shown=number)
+        outcome = (pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources, number) or outcome)
+        outcome = (pipeline.auto_fit(outcome, slide, total, theme, knobs, browser, sources, number) or outcome)
         own = [note for figure_id, note in figure_notes
                if figure_id in {figure.id for figure in by_number[entry["slide"]].figures}]
         prompted = [f"Changed through a prompt: {action['prompt']}" for action in actions

@@ -230,9 +230,10 @@ def _template_preview(run: dict, entry: dict, request: str, browser) -> dict:
     mine = [action for action in run.get("edits") or [] if action["repeat"] == entry["repeat"]]
     sources, _ = edits.figure_choices(sources, mine, knobs["show_original"], edits.image_loader(run))
     deleted = {action["slide"] for action in actions if action["action"] == "delete_slide"}
-    shown, total = edits.template_numbers(deck.slides, deleted)
+    shown, total = edits.template_numbers(run["slides"], deleted)
     source = next(slide for slide in slides if slide.number == entry["slide"])
-    slide = source.model_copy(update={"number": shown[entry["slide"]]})
+    # The slide keeps its deck number, which its figures belong to. Only the footer uses `number`.
+    slide, number = source, shown[entry["slide"]]
     places = pipeline.places_figures(knobs)
     slide_text = pipeline._with_legend([source], pipeline.format_slide(source, knobs["include_notes"], True, None,
                                                                        places), places, knobs)
@@ -243,9 +244,10 @@ def _template_preview(run: dict, entry: dict, request: str, browser) -> dict:
                "repair": False, "attempt": 0}
 
     def build(reply: str) -> dict:
-        outcome = pipeline.evaluate(pipeline._strip_fences(reply), slide, total, theme, knobs, browser, False, sources)
-        outcome = pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources) or outcome
-        return pipeline.auto_fit(outcome, slide, total, theme, knobs, browser, sources) or outcome
+        outcome = pipeline.evaluate(pipeline._strip_fences(reply), slide, total, theme, knobs, browser, False, sources,
+                                    shown=number)
+        outcome = pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources, number) or outcome
+        return pipeline.auto_fit(outcome, slide, total, theme, knobs, browser, sources, number) or outcome
 
     best, attempts = _loop(run, system, user, images, context, build)
     folder = pipeline._run_dir(run["id"])

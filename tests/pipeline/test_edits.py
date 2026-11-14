@@ -214,8 +214,16 @@ def test_a_running_run_can_not_be_edited(tmp_path, monkeypatch):
 
 # --------------------------------------------------------- template edits
 def test_template_numbers_close_up_over_a_deleted_slide():
-    shown, total = edits.template_numbers(SLIDES, {2})
+    shown, total = edits.template_numbers([1, 2, 3, 4], {2})
     assert shown == {1: 1, 3: 2, 4: 3} and total == 3
+
+
+def test_template_numbers_count_only_the_chosen_slides():
+    # 7 slides chosen out of a 70 slide deck read "1 / 7" to "7 / 7", not "12 / 70".
+    shown, total = edits.template_numbers([12, 30, 31, 40, 55, 60, 70], set())
+    assert total == 7 and shown[12] == 1 and shown[70] == 7
+    shown, total = edits.template_numbers([12, 30, 31], {30})
+    assert shown == {12: 1, 31: 2} and total == 2
 
 
 def test_deleting_a_template_slide_numbers_the_footers_again(tmp_path, monkeypatch):
