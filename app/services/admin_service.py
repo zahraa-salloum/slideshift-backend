@@ -23,11 +23,12 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import (
     Course,
     Project,
     ProjectMode,
+    Role,
     Run,
     RunStatus,
     UsageEvent,
@@ -589,6 +590,8 @@ class AdminService:
             user.pipeline_model = body.pipeline_model
         if "monthly_limit_usd" in changed:
             user.monthly_limit_usd = body.monthly_limit_usd
+        if body.role is not None and body.role is not user.role:
+            self._change_role(user, body.role)
         await self.db.flush()
         logger.info(
             "admin_user_updated",
@@ -600,6 +603,17 @@ class AdminService:
         if row is None:  # pragma: no cover - the user was just found by email
             raise NotFoundError("User not found.", code="user_not_found")
         return row
+
+    def _change_role(self, user: User, role: Role) -> None:
+        """A lecturer can become an admin. An admin stays an admin: there is no way back here,
+        so the admin pages can never be left without an admin."""
+        if user.role is Role.ADMIN:
+            raise ConflictError("An admin stays an admin.", code="admin_stays")
+        user.role = role
+        logger.info(
+            "admin_role_changed",
+            extra={"admin": str(self.admin.id), "user": str(user.id), "role": role.value},
+        )
 
     # ---------------------------------------------------------- models
 

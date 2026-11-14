@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
-from app.models import ProjectMode, Run, RunStatus, UsageEvent, UsageKind
+from app.models import ProjectMode, Role, Run, RunStatus, UsageEvent, UsageKind, User
 from app.services.admin_service import month_range, result_of
 from tests.conftest import add_project, bearer, create_course, me_id, signup
 from tests.test_account import make_admin
@@ -433,7 +433,8 @@ async def test_users_page_and_changes(
         ({"monthly_limit_usd": "-5"}, 422),
         ({"monthly_limit_usd": "10001"}, 422),
         ({"monthly_limit_usd": "12.345"}, 422),
-        ({"role": "admin"}, 422),
+        ({"role": "owner"}, 422),
+        ({"role": None}, 422),
         ({"pipeline_model": "mock\x00model"}, 422),
     ],
 )
@@ -448,6 +449,40 @@ async def test_user_changes_are_validated(
     response = await client.patch(f"/admin/users/{owner}", json=body, headers=admin)
     assert response.status_code == status, response.text
     assert (await client.get("/me", headers=auth)).json()["role"] == "lecturer"
+
+
+async def test_role_changes(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    admin: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    owner = await me_id(client, auth)
+    admin_id = await me_id(client, admin)
+
+    promoted = await client.patch(f"/admin/users/{owner}", json={"role": "admin"}, headers=admin)
+    assert promoted.status_code == 200, promoted.text
+    assert promoted.json()["role"] == "admin"
+    # Gaining rights keeps the session: the new admin can open the admin pages at once.
+    assert (await client.get("/admin/users", headers=auth)).status_code == 200
+
+    # Once an admin, always an admin: not by another admin, not by themselves.
+    for target, headers in [(admin_id, auth), (owner, admin), (admin_id, admin)]:
+        refused = await client.patch(
+            f"/admin/users/{target}", json={"role": "lecturer"}, headers=headers
+        )
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["code"] == "admin_stays"
+    assert (await client.get("/admin/users", headers=admin)).status_code == 200
+
+    # Sending the role a person already has changes nothing.
+    same = await client.patch(f"/admin/users/{owner}", json={"role": "admin"}, headers=admin)
+    assert same.status_code == 200, same.text
+    async with session_factory() as session:
+        for user_id in (owner, admin_id):
+            user = await session.get(User, uuid.UUID(user_id))
+            assert user is not None
+            assert user.role is Role.ADMIN
 
 
 async def test_unknown_user(client: httpx.AsyncClient, admin: dict[str, str]) -> None:

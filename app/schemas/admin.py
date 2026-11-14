@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 
 from app.models.enums import ProjectMode, Role, RunStatus
 from app.schemas.common import ApiModel, Money, Money3, OutModel, _Clean
@@ -185,10 +185,21 @@ class AdminUserPage(OutModel):
 
 
 class AdminUserUpdate(ApiModel):
-    """Only the fields sent change. null puts the lecturer back on the default."""
+    """Only the fields sent change. null puts the lecturer back on the default.
+
+    `role` has no default to go back to, so it takes a role and never null.
+    """
 
     pipeline_model: ModelId | None = None
     monthly_limit_usd: LimitUsd | None = None
+    role: Role | None = None
+
+    @field_validator("role")
+    @classmethod
+    def _role_is_set(cls, value: Role | None) -> Role | None:
+        if value is None:
+            raise ValueError("Choose lecturer or admin.")
+        return value
 
 
 # ------------------------------------------------------------------ models
