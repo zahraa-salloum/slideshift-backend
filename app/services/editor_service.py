@@ -237,7 +237,9 @@ def _lesson_page(state: dict[str, Any]) -> str:
         return ""
 
 
-def _missing_words(state: dict[str, Any], page_text: str, numbers: set[int]) -> dict[int, list[str]]:
+def _missing_words(
+    state: dict[str, Any], page_text: str, numbers: set[int]
+) -> dict[int, list[str]]:
     """Words of each slide in `numbers` that are nowhere on the lecture page, as the lecturer wrote
     them. Titles are left out: a slide title is replaced by a heading."""
     from pipeline import config
@@ -269,6 +271,29 @@ def _missing_words(state: dict[str, Any], page_text: str, numbers: set[int]) -> 
     return missing
 
 
+REVIEWED = "reviewed"
+
+
+def reviewed_hash(key: str, missing: dict[int, list[str]]) -> str:
+    """What the lecturer marked as reviewed: this screen with these words of its slides missing.
+    Kept with the AI text approvals; if the screen loses other words, it needs a new look."""
+    words = ";".join(f"{n}:{','.join(sorted(ws))}" for n, ws in sorted(missing.items()))
+    return editor_figures.text_hash(REVIEWED, f"{key}|{words}")
+
+
+def _reviewed_check(missing: dict[int, list[str]]) -> CheckOut:
+    slides = ", ".join(str(n) for n in sorted(missing))
+    return CheckOut(
+        name="changed_words_reviewed",
+        label="Words changed, reviewed by you",
+        status="pass",
+        summary=(
+            f"The model reworded part of slide {slides}. You compared the screen with the "
+            "original and marked it as reviewed."
+        ),
+    )
+
+
 def _changed_check(missing: dict[int, list[str]], recall: dict[str, float]) -> CheckOut:
     """Why a screen needs review when words of its slides are not on the page."""
     parts = []
@@ -288,8 +313,12 @@ def _changed_check(missing: dict[int, list[str]], recall: dict[str, float]) -> C
     )
 
 
-def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut], int]:
-    """The screens of a lecture, its page checks and how many screens a student moves through."""
+def lesson_items(
+    state: dict[str, Any], reviewed: set[str] | None = None
+) -> tuple[list[EditorItem], list[CheckOut], int]:
+    """The screens of a lecture, its page checks and how many screens a student moves through.
+    `reviewed` holds the marks of screens the lecturer reviewed (reviewed_hash)."""
+    reviewed = reviewed or set()
     entry = next((e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT), None)
     if entry is None:
         return [], [], 0
@@ -326,8 +355,15 @@ def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut
             state_of = "review"
         screens = shown.get(position) or []
         own_changes = {n: missing.get(n, []) for n in slides if n in changed}
+        key = str(section.get("id", f"s{position}"))
         # Run 1643edfd195f: screen 4 needed review with nothing saying why (slide 3 was reworded).
         item_checks = [_changed_check(own_changes, recall)] if own_changes else []
+        if own_changes and reviewed_hash(key, own_changes) in reviewed:
+            # The lecturer compared it and marked it reviewed: the changed words no longer
+            # make the screen need review.
+            item_checks = [_reviewed_check(own_changes)]
+            if state_of == "review":
+                state_of = "pass"
         items.append(
             EditorItem(
                 key=str(section.get("id", f"s{position}")),
@@ -507,7 +543,7 @@ class EditorService:
             page_checks: list[CheckOut] = []
             screen_count = len(items)
         else:
-            items, page_checks, screen_count = lesson_items(state)
+            items, page_checks, screen_count = lesson_items(state, await self._approved(project.id))
         edits = [e for e in state.get("edits") or [] if e.get("repeat") == REPEAT]
         patch = state.get("patch_preview")
         patch_out = None
@@ -833,6 +869,53 @@ class EditorService:
         return result
 
     # ------------------------------------------------------------- AI text
+
+    async def mark_reviewed(self, project_id: uuid.UUID, key: str, reviewed: bool) -> EditorOut:
+        """The lecturer compared a lecture screen whose slide text was reworded with the original
+        and says it is fine (or takes that back). Nothing on the page changes."""
+        project, _run, pid = await self._project_run(project_id)
+        if project.mode is not ProjectMode.LESSON:
+            raise EditRejectedError("Only a screen of a lecture can be marked as reviewed.")
+        state = await anyio.to_thread.run_sync(_get_run, pid)
+        items, _, _ = await anyio.to_thread.run_sync(lesson_items, state)
+        item = next((i for i in items if i.key == key), None)
+        if item is None:
+            raise NotFoundError("This screen was not found.", code="screen_not_found")
+        entry = next(e for e in state["results"] if e.get("repeat", 1) == REPEAT)
+        lost = next((c for c in entry.get("checks") or [] if c.get("name") == "lost_text"), {})
+        recall = lost.get("slide_recall") or {}
+        changed = {n for n in item.source_slides if recall.get(str(n), 1.0) < 0.999}
+        if not changed:
+            raise EditRejectedError("No words of this screen's slides changed.")
+        sections = (entry.get("spec") or {}).get("sections", [])
+        from pipeline import edits
+
+        page_text = "\n".join(
+            [str(entry.get("text") or ""), *(t for s in sections for t in edits.section_texts(s))]
+        )
+        missing = await anyio.to_thread.run_sync(_missing_words, state, page_text, changed)
+        digest = reviewed_hash(key, {n: missing.get(n, []) for n in sorted(changed)})
+        existing = (
+            await self.db.execute(
+                select(AiTextApproval).where(
+                    AiTextApproval.project_id == project.id, AiTextApproval.text_hash == digest
+                )
+            )
+        ).scalar_one_or_none()
+        if reviewed and existing is None:
+            self.db.add(
+                AiTextApproval(
+                    project_id=project.id,
+                    owner_id=self.user.id,
+                    text_hash=digest,
+                    kind=REVIEWED,
+                    text=f"Screen {item.number}: {item.title}"[:2000],
+                )
+            )
+        elif not reviewed and existing is not None:
+            await self.db.delete(existing)
+        await self.db.flush()
+        return await self._after_change(project, state)
 
     async def approve_text(self, project_id: uuid.UUID, text_id: str, approve: bool) -> EditorOut:
         """Record (or take back) the lecturer's approval of one piece of AI written text."""

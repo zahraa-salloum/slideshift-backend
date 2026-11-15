@@ -169,3 +169,40 @@ def test_a_reworded_slide_says_which_words_are_missing(tmp_path, monkeypatch) ->
     check = _changed_check(missing, {"3": 0.97})
     assert check.status == "warn"
     assert 'slide 3 (97% kept): "correctly"' in check.summary
+
+
+def test_a_reworded_screen_marked_as_reviewed_passes(tmp_path, monkeypatch) -> None:
+    import json
+
+    from app.services.editor_service import lesson_items, reviewed_hash
+    from pipeline import config
+
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    (tmp_path / "d1").mkdir()
+    slide = {"number": 3, "elements": [{"kind": "text", "text": "it performs correctly"}]}
+    (tmp_path / "d1" / "deck.json").write_text(json.dumps({"slides": [slide]}), encoding="utf-8")
+    section = {"id": "s1", "heading": "Security", "source_slides": [3], "text": "it performs"}
+    lost = {"name": "lost_text", "status": "pass", "findings": [], "slide_recall": {"3": 0.9}}
+    result = {
+        "slide": 0,
+        "repeat": 1,
+        "status": "pass",
+        "checks": [lost],
+        "text": "it performs",
+        "spec": {"sections": [section]},
+    }
+    state = {"deck_id": "d1", "knobs": {}, "results": [result]}
+
+    items, _, _ = lesson_items(state)
+    assert items[0].state == "review"
+    assert [c.name for c in items[0].checks] == ["changed_words"]
+
+    mark = reviewed_hash("s1", {3: ["correctly"]})
+    items, _, _ = lesson_items(state, {mark})
+    assert items[0].state == "pass"
+    assert [c.name for c in items[0].checks] == ["changed_words_reviewed"]
+
+    # Other words going missing later needs a new look.
+    other = reviewed_hash("s1", {3: ["something"]})
+    items, _, _ = lesson_items(state, {other})
+    assert items[0].state == "review"

@@ -309,6 +309,23 @@ async def figure_version(
 
 # ----------------------------------------------------------------- AI text
 
+ScreenKey = Annotated[str, Path(pattern=r"^s\d{1,4}$")]
+
+
+@router.post("/editor/screens/{key}/reviewed", response_model=EditorOut)
+async def mark_reviewed(
+    project_id: uuid.UUID, key: ScreenKey, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    """The lecturer compared a screen whose slide text was reworded and says it is fine."""
+    return await EditorService(db, user, settings).mark_reviewed(project_id, key, True)
+
+
+@router.post("/editor/screens/{key}/unreviewed", response_model=EditorOut)
+async def unmark_reviewed(
+    project_id: uuid.UUID, key: ScreenKey, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    return await EditorService(db, user, settings).mark_reviewed(project_id, key, False)
+
 
 @router.post("/editor/ai-text/{text_id}/approve", response_model=EditorOut)
 async def approve_text(
