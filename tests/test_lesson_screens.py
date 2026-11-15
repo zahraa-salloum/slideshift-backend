@@ -206,3 +206,55 @@ def test_a_reworded_screen_marked_as_reviewed_passes(tmp_path, monkeypatch) -> N
     other = reviewed_hash("s1", {3: ["something"]})
     items, _, _ = lesson_items(state, {other})
     assert items[0].state == "review"
+
+
+def test_each_screen_of_a_lecture_gets_its_picture(tmp_path, monkeypatch) -> None:
+    # The screen list showed sketches; it now shows each screen as the student sees it.
+    import os
+
+    import pytest
+
+    from app.services.editor_service import screen_picture
+    from pipeline import pipeline
+    from pipeline.checks import LayoutChecker
+    from pipeline.lesson import LessonPlan
+    from pipeline.lesson_render import render_lesson
+    from pipeline.schemas import Theme
+
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+    plan = LessonPlan.model_validate(
+        {
+            "title": "Security",
+            "sections": [
+                {
+                    "component": "text",
+                    "heading": "One",
+                    "text": "First screen",
+                    "source_slides": [1],
+                },
+                {
+                    "component": "text",
+                    "heading": "Two",
+                    "text": "Second screen",
+                    "source_slides": [2],
+                },
+            ],
+        }
+    )
+    theme = Theme(primary="#0B6E85", accent="#4F9EAF", background="#FFFFFF", text="#000000")
+    html = render_lesson(plan, theme, lambda text: True, False, layout="slides")
+    run = tmp_path / "r1"
+    run.mkdir()
+    (run / "s0_r1.html").write_text(html, encoding="utf-8")
+    monkeypatch.setattr(pipeline, "_run_dir", lambda run_id: str(tmp_path / run_id))
+
+    first = screen_picture("r1", 2)
+    assert first.read_bytes()[:2] == b"\xff\xd8"  # a JPEG
+    assert sorted(p.name for p in (run / "screens").glob("*.jpg")) == ["1.jpg", "2.jpg", "3.jpg"]
+    made = first.stat().st_mtime_ns
+    assert screen_picture("r1", 2).stat().st_mtime_ns == made  # kept while the page is the same
+    later = (run / "s0_r1.html").stat().st_mtime_ns + 10**9
+    os.utime(run / "s0_r1.html", ns=(later, later))  # an edit rebuilds the page
+    assert screen_picture("r1", 2).stat().st_mtime_ns != made

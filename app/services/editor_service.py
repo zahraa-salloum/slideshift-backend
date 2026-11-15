@@ -13,6 +13,7 @@ One edit at a time per run: a lock stops two edits racing on the same run files.
 import asyncio
 import json
 import re
+import threading
 import uuid
 from collections import defaultdict
 from decimal import Decimal
@@ -313,6 +314,77 @@ def _changed_check(missing: dict[int, list[str]], recall: dict[str, float]) -> C
     )
 
 
+# ------------------------------------------------------------ screen pictures
+
+_SCREENS_LOCK = threading.Lock()  # one browser at a time makes a lecture's pictures
+# Shows one screen without the Previous and Next bar, for its picture in the screen list.
+_SHOW_SCREEN = """i => {
+  document.querySelectorAll('.screen').forEach((s, k) => s.classList.toggle('active', k === i));
+  const bar = document.querySelector('.nav'); if (bar) bar.style.display = 'none';
+}"""
+
+
+def _page_version(folder: Path | None) -> str:
+    """When the lecture page was last written: a new value after every edit rebuilds it."""
+    try:
+        return str((folder / f"s0_r{REPEAT}.html").stat().st_mtime_ns) if folder else ""
+    except OSError:
+        return ""
+
+
+def _shoot_screens(html: str, out: Path) -> None:
+    """A small JPEG of every screen of a lecture in slides style, as the student sees it."""
+    import pymupdf
+
+    from app.services.deck_service import PICTURE_WIDTH
+    from pipeline import config
+    from pipeline.checks import LayoutChecker
+
+    with LayoutChecker() as browser:
+        if not browser.available:
+            raise NotFoundError("No browser to draw the screens.", code="screen_image_not_found")
+        page = browser._page
+        page.set_viewport_size({"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT})
+        page.set_content(html, wait_until="load", timeout=30000)
+        count = int(page.evaluate("() => document.querySelectorAll('.screen').length"))
+        out.mkdir(exist_ok=True)
+        for old in out.glob("*.jpg"):
+            old.unlink(missing_ok=True)
+        for index in range(count):
+            page.evaluate(_SHOW_SCREEN, index)
+            page.wait_for_timeout(30)
+            picture = pymupdf.Pixmap(page.screenshot(type="png"))  # type: ignore[no-untyped-call]
+            while picture.width >= PICTURE_WIDTH * 2:
+                picture.shrink(1)  # type: ignore[no-untyped-call]
+            if picture.alpha:
+                picture = pymupdf.Pixmap(picture, 0)  # type: ignore[no-untyped-call]
+            (out / f"{index + 1}.jpg").write_bytes(picture.tobytes("jpeg", jpg_quality=75))  # type: ignore[no-untyped-call]
+
+
+def screen_picture(pipeline_run_id: str, screen: int) -> Path:
+    """A small picture of screen `screen` (from 1) of a lecture in slides style.
+
+    The pictures are made the first time one is asked for, all at once, and made again when the
+    lecture page changes (an edit rebuilds it). Lectures made before this have them too."""
+    from pipeline import pipeline
+
+    folder = Path(pipeline._run_dir(pipeline_run_id))
+    source = folder / f"s0_r{REPEAT}.html"
+    if not source.is_file():
+        raise NotFoundError("No lecture page.", code="screen_image_not_found")
+    out = folder / "screens"
+    stamp = out / "version.txt"
+    with _SCREENS_LOCK:
+        version = _page_version(folder)
+        if not (stamp.is_file() and stamp.read_text(encoding="utf-8") == version):
+            _shoot_screens(source.read_text(encoding="utf-8"), out)
+            stamp.write_text(version, encoding="utf-8")
+    picture = out / f"{screen}.jpg"
+    if not picture.is_file():
+        raise NotFoundError("No picture of this screen.", code="screen_image_not_found")
+    return picture
+
+
 def lesson_items(
     state: dict[str, Any], reviewed: set[str] | None = None
 ) -> tuple[list[EditorItem], list[CheckOut], int]:
@@ -331,6 +403,8 @@ def lesson_items(
     sections = (entry.get("spec") or {}).get("sections", [])
     as_slides = state.get("knobs", {}).get("lesson_layout") == "slides"
     shown, screen_count = lesson_screens(_lesson_page(state)) if as_slides else ({}, 0)
+    # Lectures in slides style show a picture of each screen in the list (screen_picture).
+    picture = _page_version(_run_folder(state)) if as_slides else ""
     changed = {int(n) for n, value in recall.items() if value < 0.999}
     from pipeline import edits
 
@@ -378,6 +452,7 @@ def lesson_items(
                 edited=bool(entry.get("edited")),
                 figures=len(section.get("figures") or []),
                 checks=item_checks,
+                picture=picture if screens else "",
                 texts=text_fields(
                     section, _was(state, "section", str(section.get("id", f"s{position}")))
                 ),

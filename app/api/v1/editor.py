@@ -219,6 +219,26 @@ async def slide_picture(
     )
 
 
+@router.get("/screen-pictures/{screen}", include_in_schema=False)
+async def screen_picture(
+    project_id: uuid.UUID,
+    screen: Annotated[int, Path(ge=1, le=2000)],
+    db: DbDep,
+    settings: SettingsDep,
+    token: Annotated[str, Query(min_length=20, max_length=2000)],
+) -> Response:
+    """A small picture of one screen of a lecture, for the screen list. `v` in the address
+    changes when the lecture page is rebuilt, so the browser may keep each version."""
+    _, run = await _owned_run(project_id, token, db, settings)
+    pipeline_id = str(run.pipeline_run_id)
+    path = await anyio.to_thread.run_sync(editor_service.screen_picture, pipeline_id, screen)
+    return Response(
+        path.read_bytes(),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 # ----------------------------------------------------------------- figures
 
 FIGURE_ID = r"^s\d{1,3}f\d{1,3}$"
