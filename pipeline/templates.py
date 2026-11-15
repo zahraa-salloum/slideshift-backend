@@ -1,0 +1,163 @@
+"""Templates: the look of the slides (template mode) and of the interactive lecture (lesson mode).
+
+A template is a layer of CSS on top of the renderer's own stylesheet (render.CSS, lesson_render.CSS).
+It changes only how things look: the HTML, the layouts and the components stay the same, so every
+template passes the same checks as the others. Its colours are only the four theme colours and the
+see through tints of them that the renderer defines (--primary-soft, --accent-soft, --line ...), so
+the colour check holds for every course palette, and the course's colours always show.
+
+"classic" is the renderer's own look, with no layer. A new template is one entry in SLIDE_TEMPLATES or
+LESSON_TEMPLATES; the wizard, the course settings and the Templates pages list them from here, so
+admin made templates can be added the same way later. An unknown id falls back to "classic", so a run
+or a course saved with a template that no longer exists still builds.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+DEFAULT = "classic"
+ID_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
+# Template names used before the registry: kept courses and drafts still read, as the default.
+LEGACY = {"modern", "minimal", "cards", "story"}
+
+
+@dataclass(frozen=True)
+class Template:
+    id: str
+    kind: str            # "slides" or "lesson"
+    name: str
+    description: str
+    css: str = ""
+
+
+# --------------------------------------------------------------------------- slide templates
+
+HORIZON_SLIDES = """
+.strip{display:none}
+.content{padding:0 64px}
+.content.below{height:720px}
+.content>h1{margin:0 -64px;padding:30px 64px 22px;background:var(--primary);color:var(--background)}
+.content>.rule{width:auto;height:8px;margin:0 -64px 30px;background:var(--accent)}
+ul li::before{border-radius:50%;width:.55em;height:.55em;top:.42em}
+ul.sub li::before{background:transparent;border:2px solid var(--accent)}
+ol>li{padding-left:1.9em}
+ol>li::before{width:1.35em;height:1.35em;border-radius:50%;background:var(--primary);color:var(--background);
+  display:grid;place-items:center;font-size:.72em;top:.12em}
+ol.options>li::before{border-radius:8px}
+.cols{gap:40px}
+.col{background:var(--primary-soft);border-radius:18px;padding:18px 24px 8px}
+.col h2{border-top:0;padding:0 0 10px 0;border-bottom:4px solid var(--accent);display:inline-block}
+th{background:var(--primary);color:var(--background)}
+th:first-child{border-top-left-radius:12px}
+th:last-child{border-top-right-radius:12px}
+td{border-bottom:0}
+tr:nth-child(even) td{background:var(--primary-soft)}
+.callout{border-left:0;background:var(--accent-soft);border-radius:18px;padding:20px 28px;
+  box-shadow:inset 10px 0 0 var(--accent)}
+.answer{border-left:0;background:var(--primary-soft);border-radius:16px;padding:14px 24px}
+.cover{position:relative;background:var(--primary);padding:0 120px}
+.cover::before{content:"";position:absolute;right:-170px;top:-170px;width:560px;height:560px;border-radius:50%;
+  background:var(--accent)}
+.cover::after{content:"";position:absolute;right:150px;bottom:-120px;width:260px;height:260px;border-radius:50%;
+  border:28px solid var(--accent-soft)}
+.cover h1,.cover .rule,.cover .subtitle{position:relative;z-index:1;max-width:840px}
+.cover h1{color:var(--background);font-size:2.6em}
+.cover .rule{background:var(--accent);width:120px;height:8px;border-radius:4px}
+.cover .subtitle{color:var(--background)}
+"""
+
+SLIDE_TEMPLATES: dict[str, Template] = {
+    "classic": Template(
+        "classic", "slides", "Classic",
+        "A thin colour strip, a clear title with a short rule, square markers. Calm and familiar."),
+    "horizon": Template(
+        "horizon", "slides", "Horizon",
+        "Every title on a full colour band, round markers, soft striped tables and a cover with big circles.",
+        HORIZON_SLIDES),
+}
+
+
+# --------------------------------------------------------------------------- lesson templates
+
+STUDIO_LESSON = """
+.hero{position:relative;border-radius:28px;border-bottom-right-radius:120px}
+.hero::after{content:"";position:absolute;right:clamp(16px,4vw,40px);top:clamp(16px,4vw,40px);
+  width:clamp(44px,10vw,96px);height:clamp(44px,10vw,96px);border-radius:50%;background:var(--accent)}
+.hero h1,.hero p,.hero .rule{position:relative;z-index:1;max-width:calc(100% - clamp(60px,14vw,140px))}
+.sec{margin-top:48px}
+.sec>h2{font-size:1.5rem;padding-bottom:12px;border-bottom:2px solid var(--line)}
+.sec>h2 .n{width:40px;height:40px;border-radius:50%;background:var(--background);border:3px solid var(--accent);
+  color:var(--primary);font-size:1.05rem}
+.card{border:0;background:var(--primary-soft);border-radius:22px}
+.chip{border:0;background:var(--accent-soft);border-radius:18px}
+.points>li::before{border-radius:50%;width:10px;height:10px}
+.reveal{border-radius:18px;background:var(--primary-soft);border-color:transparent}
+.reveal .q::after{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  background:var(--primary);color:var(--background);font-size:1rem}
+.front{border:0;background:var(--primary-soft);border-radius:20px}
+.back{border-radius:20px}
+.tabs{gap:4px;border-bottom:2px solid var(--line)}
+.tab{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;margin-bottom:-2px;
+  padding:8px 14px}
+.tab.active{background:transparent;border-bottom-color:var(--accent);color:var(--primary)}
+@media (min-width:700px){
+  .timeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}
+  .timeline>li{padding:48px 0 0}
+  .timeline>li::after{left:40px;right:-14px;top:16px;bottom:auto;width:auto;height:2px}
+}
+.col{border:0;background:var(--primary-soft);border-radius:18px;padding:0 18px 16px;overflow:hidden}
+.col h3{margin:0 -18px 12px;padding:12px 18px;border-bottom:0;background:var(--primary);color:var(--background)}
+.cols>.col:nth-child(2) h3{background:var(--accent);color:var(--text)}
+th:first-child{border-top-left-radius:12px}
+th:last-child{border-top-right-radius:12px}
+@media (min-width:601px){tr:nth-child(even) td{background:var(--primary-soft)}}
+.quote{border-left:0;padding:0 0 0 56px;position:relative}
+.quote::before{content:"\\201C";position:absolute;left:0;top:-14px;font-size:4.2rem;line-height:1;
+  color:var(--accent);font-weight:700}
+.callout{background:var(--primary);color:var(--background);border:0;border-radius:22px;padding:22px 26px}
+.opt{border-radius:999px;padding:12px 20px}
+/* Its own way to move: a floating dock at the bottom, round buttons with arrows, the count in the
+   middle, and a thick progress line on top. The buttons and their words stay the same. */
+.slides.js .nav{left:0;right:0;bottom:16px;width:fit-content;max-width:calc(100% - 24px);margin:0 auto;gap:4px;padding:6px;border:0;
+  border-radius:999px;background:var(--primary)}
+.nav button{border:0;background:var(--background);color:var(--primary);padding:8px 18px;border-radius:999px;
+  font-weight:700;white-space:nowrap}
+.nav #prev::before{content:"\\2190\\00a0"}
+.nav #next::after{content:"\\00a0\\2192"}
+.nav .count{color:var(--background);min-width:64px}
+.slides.js .bar{height:6px;background:var(--accent)}
+"""
+
+LESSON_TEMPLATES: dict[str, Template] = {
+    "classic": Template(
+        "classic", "lesson", "Classic",
+        "A coloured header, soft tinted cards and a timeline down the page. Familiar and calm."),
+    "studio": Template(
+        "studio", "lesson", "Studio",
+        "Big numbered sections, filled headers, steps in a row and a bold callout. Lively and modern.",
+        STUDIO_LESSON),
+}
+
+
+def _pick(table: dict[str, Template], template_id: str | None) -> Template:
+    return table.get(template_id or DEFAULT) or table[DEFAULT]
+
+
+def slide_css(template_id: str | None) -> str:
+    """The CSS layer of a slide template; "" for classic and for an id that does not exist."""
+    return _pick(SLIDE_TEMPLATES, template_id).css
+
+
+def lesson_css(template_id: str | None) -> str:
+    """The CSS layer of a lesson template; "" for classic and for an id that does not exist."""
+    return _pick(LESSON_TEMPLATES, template_id).css
+
+
+def catalog(kind: str) -> list[Template]:
+    """Every template of a kind ("slides" or "lesson"), the default first."""
+    return list((SLIDE_TEMPLATES if kind == "slides" else LESSON_TEMPLATES).values())
+
+
+def known(kind: str, template_id: str) -> bool:
+    return template_id in (SLIDE_TEMPLATES if kind == "slides" else LESSON_TEMPLATES)

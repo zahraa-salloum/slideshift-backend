@@ -1,16 +1,36 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from app.schemas.common import ApiModel, HexColor, OutModel, Text32, Text120
 
 # Brand colours of SlideShift itself: the recommended start for a new course.
 DEFAULT_COURSE_COLORS = ["#0b6e85", "#4f9eaf", "#000000", "#ffffff"]
 
-SlidesLook = Literal["classic", "modern", "minimal"]
-LessonTemplate = Literal["classic", "cards", "story"]
+
+def _template(kind: str):  # type: ignore[no-untyped-def]
+    """A template id from the registry (pipeline/templates.py). A name from before the registry
+    (modern, minimal, cards, story) reads as the default, so saved courses and drafts still load.
+    Anything else is refused: it is a fixed choice, never free text that could reach a model."""
+
+    def check(value: object) -> str:
+        from pipeline import templates
+
+        if not isinstance(value, str):
+            raise ValueError("Choose a template.")
+        if value in templates.LEGACY:
+            return templates.DEFAULT
+        if not templates.known(kind, value):
+            raise ValueError("This template does not exist.")
+        return value
+
+    return check
+
+
+SlidesLook = Annotated[str, BeforeValidator(_template("slides"))]
+LessonTemplate = Annotated[str, BeforeValidator(_template("lesson"))]
 PageStyle = Literal["scroll", "slides"]
 FigureMode = Literal["keep", "rebuild"]
 ChangeLevel = Literal["faithful", "light", "rich"]
@@ -46,7 +66,8 @@ class CourseDefaults(ApiModel):
     slides_change_level: ChangeLevel = "light"
     slides_footer: SlidesFooter = "number"
     lesson_template: LessonTemplate = "classic"
-    lesson_page_style: PageStyle = "scroll"
+    # Not used any more: a lecture is always slides. Kept so saved courses still read.
+    lesson_page_style: PageStyle = "slides"
     keep_slide_structure: bool = False
     include_quiz: bool = False
     figure_mode: FigureMode = "keep"

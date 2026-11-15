@@ -81,7 +81,8 @@ class SlidesAiSettings(ApiModel):
 
 class LessonAiSettings(ApiModel):
     structure: Literal["free", "keep"] = "free"
-    page_style: PageStyle = "scroll"
+    # Not used any more: a lecture is always slides (run_settings.build_knobs).
+    page_style: PageStyle = "slides"
     components: list[LessonComponent] = Field(
         default_factory=lambda: list(DEFAULT_COMPONENTS), min_length=1
     )

@@ -421,7 +421,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
             html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
-                           footer=knobs.get("footer_text", ""))
+                           footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"))
     else:
         html, found = parse_raw_html(chunk)
         problems += found
@@ -479,7 +479,7 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
         f"bullet put back on {bulleted} line(s)" if bulleted else "") if part)
     started = time.perf_counter()
     html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
-                           footer=knobs.get("footer_text", ""))
+                           footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"))
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide))
@@ -503,7 +503,7 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
     for scale in fit_scales(knobs["min_font_px"])[1:]:
         started = time.perf_counter()
         html = render_slide(spec, theme, shown or slide.number, total, scale, knobs["min_font_px"], figures,
-                           footer=knobs.get("footer_text", ""))
+                           footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"))
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
                                         theme.colors(), knobs, browser, slide.outline(), timings,

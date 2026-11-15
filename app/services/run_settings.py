@@ -92,6 +92,7 @@ def build_knobs(
             "components": [*ai.layouts, "figure"],
             "figure_mode": ai.figure_mode,
             "footer_text": footer_text(data, course_code),
+            "slide_template": data.look.slides_look,
         }
     else:
         lesson = data.lesson_ai
@@ -99,13 +100,15 @@ def build_knobs(
             "output_mode": "lesson",
             "max_tokens": LESSON_MAX_TOKENS,
             "lesson_structure": lesson.structure,
-            "lesson_layout": lesson.page_style,
+            # Always one screen at a time: the scrolling page is no longer offered.
+            "lesson_layout": "slides",
             "lesson_components": list(lesson.components),
             "ai_explanations": lesson.ai_explanations,
             "figure_mode": lesson.figure_mode,
             "diagram_kinds": list(lesson.diagram_kinds),
             "unverified_diagrams": UNVERIFIED[lesson.unverified],
             "show_original": lesson.show_original_button,
+            "lesson_template": data.look.lesson_template,
         }
     return knobs
 

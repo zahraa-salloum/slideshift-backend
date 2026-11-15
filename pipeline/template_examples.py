@@ -1,0 +1,119 @@
+"""Example pages of a template, for the Templates pages: what it looks like before there is a deck.
+
+The example content is fixed and the same for every template, so templates are easy to compare. It
+is built by the real renderers (render.render_slide, lesson_render.render_lesson), so a preview is
+exactly what a lecture in that template looks like, in the colours the lecturer picks.
+"""
+from __future__ import annotations
+
+import base64
+
+from .lesson import LessonPlan
+from .lesson_render import render_lesson
+from .render import render_slide
+from .schemas import SlideSpec, Theme
+
+TITLE = "How a web page reaches you"
+COURSE = "Example course · Lecture 1"
+
+SLIDES: list[tuple[str, str, dict]] = [
+    ("title", "Title", {"layout": "title", "title": TITLE, "subtitle": COURSE}),
+    ("bullets", "Bullets", {"layout": "bullets", "title": "What happens when you open a page", "items": [
+        "Your browser asks a DNS server for the site's address",
+        {"text": "It opens a connection to that address", "sub": ["TCP first, then TLS for HTTPS"]},
+        "It sends an HTTP request for the page",
+        "The server answers with HTML, styles and pictures"]}),
+    ("steps", "Steps", {"layout": "steps", "title": "The request, step by step", "items": [
+        "Look up the name", "Connect to the server", "Ask for the page", "Draw the page on screen"]}),
+    ("two_column", "Two column", {"layout": "two_column", "title": "TCP or UDP?",
+                                  "left": {"heading": "TCP", "items": ["Reliable and ordered", "Used for web pages"]},
+                                  "right": {"heading": "UDP", "items": ["Fast, no handshake", "Used for video calls"]}}),
+    ("table", "Table", {"layout": "table", "title": "Where the time goes", "text": "One page load, measured",
+                        "headers": ["Step", "Time", "Share"],
+                        "rows": [["DNS lookup", "20 ms", "10%"], ["Connection", "60 ms", "30%"],
+                                 ["Request and answer", "90 ms", "45%"], ["Drawing", "30 ms", "15%"]]}),
+    ("callout", "Callout", {"layout": "callout", "title": "Remember",
+                            "text": "A protocol is an agreed set of rules for how two machines talk.",
+                            "items": ["What messages look like", "In which order they are sent"]}),
+    ("figure", "Figure", {"layout": "figure", "title": "Load time by step", "figures": ["ex1"]}),
+    ("quiz", "Quiz", {"layout": "quiz", "title": "Check yourself", "question": "Which step finds the site's address?",
+                      "options": ["DNS lookup", "TCP handshake", "HTTP request"], "answer_index": 0,
+                      "explanation": "DNS turns the name into an address."}),
+]
+
+
+def _chart(theme: Theme) -> dict:
+    """A small bar chart picture in the theme colours, for the figure layout and component."""
+    bars = [(20, theme.primary), (60, theme.accent), (90, theme.primary), (30, theme.accent)]
+    rects = "".join(f'<rect x="{60 + i * 120}" y="{300 - h * 3}" width="80" height="{h * 3}" rx="8" fill="{c}"/>'
+                    for i, (h, c) in enumerate(bars))
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="560" height="340" viewBox="0 0 560 340">'
+           f'<rect width="560" height="340" fill="{theme.background}"/>'
+           f'<line x1="40" y1="300" x2="540" y2="300" stroke="{theme.text}" stroke-width="3"/>{rects}</svg>')
+    data = base64.b64encode(svg.encode()).decode()
+    return {"src": f"data:image/svg+xml;base64,{data}", "alt": "A bar chart of load time by step",
+            "width": 560, "height": 340}
+
+
+def example_slides(template: str, theme: Theme) -> list[dict]:
+    """Every slide layout with the example content: [{"layout", "label", "html"}]."""
+    figures = {"ex1": _chart(theme)}
+    total = len(SLIDES)
+    return [{"layout": layout, "label": label,
+             "html": render_slide(SlideSpec.model_validate(spec), theme, number, total, figures=figures,
+                                  footer=COURSE, template=template)}
+            for number, (layout, label, spec) in enumerate(SLIDES, start=1)]
+
+
+LESSON = {
+    "title": TITLE,
+    "subtitle": COURSE,
+    "sections": [
+        {"component": "text", "heading": "A short explanation",
+         "text": "Every time you open a page, your computer and a server far away follow a few agreed rules.\n"
+                 "Those rules are called protocols, and they work in layers."},
+        {"component": "key_points", "heading": "Key points", "items": [
+            "A name like example.com is turned into an address",
+            {"text": "A connection is opened to that address", "sub": ["TCP keeps the order", "TLS keeps it private"]},
+            "The page is asked for and sent back"]},
+        {"component": "reveal", "heading": "Why does it work?", "items": [
+            {"text": "Why do two machines that never met understand each other?",
+             "detail": "They follow the same protocols, written down as open standards."}]},
+        {"component": "cards", "heading": "Three things to know", "items": [
+            {"title": "DNS", "text": "Finds the address for a name."},
+            {"title": "TCP", "text": "Delivers data in order."},
+            {"title": "HTTP", "text": "Asks for and sends pages."}]},
+        {"component": "flip_cards", "heading": "Key terms", "items": [
+            {"title": "Protocol", "text": "Agreed rules for how machines talk."},
+            {"title": "Packet", "text": "A small piece of data sent on its own."},
+            {"title": "Latency", "text": "How long a message takes to arrive."}]},
+        {"component": "tabs", "heading": "Two views", "groups": [
+            {"label": "Your browser", "items": ["Sends the request", "Draws the answer"]},
+            {"label": "The server", "items": ["Reads the request", "Sends the page back"]}]},
+        {"component": "steps", "heading": "Four steps", "items": [
+            {"title": "Look up", "text": "Find the address"}, {"title": "Connect", "text": "Open a connection"},
+            {"title": "Ask", "text": "Send the request"}, {"title": "Show", "text": "Draw the page"}]},
+        {"component": "compare", "heading": "Two approaches", "groups": [
+            {"label": "TCP", "items": ["Reliable", "Ordered"]},
+            {"label": "UDP", "items": ["Fast", "No handshake"]}]},
+        {"component": "table", "heading": "In numbers", "headers": ["Step", "Time", "Share"],
+         "rows": [["DNS lookup", "20 ms", "10%"], ["Connection", "60 ms", "30%"],
+                  ["Request and answer", "90 ms", "45%"], ["Drawing", "30 ms", "15%"]]},
+        {"component": "quote", "heading": "A thought",
+         "text": "Be conservative in what you send, be liberal in what you accept.",
+         "attribution": "The robustness principle"},
+        {"component": "callout", "heading": "Remember",
+         "text": "A protocol is an agreed set of rules for how two machines talk."},
+        {"component": "figure", "heading": "Load time by step", "figures": ["ex1"]},
+        {"component": "quiz", "heading": "Check your understanding", "questions": [
+            {"question": "Which step finds the site's address?", "options": ["DNS lookup", "TCP", "HTTP"],
+             "answer_index": 0, "explanation": "DNS turns the name into an address."}]},
+    ],
+}
+
+
+def example_lesson(template: str, theme: Theme, layout: str = "slides") -> str:
+    """An example lecture with every component, one screen at a time as students see it."""
+    plan = LessonPlan.model_validate(LESSON)
+    return render_lesson(plan, theme, lambda text: True, False, layout=layout, figures={"ex1": _chart(theme)},
+                         template=template)

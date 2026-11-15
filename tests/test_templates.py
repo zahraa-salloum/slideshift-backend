@@ -1,0 +1,118 @@
+"""Templates: the list, the example pages, and a template choice that reaches the renderer."""
+
+from typing import Any
+
+import httpx
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.models import Course
+from app.services.run_settings import build_knobs
+from tests.conftest import create_course
+
+
+async def test_templates_are_listed_with_the_courses_that_use_them(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    await create_course(client, auth, code="CMPS 200")
+    await create_course(client, auth, code="EECE 455", defaults={"slides_look": "horizon"})
+    slides = (await client.get("/templates?kind=slides", headers=auth)).json()
+    by_id = {t["id"]: t for t in slides}
+    assert slides[0]["id"] == "classic"  # the default comes first
+    assert by_id["classic"]["default_in"] == ["CMPS 200"]
+    assert by_id["horizon"]["default_in"] == ["EECE 455"]
+    lessons = (await client.get("/templates?kind=lesson", headers=auth)).json()
+    assert {t["id"] for t in lessons} >= {"classic", "studio"}
+
+
+async def test_an_example_shows_every_layout_in_the_chosen_colours(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    query = "colors=%238b1a3a&colors=%23d4a055&colors=%231f1f1f&colors=%23ffffff"
+    slides = await client.get(f"/templates/slides/horizon/example?{query}", headers=auth)
+    assert slides.status_code == 200, slides.text
+    pages = slides.json()["pages"]
+    assert [p["key"] for p in pages] == [
+        "title",
+        "bullets",
+        "steps",
+        "two_column",
+        "table",
+        "callout",
+        "figure",
+        "quiz",
+    ]
+    assert "--primary:#8B1A3A" in pages[1]["html"]
+    lesson = await client.get("/templates/lesson/studio/example?layout=slides", headers=auth)
+    assert lesson.status_code == 200
+    assert 'class="slides"' in lesson.json()["pages"][0]["html"]
+    missing = await client.get("/templates/slides/nope/example", headers=auth)
+    assert missing.status_code == 404
+
+
+async def test_a_course_saved_with_an_old_template_name_still_loads(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    course = await create_course(client, auth)
+    async with session_factory() as db:
+        old: dict[str, Any] = {
+            **course["defaults"],
+            "slides_look": "modern",
+            "lesson_template": "story",
+        }
+        await db.execute(update(Course).where(Course.code == "CMPS 200").values(defaults=old))
+        await db.commit()
+    loaded = (await client.get(f"/courses/{course['id']}", headers=auth)).json()
+    assert loaded["defaults"]["slides_look"] == "classic"
+    assert loaded["defaults"]["lesson_template"] == "classic"
+    refused = await client.post(
+        "/courses",
+        json={
+            "code": "X 1",
+            "name": "X",
+            "term": "Fall 2026",
+            "defaults": {"slides_look": "unknown"},
+        },
+        headers=auth,
+    )
+    assert refused.status_code == 422
+
+
+def test_the_chosen_templates_become_knobs() -> None:
+    from app.schemas.wizard import ProjectCreate
+    from tests.test_wizard import wizard_body
+
+    slides = ProjectCreate.model_validate(
+        wizard_body(
+            "00000000-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-000000000002",
+            look={"colors": ["#8c1d40", "#d6a461", "#1f1f1f", "#ffffff"], "slides_look": "horizon"},
+        )
+    )
+    assert build_knobs(slides)["slide_template"] == "horizon"
+    lesson = ProjectCreate.model_validate(
+        wizard_body(
+            "00000000-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-000000000002",
+            mode="lesson",
+            look={
+                "colors": ["#8c1d40", "#d6a461", "#1f1f1f", "#ffffff"],
+                "lesson_template": "studio",
+            },
+        )
+    )
+    assert build_knobs(lesson)["lesson_template"] == "studio"
+
+
+async def test_the_example_lecture_is_its_own_sandboxed_page(client: httpx.AsyncClient) -> None:
+    # No sign in: the preview frame loads it by address, and it holds only the fixed example.
+    page = await client.get(
+        "/templates/lesson/studio/page?colors=%238b1a3a&colors=%23d4a055&colors=%231f1f1f&colors=%23ffffff"
+    )
+    assert page.status_code == 200
+    assert page.headers["content-security-policy"].startswith("sandbox allow-scripts")
+    assert 'class="slides"' in page.text  # one screen at a time, moved by its own script
+    assert "--primary:#8B1A3A" in page.text
+    assert (await client.get("/templates/lesson/nope/page")).status_code == 404

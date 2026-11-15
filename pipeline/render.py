@@ -14,6 +14,7 @@ from .config import SLIDE_HEIGHT, SLIDE_WIDTH
 from .diagram_render import SLIDE_PRINT, page_assets
 from .figures import figure_html, on_fixed_slides
 from .schemas import Item, SlideSpec, Theme
+from .templates import slide_css
 
 BASE_FONT_PX = 24
 SMALLEST_EM = 0.85          # the smallest scaled text in the stylesheet (table cells)
@@ -77,6 +78,7 @@ ol.own>li::before{content:none}
 .pageno{position:absolute;right:28px;bottom:16px;font-size:%(foot)dpx;color:var(--text)}
 .cover-pageno{color:var(--background)}
 .foot-course{position:absolute;left:28px;bottom:16px;max-width:60%%;font-size:%(foot)dpx;color:var(--text)}
+.foot-course.cover-pageno{color:var(--background)}
 @media print{html{height:%(h)dpx;overflow:hidden}}
 """
 
@@ -228,16 +230,29 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
     return html, ""
 
 
+def theme_variables(theme: Theme) -> str:
+    """The four theme colours and see through tints of them, for the templates. Transparency is
+    ignored by the colour check, so a tint is still a theme colour."""
+    def tint(hex_color: str, alpha: float) -> str:
+        red, green, blue = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+        return f"rgba({red},{green},{blue},{alpha})"
+    values = {**theme.colors(), "primary-soft": tint(theme.primary, 0.08), "accent-soft": tint(theme.accent, 0.2),
+              "line": tint(theme.text, 0.16)}
+    return ";".join(f"--{name}:{value}" for name, value in values.items())
+
+
 def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
-                 footer: str = "") -> str:
+                 footer: str = "", template: str = "classic") -> str:
     """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
     `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
-    slide number is always on the right."""
+    slide number is always on the right. `template` is the slide template (knob slide_template,
+    templates.py): a layer of CSS over this stylesheet, so its layouts and checks stay the same."""
     font = f"{BASE_FONT_PX * scale:.2f}".rstrip("0").rstrip(".")
     css = CSS % {"w": SLIDE_WIDTH, "h": SLIDE_HEIGHT, "font": font, "foot": max(14, min_font_px),
                  "below": SLIDE_HEIGHT - 14}
-    variables = ";".join(f"--{name}:{value}" for name, value in theme.colors().items())
+    variables = theme_variables(theme)
+    css += slide_css(template)
     inner, script = _body(spec, figures or {})
     diagram_css, diagram_script = page_assets(inner)
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")

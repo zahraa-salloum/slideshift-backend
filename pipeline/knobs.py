@@ -513,6 +513,24 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "slide_template", "group": "Template slides", "label": "Slide template",
+        "type": "text", "default": "classic",
+        "help": "Template mode only. The look of every slide (templates.py): a layer of CSS over the same layouts, so the checks are the same for every template. An unknown name gives the classic look.",
+        "expect": [
+            ["classic", "A thin colour strip and a title with a short rule."],
+            ["horizon", "Every title on a full colour band, round markers, striped tables."],
+        ],
+    },
+    {
+        "key": "lesson_template", "group": "Lesson page", "label": "Lesson template",
+        "type": "text", "default": "classic",
+        "help": "Lesson mode only. The look of the page (templates.py): a layer of CSS over the same components, so the checks are the same for every template. An unknown name gives the classic look.",
+        "expect": [
+            ["classic", "A coloured header, soft cards and a timeline down the page."],
+            ["studio", "Big numbered sections, filled headers and steps in a row."],
+        ],
+    },
+    {
         "key": "footer_text", "group": "Template slides", "label": "Footer text",
         "type": "text", "default": "",
         "help": "Template mode only. Written by code on the left of every slide's footer, such as the course and chapter. The slide number stays on the right. Empty: the slide number alone.",

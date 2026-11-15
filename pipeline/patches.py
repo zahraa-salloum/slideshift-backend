@@ -123,7 +123,7 @@ def _mini_page(sections: list[dict], title: str, theme, knobs: dict, slides: lis
     plan = LessonPlan.model_validate({"title": title, "sections": sections})
     covers = Source(lesson.source_texts(slides, knobs["include_notes"]), knobs["text_match"]).covers
     return render_lesson(plan, theme, covers, knobs["ai_explanations"], layout=knobs.get("lesson_layout", "scroll"),
-                         figures=sources, title_screen=False)
+                         figures=sources, title_screen=False, template=knobs.get("lesson_template", "classic"))
 
 
 def _call(run: dict, system: str, user: str, images: list[bytes], context: dict):
