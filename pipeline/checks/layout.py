@@ -159,6 +159,7 @@ class LayoutChecker:
         self._playwright = None
         self._browser = None
         self._page = None
+        self._sharp = None
         self.blocked: list[str] = []
 
     def __enter__(self) -> "LayoutChecker":
@@ -240,6 +241,44 @@ class LayoutChecker:
         data["probe"] = probed
         return data, shot, list(dict.fromkeys(self.blocked))
 
+
+    def slide_parts(self, html: str, script: str) -> tuple[dict, dict[int, tuple[bytes, tuple]]]:
+        """Run `script` on a 1280 by 720 slide, then picture the parts it marked.
+
+        For the editable PowerPoint download. The script returns what is on the slide and marks
+        each part that is kept as a picture (a drawn diagram, a chart) as an item
+        {"kind": "shot", "n": n, "box": [left, top, width, height]}. Returns (data, {n: (png, (left, top, width, height))}),
+        each box cut to the slide. The pictures are taken at
+        twice the page's resolution, so they stay sharp on a large screen. Buttons are hidden
+        first: a slide in PowerPoint can not run them. Raises RuntimeError with no browser.
+        """
+        if not self.available:
+            raise RuntimeError(self.reason or "No browser is available to read the slide")
+        if self._sharp is None:
+            context = self._browser.new_context(
+                viewport={"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT},
+                device_scale_factor=2, java_script_enabled=True,
+            )
+            context.route("**/*", self._block)
+            self._sharp = context.new_page()
+        page = self._sharp
+        page.set_content(html, wait_until="load", timeout=15000)
+        page.add_style_tag(content="button,input,select{visibility:hidden!important}")
+        page.wait_for_timeout(120)
+        data = page.evaluate(script)
+        shots: dict[int, tuple[bytes, tuple]] = {}
+        for item in data.get("items", []):
+            if item.get("kind") != "shot":
+                continue
+            number, box = int(item["n"]), item["box"]
+            left, top = max(box[0], 0), max(box[1], 0)
+            width = min(box[0] + box[2], config.SLIDE_WIDTH) - left
+            height = min(box[1] + box[3], config.SLIDE_HEIGHT) - top
+            if width >= 1 and height >= 1:
+                shots[number] = (page.screenshot(
+                    type="png", clip={"x": left, "y": top, "width": width, "height": height}),
+                    (left, top, width, height))
+        return data, shots
 
     def pdf(self, html: str, slide: bool) -> tuple[bytes, dict]:
         """The page printed to PDF as the browser prints it, and what was on it.

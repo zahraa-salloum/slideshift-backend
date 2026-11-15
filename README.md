@@ -110,7 +110,7 @@ How a run flows:
 
 * delete a slide or a screen, and undo the last edit (no model call)
 * change one slide or screen through a prompt: one model call (with repairs), shown as a preview, applied only when the lecturer accepts it, refused if it fails a check, costed against the monthly limit
-* download every slide as PDF or PowerPoint (one picture per slide), one slide as PDF, or a lecture as HTML
+* download every slide as PDF or as an editable PowerPoint (text boxes, lists, tables and pictures placed as on the page; diagrams as pictures; opens in Google Slides), one slide as PDF, or a lecture as HTML
 * figures: choose the original picture, the rebuilt diagram or a new picture for each figure; edit the numbers of a rebuilt chart (drawn again and marked as the lecturer's numbers); ask the image model for a new picture (`SLIDESHIFT_IMAGE_PROVIDER`, mock by default), kept as a version until chosen and costed against the limit
 * AI written text (headings, card titles, notes, quiz questions the pipeline lists): the lecturer approves it, saved in `ai_text_approvals`. A slide or screen with unapproved AI text needs review. Editing or removing that text is a pipeline action, still to build in `pipeline/`
 
