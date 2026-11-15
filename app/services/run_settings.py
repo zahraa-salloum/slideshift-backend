@@ -15,13 +15,15 @@ from app.schemas.wizard import ProjectCreate
 # Fixed for every product run. The values are the winners of the lab's settings sweep on
 # ch01 with Gemini 3.5 Flash Lite (slideshift-lab data/sweeps/ch01/report.md, 2026-10-29):
 # input_mode text, deck_context none, temperature 0.2, slides_per_call 5, repair_loops 1,
-# light changes, positive instructions. "auto" input (images for slides with no text) was
-# not part of that sweep, so it is not used until a run shows it helps.
+# light changes, positive instructions. The one change from it is "auto" input: the sweep's deck
+# had text on every slide, where auto sends the same as text. A slide with no text (a scanned
+# page, a picture) would otherwise reach the model empty, so auto sends its image instead, and a
+# slide with a diagram drawn in shapes gets its image beside the text.
 FIXED_KNOBS: dict[str, Any] = {
     "temperature": 0.2,
     # No seed: Gemini refuses the field (HTTP 400 "Unknown name seed", failure matrix row
     # 140), and the lab's sweep never set one.
-    "input_mode": "text",
+    "input_mode": "auto",
     # Product rule: speaker notes never reach the model.
     "include_notes": False,
     "deck_context": "none",

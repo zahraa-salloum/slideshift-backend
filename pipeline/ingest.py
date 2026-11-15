@@ -574,8 +574,11 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
     empty = [slide.number for slide in slides if not slide.elements]
     if empty:
         shown = ", ".join(map(str, empty[:12])) + (" ..." if len(empty) > 12 else "")
-        warnings.append(f"No text could be read from slide(s) {shown}. They hold only pictures, or are scanned "
-                        "images. Use the 'image' or 'both' slide input with a vision model for those.")
+        one = len(empty) == 1
+        warnings.append(f"Slide{'' if one else 's'} {shown} {'has' if one else 'have'} no text we could read, only "
+                        f"{'a picture or a scanned page' if one else 'pictures or scanned pages'}. The AI reads "
+                        f"{'it' if one else 'them'} from the slide picture, so check {'it' if one else 'them'} "
+                        "in the editor after the run.")
 
     if theme is None and images:
         theme = suggest_theme_from_images([deck_dir / name for name in images])
