@@ -200,13 +200,16 @@ class WizardService:
                     "keep_slide_structure": data.lesson_ai.structure == "keep",
                     "include_quiz": "quiz" in data.lesson_ai.components
                     or "quiz" in data.slides_ai.layouts,
-                    "figure_mode": (
-                        data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
-                    ).figure_mode,
                     **(
-                        {"slides_pictures": data.slides_ai.pictures}
+                        {
+                            "figure_mode": data.slides_ai.figure_mode,
+                            "slides_pictures": data.slides_ai.pictures,
+                        }
                         if data.mode is ProjectMode.SLIDES
-                        else {"lesson_pictures": data.lesson_ai.pictures}
+                        else {
+                            "lesson_figure_mode": data.lesson_ai.figure_mode,
+                            "lesson_pictures": data.lesson_ai.pictures,
+                        }
                     ),
                 }
             )

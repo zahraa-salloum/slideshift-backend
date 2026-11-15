@@ -44,6 +44,8 @@ class CourseDefaults(ApiModel):
     keep_slide_structure: bool = False
     include_quiz: bool = False
     figure_mode: FigureMode = "keep"
+    # Figures of an interactive lecture. None (courses saved before it existed) means figure_mode.
+    lesson_figure_mode: FigureMode | None = None
     slides_pictures: PictureSettings = Field(default_factory=PictureSettings)
     lesson_pictures: PictureSettings = Field(default_factory=PictureSettings)
     font: Font = "Inter"

@@ -67,6 +67,29 @@ async def test_update_course(client: httpx.AsyncClient, auth: dict[str, str]) ->
     assert response.status_code == 200
     assert response.json()["name"] == "Programming I"
     assert response.json()["defaults"]["font"] == "Plus Jakarta Sans"
+    assert response.json()["defaults"]["lesson_figure_mode"] is None  # follows figure_mode
+
+
+async def test_course_defaults_page_saves_everything(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    course = await create_course(client, auth)
+    defaults = {
+        **course["defaults"],
+        "figure_mode": "keep",
+        "lesson_figure_mode": "rebuild",
+        "lesson_pictures": {"mode": "replace", "kinds": ["photo"], "style": "flat", "approval": True},
+    }
+    colors = ["#8c1d40", "#d6a461", "#1f1f1f", "#ffffff"]
+    response = await client.patch(
+        f"/courses/{course['id']}", json={"colors": colors, "defaults": defaults}, headers=auth
+    )
+    assert response.status_code == 200
+    saved = (await client.get(f"/courses/{course['id']}", headers=auth)).json()
+    assert saved["colors"] == colors
+    assert saved["defaults"]["lesson_figure_mode"] == "rebuild"
+    assert saved["defaults"]["figure_mode"] == "keep"
+    assert saved["defaults"]["lesson_pictures"]["kinds"] == ["photo"]
 
 
 async def test_lecturers_can_not_see_each_others_work(
