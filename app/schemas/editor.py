@@ -49,6 +49,9 @@ class FigureOut(OutModel):
     versions: list[FigureVersion]
     can_new_picture: bool
     chart: ChartData | None = None
+    # The prompt a new picture starts from: what the AI pictures step would send now, else the
+    # prompt of the figure's last new picture. Empty when none was made.
+    prompt: str = ""
 
 
 class AiTextOut(OutModel):

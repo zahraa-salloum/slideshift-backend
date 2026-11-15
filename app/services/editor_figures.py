@@ -141,9 +141,22 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     versions=versions,
                     can_new_picture=bool(edits.can_have_image(source)),
                     chart=chart,
+                    prompt=_prompt(state, figure.id, made_images),
                 )
             )
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}
+
+
+def _prompt(state: dict[str, Any], figure_id: str, made: list[dict[str, Any]]) -> str:
+    if not made:
+        return ""
+    from pipeline.pipeline import auto_picture_prompt
+
+    if any(a.get("auto") for a in made):
+        fresh = auto_picture_prompt(state, figure_id)
+        if fresh:
+            return fresh
+    return str(made[-1].get("prompt") or "")
 
 
 def diagram_page(diagram: str, state: dict[str, Any]) -> str:
