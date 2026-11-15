@@ -33,12 +33,18 @@ class PictureSettings(ApiModel):
     approval: bool = True
 
 
+# The footer of every template slide. The slide number is always on the right; "course" adds
+# the course code and the chapter (the project title) on the left. Written by code, never the AI.
+SlidesFooter = Literal["number", "course"]
+
+
 class CourseDefaults(ApiModel):
     """What a new project in this course starts with. Every value is a fixed choice,
     never free text, so nothing here can carry instructions to the model."""
 
     slides_look: SlidesLook = "classic"
     slides_change_level: ChangeLevel = "light"
+    slides_footer: SlidesFooter = "number"
     lesson_template: LessonTemplate = "classic"
     lesson_page_style: PageStyle = "scroll"
     keep_slide_structure: bool = False

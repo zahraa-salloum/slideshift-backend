@@ -63,8 +63,19 @@ def picture_knobs(pictures: PictureSettings, settings: Settings, image_model: st
     }
 
 
+def footer_text(data: ProjectCreate, course_code: str) -> str:
+    """The left of a template slide's footer when the course asks for it: "CMPS 200 · Chapter 1"
+    (the course code and the project title). Empty means the slide number alone, on the right."""
+    if data.mode is not ProjectMode.SLIDES or data.slides_ai.footer != "course" or not course_code:
+        return ""
+    return f"{course_code} · {data.title}".strip()[:120]
+
+
 def build_knobs(
-    data: ProjectCreate, settings: Settings | None = None, image_model: str = ""
+    data: ProjectCreate,
+    settings: Settings | None = None,
+    image_model: str = "",
+    course_code: str = "",
 ) -> dict[str, Any]:
     knobs = dict(FIXED_KNOBS)
     ai = data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
@@ -78,6 +89,7 @@ def build_knobs(
             # Figures are always allowed: kept pictures need a place on the slide.
             "components": [*ai.layouts, "figure"],
             "figure_mode": ai.figure_mode,
+            "footer_text": footer_text(data, course_code),
         }
     else:
         lesson = data.lesson_ai
@@ -97,7 +109,12 @@ def build_knobs(
 
 
 def build_request(
-    data: ProjectCreate, deck: Deck, settings: Settings, model: str, image_model: str = ""
+    data: ProjectCreate,
+    deck: Deck,
+    settings: Settings,
+    model: str,
+    image_model: str = "",
+    course_code: str = "",
 ) -> dict[str, Any]:
     """The pipeline RunRequest, stored with the run so the worker needs nothing else."""
     return {
@@ -106,6 +123,6 @@ def build_request(
         "provider": settings.pipeline_provider,
         "model": model,
         "theme": theme_from_colors(list(data.look.colors)),
-        "knobs": build_knobs(data, settings, image_model),
+        "knobs": build_knobs(data, settings, image_model, course_code),
         "label": data.title[:80],
     }

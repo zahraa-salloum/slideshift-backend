@@ -84,7 +84,27 @@ def test_footer_text_in_a_div_gets_its_own_check():
 def test_slide_text_and_page_number_in_the_footer_pass():
     html = page(GOOD_BODY + "<footer>Bubble Sort Steps</footer><div id='pagefooter'>3 / 12</div>")
     assert check_footer(html, SOURCE, 0.85, UI_WORDS)["status"] == "pass"
-    assert check_footer(page(GOOD_BODY), SOURCE, 0.85, UI_WORDS)["summary"] == "No footer or header text"
+    assert check_footer(page(GOOD_BODY), SOURCE, 0.85, UI_WORDS)["summary"] == (
+        "The slide number on the right, as the course set")
+
+
+# The lecturer: the footer must be the one the course chose, the same in every chapter. The course line
+# ("CMPS 200 · Chapter 1") is written by code on the left, the slide number on the right.
+def test_the_course_footer_is_on_the_left_and_passes_the_checks():
+    spec = SlideSpec(layout="bullets", title="Bubble Sort Steps",
+                     items=[{"text": "Compare the first two elements"}])
+    html = render_slide(spec, THEME, 3, 17, footer="CMPS 200 · Chapter 1")
+    assert '<div class="foot-course">CMPS 200 · Chapter 1</div><div class="pageno">3 / 17</div>' in html
+    footer = check_footer(html, SOURCE, 0.85, UI_WORDS, "CMPS 200 · Chapter 1")
+    assert footer["status"] == "pass" and footer["label"] == "Footer as set"
+    assert footer["summary"].startswith('"CMPS 200 · Chapter 1" on the left')
+    added, _ = check_text(html, SOURCE, 0.85, UI_WORDS + ["CMPS 200 · Chapter 1"])
+    assert added["status"] == "pass"
+    # Without the course line the slide has the number alone, and a footer the AI added still fails.
+    plain = render_slide(spec, THEME, 3, 17)
+    assert '<div class="foot-course"' not in plain and '<div class="pageno">3 / 17</div>' in plain
+    extra = page(GOOD_BODY + "<div class='slide-footer'>Prepared by the AI assistant</div>")
+    assert check_footer(extra, SOURCE, 0.85, UI_WORDS, "CMPS 200 · Chapter 1")["status"] == "fail"
 
 
 def test_overlapping_content_is_caught(browser):

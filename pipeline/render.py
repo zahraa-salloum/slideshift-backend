@@ -76,6 +76,7 @@ ol.own>li::before{content:none}
 .figs .fig img{max-height:100%%;min-height:0}
 .pageno{position:absolute;right:28px;bottom:16px;font-size:%(foot)dpx;color:var(--text)}
 .cover-pageno{color:var(--background)}
+.foot-course{position:absolute;left:28px;bottom:16px;max-width:60%%;font-size:%(foot)dpx;color:var(--text)}
 @media print{html{height:%(h)dpx;overflow:hidden}}
 """
 
@@ -228,8 +229,11 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
 
 
 def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
-                 scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None) -> str:
-    """Build the full HTML document for one slide. `figures` are the pictures from figures.sources()."""
+                 scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
+                 footer: str = "") -> str:
+    """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
+    `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
+    slide number is always on the right."""
     font = f"{BASE_FONT_PX * scale:.2f}".rstrip("0").rstrip(".")
     css = CSS % {"w": SLIDE_WIDTH, "h": SLIDE_HEIGHT, "font": font, "foot": max(14, min_font_px),
                  "below": SLIDE_HEIGHT - 14}
@@ -239,10 +243,12 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")
     script += diagram_script
     page_class = "pageno cover-pageno" if spec.layout == "title" else "pageno"
+    course_class = "foot-course cover-pageno" if spec.layout == "title" else "foot-course"
+    course = f'<div class="{course_class}">{escape(footer)}</div>' if footer else ""
     script_tag = f"<script>{script}</script>" if script else ""
     return (
         "<!DOCTYPE html>\n"
         f'<html lang="en"><head><meta charset="utf-8"><title>Slide {number}</title>'
         f"<style>:root{{{variables}}}{css}</style></head>"
-        f"<body>{inner}<div class=\"{page_class}\">{number} / {total}</div>{script_tag}</body></html>"
+        f"<body>{inner}{course}<div class=\"{page_class}\">{number} / {total}</div>{script_tag}</body></html>"
     )

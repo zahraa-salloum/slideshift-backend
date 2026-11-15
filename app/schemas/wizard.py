@@ -12,7 +12,14 @@ from pydantic import Field, model_validator
 
 from app.models.enums import ProjectMode
 from app.schemas.common import ApiModel, HexColor, Text200
-from app.schemas.course import Font, LessonTemplate, PageStyle, PictureSettings, SlidesLook
+from app.schemas.course import (
+    Font,
+    LessonTemplate,
+    PageStyle,
+    PictureSettings,
+    SlidesFooter,
+    SlidesLook,
+)
 
 ChangeLevel = Literal["faithful", "light", "rich"]
 FigureMode = Literal["keep", "rebuild"]
@@ -69,6 +76,7 @@ class SlidesAiSettings(ApiModel):
     layouts: list[SlideLayout] = Field(default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1)
     figure_mode: FigureMode = "keep"
     pictures: PictureSettings = Field(default_factory=PictureSettings)
+    footer: SlidesFooter = "number"
 
 
 class LessonAiSettings(ApiModel):

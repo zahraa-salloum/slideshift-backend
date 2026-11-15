@@ -35,11 +35,12 @@ def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs:
 
     measured = time.perf_counter()
     ui_words = [word.strip() for word in str(knobs["ui_text"]).split(",")] + [AI_IMAGE_LABEL]   # written by code on a new picture
+    footer = str(knobs.get("footer_text") or "")      # the course's footer, written by code (render_slide)
     results = [
         check_colors(html, theme, knobs["color_tolerance"], knobs["allow_neutrals"],
                      computed=data["colors"] if data else None),
-        *check_text(html, source_texts, knobs["text_match"], ui_words),
-        check_footer(html, source_texts, knobs["text_match"], ui_words),
+        *check_text(html, source_texts, knobs["text_match"], ui_words + [footer]),
+        check_footer(html, source_texts, knobs["text_match"], ui_words, footer),
         check_structure(html, outline, tables),
         check_layout(data, blocked, reason),
     ]

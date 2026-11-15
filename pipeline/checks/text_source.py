@@ -212,14 +212,19 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
     ]
 
 
-def check_footer(html: str, source_texts: list[str], strictness: float, ui_words: list[str]) -> dict:
-    """Text in a footer or header must come from the source slide. The page number is allowed."""
-    source = _Source(source_texts, strictness, ui_words)
+def check_footer(html: str, source_texts: list[str], strictness: float, ui_words: list[str],
+                 footer: str = "") -> dict:
+    """The footer is the one the course set: the slide number, and the course line `footer` when the
+    course asks for it (both written by code). Any other footer or header text must come from the
+    source slide, so the model can not add its own footer (it once added dates and credits)."""
+    source = _Source(source_texts, strictness, [*ui_words, footer])
     zoned = [(text, place) for text, place in visible_segments(html) if place in ZONES]
     findings = [problem for text, place in zoned if (problem := source.problem(text, place))]
     if findings:
-        summary = f"{len(findings)} piece(s) of footer or header text not on the source slide"
+        summary = f"{len(findings)} piece(s) of footer or header text that the course did not set"
+    elif footer:
+        summary = f"\"{footer}\" on the left and the slide number on the right, as the course set"
     else:
-        summary = "Footer and header text comes from the source" if zoned else "No footer or header text"
-    return {"name": "footer_text", "label": "No added footer text", "status": "fail" if findings else "pass",
+        summary = "The slide number on the right, as the course set"
+    return {"name": "footer_text", "label": "Footer as set", "status": "fail" if findings else "pass",
             "summary": summary, "findings": findings[:25]}

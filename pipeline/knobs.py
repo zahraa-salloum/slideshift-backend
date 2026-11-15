@@ -513,6 +513,15 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "footer_text", "group": "Template slides", "label": "Footer text",
+        "type": "text", "default": "",
+        "help": "Template mode only. Written by code on the left of every slide's footer, such as the course and chapter. The slide number stays on the right. Empty: the slide number alone.",
+        "expect": [
+            ["empty", "Only the slide number, on the right."],
+            ["CMPS 200 · Chapter 1", "The course and chapter on the left, the number on the right. The checks allow this text in the footer."],
+        ],
+    },
+    {
         "key": "min_font_px", "group": "Checks and repair", "label": "Smallest allowed text (pixels)",
         "type": "int", "min": 8, "max": 28, "step": 1, "default": 14,
         "help": "Text smaller than this on the 1280 by 720 slide is reported as hard to read. It also limits how far automatic fit may shrink text.",

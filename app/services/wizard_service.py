@@ -181,7 +181,7 @@ class WizardService:
             owner_id=self.user.id,
             status=RunStatus.QUEUED,
             model=model,
-            request=build_request(data, deck, self.settings, model, image_model),
+            request=build_request(data, deck, self.settings, model, image_model, course.code),
             progress={"done": 0, "total": len(data.slides), "message": "Waiting to start"},
             summary={},
             cost_usd=Decimal("0"),
@@ -204,6 +204,7 @@ class WizardService:
                         {
                             "figure_mode": data.slides_ai.figure_mode,
                             "slides_pictures": data.slides_ai.pictures,
+                            "slides_footer": data.slides_ai.footer,
                         }
                         if data.mode is ProjectMode.SLIDES
                         else {

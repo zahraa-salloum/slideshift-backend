@@ -189,6 +189,7 @@ async def test_create_project_queues_a_run_with_product_settings(
     assert knobs["output_mode"] == "template"
     assert knobs["include_notes"] is False  # speaker notes never reach the model
     assert "figure" in knobs["components"]
+    assert knobs["footer_text"] == ""  # the default footer: the slide number alone
     assert request["provider"] == "mock"
 
     progress = (await client.get(f"/projects/{created['project']['id']}/run", headers=auth)).json()
@@ -299,16 +300,24 @@ async def test_save_as_course_default(
         deck["id"],
         save_as_course_default=True,
         look={"colors": ["#8c1d40", "#d6a461", "#1f1f1f", "#ffffff"], "font": "Source Serif 4"},
-        slides_ai={"change_level": "faithful"},
+        slides_ai={"change_level": "faithful", "footer": "course"},
     )
-    assert (await client.post("/projects", json=body, headers=auth)).status_code == 201
+    created = await client.post("/projects", json=body, headers=auth)
+    assert created.status_code == 201
     async with session_factory() as db:
         saved = (
             await db.execute(select(Course).where(Course.id == uuid.UUID(course["id"])))
         ).scalar_one()
+        run = await db.get(Run, uuid.UUID(created.json()["run_id"]))
+        assert run is not None
+        knobs = run.request["knobs"]
     assert saved.colors == ["#8c1d40", "#d6a461", "#1f1f1f", "#ffffff"]
     assert saved.defaults["font"] == "Source Serif 4"
     assert saved.defaults["slides_change_level"] == "faithful"
+    # The course footer: every chapter of the course gets it, written by code from the course
+    # code and the project title.
+    assert saved.defaults["slides_footer"] == "course"
+    assert knobs["footer_text"] == "CMPS 200 · Introduction to Algorithms"
 
 
 async def test_estimate(client: httpx.AsyncClient, auth: dict[str, str]) -> None:

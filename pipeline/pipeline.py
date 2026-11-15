@@ -420,7 +420,8 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         if spec:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
-            html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures)
+            html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
+                           footer=knobs.get("footer_text", ""))
     else:
         html, found = parse_raw_html(chunk)
         problems += found
@@ -477,7 +478,8 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
         f"bullet removed from {unbulleted} plain line(s)" if unbulleted else "",
         f"bullet put back on {bulleted} line(s)" if bulleted else "") if part)
     started = time.perf_counter()
-    html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures)
+    html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
+                           footer=knobs.get("footer_text", ""))
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide))
@@ -500,7 +502,8 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
     timings: dict[str, float] = {}
     for scale in fit_scales(knobs["min_font_px"])[1:]:
         started = time.perf_counter()
-        html = render_slide(spec, theme, shown or slide.number, total, scale, knobs["min_font_px"], figures)
+        html = render_slide(spec, theme, shown or slide.number, total, scale, knobs["min_font_px"], figures,
+                           footer=knobs.get("footer_text", ""))
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
