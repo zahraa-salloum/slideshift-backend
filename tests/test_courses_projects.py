@@ -78,7 +78,12 @@ async def test_course_defaults_page_saves_everything(
         **course["defaults"],
         "figure_mode": "keep",
         "lesson_figure_mode": "rebuild",
-        "lesson_pictures": {"mode": "replace", "kinds": ["photo"], "style": "flat", "approval": True},
+        "lesson_pictures": {
+            "mode": "replace",
+            "kinds": ["photo"],
+            "style": "flat",
+            "approval": True,
+        },
     }
     colors = ["#8c1d40", "#d6a461", "#1f1f1f", "#ffffff"]
     response = await client.patch(
@@ -185,6 +190,48 @@ async def test_rename_and_delete_project(
     assert renamed.json()["course"]["code"] == "CMPS 200"
     assert (await client.delete(f"/projects/{project_id}", headers=auth)).status_code == 204
     assert (await client.get(f"/projects/{project_id}", headers=auth)).status_code == 404
+
+
+async def test_delete_course_with_its_projects(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    owner = await me_id(client, auth)
+    course = await create_course(client, auth)
+    other = await create_course(client, auth, code="CMPS 211")
+    gone = await add_project(session_factory, owner, course["id"], "Recursion")
+    kept = await add_project(session_factory, owner, other["id"], "Loops")
+
+    # Another lecturer can not delete it, and does not learn that it exists.
+    client.cookies.clear()
+    stranger = bearer(await signup(client, email="razan@mail.aub.edu", name="Razan"))
+    assert (await client.delete(f"/courses/{course['id']}", headers=stranger)).status_code == 404
+    client.cookies.clear()
+
+    assert (await client.delete(f"/courses/{course['id']}", headers=auth)).status_code == 204
+    assert (await client.get(f"/courses/{course['id']}", headers=auth)).status_code == 404
+    assert (await client.get(f"/projects/{gone}", headers=auth)).status_code == 404
+    assert (await client.get(f"/projects/{kept}", headers=auth)).status_code == 200
+
+
+async def test_a_course_with_a_project_being_made_can_not_be_deleted(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    course = await create_course(client, auth)
+    await add_project(
+        session_factory,
+        await me_id(client, auth),
+        course["id"],
+        "Busy",
+        status=ProjectStatus.PROCESSING,
+    )
+    refused = await client.delete(f"/courses/{course['id']}", headers=auth)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "course_busy"
+    assert (await client.get(f"/courses/{course['id']}", headers=auth)).status_code == 200
 
 
 async def test_search_matches_titles_and_courses_literally(

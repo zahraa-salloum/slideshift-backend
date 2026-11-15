@@ -57,6 +57,31 @@ class CourseService:
         await self._flush_unique()
         return await self.get(course.id)
 
+    async def delete(self, course_id: uuid.UUID) -> None:
+        """Delete a course and all its projects (their runs and edits go with them).
+
+        Refused while one of its projects is still being made, so a running worker never loses
+        the project it writes to."""
+        course = await self.get_model(course_id)
+        busy = await self.db.scalar(
+            select(func.count(Project.id)).where(
+                Project.course_id == course.id, Project.status == ProjectStatus.PROCESSING
+            )
+        )
+        if busy:
+            raise ConflictError(
+                "A project of this course is still being made. Wait for it to finish or stop it, "
+                "then delete the course.",
+                code="course_busy",
+            )
+        projects = (
+            await self.db.execute(select(Project).where(Project.course_id == course.id))
+        ).scalars()
+        for project in projects:
+            await self.db.delete(project)
+        await self.db.delete(course)
+        await self.db.flush()
+
     async def _flush_unique(self) -> None:
         try:
             async with self.db.begin_nested():

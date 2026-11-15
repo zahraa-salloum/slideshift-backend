@@ -24,6 +24,12 @@ async def get_course(course_id: uuid.UUID, user: CurrentUser, db: DbDep) -> Cour
     return await CourseService(db, user.id).get(course_id)
 
 
+@router.delete("/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_course(course_id: uuid.UUID, user: CurrentUser, db: DbDep) -> None:
+    """Delete the course and every project in it. This can not be undone."""
+    await CourseService(db, user.id).delete(course_id)
+
+
 @router.patch("/{course_id}", response_model=CourseOut)
 async def update_course(
     course_id: uuid.UUID, body: CourseUpdate, user: CurrentUser, db: DbDep
