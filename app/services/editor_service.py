@@ -50,6 +50,7 @@ from app.schemas.editor import (
     FigurePictureIn,
     PatchIn,
     PatchOut,
+    PictureDraftOut,
     TextField,
     TextFitOut,
     TextIn,
@@ -932,6 +933,43 @@ class EditorService:
                 )
             )
         return await self._out(project, state)
+
+    async def picture_draft(self, project_id: uuid.UUID, figure_id: str) -> PictureDraftOut:
+        """Write it for me: the text model describes the figure, as a prompt to edit. Nothing is
+        made or changed. One small paid call, free when the same figure was described before."""
+        from pipeline import picture_draft
+        from pipeline.llm import LLMError
+
+        project, _run, pid = await self._project_run(project_id)
+        state = await anyio.to_thread.run_sync(_get_run, pid)
+        figures, _ = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
+        if not any(f.id == figure_id and f.can_new_picture for f in figures):
+            raise EditRejectedError("This figure can not get a new picture.")
+        await UsageService(self.db, self.settings).ensure_within_limit(self.user)
+        try:
+            made = await anyio.to_thread.run_sync(picture_draft.draft, pid, figure_id)
+        except KeyError as exc:
+            raise NotFoundError("This figure was not found.", code="figure_not_found") from exc
+        except LLMError as exc:
+            raise AppError(
+                f"The model could not describe this picture. Write the prompt yourself. ({exc})",
+                code="draft_failed",
+            ) from exc
+        if made.get("cost"):
+            self.db.add(
+                UsageEvent(
+                    user_id=self.user.id,
+                    project_id=project.id,
+                    kind=UsageKind.IMAGE,
+                    model=str(made.get("model", ""))[:80],
+                    input_tokens=int(made.get("input_tokens") or 0),
+                    output_tokens=int(made.get("output_tokens") or 0),
+                    cost_usd=Decimal(str(made["cost"])).quantize(Decimal("0.0001")),
+                )
+            )
+        return PictureDraftOut(
+            prompt=made["prompt"], labels=made["labels"], from_slide=made["from_slide"]
+        )
 
     async def figure_file(
         self, project_id: uuid.UUID, figure_id: str, version: str

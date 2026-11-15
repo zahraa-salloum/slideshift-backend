@@ -145,6 +145,9 @@ def generate(context: dict, knobs: dict, system: str, user_text: str) -> str:
     if context.get("mode") in ("edit_lesson", "edit_template"):
         from .patches import mock_reply as patch_reply    # a change made through a prompt (patches.py)
         return patch_reply(context)
+    if context.get("mode") == "picture_prompt":
+        from .picture_draft import mock_reply    # Write it for me (picture_draft.py)
+        return mock_reply(context)
     if context.get("mode") == "diagram":
         from .diagrams import mock_reply   # imported here, as for lesson mode
         return mock_reply(context, knobs, sloppy)

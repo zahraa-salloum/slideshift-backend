@@ -68,6 +68,9 @@ MEASURE_JS = r"""
     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'BR') continue;
     const style = getComputedStyle(el);
     if (style.display === 'none') continue;
+    // The "AI image" badge sits on its picture on purpose, in small type, as a credit line: it is
+    // not slide content, so it is neither an overlap nor small text (failure matrix row 163).
+    if (el.closest('.ai-image')) continue;
     const box = el.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) continue;
     const ownText = hasOwnText(el);

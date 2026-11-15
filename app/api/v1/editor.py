@@ -23,6 +23,7 @@ from app.schemas.editor import (
     FigureNumbersIn,
     FigurePictureIn,
     PatchIn,
+    PictureDraftOut,
     TextFitOut,
     TextIn,
 )
@@ -295,6 +296,18 @@ async def new_picture(
 ) -> EditorOut:
     """One paid call to the image model. The picture becomes a version to choose, not a change."""
     return await EditorService(db, user, settings).new_picture(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/picture-prompt", response_model=PictureDraftOut)
+async def picture_prompt(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> PictureDraftOut:
+    """Write it for me: a first prompt for a new picture, from the text model. Nothing changes."""
+    return await EditorService(db, user, settings).picture_draft(project_id, figure_id)
 
 
 @router.get("/figures/{figure_id}/{version}", include_in_schema=False)

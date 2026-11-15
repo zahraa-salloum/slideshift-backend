@@ -55,6 +55,18 @@ class FigureOut(OutModel):
     # The prompt a new picture starts from: what the AI pictures step would send now, else the
     # prompt of the figure's last new picture. Empty when none was made.
     prompt: str = ""
+    # The course colours in words ("teal and blue"), for the "Slide colours" style of a new picture.
+    # Never a colour code: the image model writes a code into the picture as text.
+    colors: str = ""
+
+
+class PictureDraftOut(OutModel):
+    """Write it for me: a first prompt for a new picture, for the lecturer to edit."""
+
+    prompt: str
+    labels: list[str]
+    # True when the labels were checked against the text printed in the figure on the slide.
+    from_slide: bool
 
 
 class AiTextOut(OutModel):

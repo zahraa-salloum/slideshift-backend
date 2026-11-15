@@ -239,6 +239,36 @@ async def test_new_picture_is_a_version_until_chosen(
     assert refused.json()["code"] == "edit_rejected"
 
 
+async def test_write_it_for_me_drafts_a_prompt_and_changes_nothing(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    result = await finished(client, auth, session_factory, settings, **LESSON)
+    pid = result["pid"]
+    plain = next(f for f in result["editor"]["figures"] if f["slide"] == 2)
+    assert plain["colors"]  # the course colours in words, for the "Slide colours" style
+    assert "#" not in plain["colors"]
+    drafted = await client.post(
+        f"/projects/{pid}/editor/figures/{plain['id']}/picture-prompt", headers=auth
+    )
+    assert drafted.status_code == 200, drafted.text
+    body = drafted.json()
+    assert body["prompt"].startswith("A figure from the lecture slide")
+    assert body["from_slide"] is False  # no text printed in this picture to check labels against
+    assert len(body["prompt"]) <= 1000
+    after = (await client.get(f"/projects/{pid}/editor", headers=auth)).json()
+    same = next(f for f in after["figures"] if f["id"] == plain["id"])
+    assert same["versions"] == plain["versions"]  # nothing was made
+
+    chart = next(f for f in result["editor"]["figures"] if f["slide"] == 1)
+    refused = await client.post(
+        f"/projects/{pid}/editor/figures/{chart['id']}/picture-prompt", headers=auth
+    )
+    assert refused.json()["code"] == "edit_rejected"  # charts never get an AI picture
+
+
 async def test_figure_files_need_the_page_token(
     client: httpx.AsyncClient,
     auth: dict[str, str],

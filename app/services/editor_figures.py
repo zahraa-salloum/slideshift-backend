@@ -37,6 +37,20 @@ def _actions(state: dict[str, Any]) -> list[dict[str, Any]]:
     return [a for a in state.get("edits") or [] if a.get("repeat") == REPEAT]
 
 
+def _color_words(state: dict[str, Any]) -> str:
+    """The course colours in words ("teal and blue"), never as codes, as the AI pictures step says
+    them (images.picture_prompt). Black, white and grey are left out: they say nothing of a look."""
+    from pipeline.images import color_name
+
+    theme = state.get("theme") or {}
+    words = [
+        name
+        for name in dict.fromkeys(color_name(str(v)) for v in theme.values())
+        if name and name not in ("white", "black", "grey")
+    ]
+    return " and ".join(words[:2])
+
+
 def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]]:
     """Every figure of the run's slides, and the figure sources with numbers edited.
 
@@ -59,6 +73,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
     for action in actions:
         if action.get("action") == "figure":
             chosen[str(action["figure"])] = action
+    colors = _color_words(state)
     # AI pictures made by the run itself ("auto") wait until the lecturer chooses a version.
     auto = {str(a["figure"]) for a in actions if a.get("action") == "figure_image" and a.get("auto")}
     sorted_as = {
@@ -150,6 +165,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     chart=chart,
                     prompt=_prompt(state, figure.id, made_images),
                     too_tall=too_tall,
+                    colors=colors,
                 )
             )
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}
