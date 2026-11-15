@@ -335,6 +335,32 @@ def test_bullet_on_a_plain_line_is_caught_and_removed():
     assert status(evaluate(reply, slide, 1, THEME, knobs, None, False)["checks"], "structure") == "pass"
 
 
+def test_bullet_written_as_a_plain_line_is_caught_and_put_back():
+    # Run 83c64b455b2a, slide 6: both lines are bullets on the old slide, the model wrote the first
+    # with "bullet": false. Every check passed.
+    reply = ('{"layout": "bullets", "title": "Aim of Course", "items": [{"text": "our focus is on Internet '
+             'Security", "sub": [], "bullet": false}, {"text": "which consists of measures to:", "sub": '
+             '["Deter, prevent, detect, and correct security violations", "Transmission & storage of '
+             'information"], "bullet": true}]}')
+    body = [Paragraph(text="our focus is on Internet Security", bullet=True),
+            Paragraph(text="which consists of measures to:", bullet=True),
+            Paragraph(text="Deter,", level=1, bullet=True),
+            Paragraph(text="prevent, detect, and correct security"),
+            Paragraph(text="violations"),
+            Paragraph(text="Transmission & storage of information", level=1, bullet=True)]
+    slide = SlideIR(number=6, title="Aim of Course", elements=[
+        SlideElement(id="e1", kind="title", text="Aim of Course", paragraphs=[Paragraph(text="Aim of Course")]),
+        SlideElement(id="e2", kind="text", text="", paragraphs=body)])
+    knobs = knob_defs.defaults()
+    first = evaluate(reply, slide, 1, THEME, knobs, None, False)
+    structure = next(check for check in first["checks"] if check["name"] == "structure")
+    assert [finding["kind"] for finding in structure["findings"]] == ["missing_bullet"]
+    fixed = auto_nest(first, slide, 1, THEME, knobs, None)
+    assert status(fixed["checks"], "structure") == "pass"
+    assert [item["bullet"] for item in fixed["spec"]["items"]] == [True, True]
+    assert fixed["note"] == "bullet put back on 1 line(s)"
+
+
 @pytest.mark.parametrize("body, reply", [
     # Run 5e0fc2abf03c, slide 6: one sub-bullet the PDF stores as three lines. The model joined
     # them, and the repair cut the sentence apart again to please the check.

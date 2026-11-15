@@ -142,7 +142,7 @@ def test_plain_lines_written_as_sub_bullets_go_back_out_as_plain_lines():
                {"text": "(2) Synthesis", "sub": False, "bullet": False}]
     items = [Item(text=outline[0]["text"], sub=[outline[1]["text"]]),
              Item(text=outline[2]["text"], sub=["(1) Design entry", "(2) Synthesis"])]
-    moved, unbulleted = nest_items(items, outline)
+    moved, unbulleted, _ = nest_items(items, outline)
     assert unbulleted == 2
     assert [(i.text, i.bullet, i.sub) for i in items] == [
         (outline[0]["text"], True, [outline[1]["text"]]), (outline[2]["text"], True, []),

@@ -457,23 +457,25 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
               shown: int | None = None) -> dict | None:
     """Template mode only: give the items the bullet structure of the source slide. No model call.
 
-    Moves flattened sub-bullets back under their bullet and takes the bullet off plain lines.
+    Moves flattened sub-bullets back under their bullet, takes the bullet off plain lines and puts
+    it back on bullets written as plain lines.
     """
     outline = slide.outline()
     if not (knobs["auto_nest"] and outcome.get("spec") and outline):
         return None
     structure = next((check for check in outcome["checks"] if check["name"] == "structure"), None)
-    if not structure or not any(finding["kind"] in ("flattened", "extra_bullet")
+    if not structure or not any(finding["kind"] in ("flattened", "extra_bullet", "missing_bullet")
                                 for finding in structure["findings"]):
         return None
     spec = SlideSpec.model_validate(outcome["spec"])
     counts = [nest_items(column.items, outline) for column in (spec, spec.left, spec.right) if column is not None]
-    moved, unbulleted = sum(count[0] for count in counts), sum(count[1] for count in counts)
-    if not moved and not unbulleted:
+    moved, unbulleted, bulleted = (sum(count[i] for count in counts) for i in range(3))
+    if not moved and not unbulleted and not bulleted:
         return None
     note = "; ".join(part for part in (
         f"{moved} sub-bullet(s) moved under their bullet" if moved else "",
-        f"bullet removed from {unbulleted} plain line(s)" if unbulleted else "") if part)
+        f"bullet removed from {unbulleted} plain line(s)" if unbulleted else "",
+        f"bullet put back on {bulleted} line(s)" if bulleted else "") if part)
     started = time.perf_counter()
     html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures)
     timings = {"render": round(time.perf_counter() - started, 4)}

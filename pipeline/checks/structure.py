@@ -7,6 +7,7 @@ bullet mark   a leftover "•" or "o" from the old slide shown as text
 flattened     a sub-bullet shown as a main bullet
 extra bullet  a line with no bullet in the source shown with one. A plain line joined into the
               item of the line before it is not one: in a PDF it is often that line wrapped.
+missing bullet a main bullet of the source shown as a plain line, with no bullet
 split         one source paragraph cut into several items
 merged        two bullets or numbered items of the source shown as one item
 table lost    a slide with a table shown with no table, for example as lines of "a | b | c"
@@ -86,15 +87,16 @@ def plain_lines(outline: list[dict]) -> list[bool]:
     return [not paragraph["sub"] and not paragraph.get("bullet", True) for paragraph in outline]
 
 
-def nest_items(items: list, outline: list[dict]) -> tuple[int, int]:
+def nest_items(items: list, outline: list[dict]) -> tuple[int, int, int]:
     """Give template items the bullet structure of the source slide.
 
     Moves items that are sub-bullets in the source under the bullet before them,
-    and takes the bullet off items that are plain text in the source, also when they
-    were written as sub-bullets. `items`
+    takes the bullet off items that are plain text in the source, also when they
+    were written as sub-bullets, and puts it back on items that are main bullets in the
+    source but were written as plain lines. `items`
     (objects with .text, .sub and .bullet) are changed in place. An item is only
     moved when the item before it is its own bullet in the source.
-    Returns (items moved, bullets removed).
+    Returns (items moved, bullets removed, bullets put back).
     """
     sources = [tokens(paragraph["text"]) for paragraph in outline]
     parents: list[int | None] = []
@@ -116,7 +118,7 @@ def nest_items(items: list, outline: list[dict]) -> tuple[int, int]:
     plain = plain_lines(outline)
     kept: list = []
     kept_sources: list[int | None] = []
-    moved = unbulleted = 0
+    moved = unbulleted = bulleted = 0
     for item in items:
         index = source_of(item.text)
         if (index is not None and outline[index]["sub"] and not item.sub
@@ -127,6 +129,11 @@ def nest_items(items: list, outline: list[dict]) -> tuple[int, int]:
         if index is not None and item.bullet and plain[index]:
             item.bullet = False
             unbulleted += 1
+        # Run 83c64b455b2a, slide 6: "our focus is on Internet Security" is a bullet on the old slide,
+        # the model wrote it with "bullet": false.
+        elif index is not None and not item.bullet and outline[index].get("bullet")                 and not outline[index]["sub"]:
+            item.bullet = True
+            bulleted += 1
         kept.append(item)
         kept_sources.append(index)
     # A plain line of the source written as a sub-bullet goes back out as a plain line, where it was
@@ -150,7 +157,7 @@ def nest_items(items: list, outline: list[dict]) -> tuple[int, int]:
                 current = type(item)(text="", bullet=False)
                 items.append(current)
             current.sub.append(entry)
-    return moved, unbulleted
+    return moved, unbulleted, bulleted
 
 
 def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> dict:
@@ -219,6 +226,10 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
             findings.append({"kind": "extra_bullet",
                              "detail": f'"{paragraph["text"][:120]}" has no bullet in the source but is shown '
                                        'with one. Show it as plain text ("bullet": false).'})
+        elif paragraph.get("bullet") and not paragraph["sub"] and best_depth and best_plain:
+            findings.append({"kind": "missing_bullet",
+                             "detail": f'"{paragraph["text"][:120]}" is a bullet in the source but is shown '
+                                       'as plain text. Give it its bullet ("bullet": true).'})
 
     # Two bullets or numbered items of the source shown as one item (run 7bc9f5ed83f2: "2. Single-key ..."
     # and "3. Two-key ..." on slide 55). A plain line joined to the item before it is not one: in a PDF
