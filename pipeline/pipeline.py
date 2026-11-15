@@ -968,6 +968,134 @@ def _rebuild_figures(run: dict, deck: Deck, provider: dict, slides: list[SlideIR
     _save(run)
 
 
+def replaces_pictures(knobs: dict) -> bool:
+    """AI pictures: photos and drawings get a new picture from the image model."""
+    return knobs.get("picture_mode") == "replace" and places_figures(knobs)
+
+
+def _sort_pictures(run: dict, deck: Deck, provider: dict, slides: list[SlideIR], figures: dict[str, dict]) -> None:
+    """AI pictures with figures kept: each figure is read once, with no diagram kind allowed, only to
+    learn whether it is a photo, a drawing or something else. Nothing on the page changes, so the
+    readings go to run["picture_reads"], never into `figures` or run["diagrams"]."""
+    knobs = run["knobs"]
+
+    def progress(message: str) -> None:
+        with _LOCK:
+            run["progress"]["message"] = message.replace("Reading figure", "Sorting picture")
+
+    records = diagrams.rebuild(slides, dict(figures), provider, run["model"], {**knobs, "diagram_kinds": []},
+                               config.DECKS_DIR / deck.id, _figure_call(run, provider),
+                               lambda: run["id"] in _CANCELLED, progress)
+    with _LOCK:
+        run["picture_reads"] = records
+    _save(run)
+
+
+AI_PICTURES = "ai_pictures"
+
+
+def waiting_check(waiting: int, total: int, noun: str = "slide") -> dict:
+    """The warning a page gets while its AI pictures wait for the lecturer (picture approval on)."""
+    many = "s" if total > 1 else ""
+    text = (f"{waiting} of {total} AI picture{many} {'waits' if waiting == 1 else 'wait'} for your approval. "
+            f"The {noun} uses the original until you approve {'it' if waiting == 1 else 'them'}.")
+    return {"name": AI_PICTURES, "label": "AI pictures", "status": "warn", "summary": text,
+            "findings": [{"kind": "ai_picture_waiting", "detail": text}]}
+
+
+def auto_picture_prompt(run: dict, figure_id: str) -> str | None:
+    """The prompt the AI pictures step would send for this figure now, or None when the run did not
+    make its pictures. "Try again" uses it, so a picture made before a prompt fix is not asked for again
+    with the old prompt."""
+    from . import images
+    knobs = run.get("knobs") or {}
+    record = next((r for r in run.get("picture_reads") or run.get("diagrams") or []
+                   if r.get("figure") == figure_id and r.get("picture") in ("photo", "drawing")), None)
+    if knobs.get("picture_mode") != "replace" or record is None:
+        return None
+    deck = load_deck(run["deck_id"])
+    slide = next((s for s in deck.slides if any(f.id == figure_id for f in s.figures)), None)
+    if slide is None:
+        return None
+    return images.picture_prompt(slide.title, knobs.get("picture_style", "match"), Theme(**run["theme"]).colors(),
+                                 record["picture"])
+
+
+def owners_of(slides: list[SlideIR], number: int) -> list:
+    return next((slide.figures for slide in slides if slide.number == number), [])
+
+
+def _make_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme: Theme) -> None:
+    """AI pictures: the image model makes a new picture of every photo and drawing chosen in the
+    settings. Each one is kept as a new version of its figure (a figure_image edit, as when the
+    lecturer asks for one, marked "auto"). With approval off it is also chosen and the pages are
+    built again. With approval on the pages keep the originals and warn until the lecturer decides."""
+    from . import edits, images
+    knobs = run["knobs"]
+    records = run.get("picture_reads") or run.get("diagrams") or []
+    wanted = [record for record in records
+              if record["status"] == "kept" and record.get("picture") in knobs["picture_kinds"]]
+    report = {"wanted": len(wanted), "made": 0, "failed": 0, "cost": 0.0, "reasons": []}
+    with _LOCK:
+        run["pictures"] = report
+    if not wanted:
+        return
+    try:
+        image_provider = config.get_provider(knobs["image_provider"])
+    except KeyError:
+        report.update(failed=len(wanted), reasons=[f"no image provider {knobs['image_provider']}"])
+        return
+    owners = {figure.id: (slide, figure) for slide in slides for figure in slide.figures}
+    folder = _run_dir(run["id"]) / edits.IMAGES_DIR
+    folder.mkdir(exist_ok=True)
+    made: list[dict] = []
+    for position, record in enumerate(wanted, start=1):
+        if run["id"] in _CANCELLED:
+            raise InterruptedError
+        with _LOCK:
+            run["progress"]["message"] = f"Making AI picture {position} of {len(wanted)} ({record['figure']})"
+        slide, figure = owners[record["figure"]]
+        prompt = images.picture_prompt(slide.title, knobs["picture_style"], theme.colors(), record["picture"])
+        try:
+            result = images.generate(image_provider, knobs["image_model"], prompt,
+                                     (config.DECKS_DIR / deck.id / figure.file).read_bytes())
+        except (LLMError, OSError) as error:
+            report["failed"] += 1
+            report["reasons"].append(f"{figure.id}: {error}"[:300])
+            continue
+        name = f"{figure.id}_{uuid.uuid4().hex[:8]}.png"
+        (folder / name).write_bytes(result.png)
+        stamp = datetime.now().isoformat(timespec="seconds")
+        made.append({"action": "figure_image", "repeat": 1, "at": stamp, "figure": figure.id, "image": name,
+                     "prompt": result.sent["prompt"], "provider": image_provider["id"],
+                     "model": result.sent["model"], "width": result.width, "height": result.height,
+                     "cost": result.cost, "latency": result.latency, "auto": True})
+        if not knobs["picture_approval"]:
+            made.append({"action": "figure", "repeat": 1, "at": stamp, "figure": figure.id, "choice": "image",
+                         "image": name, "auto": True})
+        report["made"] += 1
+        report["cost"] = round(report["cost"] + (result.cost or 0.0), 6)
+    with _LOCK:
+        run["edits"] = list(run.get("edits") or []) + made
+    if not made:
+        return
+    if not knobs["picture_approval"]:
+        with _LOCK:
+            run["progress"]["message"] = "Putting the AI pictures on the pages"
+        edits._rebuild(run, 1)
+        return
+    waiting = {action["figure"] for action in made}
+    lesson_mode = knobs["output_mode"] == "lesson"
+    with _LOCK:
+        for entry in run["results"]:
+            if entry.get("repeat", 1) != 1 or not entry.get("has_html"):
+                continue
+            own = waiting if lesson_mode else {figure.id for figure in owners_of(slides, entry["slide"])} & waiting
+            if own:
+                entry["checks"] = [check for check in entry["checks"] if check["name"] != AI_PICTURES] + [
+                    waiting_check(len(own), len(own), "page" if lesson_mode else "slide")]
+
+
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
     knobs = run["knobs"]
     started = time.perf_counter()
@@ -982,6 +1110,8 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 run["diagrams"] = []          # filled by read_figure, only for the figures the model asks for
             else:
                 _rebuild_figures(run, deck, provider, slides, figures)
+        if replaces_pictures(knobs) and figures and not run.get("diagrams"):
+            _sort_pictures(run, deck, provider, slides, figures)
         browser_started = time.perf_counter()
         with LayoutChecker() as browser:
             with _LOCK:
@@ -1028,6 +1158,8 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                                        shared, 1 / len(batch), browser, figures,
                                        marker_notes(result.text, slide.number, chunks))
                     _save(run)
+        if replaces_pictures(knobs) and figures:
+            _make_pictures(run, deck, slides, theme)
         status, message = "done", ""
     except InterruptedError:
         status, message = "cancelled", "Stopped by the user."
@@ -1051,11 +1183,17 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
                                                        "warn": 0, "skipped": 0})
             bucket[check["status"]] = bucket.get(check["status"], 0) + 1
     figure_step = diagrams.summary(run.get("diagrams") or [])
+    sorting = diagrams.summary(run.get("picture_reads") or [])
     # The figure reading calls are part of the run, so their tokens are part of its cost.
-    input_tokens = sum(entry["input_tokens"] for entry in results) + figure_step["input_tokens"]
-    output_tokens = sum(entry["output_tokens"] for entry in results) + figure_step["output_tokens"]
+    input_tokens = (sum(entry["input_tokens"] for entry in results) + figure_step["input_tokens"]
+                    + sorting["input_tokens"])
+    output_tokens = (sum(entry["output_tokens"] for entry in results) + figure_step["output_tokens"]
+                     + sorting["output_tokens"])
     passed = sum(1 for entry in results if entry["status"] == "pass")
     money = cost_fields(provider, run["model"], input_tokens, output_tokens, passed)
+    pictures = run.get("pictures")
+    if pictures and pictures.get("cost") and money["cost"] is not None:
+        money["cost"] = round(money["cost"] + pictures["cost"], 6)      # AI pictures are paid per picture
 
     consistency: dict[str, float] = {}
     by_slide: dict[int, list[dict]] = {}
@@ -1109,6 +1247,8 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
                  + sum(1 for record in run.get("diagrams") or [] if record["input_tokens"]),
         # The figure step (figure mode "rebuild"): figures rebuilt, kept, put back, and its own tokens.
         "diagrams": figure_step if run.get("diagrams") else None,
+        # AI pictures: photos and drawings sent to the image model, made, failed, and what they cost.
+        "pictures": pictures,
         "retries": sum(a["retries"] for entry in results for a in entry["attempts"]),
         "model_seconds": model_seconds,
         "wall_seconds": round(wall_seconds, 2),

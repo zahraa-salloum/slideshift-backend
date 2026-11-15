@@ -12,7 +12,7 @@ from pydantic import Field, model_validator
 
 from app.models.enums import ProjectMode
 from app.schemas.common import ApiModel, HexColor, Text200
-from app.schemas.course import Font, LessonTemplate, PageStyle, SlidesLook
+from app.schemas.course import Font, LessonTemplate, PageStyle, PictureSettings, SlidesLook
 
 ChangeLevel = Literal["faithful", "light", "rich"]
 FigureMode = Literal["keep", "rebuild"]
@@ -68,6 +68,7 @@ class SlidesAiSettings(ApiModel):
     change_level: ChangeLevel = "light"
     layouts: list[SlideLayout] = Field(default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1)
     figure_mode: FigureMode = "keep"
+    pictures: PictureSettings = Field(default_factory=PictureSettings)
 
 
 class LessonAiSettings(ApiModel):
@@ -82,6 +83,7 @@ class LessonAiSettings(ApiModel):
     # What happens to a rebuilt picture whose labels can not be checked against the slide.
     unverified: Literal["keep_original", "show_with_warning"] = "keep_original"
     show_original_button: bool = True
+    pictures: PictureSettings = Field(default_factory=PictureSettings)
 
 
 class ProjectCreate(ApiModel):
@@ -108,6 +110,7 @@ class EstimateRequest(ApiModel):
     slide_count: int = Field(ge=1, le=500)
     figure_count: int = Field(default=0, ge=0, le=2000)
     figure_mode: FigureMode = "keep"
+    picture_mode: Literal["keep", "replace"] = "keep"
 
 
 class EstimateOut(ApiModel):
@@ -117,3 +120,6 @@ class EstimateOut(ApiModel):
     extra_figure_calls: int
     low_usd: str
     high_usd: str
+    # AI pictures: at most one image call per figure (charts and diagrams are skipped), and its cost.
+    picture_calls: int = 0
+    picture_usd: str = "0.00"

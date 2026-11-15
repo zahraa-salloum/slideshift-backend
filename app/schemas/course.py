@@ -17,6 +17,22 @@ ChangeLevel = Literal["faithful", "light", "rich"]
 Font = Literal["Inter", "Plus Jakarta Sans", "Source Serif 4"]
 
 
+PictureKind = Literal["photo", "drawing"]
+
+
+class PictureSettings(ApiModel):
+    """AI pictures: photos and drawings from the slides made again by the image model.
+    Charts and diagrams are set by the figure mode, never here."""
+
+    mode: Literal["keep", "replace"] = "keep"
+    kinds: list[PictureKind] = Field(
+        default_factory=lambda: ["photo", "drawing"], min_length=1, max_length=2
+    )
+    style: Literal["match", "flat", "photo"] = "match"
+    # The new pictures wait in the editor, and the page keeps the original until approved.
+    approval: bool = True
+
+
 class CourseDefaults(ApiModel):
     """What a new project in this course starts with. Every value is a fixed choice,
     never free text, so nothing here can carry instructions to the model."""
@@ -28,6 +44,8 @@ class CourseDefaults(ApiModel):
     keep_slide_structure: bool = False
     include_quiz: bool = False
     figure_mode: FigureMode = "keep"
+    slides_pictures: PictureSettings = Field(default_factory=PictureSettings)
+    lesson_pictures: PictureSettings = Field(default_factory=PictureSettings)
     font: Font = "Inter"
 
 

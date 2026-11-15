@@ -24,13 +24,13 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from . import config, diagram_render, diagrams, figures as figure_tools, images, lesson, pipeline
+from . import config, diagram_render, diagrams, figures as figure_tools, images, lesson, pipeline, text_edits
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
 from .schemas import SlideIR, Theme
 
-ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check")
+ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check", "text")
 FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check")      # they change a figure, not the plan or slide list
 FIGURE_CHOICES = ("original", "generated", "image")     # generated is the rebuilt diagram, image a new picture
 IMAGES_DIR = "images"                                   # new pictures, in the run folder
@@ -102,6 +102,7 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
     """
     sections = lesson.with_ids(list(spec.get("sections") or []))
     numbers = [slide.number for slide in slides]
+    edited_text: list[tuple[dict, list[tuple[str, str]]]] = []
     removed: list[dict] = []
     dropped: set[int] = set()
     notes: list[str] = []
@@ -133,6 +134,16 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
             sections = lesson.with_ids(others[:before] + list(action["replacement"]) + others[before:])
             where = f"slide {action['slide']}" if "slide" in action else f"section {action.get('section')}"
             notes.append(f"The sections of {where} changed through a prompt: {action['prompt']}")
+        elif action["action"] == "text":
+            index = next((i for i, section in enumerate(sections) if section["id"] == action.get("section")), None)
+            if index is None:
+                raise EditError(f"The lesson has no section {action.get('section')}.")
+            try:
+                sections[index], done = text_edits.apply(sections[index], action["fields"])
+            except text_edits.TextEditError as error:
+                raise EditError(str(error)) from None
+            edited_text.append((sections[index], [(old, new) for _, old, new in done]))
+            notes.append(f"Text of section {action['section']} changed by the lecturer.")
         elif action["action"] not in FIGURE_ACTIONS:
             raise EditError(f"Unknown edit {action['action']}.")
     if not sections:
@@ -147,6 +158,12 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
         return bool(text.strip()) and deleted.covers(text) and not remaining.covers(text)
 
     kept = [_without(slide, gone) if removed else slide for slide in slides if slide.number not in dropped]
+    # Words the lecturer wrote count as the source of the slides their section was made from.
+    for section, pairs in edited_text:
+        own = [n for n in section.get("source_slides") or [] if n in {slide.number for slide in kept}]
+        first = own[0] if own else (kept[0].number if kept else None)
+        kept = [text_edits.edited_slide(slide, pairs, add_missing=slide.number == first)
+                if slide.number in own or slide.number == first else slide for slide in kept]
     return {**spec, "sections": sections}, kept, notes
 
 
@@ -279,9 +296,29 @@ def template_numbers(selected: list[int], deleted: set[int]) -> tuple[dict[int, 
 
 
 def template_spec(entry: dict, actions: list[dict]) -> dict | None:
-    """A template slide's spec: the last change accepted through a prompt, or what the model made."""
-    patched = [action["spec"] for action in actions if action["action"] == "patch" and action.get("slide") == entry["slide"]]
-    return patched[-1] if patched else (entry.get("original") or entry).get("spec")
+    """A template slide's spec: what the model made, then every change accepted through a prompt
+    and every text the lecturer changed, in order."""
+    return edited_template(entry, actions)[0]
+
+
+def edited_template(entry: dict, actions: list[dict]) -> tuple[dict | None, list[tuple[str, str]], list[str]]:
+    """(spec, [(old text, new text)], names of the changed fields) of a template slide after `actions`."""
+    spec = (entry.get("original") or entry).get("spec")
+    pairs: list[tuple[str, str]] = []
+    changed: list[str] = []
+    for action in actions:
+        if action.get("slide") != entry["slide"]:
+            continue
+        if action["action"] == "patch":
+            spec = action["spec"]
+        elif action["action"] == "text" and spec:
+            try:
+                spec, done = text_edits.apply(spec, action["fields"])
+            except text_edits.TextEditError as error:
+                raise EditError(str(error)) from None
+            pairs += [(old, new) for _, old, new in done]
+            changed += [text_edits.label(path, str(spec.get("layout") or "")) for path, _, _ in done]
+    return spec, pairs, list(dict.fromkeys(changed))
 
 
 def image_loader(run: dict) -> Callable[[str], bytes]:
@@ -353,6 +390,11 @@ def _apply_lesson(run: dict, entry: dict, actions: list[dict], slides: list[Slid
     spec, kept, notes = lesson_state(original, slides, actions, knobs["text_match"])
     _snapshot(run, entry)
     outcome = lesson.evaluate(json.dumps(spec, ensure_ascii=False), kept, theme, knobs, browser, False, sources)
+    changed = list(dict.fromkeys(f"{action['section']} {text_edits.label(path).lower()}"
+                                 for action in actions if action["action"] == "text" for path in action["fields"]))
+    if changed:
+        outcome = {**outcome, "checks": text_edits.soften_layout(outcome["checks"])
+                   + [text_edits.your_text_check(changed)]}
     _store(run, entry, outcome, notes + [note for _, note in figure_notes])
 
 
@@ -362,7 +404,7 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
     for action in actions:
         if action["action"] in FIGURE_ACTIONS:
             continue
-        if action["action"] == "patch":
+        if action["action"] in ("patch", "text"):
             if all(entry["slide"] != action["slide"] for entry in entries) or action["slide"] in deleted:
                 raise EditError(f"Slide {action['slide']} is not in this run.")
             continue
@@ -382,20 +424,25 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
             _snapshot(run, entry)
             entry.update(deleted=True, edited=True, edit_notes=[f"Slide {entry['slide']} deleted."])
             continue
-        original = template_spec(entry, actions)
+        original, pairs, changed = edited_template(entry, actions)
         if not original:                    # nothing to build again, the slide had no usable reply
             continue
         _snapshot(run, entry)
         # The slide keeps its deck number, which its figures belong to. Only the footer uses `number`.
-        slide, number = by_number[entry["slide"]], shown[entry["slide"]]
+        # Text the lecturer wrote is the source now, so the checks read the slide with it.
+        slide, number = text_edits.edited_slide(by_number[entry["slide"]], pairs), shown[entry["slide"]]
         outcome = pipeline.evaluate(json.dumps(original, ensure_ascii=False), slide, total, theme, knobs, browser,
                                     False, sources, shown=number)
         outcome = (pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources, number) or outcome)
         outcome = (pipeline.auto_fit(outcome, slide, total, theme, knobs, browser, sources, number) or outcome)
+        if changed:
+            outcome = {**outcome, "checks": text_edits.soften_layout(outcome["checks"])
+                       + [text_edits.your_text_check(changed)]}
         own = [note for figure_id, note in figure_notes
                if figure_id in {figure.id for figure in by_number[entry["slide"]].figures}]
         prompted = [f"Changed through a prompt: {action['prompt']}" for action in actions
                     if action["action"] == "patch" and action["slide"] == entry["slide"]]
+        prompted += [f"Text changed by you: {', '.join(changed)}"] if changed else []
         _store(run, entry, outcome, ([f"Shown as slide {shown[entry['slide']]} of {total} after "
                                       f"{len(deleted)} deleted slide(s)."] if deleted else []) + prompted + own)
 
@@ -456,6 +503,8 @@ def add(run_id: str, action: dict) -> dict:
                 or any(not isinstance(row, list) or len(row) > 60 for row in values):
             raise EditError("Name the figure and give its numbers, one list per series.")
         clean.update(figure=action["figure"][:40], values=values)     # checked by chart_values() when built
+    elif clean["action"] == "text":
+        clean.update(_text_action(run, action, clean["repeat"]))
     elif clean["action"] == "figure_check":
         if not isinstance(action.get("figure"), str):
             raise EditError("Name the figure you checked.")
@@ -466,6 +515,77 @@ def add(run_id: str, action: dict) -> dict:
     _rebuild(run, clean["repeat"])          # an EditError is raised before anything is written
     _save(run)
     return run
+
+
+def _text_target(run: dict, action: dict, repeat: int) -> tuple[dict, dict]:
+    """(spec or section the text edit changes, the target fields of the action)."""
+    every = [a for a in run.get("edits") or [] if a["repeat"] == repeat]
+    entries = [entry for entry in run["results"] if entry["repeat"] == repeat]
+    if run["knobs"]["output_mode"] == "lesson":
+        section_id = str(action.get("section") or "")
+        if not lesson.SECTION_ID.match(section_id) or not entries:
+            raise EditError("Name the section whose text you change, such as s3.")
+        original = (entries[0].get("original") or entries[0]).get("spec")
+        if not original:
+            raise EditError("This result has no plan to edit, since the model reply could not be read.")
+        _, slides, _, _ = _context(run)
+        spec, _, _ = lesson_state(original, slides, every, run["knobs"]["text_match"])
+        section = next((s for s in spec["sections"] if s["id"] == section_id), None)
+        if section is None:
+            raise EditError(f"The lesson has no section {section_id}.")
+        return section, {"section": section_id}
+    number = int(action.get("slide") or 0)
+    entry = next((e for e in entries if e["slide"] == number and not e.get("deleted")), None)
+    spec = edited_template(entry, every)[0] if entry else None
+    if not spec:
+        raise EditError(f"Slide {number} has no text to edit.")
+    return spec, {"slide": number}
+
+
+def _text_action(run: dict, action: dict, repeat: int) -> dict:
+    """The fields a text edit changes, with the text each one had, so the editor can show it."""
+    target, where = _text_target(run, action, repeat)
+    try:
+        _, done = text_edits.apply(target, action.get("fields"))
+    except text_edits.TextEditError as error:
+        raise EditError(str(error)) from None
+    if not done:
+        raise EditError("No text changed.")
+    return {**where, "fields": {path: new for path, _, new in done}, "old": {path: old for path, old, _ in done}}
+
+
+def text_fits(run_id: str, action: dict) -> dict:
+    """Would the page fit with these texts? Builds only that slide (or the lesson) with the change,
+    in the browser, and saves nothing. {"fits", "shrunk", "summary"}."""
+    from .checks import has_overflow
+    run = _load(run_id)
+    repeat = int(action.get("repeat") or 1)
+    clean = {"action": "text", "repeat": repeat, **_text_action(run, action, repeat)}
+    every = [a for a in run.get("edits") or [] if a["repeat"] == repeat] + [clean]
+    deck, slides, theme, sources = _context(run)
+    sources, _ = figure_choices(sources, every, run["knobs"]["show_original"], image_loader(run))
+    knobs = run["knobs"]
+    with LayoutChecker() as browser:
+        if knobs["output_mode"] == "lesson":
+            entry = next(e for e in run["results"] if e["repeat"] == repeat)
+            spec, kept, _ = lesson_state((entry.get("original") or entry)["spec"], slides, every, knobs["text_match"])
+            outcome = lesson.evaluate(json.dumps(spec, ensure_ascii=False), kept, theme, knobs, browser, False,
+                                      sources)
+        else:
+            entry = next(e for e in run["results"] if e["repeat"] == repeat and e["slide"] == clean["slide"])
+            spec, pairs, _ = edited_template(entry, every)
+            deleted = {a["slide"] for a in every if a["action"] == "delete_slide"}
+            shown, total = template_numbers(run["slides"], deleted)
+            slide = text_edits.edited_slide(next(s for s in slides if s.number == clean["slide"]), pairs)
+            number = shown[clean["slide"]]
+            outcome = pipeline.evaluate(json.dumps(spec, ensure_ascii=False), slide, total, theme, knobs, browser,
+                                        False, sources, shown=number)
+            outcome = pipeline.auto_fit(outcome, slide, total, theme, knobs, browser, sources, number) or outcome
+    layout = next((check for check in outcome["checks"] if check["name"] == "layout"), None)
+    if layout is None or layout["status"] == "skipped":
+        return {"fits": True, "shrunk": False, "summary": "The layout could not be measured here."}
+    return {"fits": not has_overflow(layout), "shrunk": float(outcome.get("scale") or 1.0) < 1.0,
+            "summary": str(layout.get("summary") or "")}
 
 
 def _new_image(run: dict, action: dict, clean: dict) -> dict:

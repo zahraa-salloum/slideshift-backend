@@ -361,6 +361,59 @@ KNOBS: list[dict[str, Any]] = [
             ["off", "Smaller page, but nobody can see what the diagram was rebuilt from."],
         ],
     },
+    {
+        "key": "picture_mode", "group": "Figures", "label": "Pictures",
+        "type": "select", "default": "keep",
+        "options": [["keep", "Keep them as they are"], ["replace", "Replace them with AI pictures"]],
+        "help": "Photos, drawings and clip art from the slides. Charts and diagrams are set by Figures on the page.",
+        "expect": [
+            ["keep", "Every picture stays as it is on the slide. No extra calls."],
+            ["replace", "Each figure is read once to sort it (photo, drawing or other, cached), then the image model "
+                        "makes a new picture of every photo or drawing chosen below. One image call per picture. "
+                        "The new pictures are versions of the figure, labelled AI generated on the page."],
+        ],
+        "note": "Needs an image model (Image provider and Image model below).",
+    },
+    {
+        "key": "picture_kinds", "group": "Figures", "label": "Which pictures to replace",
+        "type": "multi", "default": ["photo", "drawing"],
+        "options": [["photo", "Photos (people, places and objects)"],
+                    ["drawing", "Drawings and illustrations (clip art, icons, hand drawn pictures)"]],
+        "help": "With Pictures on replace. Screenshots, logos, tables, charts and diagrams are never replaced.",
+        "expect": [["both", "Every photo and drawing gets a new picture."]],
+    },
+    {
+        "key": "picture_style", "group": "Figures", "label": "Picture style",
+        "type": "select", "default": "match",
+        "options": [["match", "Match my look"], ["flat", "Flat illustration"], ["photo", "Realistic photo"]],
+        "help": "How the image model is asked to draw the new pictures.",
+        "expect": [
+            ["match", "In the theme colors, in the spirit of the original."],
+            ["flat", "Simple flat shapes in the theme colors."],
+            ["photo", "A realistic photo of the same subject."],
+        ],
+    },
+    {
+        "key": "picture_approval", "group": "Figures", "label": "Ask before using each AI picture",
+        "type": "bool", "default": True,
+        "help": "With Pictures on replace.",
+        "expect": [
+            ["on", "The new pictures wait in the editor. The page shows the original until the lecturer approves one."],
+            ["off", "The new pictures go on the page straight away. The original stays a version to switch back to."],
+        ],
+    },
+    {
+        "key": "image_provider", "group": "Figures", "label": "Image provider",
+        "type": "text", "default": "mock",
+        "help": "The provider (from providers.json) whose image model makes the AI pictures.",
+        "expect": [["mock", "Offline: draws a placeholder picture, at no cost."]],
+    },
+    {
+        "key": "image_model", "group": "Figures", "label": "Image model",
+        "type": "text", "default": "mock-image",
+        "help": "One of the provider's image_models.",
+        "expect": [["mock-image", "The offline mock."]],
+    },
     # ---------------------------------------------------------------- tools
     {
         "key": "use_tools", "group": "Tools", "label": "Use tools",

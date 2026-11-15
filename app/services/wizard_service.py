@@ -52,8 +52,19 @@ def estimate(data: EstimateRequest, settings: Settings, model: str) -> EstimateO
         / 1_000_000
     )
     repairs = int(FIXED_KNOBS["repair_loops"])
-    low = base + figures
-    high = base * (1 + repairs) + figures  # every call needs its one repair
+    # AI pictures: every figure is read once to sort it (unless rebuilding reads it anyway), and
+    # at most one image call each. Charts and diagrams are skipped, so this is the most it costs.
+    picture_calls = data.figure_count if data.picture_mode == "replace" else 0
+    sorting = (
+        picture_calls
+        * (TOKENS_PER_FIGURE[0] * price_in + TOKENS_PER_FIGURE[1] * price_out)
+        / 1_000_000
+        if data.figure_mode != "rebuild"
+        else 0.0
+    )
+    pictures = picture_calls * image_price(settings) + sorting
+    low = base + figures + pictures
+    high = base * (1 + repairs) + figures + pictures  # every call needs its one repair
     return EstimateOut(
         calls=calls,
         slides_per_call=per_call,
@@ -61,7 +72,23 @@ def estimate(data: EstimateRequest, settings: Settings, model: str) -> EstimateO
         extra_figure_calls=figure_calls,
         low_usd=f"{low:.2f}",
         high_usd=f"{max(high, low):.2f}",
+        picture_calls=picture_calls,
+        picture_usd=f"{pictures:.2f}",
     )
+
+
+IMAGE_PRICE_GUESS = 0.04  # USD per picture when the image model has no listed price
+
+
+def image_price(settings: Settings) -> float:
+    from pipeline import config, images
+
+    try:
+        provider = config.get_provider(settings.image_provider)
+    except KeyError:
+        return IMAGE_PRICE_GUESS
+    price = images.model_entry(provider, settings.image_model).get("price_per_image")
+    return float(price) if price is not None else IMAGE_PRICE_GUESS
 
 
 class WizardService:
@@ -146,13 +173,15 @@ class WizardService:
     async def _queue(
         self, project: Project, course: Course, deck: Deck, data: ProjectCreate
     ) -> uuid.UUID:
-        model = await ModelService(self.db, self.settings).run_model(self.user)
+        models = ModelService(self.db, self.settings)
+        model = await models.run_model(self.user)
+        image_model = await models.image_model()
         run = Run(
             project_id=project.id,
             owner_id=self.user.id,
             status=RunStatus.QUEUED,
             model=model,
-            request=build_request(data, deck, self.settings, model),
+            request=build_request(data, deck, self.settings, model, image_model),
             progress={"done": 0, "total": len(data.slides), "message": "Waiting to start"},
             summary={},
             cost_usd=Decimal("0"),
@@ -174,6 +203,11 @@ class WizardService:
                     "figure_mode": (
                         data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
                     ).figure_mode,
+                    **(
+                        {"slides_pictures": data.slides_ai.pictures}
+                        if data.mode is ProjectMode.SLIDES
+                        else {"lesson_pictures": data.lesson_ai.pictures}
+                    ),
                 }
             )
             course.defaults = defaults.model_dump()

@@ -44,6 +44,49 @@ def default_prompt(title: str) -> str:
             "and keep every label and number exactly as in the original. No extra text.")
 
 
+# AI pictures (pipeline._make_pictures): how each picture style is asked for.
+STYLES = {"match": "a clean illustration in the spirit of the original",
+          "flat": "a flat illustration made of simple shapes",
+          "photo": "a realistic photo"}
+
+
+def color_name(hex_color: str) -> str:
+    """A plain colour word for a theme colour ("#2878C8" is "blue"). The image model is never sent a
+    colour code: given "#2878C8" it wrote the code into the picture as text (failure matrix row 146)."""
+    try:
+        red, green, blue = (int(hex_color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return ""
+    high, low = max(red, green, blue), min(red, green, blue)
+    light = (high + low) / 2
+    if high - low < 0.12:
+        return "white" if light > 0.85 else "black" if light < 0.15 else "grey"
+    if high == red:
+        hue = (60 * (green - blue) / (high - low)) % 360
+    elif high == green:
+        hue = 60 * (blue - red) / (high - low) + 120
+    else:
+        hue = 60 * (red - green) / (high - low) + 240
+    names = ((15, "red"), (45, "orange"), (65, "yellow"), (160, "green"), (195, "teal"), (255, "blue"),
+             (290, "purple"), (330, "pink"), (360, "red"))
+    name = next(word for limit, word in names if hue < limit)
+    return f"dark {name}" if light < 0.25 else f"light {name}" if light > 0.8 else name
+
+
+def picture_prompt(title: str, style: str, colors: dict[str, str], picture: str) -> str:
+    """The prompt for a new picture made by the AI pictures step. Never anything the lecturer typed,
+    and never a colour code or anything else the model could copy into the picture as text."""
+    about = f' on a lecture slide about "{title.strip()[:120]}"' if title.strip() else " on a lecture slide"
+    kind = "photo" if picture == "photo" else "drawing"
+    words = [name for name in dict.fromkeys(color_name(value) for value in colors.values())
+             if name and name not in ("white", "black", "grey")]
+    palette = f" Use mostly {' and '.join(words[:2])} colours." if style != "photo" and words else ""
+    return (f"Make a new picture of what this {kind}{about} shows, as {STYLES.get(style, STYLES['match'])}. "
+            "Show the same subject as the original and add nothing new, so it teaches the same thing."
+            f"{palette} The picture must contain no writing at all: no words, letters, numbers, "
+            "colour codes, labels, logos or watermark.")
+
+
 def model_entry(provider: dict, model: str) -> dict:
     return next((entry for entry in provider.get("image_models") or [] if entry.get("id") == model), {})
 

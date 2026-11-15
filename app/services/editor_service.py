@@ -47,6 +47,9 @@ from app.schemas.editor import (
     FigurePictureIn,
     PatchIn,
     PatchOut,
+    TextField,
+    TextFitOut,
+    TextIn,
 )
 from app.services import editor_figures
 from app.services.model_service import ModelService
@@ -55,6 +58,7 @@ from app.services.usage_service import UsageService
 
 _LOCKS: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 REPEAT = 1
+AI_PICTURES = "ai_pictures"  # pipeline.AI_PICTURES, the run's own waiting pictures warning
 CHECK_STATUSES = {"pass", "warn", "fail", "skipped"}
 
 
@@ -78,8 +82,40 @@ def _checks(raw: list[dict[str, Any]]) -> list[CheckOut]:
     ]
 
 
+def _waiting_check(waiting: int, total: int, noun: str) -> CheckOut:
+    from pipeline.pipeline import waiting_check
+
+    raw = waiting_check(waiting, total, noun)
+    return CheckOut(name=raw["name"], label=raw["label"], status="warn", summary=raw["summary"])
+
+
 def _deck_titles(deck: Deck | None) -> dict[int, str]:
     return {int(s["number"]): str(s.get("title", "")) for s in (deck.slides if deck else [])}
+
+
+def _was(state: dict[str, Any], where: str, key: str) -> dict[str, str]:
+    """The text each field had before the lecturer first changed it."""
+    first: dict[str, str] = {}
+    for action in state.get("edits") or []:
+        if action.get("action") == "text" and action.get("repeat") == REPEAT:
+            if str(action.get(where)) == key:
+                for path, old in (action.get("old") or {}).items():
+                    first.setdefault(path, str(old))
+    return first
+
+
+def text_fields(spec: dict[str, Any], was: dict[str, str], layout: str = "") -> list[TextField]:
+    from pipeline import text_edits
+
+    return [
+        TextField(
+            path=path,
+            label=text_edits.label(path, layout),
+            value=value,
+            was=was.get(path) if was.get(path) not in (None, value) else None,
+        )
+        for path, value in text_edits.fields(spec)
+    ]
 
 
 def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[EditorItem]:
@@ -103,15 +139,27 @@ def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[Editor
                 title=str(spec.get("title") or titles.get(number) or f"Slide {number}"),
                 kind=str(spec.get("layout", "")),
                 source_slides=[number],
-                state=result_state(entry),
+                state=result_state(_without_waiting(entry)),
                 deleted=deleted,
                 edited=bool(entry.get("edited")),
                 figures=len(spec.get("figures") or []),
-                checks=_checks(entry.get("checks") or []),
+                checks=_checks(_without_waiting(entry)["checks"]),
+                texts=text_fields(
+                    spec, _was(state, "slide", str(number)), str(spec.get("layout", ""))
+                )
+                if spec and not deleted
+                else [],
                 picture=_picture_version(folder, number) if entry.get("has_screenshot") else "",
             )
         )
     return items
+
+
+def _without_waiting(entry: dict[str, Any]) -> dict[str, Any]:
+    """The result without the run's own AI pictures warning. Whether pictures still wait is
+    worked out from the edits every time (_out), so an approval clears it at once."""
+    checks = [c for c in entry.get("checks") or [] if c.get("name") != AI_PICTURES]
+    return {**entry, "checks": checks}
 
 
 def _run_folder(state: dict[str, Any]) -> Path | None:
@@ -150,7 +198,8 @@ def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut
     entry = next((e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT), None)
     if entry is None:
         return [], []
-    checks = entry.get("checks") or []
+    entry = _without_waiting(entry)
+    checks = entry["checks"]
     page_state = result_state(entry)
     lost: dict[str, Any] = next((c for c in checks if c.get("name") == "lost_text"), {})
     recall: dict[str, float] = lost.get("slide_recall") or {}
@@ -174,6 +223,9 @@ def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut
                 reason=str(section.get("reason", "")),
                 edited=bool(entry.get("edited")),
                 figures=len(section.get("figures") or []),
+                texts=text_fields(
+                    section, _was(state, "section", str(section.get("id", f"s{position}")))
+                ),
             )
         )
     return items, _checks(checks)
@@ -202,6 +254,10 @@ def _call(fn: Any, *args: Any) -> dict[str, Any]:
     except edits.EditError as exc:
         raise EditRejectedError(str(exc)) from exc
     return result
+
+
+def _call_any(fn: Any, *args: Any) -> Any:
+    return _call(fn, *args)
 
 
 def _edit(pipeline_id: str, action: dict[str, Any]) -> dict[str, Any]:
@@ -362,6 +418,8 @@ class EditorService:
                 str(e.get("slide")): list((e.get("spec") or {}).get("figures") or [])
                 for e in entries
             }
+        waiting = {f.id for f in figures if f.status == "waiting"}
+        made = waiting | {f.id for f in figures if f.status == "ai_image"}
         for item in items:
             item.figure_ids = owned.get(item.key, [])
             item.figures = len(item.figure_ids)
@@ -369,6 +427,16 @@ class EditorService:
             # Text the model wrote waits for the lecturer: the item needs review until approved.
             if item.unapproved_ai_text and item.state == "pass":
                 item.state = "review"
+            own_waiting = waiting.intersection(item.figure_ids)
+            if own_waiting:
+                # AI pictures wait for the lecturer: the slide keeps the original and needs review.
+                noun = "screen" if project.mode is ProjectMode.LESSON else "slide"
+                total = len(made.intersection(item.figure_ids))
+                item.checks.append(_waiting_check(len(own_waiting), total, noun))
+                if item.state == "pass":
+                    item.state = "review"
+        if project.mode is ProjectMode.LESSON and waiting:
+            page_checks.append(_waiting_check(len(waiting), len(made), "page"))
         return EditorOut(
             project_id=project.id,
             mode=project.mode,
@@ -425,6 +493,34 @@ class EditorService:
         async with _LOCKS[pid]:
             state = await anyio.to_thread.run_sync(_edit, pid, action)
         return await self._after_change(project, state)
+
+    def _text_action(self, project: Project, body: TextIn) -> dict[str, Any]:
+        if project.mode is ProjectMode.SLIDES and body.slide is None:
+            raise EditRejectedError("Name the slide whose text you change.")
+        if project.mode is ProjectMode.LESSON and body.section is None:
+            raise EditRejectedError("Name the screen whose text you change.")
+        where = (
+            {"slide": body.slide} if project.mode is ProjectMode.SLIDES else {"section": body.section}
+        )
+        return {"action": "text", "repeat": REPEAT, "fields": dict(body.fields), **where}
+
+    async def save_text(self, project_id: uuid.UUID, body: TextIn) -> EditorOut:
+        """New words from the Edit text panel. Built and checked again, no model call."""
+        project, _run, pid = await self._project_run(project_id)
+        action = self._text_action(project, body)
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_edit, pid, action)
+        return await self._after_change(project, state)
+
+    async def text_fits(self, project_id: uuid.UUID, body: TextIn) -> TextFitOut:
+        """Would the slide still fit? Built in the browser with the new words, nothing saved."""
+        from pipeline import edits
+
+        project, _run, pid = await self._project_run(project_id)
+        action = self._text_action(project, body)
+        async with _LOCKS[pid]:
+            result = await anyio.to_thread.run_sync(_call_any, edits.text_fits, pid, action)
+        return TextFitOut(**result)
 
     async def undo(self, project_id: uuid.UUID) -> EditorOut:
         project, _run, pid = await self._project_run(project_id)
@@ -549,11 +645,24 @@ class EditorService:
         """Ask the image model for a new picture. It is kept as a version, not put on the page."""
         project, _run, pid = await self._project_run(project_id)
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
+        prompt = body.prompt.strip()
+        if not prompt:  # Try again: the prompt the AI pictures step uses now, else the last one
+            from pipeline.pipeline import auto_picture_prompt
+
+            state = await anyio.to_thread.run_sync(_get_run, pid)
+            prompt = auto_picture_prompt(state, figure_id) or next(
+                (
+                    str(a.get("prompt") or "")
+                    for a in reversed(state.get("edits") or [])
+                    if a.get("action") == "figure_image" and a.get("figure") == figure_id
+                ),
+                "",
+            )
         action = {
             "action": "figure_image",
             "repeat": REPEAT,
             "figure": figure_id,
-            "prompt": body.prompt,
+            "prompt": prompt,
             "provider": self.settings.image_provider,
             "model": await ModelService(self.db, self.settings).image_model(),
         }

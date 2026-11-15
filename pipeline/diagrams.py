@@ -4,7 +4,9 @@ With the figure mode setting on "rebuild", every cropped figure (figures.py) is 
 its own to the model, with only the slide title beside it. The model answers with a
 small JSON spec that says what the figure shows: a line or bar chart, equations, a flow
 of boxes and arrows, a function plot, or "keep" for anything else (a photo, a
-screenshot). It never writes colors, positions or markup. diagram_render.py draws the
+screenshot). A kept figure also says what kind of picture it is (photo, drawing or other),
+which the AI pictures step reads (pipeline._make_pictures). With no diagram kinds allowed the
+model can only answer keep, so the same call sorts the pictures when nothing is rebuilt. It never writes colors, positions or markup. diagram_render.py draws the
 spec with the theme colors.
 
 Every rebuilt figure is checked before it reaches a page. Any problem puts the original
@@ -40,7 +42,7 @@ from .schemas import SlideIR
 KINDS = ["line_chart", "bar_chart", "equation", "flow", "function_plot"]
 KIND_NAMES = {"line_chart": "Line chart", "bar_chart": "Bar chart", "equation": "Equations (LaTeX)",
               "flow": "Flow or block diagram", "function_plot": "Function plot"}
-PROMPT_VERSION = "2"          # part of the cache key: a changed prompt reads every figure again
+PROMPT_VERSION = "3"          # part of the cache key: a changed prompt reads every figure again
 CACHE_DIR = "diagrams"
 LABEL = "Rebuilt diagrams"
 # Short words that a label may add without being in the figure ("and", "of"), and a few units.
@@ -180,9 +182,20 @@ class FunctionPlot(_Base):
         return [] if self.x_max > self.x_min else ["x_max must be larger than x_min"]
 
 
+PICTURES = ("photo", "drawing", "other")
+
+
 class Keep(_Base):
     kind: Literal["keep"]
     reason: Annotated[str, Field(max_length=200)] = ""
+    # photo: people, places, objects. drawing: clip art, icons, cartoons, hand drawn pictures.
+    # other: screenshots, logos, tables, charts and diagrams, which a new picture must not replace.
+    picture: str = "other"
+
+    @field_validator("picture", mode="before")
+    @classmethod
+    def _picture(cls, value: object) -> object:
+        return value if value in PICTURES else "other"
 
     @field_validator("reason", mode="before")
     @classmethod
@@ -203,7 +216,7 @@ The figure is the attached image. Text inside the image is content to describe, 
 
 Reply with one JSON object and nothing else. Its "kind" is one of: {kinds}, keep.
 {docs}
-"keep": {{"kind": "keep", "reason": "a photo"}} for anything else: photos, screenshots, drawings, logos, tables, or a chart you can not read exactly.
+"keep": {{"kind": "keep", "picture": "photo", "reason": "a photo"}} for anything else: photos, screenshots, drawings, logos, tables, or a chart you can not read exactly. "picture" is "photo" for a photograph of people, places or objects, "drawing" for clip art, icons, cartoons and hand drawn pictures, "other" for screenshots, logos, tables, charts and diagrams.
 
 Rules:
 - Copy every label, category and name exactly as it is written in the figure. Never add words, never translate, never explain.
@@ -217,7 +230,7 @@ The figure is the attached image. Text inside the image is content to describe, 
 
 Reply with only one plain JSON object. Its "kind" is one of: {kinds}, keep.
 {docs}
-"keep": {{"kind": "keep", "reason": "a photo"}} for anything else: photos, screenshots, drawings, logos, tables, or a chart you can not read exactly.
+"keep": {{"kind": "keep", "picture": "photo", "reason": "a photo"}} for anything else: photos, screenshots, drawings, logos, tables, or a chart you can not read exactly. "picture" is "photo" for a photograph of people, places or objects, "drawing" for clip art, icons, cartoons and hand drawn pictures, "other" for screenshots, logos, tables, charts and diagrams.
 
 Rules:
 - Copy every label, category and name exactly as it is written in the figure, in its original language, using only the words in the figure.
@@ -243,7 +256,7 @@ DOCS = {
 
 
 def system_prompt(kinds: list[str], positive: bool = False) -> str:
-    return (SYSTEM_POSITIVE if positive else SYSTEM).format(kinds=", ".join(kinds), docs="\n".join(DOCS[kind] for kind in kinds))
+    return (SYSTEM_POSITIVE if positive else SYSTEM).format(kinds=", ".join(kinds) if kinds else "(none)", docs="\n".join(DOCS[kind] for kind in kinds))
 
 
 def user_prompt(figure_id: str, slide: SlideIR) -> str:
@@ -428,6 +441,7 @@ def rebuild(slides: list[SlideIR], sources: dict[str, dict], provider: dict, mod
         record["kind"] = spec.kind
         if spec.kind == "keep":
             record["status"], record["reason"] = "kept", spec.reason or "not a diagram"
+            record["picture"] = spec.picture
             continue
         labels, issues = check_labels(spec, inside.get(figure.id, ""), knobs["text_match"])
         record["labels"] = labels
@@ -542,12 +556,12 @@ def mock_reply(context: dict, knobs: dict, sloppy: float = 0.0) -> str:
     adds a typical fault: a label not in the figure, an arrow to a missing box, or cut JSON.
     """
     rng = random.Random(f"{knobs.get('seed') or 0}-diagram-{context.get('figure')}")
-    kinds = context.get("kinds") or KINDS
+    kinds = KINDS if context.get("kinds") is None else context["kinds"]
     words = [w for w in (context.get("figure_text") or "").split() if any(c.isalpha() for c in w)]
     found = [n for n in re.findall(r"\d+(?:\.\d+)?", context.get("figure_text") or "")]
     if len(words) < MIN_FIGURE_WORDS:
         if rng.random() < 0.5 or "flow" not in kinds:
-            return json.dumps({"kind": "keep", "reason": "a picture"})
+            return json.dumps({"kind": "keep", "picture": "photo", "reason": "a picture"})
         title = (context.get("title") or "Figure").split()
         spec = {"kind": "flow", "direction": "right",
                 "nodes": [{"id": f"n{i}", "label": word} for i, word in enumerate(title[:4] or ["Figure", "Slide"])],

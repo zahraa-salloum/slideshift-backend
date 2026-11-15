@@ -9,6 +9,7 @@ from typing import Any
 
 from app.core.config import Settings
 from app.models import Deck, ProjectMode
+from app.schemas.course import PictureSettings
 from app.schemas.wizard import ProjectCreate
 
 # Fixed for every product run. The values are the winners of the lab's settings sweep on
@@ -45,8 +46,24 @@ def theme_from_colors(colors: list[str]) -> dict[str, str]:
     return {"primary": main, "accent": second, "text": text, "background": background}
 
 
-def build_knobs(data: ProjectCreate) -> dict[str, Any]:
+def picture_knobs(pictures: PictureSettings, settings: Settings, image_model: str) -> dict[str, Any]:
+    return {
+        "picture_mode": pictures.mode,
+        "picture_kinds": list(pictures.kinds),
+        "picture_style": pictures.style,
+        "picture_approval": pictures.approval,
+        "image_provider": settings.image_provider,
+        "image_model": image_model,
+    }
+
+
+def build_knobs(
+    data: ProjectCreate, settings: Settings | None = None, image_model: str = ""
+) -> dict[str, Any]:
     knobs = dict(FIXED_KNOBS)
+    ai = data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
+    if settings is not None:
+        knobs |= picture_knobs(ai.pictures, settings, image_model or settings.image_model)
     if data.mode is ProjectMode.SLIDES:
         ai = data.slides_ai
         knobs |= {
@@ -73,7 +90,7 @@ def build_knobs(data: ProjectCreate) -> dict[str, Any]:
 
 
 def build_request(
-    data: ProjectCreate, deck: Deck, settings: Settings, model: str
+    data: ProjectCreate, deck: Deck, settings: Settings, model: str, image_model: str = ""
 ) -> dict[str, Any]:
     """The pipeline RunRequest, stored with the run so the worker needs nothing else."""
     return {
@@ -82,6 +99,6 @@ def build_request(
         "provider": settings.pipeline_provider,
         "model": model,
         "theme": theme_from_colors(list(data.look.colors)),
-        "knobs": build_knobs(data),
+        "knobs": build_knobs(data, settings, image_model),
         "label": data.title[:80],
     }

@@ -23,6 +23,8 @@ from app.schemas.editor import (
     FigureNumbersIn,
     FigurePictureIn,
     PatchIn,
+    TextFitOut,
+    TextIn,
 )
 from app.services import editor_service
 from app.services.editor_service import EditorService
@@ -58,6 +60,22 @@ async def edit(
 ) -> EditorOut:
     """Delete a slide or a screen. The page is built and checked again, no model call."""
     return await EditorService(db, user, settings).edit(project_id, body)
+
+
+@router.post("/editor/text", response_model=EditorOut)
+async def save_text(
+    project_id: uuid.UUID, body: TextIn, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    """Edit text: new words for one slide or screen. Built and checked again, no model call."""
+    return await EditorService(db, user, settings).save_text(project_id, body)
+
+
+@router.post("/editor/text/check", response_model=TextFitOut)
+async def check_text(
+    project_id: uuid.UUID, body: TextIn, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> TextFitOut:
+    """Would the page still fit with these words? Nothing is saved."""
+    return await EditorService(db, user, settings).text_fits(project_id, body)
 
 
 @router.post("/editor/undo", response_model=EditorOut)

@@ -343,3 +343,56 @@ async def test_slide_list_pictures_of_the_new_slides(
     assert (await client.get(url, params={"token": "x" * 40})).status_code == 401
     missing = await client.get(f"/projects/{pid}/pictures/9", params={"token": token})
     assert missing.status_code == 404
+
+
+async def test_edit_text_of_a_slide_and_a_screen(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    slide = (await view(client, auth, pid))["items"][1]
+    assert slide["texts"][0]["label"] == "Title" and slide["texts"][0]["was"] is None
+    body = {"slide": int(slide["key"]), "fields": {"title": "Insertion sort, step by step"}}
+
+    fits = await client.post(f"/projects/{pid}/editor/text/check", json=body, headers=auth)
+    assert fits.status_code == 200, fits.text
+    assert set(fits.json()) == {"fits", "shrunk", "summary"}
+    assert (await view(client, auth, pid))["can_undo"] is False  # the check saves nothing
+
+    saved = await client.post(f"/projects/{pid}/editor/text", json=body, headers=auth)
+    assert saved.status_code == 200, saved.text
+    item = saved.json()["items"][1]
+    title = item["texts"][0]
+    assert (title["value"], title["was"]) == ("Insertion sort, step by step", slide["texts"][0]["value"])
+    mine = next(c for c in item["checks"] if c["name"] == "your_text")
+    assert mine["status"] == "pass" and "Title was changed by you" in mine["summary"]
+    assert saved.json()["can_undo"] is True
+
+    for wrong in (
+        {"fields": {"title": "x"}},  # no slide named
+        {"slide": int(slide["key"]), "fields": {"figures.0": "x"}},
+        {"section": "s1", "fields": {"title": "x"}},
+    ):
+        response = await client.post(f"/projects/{pid}/editor/text", json=wrong, headers=auth)
+        assert response.status_code in (400, 422), response.text
+
+
+
+async def test_edit_text_of_a_screen(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    lesson = await finished_project(client, auth, session_factory, settings, mode="lesson")
+    screen = (await view(client, auth, lesson))["items"][0]
+    path, value = screen["texts"][0]["path"], screen["texts"][0]["value"]
+    saved = await client.post(
+        f"/projects/{lesson}/editor/text",
+        json={"section": screen["key"], "fields": {path: value + " again"}},
+        headers=auth,
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["items"][0]["texts"][0]["was"] == value

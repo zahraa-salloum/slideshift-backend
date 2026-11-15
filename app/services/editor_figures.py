@@ -59,6 +59,13 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
     for action in actions:
         if action.get("action") == "figure":
             chosen[str(action["figure"])] = action
+    # AI pictures made by the run itself ("auto") wait until the lecturer chooses a version.
+    auto = {str(a["figure"]) for a in actions if a.get("action") == "figure_image" and a.get("auto")}
+    sorted_as = {
+        str(r.get("figure")): str(r.get("picture") or "")
+        for r in [*(state.get("picture_reads") or []), *(state.get("diagrams") or [])]
+        if r.get("status") == "kept" and r.get("picture") in ("photo", "drawing")
+    }
 
     out: list[FigureOut] = []
     for slide in slides:
@@ -85,12 +92,16 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 versions.append(
                     FigureVersion(key="diagram", label="Diagram", on_page=on_page == "diagram")
                 )
-            for index, made in enumerate(images.get(figure.id, []), start=1):
+            made_images = images.get(figure.id, [])
+            for index, made in enumerate(made_images, start=1):
                 key = f"image:{made['image']}"
-                versions.append(FigureVersion(key=key, label=f"AI {index}", on_page=on_page == key))
+                label = "AI picture" if len(made_images) == 1 else f"AI {index}"
+                versions.append(FigureVersion(key=key, label=label, on_page=on_page == key))
 
             if on_page.startswith("image:"):
                 status = "ai_image"
+            elif figure.id in auto and choice is None and made_images:
+                status = "waiting"
             elif on_page == "diagram":
                 labels = record.get("labels")
                 status = (
@@ -123,7 +134,9 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 FigureOut(
                     id=figure.id,
                     slide=slide.number,
-                    kind=str(record.get("kind") or "picture") if has_diagram else "picture",
+                    kind=str(record.get("kind") or "picture")
+                    if has_diagram
+                    else sorted_as.get(figure.id, "picture"),
                     status=status,
                     versions=versions,
                     can_new_picture=bool(edits.can_have_image(source)),

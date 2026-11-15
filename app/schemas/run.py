@@ -32,6 +32,8 @@ class RunOut(OutModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # AI pictures are made at the end of this run (the processing page shows the step).
+    ai_pictures: bool = False
 
     @field_serializer("cost_usd")
     def _money(self, value: Decimal) -> str:

@@ -212,6 +212,7 @@ async def test_lesson_settings_map_to_the_pipeline(
             "components": ["text", "steps", "quiz"],
             "figure_mode": "rebuild",
             "unverified": "keep_original",
+            "pictures": {"mode": "replace", "kinds": ["photo"], "style": "flat", "approval": False},
         },
     )
     created = (await client.post("/projects", json=body, headers=auth)).json()
@@ -224,6 +225,12 @@ async def test_lesson_settings_map_to_the_pipeline(
     assert knobs["lesson_components"] == ["text", "steps", "quiz"]
     assert knobs["figure_mode"] == "rebuild"
     assert knobs["unverified_diagrams"] == "fallback"
+    # AI pictures, with the image model the admin chose
+    assert knobs["picture_mode"] == "replace"
+    assert knobs["picture_kinds"] == ["photo"]
+    assert knobs["picture_style"] == "flat"
+    assert knobs["picture_approval"] is False
+    assert (knobs["image_provider"], knobs["image_model"]) == ("mock", "mock-image")
 
 
 async def test_wizard_rejects_bad_choices(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
@@ -318,6 +325,14 @@ async def test_estimate(client: httpx.AsyncClient, auth: dict[str, str]) -> None
     assert lesson.json()["calls"] == 4
     assert lesson.json()["extra_figure_calls"] == 5
     assert Decimal(slides.json()["low_usd"]) <= Decimal(slides.json()["high_usd"])
+    assert slides.json()["picture_calls"] == 0
+    pictures = await client.post(
+        "/projects/estimate",
+        json={"mode": "slides", "slide_count": 67, "figure_count": 14, "picture_mode": "replace"},
+        headers=auth,
+    )
+    assert pictures.json()["picture_calls"] == 14
+    assert Decimal(pictures.json()["low_usd"]) >= Decimal(slides.json()["low_usd"])
 
 
 async def test_palettes_and_colour_check(client: httpx.AsyncClient, auth: dict[str, str]) -> None:

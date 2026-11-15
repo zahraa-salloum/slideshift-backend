@@ -1,7 +1,7 @@
 """The editor: a finished run's slides or screens, their checks, edits and changes."""
 
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -18,7 +18,10 @@ class CheckOut(OutModel):
     summary: str
 
 
-FigureStatus = Literal["picture", "verified", "unverified", "checked", "edited", "ai_image"]
+# waiting: AI pictures made by the run wait for the lecturer, and the page still shows the original.
+FigureStatus = Literal[
+    "picture", "verified", "unverified", "checked", "edited", "ai_image", "waiting"
+]
 
 
 class FigureVersion(OutModel):
@@ -41,7 +44,7 @@ class ChartData(OutModel):
 class FigureOut(OutModel):
     id: str
     slide: int
-    kind: str  # "picture", or the rebuilt kind such as bar_chart or flow
+    kind: str  # "picture", "photo" or "drawing", or the rebuilt kind such as bar_chart or flow
     status: FigureStatus
     versions: list[FigureVersion]
     can_new_picture: bool
@@ -56,6 +59,15 @@ class AiTextOut(OutModel):
     text: str
     item_key: str | None
     approved: bool
+
+
+class TextField(OutModel):
+    """One piece of text on a slide or screen that the lecturer can change (Edit text)."""
+
+    path: str  # where it is in the slide or section, such as "items.1.text"
+    label: str  # "Step 2", "Row 3, column 2"
+    value: str
+    was: str | None = None  # the text before the lecturer first changed it
 
 
 class EditorItem(OutModel):
@@ -74,6 +86,8 @@ class EditorItem(OutModel):
     figure_ids: list[str] = Field(default_factory=list)
     unapproved_ai_text: int = 0
     checks: list[CheckOut] = Field(default_factory=list)
+    # Edit text: every text of the slide or screen, in reading order.
+    texts: list[TextField] = Field(default_factory=list)
     # A picture of the new slide exists (Slides mode). Changes when the slide is edited, so
     # the list asks for the new picture; empty when there is none (a failed slide).
     picture: str = ""
@@ -109,6 +123,23 @@ class EditIn(ApiModel):
     section: str | None = Field(default=None, pattern=r"^s\d{1,3}$")
 
 
+class TextIn(ApiModel):
+    """New words for some fields of one slide (Slides) or one screen (Interactive lecture).
+    Only the words change, and the page is built and checked again with no model call."""
+
+    slide: int | None = Field(default=None, ge=1, le=500)
+    section: str | None = Field(default=None, pattern=r"^s\d{1,3}$")
+    fields: dict[str, Annotated[str, Field(max_length=600)]] = Field(min_length=1, max_length=80)
+
+
+class TextFitOut(OutModel):
+    """Would the page still fit with the new words? Nothing is saved."""
+
+    fits: bool
+    shrunk: bool
+    summary: str
+
+
 class PatchIn(ApiModel):
     # What the lecturer asks for. It is sent to the model as a request about this slide only,
     # inside the pipeline's fixed prompt, and the answer is checked like any generated slide.
@@ -131,4 +162,5 @@ class FigureNumbersIn(ApiModel):
 
 
 class FigurePictureIn(ApiModel):
-    prompt: str = Field(min_length=3, max_length=1000)
+    # Empty asks again with the prompt of the figure's last new picture ("Try again").
+    prompt: str = Field(default="", max_length=1000)

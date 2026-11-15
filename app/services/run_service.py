@@ -48,6 +48,7 @@ def to_out(run: Run) -> RunOut:
         created_at=run.created_at,
         started_at=run.started_at,
         finished_at=run.finished_at,
+        ai_pictures=(run.request or {}).get("knobs", {}).get("picture_mode") == "replace",
     )
 
 
