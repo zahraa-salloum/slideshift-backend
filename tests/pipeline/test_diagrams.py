@@ -376,6 +376,28 @@ def test_a_template_slide_with_a_diagram_passes_its_checks(browser, layout, kind
     assert not data["overflow"] and not data["overlaps"] and not data["small"]
 
 
+# ch01 run 83c64b455b2a, slides 11 and 14, downloaded as PDF: the chart rose over the title, its
+# table of numbers ran off the slide and its legend was gone. The diagram's print styles (made for
+# lesson PDFs) also applied to the slide, which now prints its chart as it looks on screen.
+def test_a_template_slide_with_a_chart_prints_as_it_looks(browser):
+    if not browser.available:
+        pytest.skip(browser.reason)
+    sources = {"s1f1": {**PICTURE, "diagram": diagram_render.render(spec_of(SPECS["stacked_bar"]), "s1f1", PICTURE)}}
+    spec = SlideSpec(layout="bullets", title="Security Trends", figures=["s1f1"],
+                     items=[{"text": "CERT reports the security weaknesses in operating systems"}])
+    html = render_slide(spec, THEME, 1, 1, figures=sources)
+    # A page saved before the fix, without the slide print styles, prints the same way.
+    for page in (html, html.replace(diagram_render.SLIDE_PRINT, "")):
+        data, _ = browser.pdf(page, slide=True)
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            assert doc.page_count == 1
+            words = doc[0].get_text("words")
+        title_top = min(w[1] for w in words if w[4] == "Security")
+        assert all(w[1] >= title_top - 1 for w in words)          # nothing drawn over the title
+        assert "2002" not in {w[4] for w in words}                 # the axis skips years, the table does not
+        assert {"LOW", "MEDIUM", "HIGH"} <= {w[4] for w in words}  # the legend prints
+
+
 # The flow from the settings sweep (row 96, ch01 slide 65): a chain of ten boxes, 1409 px tall on a 720 px slide.
 LONG_FLOW = {"kind": "flow", "direction": "right",
              "nodes": [{"id": i, "label": label} for i, label in [

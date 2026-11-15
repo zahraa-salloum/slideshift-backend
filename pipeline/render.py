@@ -11,7 +11,7 @@ import re
 from html import escape
 
 from .config import SLIDE_HEIGHT, SLIDE_WIDTH
-from .diagram_render import page_assets
+from .diagram_render import SLIDE_PRINT, page_assets
 from .figures import figure_html, on_fixed_slides
 from .schemas import Item, SlideSpec, Theme
 
@@ -82,9 +82,10 @@ ol.own>li::before{content:none}
 OWN_NUMBER = re.compile(r"^\s*\d{1,2}[.)]\s")    # an item that starts with its own number, "1. Design"
 
 # A template slide becomes a PDF or PowerPoint page, so a rebuilt diagram on it keeps only what
-# prints: its series names as a legend, with no buttons, sliders or hover values.
+# prints: its series names as a legend, with no buttons, sliders or hover values, and printed as it
+# looks on screen (SLIDE_PRINT).
 STATIC_DIAGRAMS = ("body .dg-tools,body .dg-params input,body .dg-tip,body .dg-tip.on{display:none}"
-                   "body .dg-key{pointer-events:none}")
+                   "body .dg-key{pointer-events:none}" + SLIDE_PRINT)
 
 
 def min_scale(min_font_px: int) -> float:

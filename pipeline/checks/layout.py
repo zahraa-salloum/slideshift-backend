@@ -12,6 +12,7 @@ is being checked.
 from __future__ import annotations
 
 from .. import config
+from ..diagram_render import SLIDE_PRINT
 
 MEASURE_JS = r"""
 ([W, H, MIN_FONT]) => {
@@ -243,7 +244,8 @@ class LayoutChecker:
     def pdf(self, html: str, slide: bool) -> tuple[bytes, dict]:
         """The page printed to PDF as the browser prints it, and what was on it.
 
-        A template slide prints on one 1280 by 720 page. A lesson prints on A4 pages, using its
+        A template slide prints on one 1280 by 720 page, its charts as they look on screen
+        (SLIDE_PRINT, added here too for slides saved before it). A lesson prints on A4 pages, using its
         print styles: every screen and hidden part shown, buttons and sliders hidden, and each
         chart with its table of numbers. Returns (pdf bytes, {"figures": ids shown, "hidden": ids
         placed but not shown in print}). Raises RuntimeError when no browser is available.
@@ -252,6 +254,9 @@ class LayoutChecker:
             raise RuntimeError(self.reason or "No browser is available to print the page")
         self._page.set_viewport_size({"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT})
         self._page.set_content(html, wait_until="load", timeout=15000)
+        if slide:
+            # Slides saved before SLIDE_PRINT was part of every slide print the same way.
+            self._page.add_style_tag(content=SLIDE_PRINT)
         self._page.emulate_media(media="print")
         try:
             seen = self._page.evaluate(PRINT_PROBE)

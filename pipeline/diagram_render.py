@@ -95,6 +95,11 @@ CSS = """
 }
 """
 
+# The print styles above are for lesson PDFs. A template slide prints as it looks on screen: with
+# the table of numbers shown and the legend hidden, the chart rose over the title and ran off the
+# slide in the downloaded PDF (run 83c64b455b2a, slides 11 and 14).
+SLIDE_PRINT = "@media print{body .dg-data,body .dg-data.on{display:none}body .dg-keys{display:flex}}"
+
 CSS = CSS.replace("FLOOR_PX", f"{SLIDES_MIN_HEIGHT_PX}px").replace("EQ_MIN_PX", f"{EQUATION_MIN_PX}px")
 
 SCRIPT = """
