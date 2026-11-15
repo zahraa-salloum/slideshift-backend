@@ -67,6 +67,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
         if r.get("status") == "kept" and r.get("picture") in ("photo", "drawing")
     }
 
+    knobs = state.get("knobs") or {}
+    fixed_page = knobs.get("output_mode") == "template" or knobs.get("lesson_layout") == "slides"
     out: list[FigureOut] = []
     for slide in slides:
         for figure in slide.figures:
@@ -75,8 +77,13 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 continue
             record: dict[str, Any] = source.get("record") or {}
             has_diagram = bool(source.get("diagram"))
+            # figures.on_fixed_slides shows the picture of a diagram too tall for a slide (run
+            # 1643edfd195f, figure s68f1: the editor said "Diagram" while the page had the picture).
+            too_tall = has_diagram and fixed_page and source.get("fits_slide") is False
             choice = chosen.get(figure.id)
-            if choice is None:
+            if too_tall and not (choice and choice["choice"] == "image"):
+                on_page = "original"
+            elif choice is None:
                 on_page = "diagram" if has_diagram else "original"
             elif choice["choice"] == "image":
                 on_page = f"image:{choice.get('image')}"
@@ -142,6 +149,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     can_new_picture=bool(edits.can_have_image(source)),
                     chart=chart,
                     prompt=_prompt(state, figure.id, made_images),
+                    too_tall=too_tall,
                 )
             )
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}

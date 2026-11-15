@@ -11,6 +11,7 @@ One edit at a time per run: a lock stops two edits racing on the same run files.
 """
 
 import asyncio
+import json
 import re
 import uuid
 from collections import defaultdict
@@ -236,6 +237,57 @@ def _lesson_page(state: dict[str, Any]) -> str:
         return ""
 
 
+def _missing_words(state: dict[str, Any], page_text: str, numbers: set[int]) -> dict[int, list[str]]:
+    """Words of each slide in `numbers` that are nowhere on the lecture page, as the lecturer wrote
+    them. Titles are left out: a slide title is replaced by a heading."""
+    from pipeline import config
+    from pipeline.checks.lesson_text import STOPWORDS, stem
+    from pipeline.checks.text_source import tokens
+
+    if not numbers:
+        return {}
+    try:
+        deck = json.loads(
+            (config.DECKS_DIR / str(state.get("deck_id")) / "deck.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return {}
+    shown = {stem(word) for word in tokens(page_text)}
+    missing: dict[int, list[str]] = {}
+    for slide in deck.get("slides") or []:
+        number = int(slide.get("number", 0))
+        if number not in numbers:
+            continue
+        words = [
+            word
+            for element in slide.get("elements") or []
+            if element.get("kind") != "title"
+            for word in tokens(str(element.get("text") or ""))
+            if word not in STOPWORDS and not word.isdigit() and stem(word) not in shown
+        ]
+        missing[number] = list(dict.fromkeys(words))
+    return missing
+
+
+def _changed_check(missing: dict[int, list[str]], recall: dict[str, float]) -> CheckOut:
+    """Why a screen needs review when words of its slides are not on the page."""
+    parts = []
+    for number, words in missing.items():
+        kept = f"{recall.get(str(number), 1.0):.0%} kept"
+        shown = ", ".join(f'"{w}"' for w in words[:8]) + (" …" if len(words) > 8 else "")
+        parts.append(f"slide {number} ({kept}): {shown}" if words else f"slide {number} ({kept})")
+    return CheckOut(
+        name="changed_words",
+        label="Words changed",
+        status="warn",
+        summary=(
+            "The model reworded part of the slide, so some of its words are not on the page: "
+            + "; ".join(parts)
+            + ". Compare the screen with the original, and use Edit text to put them back."
+        ),
+    )
+
+
 def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut], int]:
     """The screens of a lecture, its page checks and how many screens a student moves through."""
     entry = next((e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT), None)
@@ -250,6 +302,15 @@ def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut
     sections = (entry.get("spec") or {}).get("sections", [])
     as_slides = state.get("knobs", {}).get("lesson_layout") == "slides"
     shown, screen_count = lesson_screens(_lesson_page(state)) if as_slides else ({}, 0)
+    changed = {int(n) for n, value in recall.items() if value < 0.999}
+    from pipeline import edits
+
+    # The page text joins a card's title and text without a space ("SecurityPreservation"), so
+    # the words of every section are added one piece at a time.
+    page_text = "\n".join(
+        [str(entry.get("text") or ""), *(t for sec in sections for t in edits.section_texts(sec))]
+    )
+    missing = _missing_words(state, page_text, changed)
     items: list[EditorItem] = []
     for position, section in enumerate(sections, start=1):
         slides = [int(n) for n in section.get("source_slides") or []]
@@ -264,6 +325,9 @@ def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut
         elif any(recall.get(str(n), 1.0) < 0.999 for n in slides):
             state_of = "review"
         screens = shown.get(position) or []
+        own_changes = {n: missing.get(n, []) for n in slides if n in changed}
+        # Run 1643edfd195f: screen 4 needed review with nothing saying why (slide 3 was reworded).
+        item_checks = [_changed_check(own_changes, recall)] if own_changes else []
         items.append(
             EditorItem(
                 key=str(section.get("id", f"s{position}")),
@@ -277,6 +341,7 @@ def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut
                 reason=str(section.get("reason", "")),
                 edited=bool(entry.get("edited")),
                 figures=len(section.get("figures") or []),
+                checks=item_checks,
                 texts=text_fields(
                     section, _was(state, "section", str(section.get("id", f"s{position}")))
                 ),
@@ -684,6 +749,15 @@ class EditorService:
     ) -> EditorOut:
         """Show the original picture, the rebuilt diagram, or one of the new pictures."""
         choice = {"original": "original", "diagram": "generated", "image": "image"}[body.version]
+        if body.version == "diagram":
+            _project, _run, pid = await self._project_run(project_id)
+            state = await anyio.to_thread.run_sync(_get_run, pid)
+            figures, _ = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
+            if any(f.id == figure_id and f.too_tall for f in figures):
+                raise EditRejectedError(
+                    "This diagram is too tall to fit on one screen, so the page shows the "
+                    "original picture."
+                )
         action: dict[str, Any] = {"action": "figure", "figure": figure_id, "choice": choice}
         if body.version == "image":
             if not body.image:

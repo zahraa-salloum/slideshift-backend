@@ -525,7 +525,8 @@ def joinable(sections: list, index: int) -> bool:
 def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: bool,
                   layout: str = "scroll", keep_slides: list[int] | None = None,
                   figures: dict[str, dict] | None = None, slide_titles: dict[int, str] | None = None,
-                  fit: dict[int, float] | None = None, alone: set[int] | None = None) -> str:
+                  fit: dict[int, float] | None = None, alone: set[int] | None = None,
+                  title_screen: bool = True) -> str:
     """Build the page. `covers(text)` says whether a text comes from the slides.
 
     layout       "scroll" is one long page. "slides" shows one screen at a time, moved with
@@ -542,6 +543,8 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                  data-joined with its section index, so the browser can tell where it went.
                  A section with no heading is treated the same way, and on a screen of its own it
                  shows the heading and number of the section it continues.
+    title_screen False leaves out the lecture title: a preview of some sections in the editor shows
+                 only their own screens, as the student sees them (run 1643edfd195f, a table on 2 screens).
     """
     if layout == "slides":                          # a screen can not scroll, see on_fixed_slides
         figures = on_fixed_slides(figures)
@@ -602,6 +605,9 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
             for part in parts[1:]:                  # the rest of a long table or quiz, same number, one screen each
                 screens.append(("", _section_html(part, count, covers, allow_ai, figures, quiz=quiz)))
 
+    if not title_screen and screens and screens[0][1].startswith(hero):
+        rest = screens[0][1][len(hero):]           # a section with no heading may share the title screen
+        screens = ([(screens[0][0], rest)] if rest else []) + screens[1:]
     fit = fit or {}
     body = "".join(f'<div class="screen"{attributes}><div class="inner"'
                    + (f' style="zoom:{fit[index]}"' if index in fit else "") + f'>{inner}</div></div>'

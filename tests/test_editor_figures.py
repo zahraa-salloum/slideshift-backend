@@ -132,6 +132,33 @@ async def test_a_diagram_that_could_not_be_checked_needs_review(
     assert not any(c["name"] == "unverified_diagrams" for i in others for c in i["checks"])
 
 
+async def test_a_diagram_too_tall_for_a_screen_shows_as_the_picture(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Run 1643edfd195f, figure s68f1: as slides, a diagram too tall for a screen is shown as the
+    # original picture, but the Figures tab said the diagram was on the page.
+    from pipeline import diagram_render
+
+    monkeypatch.setattr(diagram_render, "fits_fixed_slide", lambda spec: False)
+    as_slides = {**LESSON, "lesson_ai": {**LESSON["lesson_ai"], "page_style": "slides"}}
+    result = await finished(client, auth, session_factory, settings, **as_slides)
+    chart = next(f for f in result["editor"]["figures"] if f["slide"] == 1)
+    assert chart["too_tall"] is True
+    assert chart["status"] == "picture"
+    assert next(v for v in chart["versions"] if v["on_page"])["key"] == "original"
+    screen = next(i for i in result["editor"]["items"] if chart["id"] in i["figure_ids"])
+    assert not any(c["name"] == "unverified_diagrams" for c in screen["checks"])
+    # The diagram can not be put on the page.
+    url = f"/projects/{result['pid']}/editor/figures/{chart['id']}/choice"
+    refused = await client.post(url, json={"version": "diagram"}, headers=auth)
+    assert refused.status_code == 400, refused.text
+    assert "too tall" in refused.text
+
+
 async def test_choose_the_original_and_back(
     client: httpx.AsyncClient,
     auth: dict[str, str],

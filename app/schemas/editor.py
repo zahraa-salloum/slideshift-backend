@@ -49,6 +49,9 @@ class FigureOut(OutModel):
     versions: list[FigureVersion]
     can_new_picture: bool
     chart: ChartData | None = None
+    # The rebuilt diagram is too tall for a page that can not scroll (a template slide, a lecture
+    # as slides), so the page shows the original picture and the diagram can not be chosen.
+    too_tall: bool = False
     # The prompt a new picture starts from: what the AI pictures step would send now, else the
     # prompt of the figure's last new picture. Empty when none was made.
     prompt: str = ""

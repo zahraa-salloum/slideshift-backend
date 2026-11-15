@@ -143,3 +143,29 @@ def test_ai_text_is_placed_on_its_own_section_not_on_a_table_cell_inside_it() ->
     assert _section_of("64 bits", sections) == "s21"
     assert _section_of("Vulnerabilities Reported in 2024", sections) == "s16"
     assert _section_of("Something on no screen at all", sections) is None
+
+
+def test_a_reworded_slide_says_which_words_are_missing(tmp_path, monkeypatch) -> None:
+    # Run 1643edfd195f: screen 4 needed review with nothing saying why. Slide 3's "the network
+    # performs its critical functions correctly" became "correct critical functions".
+    import json
+
+    from app.services.editor_service import _changed_check, _missing_words
+    from pipeline import config
+
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    (tmp_path / "d1").mkdir()
+    slide = {
+        "number": 3,
+        "elements": [
+            {"kind": "title", "text": "Cybersecurity"},
+            {"kind": "text", "text": "assurance that the network performs its functions correctly"},
+        ],
+    }
+    (tmp_path / "d1" / "deck.json").write_text(json.dumps({"slides": [slide]}), encoding="utf-8")
+    page = "Network Security\nassurance of correct network functions, and it performs well"
+    missing = _missing_words({"deck_id": "d1"}, page, {3})
+    assert missing == {3: ["correctly"]}
+    check = _changed_check(missing, {"3": 0.97})
+    assert check.status == "warn"
+    assert 'slide 3 (97% kept): "correctly"' in check.summary

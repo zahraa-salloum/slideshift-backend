@@ -169,3 +169,22 @@ def test_the_offline_model_makes_a_change_that_passes(tmp_path, monkeypatch):
     run = patches.preview(RUN, {"section": "s1", "prompt": "Callout", "repeat": 1})
     assert run["patch_preview"]["status"] == "pass"
     assert run["patch_preview"]["replacement"][0]["component"] == "callout"
+
+
+def test_a_preview_shows_the_screens_the_student_sees(monkeypatch):
+    # Run 1643edfd195f: a 12 row table is on 2 screens of the lecture, but the editor's preview of it
+    # showed one long page under the lecture title, so "Screen 17-18" looked wrong.
+    from pipeline import knobs as knob_defs
+    from pipeline.schemas import Theme
+
+    theme = Theme(primary="#0B6E85", accent="#4F9EAF", background="#FFFFFF", text="#000000")
+    table = {"component": "table", "heading": "Vulnerabilities", "source_slides": [1], "reason": "Rows.",
+             "headers": ["Product", "Count"], "rows": [[f"Product {n}", str(n)] for n in range(1, 13)]}
+    for layout, screens in (("slides", 2), ("scroll", 1)):
+        knobs = knob_defs.validate({"output_mode": "lesson", "lesson_layout": layout})
+        html = patches._mini_page([table], "Introduction to Cybersecurity", theme, knobs, [], {})
+        assert html.count('<div class="screen"') == screens
+        assert 'class="hero"' not in html               # the title is a screen of its own
+        assert ('id="next"' in html) is (layout == "slides")
+        assert "Product 12" in html
+

@@ -115,10 +115,15 @@ def outside_changed(before: dict, after: dict, targets: list[str], replacement_i
 
 # ----------------------------------------------------------------- previews
 def _mini_page(sections: list[dict], title: str, theme, knobs: dict, slides: list[SlideIR], sources: dict) -> str:
-    """Only these sections as a page, for the preview. The checks run on the whole page, not on this."""
+    """Only these sections as a page, for the preview. The checks run on the whole page, not on this.
+
+    The page has the lecture's own style: as slides, a long table or quiz is on several screens with
+    the Previous and Next buttons, as the student sees it. The lecture title is left out, since it is
+    a screen of its own and not part of these sections."""
     plan = LessonPlan.model_validate({"title": title, "sections": sections})
     covers = Source(lesson.source_texts(slides, knobs["include_notes"]), knobs["text_match"]).covers
-    return render_lesson(plan, theme, covers, knobs["ai_explanations"], layout="scroll", figures=sources)
+    return render_lesson(plan, theme, covers, knobs["ai_explanations"], layout=knobs.get("lesson_layout", "scroll"),
+                         figures=sources, title_screen=False)
 
 
 def _call(run: dict, system: str, user: str, images: list[bytes], context: dict):
