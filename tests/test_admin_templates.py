@@ -1,0 +1,226 @@
+"""Admin templates: drafts, the check, publishing to lecturers, and runs that keep their CSS."""
+
+from typing import Any
+
+import httpx
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.models import Role, User
+from app.services.run_settings import build_knobs
+from tests.conftest import create_course, signup
+
+GOOD = """
+.content>h1{border-bottom:6px solid var(--accent);padding-bottom:8px}
+ul li::before{border-radius:50%}
+"""
+
+
+async def _admin(
+    client: httpx.AsyncClient, factory: async_sessionmaker[AsyncSession]
+) -> dict[str, str]:
+    body = await signup(client, email="admin@example.com")
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    async with factory() as db:
+        await db.execute(
+            update(User).where(User.email == "admin@example.com").values(role=Role.ADMIN)
+        )
+        await db.commit()
+    return headers
+
+
+async def _make(client: httpx.AsyncClient, admin: dict[str, str], **extra: Any) -> dict[str, Any]:
+    body = {"kind": "slides", "key": "ribbon", "name": "Ribbon", "css": GOOD, **extra}
+    made = await client.post("/admin/templates", json=body, headers=admin)
+    assert made.status_code == 201, made.text
+    result: dict[str, Any] = made.json()
+    return result
+
+
+async def test_only_admins_reach_templates(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
+    assert (await client.get("/admin/templates", headers=auth)).status_code == 403
+
+
+async def test_a_checked_template_is_published_to_lecturers(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    admin = await _admin(client, session_factory)
+    made = await _make(client, admin)
+    assert made["published"] is False
+    assert made["check"] is None
+    listed = (await client.get("/templates?kind=slides", headers=auth)).json()
+    assert "ribbon" not in [t["id"] for t in listed]  # a draft is not offered
+
+    refused = await client.post(f"/admin/templates/{made['id']}/publish", headers=admin)
+    assert refused.json()["code"] == "not_checked"
+
+    checked = (await client.post(f"/admin/templates/{made['id']}/check", headers=admin)).json()
+    assert checked["check"]["passed"] is True, checked["check"]["problems"]
+    assert checked["check"]["current"] is True
+    published = await client.post(f"/admin/templates/{made['id']}/publish", headers=admin)
+    assert published.json()["published"] is True
+
+    listed = (await client.get("/templates?kind=slides", headers=auth)).json()
+    assert "ribbon" in [t["id"] for t in listed]
+    course = await create_course(client, auth, defaults={"slides_look": "ribbon"})
+    assert course["defaults"]["slides_look"] == "ribbon"
+
+    # Editing the draft does not change what lecturers get until it is checked and published.
+    await client.patch(
+        f"/admin/templates/{made['id']}", json={"css": GOOD + ".rule{width:40px}"}, headers=admin
+    )
+    again = (await client.get(f"/admin/templates/{made['id']}", headers=admin)).json()
+    assert again["changed_since_publish"] is True
+    assert again["check"]["current"] is False
+    from pipeline import templates
+
+    assert templates.slide_css("ribbon") == GOOD
+
+    await client.post(f"/admin/templates/{made['id']}/unpublish", headers=admin)
+    listed = (await client.get("/templates?kind=slides", headers=auth)).json()
+    assert "ribbon" not in [t["id"] for t in listed]
+
+
+async def test_a_template_that_breaks_the_rules_can_not_be_published(
+    client: httpx.AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    admin = await _admin(client, session_factory)
+    bad = '.callout{visibility:hidden}\n.content>h1{color:white}\nul li::before{content:"Hi"}'
+    made = await _make(client, admin, key="broken", css=bad)
+    checked = (await client.post(f"/admin/templates/{made['id']}/check", headers=admin)).json()
+    problems = " ".join(checked["check"]["problems"])
+    assert checked["check"]["passed"] is False
+    assert "white" in problems
+    assert "Hidden" in problems
+    assert '"Hi"' in problems
+    refused = await client.post(f"/admin/templates/{made['id']}/publish", headers=admin)
+    assert refused.json()["code"] == "check_failed"
+
+
+async def test_ids_of_built_in_templates_are_refused(
+    client: httpx.AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    admin = await _admin(client, session_factory)
+    for key in ("horizon", "classic", "modern"):
+        made = await client.post(
+            "/admin/templates",
+            json={"kind": "slides", "key": key, "name": "X", "css": ""},
+            headers=admin,
+        )
+        assert made.status_code == 409, key
+
+
+async def test_preview_and_the_draft_lecture_page(
+    client: httpx.AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    admin = await _admin(client, session_factory)
+    pages = await client.post(
+        "/admin/templates/preview",
+        json={"kind": "slides", "css": ".rule{width:200px}"},
+        headers=admin,
+    )
+    assert len(pages.json()) == 8
+    assert ".rule{width:200px}" in pages.json()[1]["html"]
+    made = await _make(client, admin, kind="lesson", key="notebook", css=".card{border-radius:4px}")
+    page = await client.get(f"/templates/drafts/{made['id']}/page")
+    assert page.status_code == 200
+    assert page.headers["content-security-policy"].startswith("sandbox allow-scripts")
+    assert ".card{border-radius:4px}" in page.text
+
+
+def test_a_run_keeps_the_css_of_its_template() -> None:
+    from app.schemas.wizard import ProjectCreate
+    from pipeline import templates
+    from tests.test_wizard import wizard_body
+
+    templates.set_custom([templates.Template("ribbon", "slides", "Ribbon", "", GOOD, custom=True)])
+    try:
+        data = ProjectCreate.model_validate(
+            wizard_body(
+                "00000000-0000-0000-0000-000000000001",
+                "00000000-0000-0000-0000-000000000002",
+                look={
+                    "colors": ["#8c1d40", "#d6a461", "#1f1f1f", "#ffffff"],
+                    "slides_look": "ribbon",
+                },
+            )
+        )
+        knobs = build_knobs(data)
+        assert knobs["slide_template"] == "ribbon"
+        assert knobs["slide_template_css"] == GOOD
+    finally:
+        templates.set_custom([])
+
+
+async def test_a_built_in_template_can_be_opened_read_only(
+    client: httpx.AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    admin = await _admin(client, session_factory)
+    listed = (await client.get("/admin/templates", headers=admin)).json()
+    horizon = next(t for t in listed if t["key"] == "horizon")
+    assert horizon["id"] == "builtin-slides-horizon"
+    opened = (await client.get(f"/admin/templates/{horizon['id']}", headers=admin)).json()
+    assert opened["built_in"] is True
+    assert ".strip{display:none}" in opened["css"]
+    missing = await client.get("/admin/templates/builtin-slides-nope", headers=admin)
+    assert missing.status_code == 404
+
+
+async def test_the_model_writes_an_idea_and_the_css_and_nothing_is_saved(
+    client: httpx.AsyncClient, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    admin = await _admin(client, session_factory)
+    made = await client.post("/admin/templates/generate", json={"kind": "slides"}, headers=admin)
+    assert made.status_code == 200, made.text
+    body = made.json()
+    assert body["name"] == "Mock Ribbon"
+    assert body["key"] == "mock-ribbon"
+    assert "diagonal ribbon" in body["idea"]
+    assert "var(--accent)" in body["css"]
+    assert body["check"]["passed"] is True
+    listed = (await client.get("/admin/templates", headers=admin)).json()
+    assert not any(t["key"] == "mock-ribbon" for t in listed)  # a draft to look at, not saved
+
+    own = await client.post(
+        "/admin/templates/generate",
+        json={"kind": "lesson", "idea": "Soft and round", "name": "Pebble"},
+        headers=admin,
+    )
+    assert own.json()["key"] == "pebble"
+    assert own.json()["idea"] == "Soft and round"  # the admin's own idea is used as it is
+
+
+def test_a_generated_template_breaking_a_rule_is_repaired_once(monkeypatch) -> None:
+    from pipeline import template_ai
+
+    replies = iter(
+        [
+            '{"description": "x", "css": ".content>h1{color:white}"}',
+            '{"description": "y", "css": ".content>h1{color:var(--primary)}"}',
+        ]
+    )
+    seen: list[str] = []
+
+    def fake_call(system, user, temperature, provider_id, model, context):  # type: ignore[no-untyped-def]
+        seen.append(user)
+        import json
+
+        return json.loads(next(replies)), {"input_tokens": 10, "output_tokens": 5, "cost": None}
+
+    monkeypatch.setattr(template_ai, "_call", fake_call)
+    made = template_ai.generate(
+        "slides", "mock", "mock", idea="plain", name="Plain", full_check=False
+    )
+    assert made["css"] == ".content>h1{color:var(--primary)}"
+    assert made["calls"] == 2
+    assert '"white"' in seen[1]  # the broken rule was sent back
+
+
+def test_layout_properties_named_content_are_not_added_words() -> None:
+    from pipeline.template_check import lint
+
+    css = ".cols{justify-content:flex-start;align-content:center;place-content:center}"
+    assert lint(css, "slides") == []
+    assert lint('.x::before{content:"Hi"}', "slides")  # the real content property still counts

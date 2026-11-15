@@ -1129,7 +1129,8 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
         return render_lesson(plan, theme, source.covers, knobs["ai_explanations"], layout=knobs["lesson_layout"],
                              keep_slides=[slide.number for slide in slides] if keep else None, figures=figures,
                              slide_titles={slide.number: slide.title for slide in slides}, fit=fit, alone=alone,
-                             template=knobs.get("lesson_template", "classic"))
+                             template=knobs.get("lesson_template", "classic"),
+                             template_css=knobs.get("lesson_template_css") or None)
 
     html = build()
     outcome["html"] = html

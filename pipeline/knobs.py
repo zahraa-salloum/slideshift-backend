@@ -531,6 +531,18 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "slide_template_css", "group": "Template slides", "label": "Slide template CSS",
+        "type": "text", "default": "",
+        "help": "Set by the app, not by hand: the CSS of the slide template at the time the run started, so the run keeps its look if the template changes later. Empty: the CSS of slide_template.",
+        "expect": [["empty", "The look of slide_template."]],
+    },
+    {
+        "key": "lesson_template_css", "group": "Lesson page", "label": "Lesson template CSS",
+        "type": "text", "default": "",
+        "help": "Set by the app, not by hand: the CSS of the lesson template at the time the run started. Empty: the CSS of lesson_template.",
+        "expect": [["empty", "The look of lesson_template."]],
+    },
+    {
         "key": "footer_text", "group": "Template slides", "label": "Footer text",
         "type": "text", "default": "",
         "help": "Template mode only. Written by code on the left of every slide's footer, such as the course and chapter. The slide number stays on the right. Empty: the slide number alone.",

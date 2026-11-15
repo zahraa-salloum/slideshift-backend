@@ -527,7 +527,8 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   layout: str = "scroll", keep_slides: list[int] | None = None,
                   figures: dict[str, dict] | None = None, slide_titles: dict[int, str] | None = None,
                   fit: dict[int, float] | None = None, alone: set[int] | None = None,
-                  title_screen: bool = True, template: str = "classic") -> str:
+                  title_screen: bool = True, template: str = "classic",
+                  template_css: str | None = None) -> str:
     """Build the page. `covers(text)` says whether a text comes from the slides.
 
     layout       "scroll" is one long page. "slides" shows one screen at a time, moved with
@@ -546,6 +547,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                  shows the heading and number of the section it continues.
     template     the lesson template (knob lesson_template, templates.py): a layer of CSS over this
                  stylesheet, so the components and the checks stay the same.
+    template_css that layer itself, when the run kept it (knob lesson_template_css).
     title_screen False leaves out the lecture title: a preview of some sections in the editor shows
                  only their own screens, as the student sees them (run 1643edfd195f, a table on 2 screens).
     """
@@ -623,7 +625,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
         f'<html lang="en"{class_attribute}><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(plan.title or 'Lesson')}</title>"
-        f"<style>:root{{{theme_variables(theme)}}}{CSS}{lesson_css(template)}{diagram_css}</style></head>"
+        f"<style>:root{{{theme_variables(theme)}}}{CSS}{template_css if template_css is not None else lesson_css(template)}{diagram_css}</style></head>"
         f'<body><main class="wrap">{body}</main>{NAV if layout == "slides" else ""}'
         f"<script>{SCRIPT}{diagram_script}</script></body></html>"
     )

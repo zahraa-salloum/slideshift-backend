@@ -55,13 +55,14 @@ def _chart(theme: Theme) -> dict:
             "width": 560, "height": 340}
 
 
-def example_slides(template: str, theme: Theme) -> list[dict]:
-    """Every slide layout with the example content: [{"layout", "label", "html"}]."""
+def example_slides(template: str, theme: Theme, css: str | None = None) -> list[dict]:
+    """Every slide layout with the example content: [{"layout", "label", "html"}]. `css` is a
+    template layer to try (an admin's draft) in place of the template's own."""
     figures = {"ex1": _chart(theme)}
     total = len(SLIDES)
     return [{"layout": layout, "label": label,
              "html": render_slide(SlideSpec.model_validate(spec), theme, number, total, figures=figures,
-                                  footer=COURSE, template=template)}
+                                  footer=COURSE, template=template, template_css=css)}
             for number, (layout, label, spec) in enumerate(SLIDES, start=1)]
 
 
@@ -112,8 +113,9 @@ LESSON = {
 }
 
 
-def example_lesson(template: str, theme: Theme, layout: str = "slides") -> str:
-    """An example lecture with every component, one screen at a time as students see it."""
+def example_lesson(template: str, theme: Theme, layout: str = "slides", css: str | None = None) -> str:
+    """An example lecture with every component, one screen at a time as students see it. `css` is
+    a template layer to try in place of the template's own."""
     plan = LessonPlan.model_validate(LESSON)
     return render_lesson(plan, theme, lambda text: True, False, layout=layout, figures={"ex1": _chart(theme)},
-                         template=template)
+                         template=template, template_css=css)

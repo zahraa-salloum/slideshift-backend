@@ -243,16 +243,18 @@ def theme_variables(theme: Theme) -> str:
 
 def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
-                 footer: str = "", template: str = "classic") -> str:
+                 footer: str = "", template: str = "classic", template_css: str | None = None) -> str:
     """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
     `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
     slide number is always on the right. `template` is the slide template (knob slide_template,
-    templates.py): a layer of CSS over this stylesheet, so its layouts and checks stay the same."""
+    templates.py): a layer of CSS over this stylesheet, so its layouts and checks stay the same.
+    `template_css` is that layer itself, when the run kept it (knob slide_template_css), so a run
+    looks the same even if its template is changed or withdrawn later."""
     font = f"{BASE_FONT_PX * scale:.2f}".rstrip("0").rstrip(".")
     css = CSS % {"w": SLIDE_WIDTH, "h": SLIDE_HEIGHT, "font": font, "foot": max(14, min_font_px),
                  "below": SLIDE_HEIGHT - 14}
     variables = theme_variables(theme)
-    css += slide_css(template)
+    css += template_css if template_css is not None else slide_css(template)
     inner, script = _body(spec, figures or {})
     diagram_css, diagram_script = page_assets(inner)
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")

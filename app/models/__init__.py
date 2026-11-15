@@ -3,6 +3,7 @@
 from app.models.ai_text import AiTextApproval
 from app.models.app_setting import SETTINGS_ROW, AppSettings
 from app.models.course import Course
+from app.models.custom_template import CustomTemplate
 from app.models.deck import Deck
 from app.models.enums import (
     DeckKind,
@@ -22,6 +23,7 @@ __all__ = [
     "AiTextApproval",
     "AppSettings",
     "Course",
+    "CustomTemplate",
     "Deck",
     "DeckKind",
     "PasswordResetToken",

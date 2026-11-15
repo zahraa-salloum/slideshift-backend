@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     admin,
+    admin_templates,
     auth,
     courses,
     decks,
@@ -15,5 +16,18 @@ from app.api.v1 import (
 )
 
 api_router = APIRouter()
-for module in (health, auth, me, courses, decks, looks, projects, editor, search, templates, admin):
+for module in (
+    health,
+    auth,
+    me,
+    courses,
+    decks,
+    looks,
+    projects,
+    editor,
+    search,
+    templates,
+    admin_templates,
+    admin,
+):
     api_router.include_router(module.router)

@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.models import Deck, ProjectMode
 from app.schemas.course import PictureSettings
 from app.schemas.wizard import ProjectCreate
+from pipeline import templates
 
 # Fixed for every product run. The values are the winners of the lab's settings sweep on
 # ch01 with Gemini 3.5 Flash Lite (slideshift-lab data/sweeps/ch01/report.md, 2026-10-29):
@@ -93,6 +94,8 @@ def build_knobs(
             "figure_mode": ai.figure_mode,
             "footer_text": footer_text(data, course_code),
             "slide_template": data.look.slides_look,
+            # Kept with the run: an admin template may change or be withdrawn later.
+            "slide_template_css": templates.slide_css(data.look.slides_look),
         }
     else:
         lesson = data.lesson_ai
@@ -109,6 +112,7 @@ def build_knobs(
             "unverified_diagrams": UNVERIFIED[lesson.unverified],
             "show_original": lesson.show_original_button,
             "lesson_template": data.look.lesson_template,
+            "lesson_template_css": templates.lesson_css(data.look.lesson_template),
         }
     return knobs
 

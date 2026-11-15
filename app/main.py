@@ -30,6 +30,11 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         app.state.mailer = mailer or ConsoleMailer()
+        # The published admin templates, so requests can name them (template_service.refresh).
+        from app.services.template_service import refresh
+
+        async with app.state.session_factory() as db:
+            await refresh(db)
         yield
         await engine.dispose()
 

@@ -29,6 +29,7 @@ class Template:
     name: str
     description: str
     css: str = ""
+    custom: bool = False     # made by an admin (stored in the app's database), not built in
 
 
 # --------------------------------------------------------------------------- slide templates
@@ -140,24 +141,50 @@ LESSON_TEMPLATES: dict[str, Template] = {
 }
 
 
-def _pick(table: dict[str, Template], template_id: str | None) -> Template:
+# Published admin templates, by kind and id. The app fills it from its database (set_custom) when it
+# starts and whenever an admin publishes or withdraws one. The worker never needs it: a run keeps
+# its template's CSS in its own knobs (slide_template_css, lesson_template_css).
+_CUSTOM: dict[str, dict[str, Template]] = {"slides": {}, "lesson": {}}
+
+
+def set_custom(templates: list[Template]) -> None:
+    """Replace the published admin templates. A built in id is never replaced."""
+    fresh: dict[str, dict[str, Template]] = {"slides": {}, "lesson": {}}
+    for template in templates:
+        built_in = SLIDE_TEMPLATES if template.kind == "slides" else LESSON_TEMPLATES
+        if template.kind in fresh and template.id not in built_in:
+            fresh[template.kind][template.id] = template
+    _CUSTOM.update(fresh)
+
+
+def _table(kind: str) -> dict[str, Template]:
+    return {**(SLIDE_TEMPLATES if kind == "slides" else LESSON_TEMPLATES), **_CUSTOM.get(kind, {})}
+
+
+def _pick(kind: str, template_id: str | None) -> Template:
+    table = _table(kind)
     return table.get(template_id or DEFAULT) or table[DEFAULT]
 
 
 def slide_css(template_id: str | None) -> str:
     """The CSS layer of a slide template; "" for classic and for an id that does not exist."""
-    return _pick(SLIDE_TEMPLATES, template_id).css
+    return _pick("slides", template_id).css
 
 
 def lesson_css(template_id: str | None) -> str:
     """The CSS layer of a lesson template; "" for classic and for an id that does not exist."""
-    return _pick(LESSON_TEMPLATES, template_id).css
+    return _pick("lesson", template_id).css
 
 
 def catalog(kind: str) -> list[Template]:
-    """Every template of a kind ("slides" or "lesson"), the default first."""
-    return list((SLIDE_TEMPLATES if kind == "slides" else LESSON_TEMPLATES).values())
+    """Every template of a kind ("slides" or "lesson"): the built in ones, the default first, then
+    the published admin templates."""
+    return list(_table(kind).values())
 
 
 def known(kind: str, template_id: str) -> bool:
+    return template_id in _table(kind)
+
+
+def is_built_in(kind: str, template_id: str) -> bool:
     return template_id in (SLIDE_TEMPLATES if kind == "slides" else LESSON_TEMPLATES)

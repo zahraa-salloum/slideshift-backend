@@ -1,6 +1,7 @@
 """Templates: the list for the Templates pages, the wizard and the course settings, and example
 pages of a template in the colours the lecturer picks, so it can be seen before there is a deck."""
 
+import uuid
 from typing import Annotated
 
 import anyio
@@ -47,8 +48,10 @@ def _out(template: object, used: dict[str, list[str]]) -> TemplateOut:
 async def list_templates(
     user: CurrentUser, db: DbDep, kind: Annotated[TemplateKind, Query()]
 ) -> list[TemplateOut]:
+    from app.services.template_service import refresh
     from pipeline import templates
 
+    await refresh(db)  # an admin may have published or withdrawn one in another process
     used = await _default_in(db, user.id, kind)
     return [_out(template, used) for template in templates.catalog(kind)]
 
@@ -112,5 +115,29 @@ async def lesson_page(
             "Content-Security-Policy": PAGE_CSP,
             "X-Frame-Options": "SAMEORIGIN",
             "Cache-Control": "public, max-age=300",
+        },
+    )
+
+
+@router.get("/drafts/{draft_id}/page", include_in_schema=False)
+async def draft_lesson_page(
+    draft_id: uuid.UUID,
+    db: DbDep,
+    colors: Annotated[list[HexColor] | None, Query(max_length=4)] = None,
+) -> Response:
+    """An admin's saved lesson draft as the example lecture, screen by screen (Try as a student
+    in the template editor). Served like the published example: sandboxed, its own script only.
+    No sign in, as a frame can not send one; the id is random and the content is the example."""
+    from app.api.v1.editor import PAGE_CSP
+    from app.services.template_service import draft_page
+
+    html = await draft_page(db, draft_id, colors)
+    return Response(
+        html,
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Content-Security-Policy": PAGE_CSP,
+            "X-Frame-Options": "SAMEORIGIN",
+            "Cache-Control": "private, no-store",
         },
     )
