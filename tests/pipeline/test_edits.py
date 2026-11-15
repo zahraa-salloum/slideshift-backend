@@ -382,7 +382,7 @@ def test_a_chosen_new_picture_is_marked_as_ai_and_the_check_passes(tmp_path, mon
     image = edits.add(run_id, MOCK_IMAGE)["edits"][0]["image"]
     run = edits.add(run_id, {"action": "figure", "figure": "s2f1", "choice": "image", "image": image, "repeat": 1})
     html = page(run_id)
-    assert '<figcaption class="ai-image" data-role="ui">AI generated image</figcaption>' in html
+    assert '<figcaption class="ai-image" data-role="ui">AI image</figcaption>' in html
     checks = {c["name"]: c for c in run["results"][0]["checks"]}
     assert checks["diagrams"]["status"] == "pass" and not checks["diagrams"]["findings"]
     assert "contains 1 AI generated picture you chose" in checks["diagrams"]["summary"]
@@ -397,7 +397,7 @@ def test_every_new_picture_is_kept_and_any_can_be_chosen_or_undone(tmp_path, mon
     assert first != second
     edits.add(run_id, {"action": "figure", "figure": "s2f1", "choice": "image", "image": first, "repeat": 1})
     edits.add(run_id, {"action": "figure", "figure": "s2f1", "choice": "original", "repeat": 1})
-    assert "AI generated image" not in page(run_id)
+    assert "AI image</figcaption>" not in page(run_id)
     for _ in range(4):
         run = edits.undo(run_id, 1)
     assert page(run_id) == before and run["edits"] == []
@@ -407,7 +407,7 @@ def test_a_rebuilt_flow_can_get_a_new_picture(tmp_path, monkeypatch):
     run_id = finished_run(tmp_path, monkeypatch, figure=FLOW_RECORD)
     image = edits.add(run_id, MOCK_IMAGE)["edits"][0]["image"]
     run = edits.add(run_id, {"action": "figure", "figure": "s2f1", "choice": "image", "image": image, "repeat": 1})
-    assert 'class="fig diagram"' not in page(run_id) and "AI generated image" in page(run_id)
+    assert 'class="fig diagram"' not in page(run_id) and "AI image</figcaption>" in page(run_id)
     assert run["results"][0]["status"] == "pass"
 
 
@@ -434,7 +434,7 @@ def test_a_new_picture_on_a_template_slide_passes_the_text_checks(tmp_path, monk
     image = edits.add(run_id, MOCK_IMAGE)["edits"][0]["image"]
     run = edits.add(run_id, {"action": "figure", "figure": "s2f1", "choice": "image", "image": image, "repeat": 1})
     slide = {r["slide"]: r for r in run["results"]}[2]
-    assert "AI generated image" in page(run_id, 2)
+    assert "AI image</figcaption>" in page(run_id, 2)
     assert slide["status"] == "pass", [c for c in slide["checks"] if c["status"] == "fail"]
 
 

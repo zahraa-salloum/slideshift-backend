@@ -87,7 +87,7 @@ def test_with_approval_the_picture_waits_and_the_slide_keeps_the_original(tmp_pa
     # Approve: the picture goes on the page, labelled as AI generated.
     image = made[0]["image"]
     run = edits.add(run_id, {"action": "figure", "figure": "s2f1", "choice": "image", "image": image, "repeat": 1})
-    assert "AI generated image" in page(run_id, 2) and "ai_pictures" not in checks(run)
+    assert "AI image</figcaption>" in page(run_id, 2) and "ai_pictures" not in checks(run)
     assert editor_figures.figure_state(run)[0][0].status == "ai_image"
 
 
@@ -103,7 +103,7 @@ def test_without_approval_the_picture_goes_on_the_page(tmp_path, monkeypatch):
                           **PICTURES)
     run = make(run_id)
     assert [a["action"] for a in run["edits"]] == ["figure_image", "figure"]
-    assert "AI generated image" in page(run_id, 2)
+    assert "AI image</figcaption>" in page(run_id, 2)
     assert "ai_pictures" not in checks(run)
     assert editor_figures.figure_state(run)[0][0].status == "ai_image"
 

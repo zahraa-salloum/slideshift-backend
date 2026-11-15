@@ -245,7 +245,9 @@ def on_fixed_slides(known: dict[str, dict] | None) -> dict[str, dict]:
             for figure_id, figure in (known or {}).items()}
 
 
-AI_IMAGE_LABEL = "AI generated image"
+# A new picture from an image model says so on the page, as a small tag in its corner (render.py and
+# lesson_render.py style it). Screen readers read it as the figure's caption.
+AI_IMAGE_LABEL = "AI image"
 
 
 def figure_html(ids: list[str], known: dict[str, dict]) -> str:

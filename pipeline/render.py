@@ -70,6 +70,7 @@ ol.own>li::before{content:none}
 .side.many .fig img{max-height:232px}
 .content.below{display:flex;flex-direction:column;height:%(below)dpx;padding-bottom:48px}
 .fig{margin:0}
+.fig:has(>.ai-image){position:relative;width:fit-content;max-width:100%%;margin-left:auto;margin-right:auto}.fig>.ai-image{position:absolute;right:8px;bottom:8px;margin:0;padding:2px 8px;border-radius:999px;background:var(--text);color:var(--background);font-size:12px;font-weight:600;line-height:1.4;opacity:.85}
 .figs{flex:1;min-height:0;display:grid;gap:24px;margin-top:18px}
 .figs .fig{min-height:0;min-width:0;height:100%%;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .figs .fig img{max-height:100%%;min-height:0}

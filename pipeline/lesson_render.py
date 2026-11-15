@@ -60,6 +60,7 @@ button{font:inherit;color:inherit;text-align:left;cursor:pointer}
   font-weight:600;white-space:nowrap}
 
 .fig{margin-top:16px}
+.fig:has(>.ai-image){position:relative;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto}.fig>.ai-image{position:absolute;right:8px;bottom:8px;margin:0;padding:2px 8px;border-radius:999px;background:var(--text);color:var(--background);font-size:12px;font-weight:600;line-height:1.4;opacity:.85}
 .fig img{display:block;width:auto;height:auto;max-width:100%;margin:0 auto;border-radius:12px;border:1px solid var(--line)}
 .slides .fig img{max-height:56vh}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;align-items:center}
