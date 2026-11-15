@@ -149,7 +149,8 @@ document.querySelectorAll('.diagram').forEach(function(f){
     f.querySelectorAll('[data-series="'+k.dataset.series+'"]').forEach(function(s){s.classList.toggle('dg-off',on);});
     restack(f);};});
   f.querySelectorAll('.dg-btn').forEach(function(b){b.onclick=function(){
-    var t=f.querySelector('.'+b.dataset.show);if(t){var on=t.classList.toggle('on');b.setAttribute('aria-expanded',on);}};});
+    var t=f.querySelector('.'+b.dataset.show);if(t){var on=t.classList.toggle('on');b.setAttribute('aria-expanded',on);
+      b.textContent=b.textContent.replace(on?/^Show/:/^Hide/,on?'Hide':'Show');}};});
   var inputs=f.querySelectorAll('.dg-params input');
   if(inputs.length){var update=function(){var p={};inputs.forEach(function(i){p[i.dataset.param]=+i.value;
       var o=i.parentNode.querySelector('output');if(o){o.textContent=i.value;}});

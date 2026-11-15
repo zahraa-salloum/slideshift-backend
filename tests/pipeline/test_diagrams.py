@@ -398,6 +398,25 @@ def test_a_template_slide_with_a_chart_prints_as_it_looks(browser):
         assert {"LOW", "MEDIUM", "HIGH"} <= {w[4] for w in words}  # the legend prints
 
 
+
+def test_the_buttons_say_hide_while_their_part_is_shown(browser):
+    # The lecturer: "Show original" and "Show the numbers" should switch to "Hide ..." while shown.
+    if not browser.available:
+        pytest.skip(browser.reason)
+    diagram = diagram_render.render(spec_of(SPECS["stacked_bar"]), "s1f1", PICTURE)
+    css, script = diagram_render.page_assets(diagram)
+    page = browser._page
+    page.set_content(f"<style>{css}</style>{diagram}<script>{script}</script>", wait_until="load")
+    numbers = page.locator('.dg-btn[data-show="dg-data"]')
+    original = page.locator('.dg-btn[data-show="dg-orig"]')
+    assert (numbers.inner_text(), original.inner_text()) == ("Show the numbers", "Show original")
+    numbers.click()
+    original.click()
+    assert (numbers.inner_text(), original.inner_text()) == ("Hide the numbers", "Hide original")
+    assert numbers.get_attribute("aria-expanded") == "true"
+    original.click()
+    assert original.inner_text() == "Show original" and original.get_attribute("aria-expanded") == "false"
+
 # The flow from the settings sweep (row 96, ch01 slide 65): a chain of ten boxes, 1409 px tall on a 720 px slide.
 LONG_FLOW = {"kind": "flow", "direction": "right",
              "nodes": [{"id": i, "label": label} for i, label in [
