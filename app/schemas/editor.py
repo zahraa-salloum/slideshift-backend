@@ -77,7 +77,10 @@ class EditorItem(OutModel):
     """A slide (Slides mode) or a screen, one section of the page (Interactive lecture)."""
 
     key: str  # slide number, or the section id such as "s3"
-    number: int  # position shown to the lecturer
+    number: int  # position shown to the lecturer; for a lecture as slides, its first screen
+    # Lecture as slides: every screen the section is shown on, as the student counts them.
+    # A long table or quiz takes several; a section without a heading shares the one above.
+    screens: list[int] = Field(default_factory=list)
     title: str
     kind: str  # layout or component
     source_slides: list[int]
@@ -110,6 +113,8 @@ class EditorOut(OutModel):
     mode: ProjectMode
     run_status: str
     items: list[EditorItem]
+    # Slides, or the screens a student moves through (the title screen and split parts included).
+    screen_count: int = 0
     # Interactive lecture: the whole page is checked as one, so its checks are here.
     page_checks: list[CheckOut]
     can_undo: bool

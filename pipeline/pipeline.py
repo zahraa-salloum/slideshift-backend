@@ -830,6 +830,11 @@ def _part_record(number: int, slides: list[SlideIR], best: dict | None, attempts
     }
 
 
+def _cut_off(best: dict | None, attempts: list[dict]) -> bool:
+    """Every call of a part was cut off at the token limit and left no usable plan."""
+    return bool(attempts) and not (best and best.get("spec")) and all(a.get("truncated") for a in attempts)
+
+
 def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR], repeat: int,
                     browser: LayoutChecker, figures: dict[str, dict]) -> None:
     """Lesson mode: plan, render, check and repair the selected slides as one lesson. With Slides per
@@ -844,17 +849,30 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
     attempts: list[dict] = []
     specs: list[dict | None] = []
     records: list[dict] = []
-    for number, part_slides in enumerate(parts, start=1):
+    number = 0
+    while parts:
         if run["id"] in _CANCELLED:
             raise InterruptedError
+        part_slides = parts.pop(0)
+        number += 1
         best, part_attempts, error = _plan_lesson(run, deck, provider, theme, part_slides, repeat, browser,
-                                                  figures, (number, len(parts)))
+                                                  figures, (number, number + len(parts)))
         if error:
             part_attempts = [{**_failed_call(error), "kind": "generate",
                               "note": f"Planning call failed: {error}"}]
         for attempt in part_attempts:
             attempt["part"] = number
         attempts += part_attempts
+        if _cut_off(best, part_attempts) and len(part_slides) > 1:
+            # The reply was cut off at the token limit even after the repair, so the part has no
+            # usable plan and its slides would be missing from the page (run 18f44f9f4c28 lost
+            # slides 1 to 20 this way). Its two halves are planned again in its place.
+            half = (len(part_slides) + 1) // 2
+            parts[:0] = [part_slides[:half], part_slides[half:]]
+            part_attempts[-1]["note"] = (f"Reply cut off at the token limit: slides {part_slides[0].number} "
+                                         f"to {part_slides[-1].number} are planned again in two halves.")
+            records.append({**_part_record(number, part_slides, best, part_attempts, error), "status": "split"})
+            continue
         specs.append(best["spec"] if best else None)
         records.append(_part_record(number, part_slides, best, part_attempts, error))
     with _LOCK:

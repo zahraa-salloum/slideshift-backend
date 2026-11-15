@@ -3,18 +3,42 @@
 import uuid
 from typing import Any, get_args
 
+import anyio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.models import Project, ProjectStatus, Run, RunStatus
 from app.schemas.run import RunOut, RunSlide, SlideState
+from app.services import pipeline_runner
 
 
-def slide_states(run: Run) -> list[RunSlide]:
+def finished_lesson_states(run: Run) -> dict[str, str] | None:
+    """The slide states of a finished lecture, worked out again from its result.
+
+    The worker stores the states when the run ends. Runs that ended before the lecture rule
+    changed stored every slide as failed when the page failed (run 63fe375f6d40), while the
+    editor showed most screens passed, so a finished lecture is read again with today's rule.
+    None for anything else, or when the result can not be read."""
+    knobs = (run.request or {}).get("knobs", {})
+    if run.status is not RunStatus.DONE or knobs.get("output_mode") != "lesson":
+        return None
+    if not run.pipeline_run_id:
+        return None
+    from pipeline import pipeline
+
+    try:
+        state = pipeline.get_run(run.pipeline_run_id)
+        return pipeline_runner.slide_states(state) if state else None
+    except Exception:  # a damaged result keeps the stored states
+        return None
+
+
+def slide_states(run: Run, known: dict[str, str] | None = None) -> list[RunSlide]:
     """Every selected slide with its state, for the grid on the processing page."""
     numbers: list[int] = list(run.request.get("slides", []))
-    known: dict[str, str] = run.progress.get("slides", {})
+    if known is None:
+        known = run.progress.get("slides", {})
     per_call = int(run.request.get("knobs", {}).get("slides_per_call", 5))
     working = 0
     out: list[RunSlide] = []
@@ -29,8 +53,8 @@ def slide_states(run: Run) -> list[RunSlide]:
     return out
 
 
-def to_out(run: Run) -> RunOut:
-    slides = slide_states(run)
+def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
+    slides = slide_states(run, known)
     count = {state: sum(1 for s in slides if s.state == state) for state in get_args(SlideState)}
     return RunOut(
         id=run.id,
@@ -74,7 +98,8 @@ class RunService:
         return run
 
     async def get(self, project_id: uuid.UUID) -> RunOut:
-        return to_out(await self.latest(project_id))
+        run = await self.latest(project_id)
+        return to_out(run, await anyio.to_thread.run_sync(finished_lesson_states, run))
 
     async def cancel(self, project_id: uuid.UUID) -> RunOut:
         run = await self.latest(project_id)

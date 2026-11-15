@@ -141,18 +141,47 @@ def test_a_part_that_skips_a_slide_fails_the_joined_page(tmp_path, monkeypatch):
     assert result["parts"][1]["checks"]["lost_text"] == "fail"
 
 
-def test_a_cut_off_part_is_recorded(tmp_path, monkeypatch):
+def cut_off_run(tmp_path, monkeypatch, replies: list[LLMResult], **overrides) -> tuple[dict, list[str]]:
     monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
     (tmp_path / "r1").mkdir()
-    replies = iter([LLMResult(text=plan(section(1), section(2))),
-                    LLMResult(text=plan(section(3), section(4))[:40], truncated=True)])
-    monkeypatch.setattr(pipeline, "call_llm", lambda *args: next(replies))
-    run = {"id": "r1", "knobs": knobs(lesson_part_size=2, repair_loops=0), "model": "test",
+    sent: list[str] = []
+
+    def fake_call(provider, model, system, user, *rest):
+        sent.append(user)
+        return replies[len(sent) - 1]
+
+    monkeypatch.setattr(pipeline, "call_llm", fake_call)
+    run = {"id": "r1", "knobs": knobs(**overrides), "model": "test",
            "progress": {"done": 0, "total": 1, "message": ""}, "results": []}
     pipeline._process_lesson(run, DECK, {}, THEME, SLIDES, 1, None, {})
+    return run, sent
+
+
+def test_a_cut_off_part_is_planned_again_in_two_halves(tmp_path, monkeypatch):
+    # Run 18f44f9f4c28: the reply for slides 1 to 20 was cut off twice, and the page started at slide 21.
+    replies = [LLMResult(text=plan(section(1), section(2))),
+               LLMResult(text=plan(section(3), section(4))[:40], truncated=True),
+               LLMResult(text=plan(section(3))), LLMResult(text=plan(section(4)))]
+    run, sent = cut_off_run(tmp_path, monkeypatch, replies, lesson_part_size=2, repair_loops=0)
     result = run["results"][0]
-    assert [p["truncated"] for p in result["parts"]] == [False, True]
+    assert [(p["slides"], p["status"], p["truncated"]) for p in result["parts"]] == [
+        ([1, 2], "pass", False), ([3, 4], "split", True), ([3], "pass", False), ([4], "pass", False)]
+    assert [s["source_slides"] for s in result["spec"]["sections"]] == [[1], [2], [3], [4]]
+    assert result["status"] == "pass"
+    assert "part 4 of 4" in sent[3]
+    assert "planned again in two halves" in result["attempts"][1]["note"]
     assert pipeline.summarise({**run, "status": "done"}, {}, 1.0)["truncated_calls"] == 1
+
+
+def test_a_cut_off_slide_on_its_own_is_not_split_again(tmp_path, monkeypatch):
+    replies = [LLMResult(text=plan(section(1), section(2))),
+               LLMResult(text=plan(section(3), section(4))[:40], truncated=True),
+               LLMResult(text=plan(section(3))[:20], truncated=True), LLMResult(text=plan(section(4)))]
+    run, sent = cut_off_run(tmp_path, monkeypatch, replies, lesson_part_size=2, repair_loops=0)
+    result = run["results"][0]
+    assert len(sent) == 4
+    assert [p["status"] for p in result["parts"]] == ["pass", "split", "fail", "pass"]
+    assert result["status"] == "fail"           # slide 3 is missing from the page, and the checks say so
 
 
 # ------------------------------------------------------------- nearby slides

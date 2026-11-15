@@ -37,6 +37,12 @@ FIXED_KNOBS: dict[str, Any] = {
     "lesson_part_split": "count",
 }
 
+# One lecture part plans up to lesson_part_size slides in one reply. The pipeline default of
+# 4096 tokens fits one slide; a 20 slide part with a quiz needs more, and at 4096 the reply was
+# cut off twice and the part's slides were lost (run 18f44f9f4c28, slides 1 to 20). Gemini
+# 3.5 Flash Lite allows 65536, and only the tokens written are paid for.
+LESSON_MAX_TOKENS = 16384
+
 UNVERIFIED = {"keep_original": "fallback", "show_with_warning": "show"}
 
 
@@ -77,6 +83,7 @@ def build_knobs(
         lesson = data.lesson_ai
         knobs |= {
             "output_mode": "lesson",
+            "max_tokens": LESSON_MAX_TOKENS,
             "lesson_structure": lesson.structure,
             "lesson_layout": lesson.page_style,
             "lesson_components": list(lesson.components),

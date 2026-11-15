@@ -12,6 +12,8 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.schemas.editor import FigureOut
+from app.services import editor_figures
 from app.services.pipeline_runner import LabPipeline
 from app.worker import Worker
 from tests.conftest import bearer, create_course, signup
@@ -99,6 +101,35 @@ async def test_figures_list_their_versions(
     # The screens know which figures they show.
     shown = {fid for item in result["editor"]["items"] for fid in item["figure_ids"]}
     assert chart["id"] in shown
+
+
+async def test_a_diagram_that_could_not_be_checked_needs_review(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result = await finished(client, auth, session_factory, settings, **LESSON)
+    pid = result["pid"]
+    chart = next(f for f in result["editor"]["figures"] if f["slide"] == 1)
+    real = editor_figures.figure_state
+
+    def as_unverified(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]]:
+        # The offline model's charts carry their own text, so they always pass the label check.
+        figures, sources = real(state)
+        for figure in figures:
+            if figure.id == chart["id"]:
+                figure.status = "unverified"
+        return figures, sources
+
+    monkeypatch.setattr(editor_figures, "figure_state", as_unverified)
+    editor = (await client.get(f"/projects/{pid}/editor", headers=auth)).json()
+    screen = next(i for i in editor["items"] if chart["id"] in i["figure_ids"])
+    assert screen["state"] == "review"
+    assert any(c["name"] == "unverified_diagrams" for c in screen["checks"])
+    others = [i for i in editor["items"] if chart["id"] not in i["figure_ids"]]
+    assert not any(c["name"] == "unverified_diagrams" for i in others for c in i["checks"])
 
 
 async def test_choose_the_original_and_back(

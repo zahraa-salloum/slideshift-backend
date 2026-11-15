@@ -236,14 +236,35 @@ def _written(checks: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return list(dict.fromkeys(found))
 
 
+# A shorter piece of a section is not enough to place a text there: a table cell such as "1" or
+# "OS" is inside almost any sentence, so run 63fe375f6d40 put a quiz question and the quiz
+# heading on the screen of the 2024 vulnerabilities table.
+MIN_MATCH = 12
+
+
 def _section_of(text: str, sections: list[dict[str, Any]]) -> str | None:
+    """The section that shows an AI written text: the one with exactly that text, else the one
+    with a piece holding it, else the one with the longest piece inside it."""
     from pipeline import edits
 
-    probe = text[:120]
-    for section in sections:
-        if any(probe in piece or piece in text for piece in edits.section_texts(section)):
-            return str(section.get("id"))
-    return None
+    wanted = text.strip()
+    probe = wanted[:120]
+    pieces = [
+        (str(section.get("id")), str(piece).strip())
+        for section in sections
+        for piece in edits.section_texts(section)
+    ]
+    for key, piece in pieces:
+        if piece == wanted:
+            return key
+    if len(probe) >= MIN_MATCH:
+        for key, piece in pieces:
+            if probe in piece:
+                return key
+    inside = [
+        (len(piece), key) for key, piece in pieces if len(piece) >= MIN_MATCH and piece in wanted
+    ]
+    return max(inside)[1] if inside else None
 
 
 def ai_texts(state: dict[str, Any], lesson: bool, approved: set[str]) -> list[AiTextOut]:

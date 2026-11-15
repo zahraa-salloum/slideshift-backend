@@ -11,6 +11,7 @@ One edit at a time per run: a lock stops two edits racing on the same run files.
 """
 
 import asyncio
+import re
 import uuid
 from collections import defaultdict
 from decimal import Decimal
@@ -53,7 +54,7 @@ from app.schemas.editor import (
 )
 from app.services import editor_figures
 from app.services.model_service import ModelService
-from app.services.pipeline_runner import result_state
+from app.services.pipeline_runner import failed_slides, result_state
 from app.services.usage_service import UsageService
 
 _LOCKS: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -87,6 +88,19 @@ def _waiting_check(waiting: int, total: int, noun: str) -> CheckOut:
 
     raw = waiting_check(waiting, total, noun)
     return CheckOut(name=raw["name"], label=raw["label"], status="warn", summary=raw["summary"])
+
+
+def _unverified_check(count: int) -> CheckOut:
+    one = count == 1
+    return CheckOut(
+        name="unverified_diagrams",
+        label="Diagrams to compare",
+        status="warn",
+        summary=(
+            f"{count} rebuilt {'diagram' if one else 'diagrams'} could not be checked against the "
+            f"slide. Compare {'it' if one else 'them'} with the original, then press Looks right."
+        ),
+    )
 
 
 def _deck_titles(deck: Deck | None) -> dict[int, str]:
@@ -194,27 +208,67 @@ def slide_picture(pipeline_run_id: str, slide: int) -> Path:
     return small
 
 
-def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut]]:
+_SCREEN = re.compile(r'<div class="screen"')
+_SECTION_NUMBER = re.compile(r'<section class="sec"[^>]*?\sdata-section="(\d+)"')
+
+
+def lesson_screens(html: str) -> tuple[dict[int, list[int]], int]:
+    """({section number: the screens it is shown on, from 1}, number of screens) of a lecture page.
+
+    The renderer decides the screens: the title has a screen of its own, a section without a
+    heading shares the screen above, and in slides style a long table or quiz takes several
+    (lesson_render.render_lesson). So the screen numbers are read from the page itself."""
+    screens: dict[int, list[int]] = {}
+    parts = _SCREEN.split(html)[1:]
+    for index, part in enumerate(parts, start=1):
+        for number in _SECTION_NUMBER.findall(part):
+            shown = screens.setdefault(int(number), [])
+            if index not in shown:
+                shown.append(index)
+    return screens, len(parts)
+
+
+def _lesson_page(state: dict[str, Any]) -> str:
+    folder = _run_folder(state)
+    try:
+        return (folder / f"s0_r{REPEAT}.html").read_text(encoding="utf-8") if folder else ""
+    except OSError:
+        return ""
+
+
+def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut], int]:
+    """The screens of a lecture, its page checks and how many screens a student moves through."""
     entry = next((e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT), None)
     if entry is None:
-        return [], []
+        return [], [], 0
     entry = _without_waiting(entry)
     checks = entry["checks"]
     page_state = result_state(entry)
     lost: dict[str, Any] = next((c for c in checks if c.get("name") == "lost_text"), {})
     recall: dict[str, float] = lost.get("slide_recall") or {}
+    failed = failed_slides(checks) if entry.get("status") == "fail" else set()
+    sections = (entry.get("spec") or {}).get("sections", [])
+    as_slides = state.get("knobs", {}).get("lesson_layout") == "slides"
+    shown, screen_count = lesson_screens(_lesson_page(state)) if as_slides else ({}, 0)
     items: list[EditorItem] = []
-    for position, section in enumerate((entry.get("spec") or {}).get("sections", []), start=1):
+    for position, section in enumerate(sections, start=1):
         slides = [int(n) for n in section.get("source_slides") or []]
-        # The lesson is checked as one page. A screen needs review when words of its own
-        # slides went missing; a failed page marks every screen.
-        state_of: Any = page_state if page_state == "fail" else "pass"
-        if state_of == "pass" and any(recall.get(str(n), 1.0) < 0.999 for n in slides):
+        # The lesson is checked as one page. When it failed only because text of some slides
+        # went missing, just the screens of those slides fail (run df73a62a5a23 lost two words
+        # of slide 70, and all 72 screens were marked failed). A failure that can not be traced
+        # to a slide still marks every screen. A screen needs review when words of its own
+        # slides went missing.
+        state_of: Any = "pass"
+        if page_state == "fail" and (failed is None or failed.intersection(slides)):
+            state_of = "fail"
+        elif any(recall.get(str(n), 1.0) < 0.999 for n in slides):
             state_of = "review"
+        screens = shown.get(position) or []
         items.append(
             EditorItem(
                 key=str(section.get("id", f"s{position}")),
-                number=position,
+                number=screens[0] if screens else position,
+                screens=screens,
                 title=str(section.get("heading") or section.get("component", "")).strip()
                 or f"Screen {position}",
                 kind=str(section.get("component", "")),
@@ -228,7 +282,7 @@ def lesson_items(state: dict[str, Any]) -> tuple[list[EditorItem], list[CheckOut
                 ),
             )
         )
-    return items, _checks(checks)
+    return items, _checks(checks), screen_count or len(items)
 
 
 # ------------------------------------------------------------ pipeline calls
@@ -386,8 +440,9 @@ class EditorService:
         if project.mode is ProjectMode.SLIDES:
             items = template_items(state, _deck_titles(deck))
             page_checks: list[CheckOut] = []
+            screen_count = len(items)
         else:
-            items, page_checks = lesson_items(state)
+            items, page_checks, screen_count = lesson_items(state)
         edits = [e for e in state.get("edits") or [] if e.get("repeat") == REPEAT]
         patch = state.get("patch_preview")
         patch_out = None
@@ -420,6 +475,7 @@ class EditorService:
             }
         waiting = {f.id for f in figures if f.status == "waiting"}
         made = waiting | {f.id for f in figures if f.status == "ai_image"}
+        unverified = {f.id for f in figures if f.status == "unverified"}
         for item in items:
             item.figure_ids = owned.get(item.key, [])
             item.figures = len(item.figure_ids)
@@ -435,6 +491,13 @@ class EditorService:
                 item.checks.append(_waiting_check(len(own_waiting), total, noun))
                 if item.state == "pass":
                     item.state = "review"
+            # A diagram whose labels and numbers could not be checked waits until the lecturer
+            # compares it and presses Looks right (or edits the numbers), so it is not a pass.
+            own_unverified = unverified.intersection(item.figure_ids)
+            if own_unverified:
+                item.checks.append(_unverified_check(len(own_unverified)))
+                if item.state == "pass":
+                    item.state = "review"
         if project.mode is ProjectMode.LESSON and waiting:
             page_checks.append(_waiting_check(len(waiting), len(made), "page"))
         return EditorOut(
@@ -442,6 +505,7 @@ class EditorService:
             mode=project.mode,
             run_status="done",
             items=items,
+            screen_count=screen_count,
             page_checks=page_checks,
             can_undo=bool(edits),
             edit_count=len(edits),
