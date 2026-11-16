@@ -411,6 +411,12 @@ def rebuild(slides: list[SlideIR], sources: dict[str, dict], provider: dict, mod
         record = {"figure": figure.id, "slide": slide.number, "kind": "", "status": "fallback", "labels": "",
                   "reason": "", "input_tokens": 0, "output_tokens": 0, "latency": 0.0, "cached": False}
         records.append(record)
+        if figure.drawn:
+            # Drawn with shapes in the deck, so it is already sharp, and its icons and subscripts are
+            # lost when it is drawn again: slide 43 of CENG415 ch1 became empty boxes labelled "R_s".
+            # Reading the 27 drawn diagrams also made the run 19% dearer (row 171).
+            record.update(kind="keep", status="kept", reason="drawn with shapes, kept as drawn")
+            continue
         path = deck_dir / figure.file
         if figure.id not in sources or not path.exists():
             record["reason"] = "the picture file is missing"

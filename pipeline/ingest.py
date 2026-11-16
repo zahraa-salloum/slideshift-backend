@@ -216,6 +216,14 @@ def _at_edge(top: float, height: float) -> bool:
     return top < EDGE_BAND * height or top > (1 - EDGE_BAND) * height
 
 
+def _page_number(text: str, top: float, height: float) -> bool:
+    """A text that is only a number, in the bottom band: a page number, even on a few slides only.
+    Slides copied from another deck keep its page number as a typed text box ("27" on slide 30 of
+    CENG415 ch1, 7 of 51 slides), too few to count as a running footer, so it became slide text
+    (row 173). A number that is slide content is never alone at the bottom edge."""
+    return bool(re.fullmatch(r"\d{1,3}", text.strip())) and top > (1 - EDGE_BAND) * height
+
+
 def _pdf_parts(page: pymupdf.Page) -> dict:
     tables = _pdf_tables(page)
     paragraphs = _pdf_paragraphs([row for row in _pdf_rows(page) if not _inside(row, tables)], page.rect.width)
@@ -233,7 +241,8 @@ def _pdf_slides(doc: pymupdf.Document) -> tuple[list[SlideIR], list[str]]:
     for part in parts:
         kept = []
         for paragraph in part["paragraphs"]:
-            if _at_edge(paragraph["top"], part["height"]) and running_key(paragraph["text"]) in running:
+            if (_at_edge(paragraph["top"], part["height"]) and running_key(paragraph["text"]) in running) \
+                    or _page_number(paragraph["text"], paragraph["top"], part["height"]):
                 left_out.append(paragraph["text"])
             else:
                 kept.append(paragraph)
@@ -367,6 +376,9 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
                         left_out.append(_clean(shape.text_frame.text))
                     continue
                 is_title = title_shape is not None and shape.shape_id == title_shape.shape_id
+                if not is_title and shape.top is not None and _page_number(shape.text_frame.text, shape.top, height):
+                    left_out.append(_clean(shape.text_frame.text))
+                    continue
                 paragraphs = []
                 for p in shape.text_frame.paragraphs:
                     line = _clean(p.text.replace("\v", " "))

@@ -357,5 +357,13 @@ def check_layout(data: dict | None, blocked: list[str], reason: str = "") -> dic
     }
 
 
+_FOOTER = ("div.foot-course", "div.pageno")
+
+
 def has_overflow(check: dict) -> bool:
-    return any(finding["kind"] in ("overflow", "clipped") for finding in check.get("findings", []))
+    """Whether the content is too big for the slide, so auto fit should shrink it. Text that runs into
+    the footer is reported as an overlap with it, not as overflow, so auto fit stopped at 90% and the
+    dense slides 21 and 26 of CENG415 ch1 kept their last lines over the course footer (row 172)."""
+    return any(finding["kind"] in ("overflow", "clipped")
+               or (finding["kind"] == "overlap" and any(part in finding["detail"] for part in _FOOTER))
+               for finding in check.get("findings", []))

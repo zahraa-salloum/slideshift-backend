@@ -96,6 +96,74 @@ def test_text_mixed_into_the_shapes_is_not_cut_out(tmp_path):
     assert len(slide.source_texts(False)) == 3
 
 
+# ---------------------------------------------------------------- second run, 017fa3b1d5b2
+def test_two_diagrams_on_a_slide_share_out_whole_text_boxes():
+    """Row 168, slide 46: the right diagram used up the "airplane routing" line of the left one's
+    box, and that whole box stayed slide text beside the picture."""
+    slide = SlideIR(number=46, elements=[
+        _element(46, 1, "ticket (purchase)", "airplane routing"),
+        _element(46, 2, "airplane routing"), _element(46, 3, "airplane routing")])
+    right, left = figures.take_all_labels(slide, [["airplane routing", "airplane routing"],
+                                                  ["ticket (purchase)", "airplane routing"]])
+    assert left == ["ticket (purchase)", "airplane routing"]
+    assert right == ["airplane routing", "airplane routing"]
+    assert slide.elements == []
+
+
+def test_a_label_matched_exactly_is_used_before_part_of_a_longer_one():
+    """Slide 30: the "ISP" line of a "Tier 2 / ISP" box took the "ISP" out of a "Tier 1 ISP" label."""
+    slide = SlideIR(number=30, elements=[_element(30, 1, "Tier 2", "ISP"), _element(30, 2, "Tier 1 ISP")])
+    assert sorted(figures.take_labels(slide, ["Tier 1 ISP", "Tier 2", "ISP"])) == ["ISP", "Tier 1 ISP", "Tier 2"]
+    assert slide.elements == []
+
+
+def test_a_link_in_a_diagram_is_a_short_label():
+    """Row 169, slide 11: "Get http://www.awl.com/kurose-ross" counted as 7 words, so it was not a label,
+    and the bottom of the diagram ("<file>") was cut off."""
+    text = "Get http://www.awl.com/kurose-ross"
+    assert figures._is_label(text, [text], set())
+    assert not figures._is_label(" machines rather than humans", [" machines rather than humans"], set())
+
+
+def test_a_drawn_diagram_is_saved_at_its_own_size(tmp_path):
+    """Row 170, slide 10: every drawn crop was saved 1200 px wide, so a small legend was shown as big
+    as the main diagram and pushed it off the slide."""
+    slide = _diagram_slide(tmp_path / "deck.pdf")
+    figures.extract(tmp_path / "deck.pdf", [slide], tmp_path)
+    figure = slide.figures[0]
+    width_pt = figure.box[2] - figure.box[0]
+    assert abs(figure.width - width_pt * figures.DRAWN_PX_PER_PT) <= 2
+
+
+def test_a_drawn_diagram_is_kept_as_drawn_without_a_model_call(tmp_path):
+    """Row 171, slide 43: drawn again, a sharp drawn diagram became empty boxes labelled "R_s"."""
+    from pipeline import diagrams
+    from pipeline.schemas import Figure
+
+    (tmp_path / "s43f1.png").write_bytes(b"png")
+    slide = SlideIR(number=43, figures=[Figure(id="s43f1", file="s43f1.png", width=10, height=10, drawn=True)])
+
+    def call(*args):
+        raise AssertionError("a drawn diagram must not be sent to the model")
+
+    records = diagrams.rebuild([slide], {"s43f1": {"src": "x"}}, {"id": "gemini", "type": "openai"}, "m",
+                               {"diagram_kinds": ["flow"]}, tmp_path, call)
+    assert [(r["figure"], r["status"], r["kind"]) for r in records] == [("s43f1", "kept", "keep")]
+    assert "picture" not in records[0]                     # so it is never replaced by an AI picture
+
+
+def test_text_running_into_the_footer_makes_auto_fit_shrink_it():
+    """Row 172, slides 21 and 26: the last lines covered the course footer, which the layout check
+    reports as an overlap, and auto fit only shrank text for overflow."""
+    from pipeline.checks import has_overflow
+    footer = {"findings": [{"kind": "overlap",
+                            "detail": 'li "802.11a 54 Mbps"  overlaps  div.foot-course "CENG415 · Chapter 1"'}]}
+    number = {"findings": [{"kind": "overlap", "detail": 'li.plain "?"  overlaps  div.pageno "21 / 51"'}]}
+    inside = {"findings": [{"kind": "overlap", "detail": 'li "a"  overlaps  figure.fig'}]}
+    assert has_overflow(footer) and has_overflow(number)
+    assert not has_overflow(inside)
+
+
 # ---------------------------------------------------------------- row 166
 def test_a_diagram_that_could_not_be_cut_out_is_a_warning_not_a_pass():
     lost = SlideIR(number=17, elements=[_element(17, 1, "FDM", "TDM")], loose_shapes=80)

@@ -44,8 +44,9 @@ DRAWN_MIN_SHAPES = 4      # fewer drawn pieces than this is a box or an arrow, n
 DRAWN_MAX_AREA = 0.6      # a "diagram" covering more of the page has the slide's text mixed in
 LABEL_LINE_WORDS = 5      # a label has short lines ...
 LABEL_WORDS = 12          # ... and few words, unlike a paragraph or a bullet
-DRAWN_FIGURE_PX = 1200    # drawn diagrams are saved this wide
+DRAWN_PX_PER_PT = 2.5     # drawn diagrams are saved this many pixels per point of the slide
 LOOSE_SHAPES_WARN = 12    # this many shapes outside every figure is a diagram that was not cut out
+_LINK = re.compile(r"\S+://\S+|www\.\S+")
 _BULLET_MARKS = set("•◦▪▫■□●○❖➢►➤–—*·")
 
 _SHOWN = re.compile(r'data-figure="([^"]+)"')
@@ -231,12 +232,13 @@ def _is_label(text: str, lines: list[str], title_words: set[str]) -> bool:
     character (U+F076, U+F0A7)."""
     if text[0] in _BULLET_MARKS or any(0xE000 <= ord(char) <= 0xF8FF or char in "•▪❖➢►" for char in text):
         return False
-    if "://" in text or "www." in text:     # a link line, often underlined with drawn lines
-        return False
     words = _words(text)
     if not words or (title_words and set(words) >= title_words):
         return False
-    return len(words) <= LABEL_WORDS and all(len(_words(line)) <= LABEL_LINE_WORDS for line in lines)
+    # A link counts as one word: "Get http://www.awl.com/kurose-ross" is a two word label (slide 11).
+    lines = [_LINK.sub("link", line) for line in lines]
+    return len(_words(_LINK.sub("link", text))) <= LABEL_WORDS and all(len(_words(line)) <= LABEL_LINE_WORDS
+                                                                       for line in lines)
 
 
 def label_box(element: SlideElement) -> bool:
@@ -325,13 +327,14 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
     labels = [(rect, text) for (rect, text, _), label in zip(blocks, is_label) if label]
     others = [rect for (rect, _, _), label in zip(blocks, is_label)
               if not label and rect.width * rect.height < 0.9 * page_area]
-    groups = [[rect, count] for rect, count in _group(_shape_rects(page, repeated, pages), DRAWN_GAP)
-              if count >= DRAWN_MIN_SHAPES]
+    # Small groups (one arrow, a lone line) are kept until the labels have joined: "Get http://..."
+    # and the time arrow link the parts of the diagram on slide 11 (row 169). The size rule is applied
+    # to the joined diagram. A label joins every group it touches, so it can link two of them.
+    groups = [[rect, count] for rect, count in _group(_shape_rects(page, repeated, pages), DRAWN_GAP)]
     for rect, _ in labels:
         for group in groups:
             if (pymupdf.Rect(group[0]) + (-DRAWN_GAP, -DRAWN_GAP, DRAWN_GAP, DRAWN_GAP)).intersects(rect):
                 group[0] = group[0] | rect
-                break
     joined = _group([group[0] for group in groups], 0)
     counts = [sum(count for rect, count in groups if _is_inside(rect, area)) for area, _ in joined]
     found = []
@@ -352,7 +355,13 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
 
 def _use_up(labels: list[list[str | None]], letters: str) -> bool:
     """Find `letters` as whole words next to each other in one of the labels and mark those words
-    used. "rsbitssec" is found in ["r", "s", "bits", "sec"]; "a" is not found in ["packet", ...]."""
+    used. "rsbitssec" is found in ["r", "s", "bits", "sec"]; "a" is not found in ["packet", ...].
+    A label that is exactly these letters is used first, so the "ISP" line of a "Tier 2 / ISP" box
+    does not take the "ISP" out of a "Tier 1 ISP" label (slide 30)."""
+    for words in labels:
+        if None not in words and "".join(words) == letters:     # type: ignore[arg-type]
+            words[:] = [None] * len(words)
+            return True
     for words in labels:
         for start in range(len(words)):
             joined = ""
@@ -370,55 +379,44 @@ def _use_up(labels: list[list[str | None]], letters: str) -> bool:
 
 
 def take_labels(slide: SlideIR, labels: list[str]) -> list[str]:
-    """Move the slide texts that are labels of a drawn diagram out of the slide's text. Returns them.
+    """take_all_labels() for a slide with one drawn diagram."""
+    return take_all_labels(slide, [labels])[0]
 
-    A paragraph that is not a bullet goes when its letters are part of one label of the diagram.
-    Letters, not words, because the PDF writes "Rs bits/sec" as "R s bits/sec". PowerPoint keeps
-    "Large Content / Distributor / (e.g., Google)" as one text box, which the PDF may split into
-    lines or join, so each paragraph is matched on its own. Each label is used up as it matches,
-    longest paragraph first, so the same words elsewhere on the slide ("ticket" beside the diagram
-    of slide 46) stay slide text."""
-    remaining: list[list[str | None]] = [list(_words(label)) for label in labels]
-    candidates = sorted(((len(paragraph.text), index, number)
-                         for index, element in enumerate(slide.elements) if label_box(element)
-                         for number, paragraph in enumerate(element.paragraphs or [None])), reverse=True)
-    gone: set[tuple[int, int]] = set()
-    taken: list[str] = []
-    for _, index, number in candidates:
+
+def take_all_labels(slide: SlideIR, diagrams: list[list[str]]) -> list[list[str]]:
+    """Move the slide texts that are labels of the slide's drawn diagrams out of the slide's text.
+    `diagrams` holds the label texts the PDF shows inside each diagram. Returns, per diagram, the
+    slide texts it took.
+
+    A text box that is not a bullet goes into a diagram when every paragraph of it is found in that
+    diagram's labels, by letters, not words, because the PDF writes "Rs bits/sec" as "R s bits/sec".
+    A box goes whole or not at all ("Tier-1 ISPs &" is the first line of a caption whose rest is not
+    in the diagram, slide 29), and each label is used once, so the same words elsewhere on the slide
+    ("ticket" beside the diagram of slide 46) stay slide text. All the diagrams of a slide share out
+    the boxes together, biggest box first: one at a time, the right diagram of slide 46 used up the
+    "airplane routing" line of the left one's box, and that whole box stayed slide text (row 168)."""
+    remaining: list[list[list[str | None]]] = [[list(_words(label)) for label in labels] for labels in diagrams]
+    boxes = sorted(((len(_words(element.text)), index) for index, element in enumerate(slide.elements)
+                    if label_box(element)), reverse=True)
+    taken: list[list[str]] = [[] for _ in diagrams]
+    gone: set[int] = set()
+    for _, index in boxes:
         element = slide.elements[index]
-        text = element.paragraphs[number].text if element.paragraphs else element.text
-        letters = "".join(_words(text))
-        if not letters:
+        texts = [paragraph.text for paragraph in element.paragraphs] if element.paragraphs else [element.text]
+        letters = sorted(("".join(_words(text)) for text in texts), key=len, reverse=True)
+        if not all(letters):
             continue
-        if _use_up(remaining, letters):
-            gone.add((index, number))
-            taken.append(text)
-    # A text box goes whole or not at all: "Tier-1 ISPs &" is a label only if the rest of its box is too.
-    for index, element in enumerate(slide.elements):
-        numbers = range(len(element.paragraphs or [None]))
-        if any((index, number) in gone for number in numbers) and not all((index, number) in gone for number in numbers):
-            for number in numbers:
-                if (index, number) in gone:
-                    gone.discard((index, number))
-                    paragraph_text = element.paragraphs[number].text if element.paragraphs else element.text
-                    taken.remove(paragraph_text)
-    if not gone:
-        return []
-    kept_elements = []
-    for index, element in enumerate(slide.elements):
-        if element.paragraphs:
-            kept = [paragraph for number, paragraph in enumerate(element.paragraphs) if (index, number) not in gone]
-            if not kept:
-                continue
-            if len(kept) != len(element.paragraphs):
-                element = element.model_copy(update={"paragraphs": kept,
-                                                     "text": "\n".join(paragraph.text for paragraph in kept)})
-        elif (index, 0) in gone:
-            continue
-        kept_elements.append(element)
-    for position, element in enumerate(kept_elements, start=1):
-        element.id = f"s{slide.number}e{position}"
-    slide.elements = kept_elements
+        for at, labels in enumerate(remaining):
+            trial = [list(words) for words in labels]
+            if all(_use_up(trial, part) for part in letters):
+                remaining[at] = trial
+                taken[at] += texts
+                gone.add(index)
+                break
+    if gone:
+        slide.elements = [element for index, element in enumerate(slide.elements) if index not in gone]
+        for position, element in enumerate(slide.elements, start=1):
+            element.id = f"s{slide.number}e{position}"
     return taken
 
 
@@ -448,14 +446,18 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
                 for picture, _ in areas:
                     if picture.intersects(rect):
                         rect = rect | picture
-                found.append((rect, DRAWN_FIGURE_PX, labels))
-            found += [(picture, width, None) for picture, width in areas
+                # Saved at a size that follows its size on the slide: a small legend saved as wide as
+                # the main diagram was shown as big as it, and pushed it off the slide (row 170).
+                found.append((rect, min(MAX_WIDTH_PX, round(rect.width * DRAWN_PX_PER_PT)), labels))
+            found += [(picture, max(width, 600), None) for picture, width in areas
                       if not any(picture.intersects(rect) for rect, _, labels in found if labels is not None)]
             slide.loose_shapes = loose_shapes(page, [rect for rect, _, _ in found])
             slide.figures = []
-            for index, (rect, pixel_width, labels) in enumerate(reading_order(found), start=1):
+            ordered = reading_order(found)
+            taken = take_all_labels(slide, [labels for _, _, labels in ordered if labels is not None])
+            for index, (rect, pixel_width, labels) in enumerate(ordered, start=1):
                 # One pixel under the target, because the crop is rounded outwards to whole pixels.
-                zoom = (min(MAX_WIDTH_PX, max(pixel_width, 600)) - 1) / rect.width
+                zoom = (min(MAX_WIDTH_PX, pixel_width) - 1) / rect.width
                 pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=rect, alpha=False)
                 figure_id = f"s{slide.number}f{index}"
                 name = f"figure_{figure_id}.png"
@@ -464,7 +466,7 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
                                 box=[round(value, 2) for value in rect])
                 if labels is not None:
                     figure.drawn = True
-                    figure.labels = take_labels(slide, labels)
+                    figure.labels = taken.pop(0)
                 slide.figures.append(figure)
 
 

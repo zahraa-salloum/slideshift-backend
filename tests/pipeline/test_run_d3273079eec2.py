@@ -59,10 +59,12 @@ def test_a_slide_with_no_title_does_not_get_the_lecturer_as_title(tmp_path):
 
 
 def test_a_short_deck_keeps_everything(tmp_path):
-    # Two slides are too few to tell a header from content.
+    # Two slides are too few to tell a header from content. Only a page number alone at the bottom
+    # edge is left out, on any number of slides (row 173).
     deck_pdf(tmp_path / "d.pdf", 2, {1: "Design entry"})
     slides, left_out = read(tmp_path / "d.pdf")
-    assert left_out == [] and any(LECTURER in e.text for e in slides[1].elements)
+    assert all(text.isdigit() for text in left_out)
+    assert any(LECTURER in e.text for e in slides[1].elements)
 
 
 def test_text_repeated_in_the_middle_of_the_slides_is_content(tmp_path):
