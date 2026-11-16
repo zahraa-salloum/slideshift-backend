@@ -154,4 +154,8 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 
 ## Next
 
-Templates (once the lab has them), editing and removing AI written text (a pipeline action, built here), a real mailer for production, and the first real Gemini runs. Edits and prompt changes run inside the API process today; moving prompt changes to the worker would keep long model calls off the API. Slide looks other than Classic and the font choice are stored with the project, but the pipeline's renderers do not use them yet.
+* **Font:** the font choice is stored with the project, but the renderers do not apply it yet (FAILURE_MATRIX row 156). Templates are built (`pipeline/templates.py`, admin custom templates).
+* **Mailer:** development prints mail to the console (`app/services/mailer.py`). Production needs a real SMTP or API mailer.
+* **Prompt changes in the worker:** edits and prompt changes run inside the API process. Moving prompt changes to the worker would keep long model calls off the API.
+* **Removing AI text:** lecturers can edit text (`pipeline/text_edits.py`) and approve or revoke AI text, but there is no action that removes an AI text outright.
+* **Real runs:** Gemini text and image runs have been made in the product (FAILURE_MATRIX rows 140 to 163). New failures found in them get a row and a test first.
