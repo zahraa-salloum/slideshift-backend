@@ -7,6 +7,8 @@ the words, because failures were counted equally.
 Row 166: slides whose drawn diagram was lost passed the figures check.
 Row 167: the scanned slide failed "No added text" though there was no text to compare with.
 """
+import re
+
 import pymupdf
 
 from pipeline import figures, pipeline
@@ -162,6 +164,177 @@ def test_text_running_into_the_footer_makes_auto_fit_shrink_it():
     inside = {"findings": [{"kind": "overlap", "detail": 'li "a"  overlaps  figure.fig'}]}
     assert has_overflow(footer) and has_overflow(number)
     assert not has_overflow(inside)
+
+
+# ---------------------------------------------------------------- third run, a90036b6489b
+def test_a_line_under_two_columns_is_shown():
+    """Row 174, slides 35 and 36: two_column had no place for "dnodal = dproc + dqueue + dtrans + dprop",
+    so the model dropped it in every run (and a reply that kept it was refused as a hidden field)."""
+    from pipeline.render import render_slide
+    from pipeline.schemas import SlideSpec, Theme
+
+    spec = SlideSpec.model_validate({"layout": "two_column", "title": "Four sources of packet delay",
+                                     "left": {"heading": "dproc", "items": ["check bit errors"]},
+                                     "right": {"heading": "dqueue", "items": ["time waiting"]},
+                                     "text": "dnodal = dproc + dqueue + dtrans + dprop"})
+    assert spec.problems(["two_column"]) == []
+    html = render_slide(spec, Theme(), 35, 51)
+    assert '<p class="caption under">dnodal = dproc + dqueue + dtrans + dprop</p>' in html
+
+
+def test_figures_beside_the_text_share_the_column_by_size():
+    """Row 175, slide 10: each figure beside the text was capped at 232 px, so a legend, a second legend
+    and the network diagram ran off the slide, and the diagram was as small as the legends."""
+    from pipeline import render
+
+    figures = {"s10f1": {"width": 267, "height": 362}, "s10f2": {"width": 262, "height": 187},
+               "s10f3": {"width": 652, "height": 882}}
+    style = render._side_heights(["s10f1", "s10f2", "s10f3"], figures)
+    heights = {fid: int(h) for fid, h in re.findall(r'data-figure="(s10f\d)"\] img\{max-height:(\d+)px', style)}
+    assert sum(heights.values()) + 2 * render.SIDE_GAP <= render.SIDE_ROOM
+    assert heights["s10f3"] > heights["s10f1"] > heights["s10f2"]
+    assert render._side_heights(["s10f1"], figures) == ""                  # one figure keeps the usual size
+
+
+def test_a_plain_heading_over_three_levels_keeps_them():
+    """Row 176, slide 30: a plain line, bullets under it and sub-bullets under those. Folded to two
+    levels, the bullets became sub-points and a reply that kept the three levels failed."""
+    from pipeline.schemas import outline_of
+
+    def element(*rows):
+        return {"kind": "text", "paragraphs": [{"text": t, "level": lv, "bullet": b} for t, lv, b in rows]}
+
+    three = element(("tier-2 ISPs", 0, False), ("connect to tier-1", 1, True), ("many customers", 2, True),
+                    ("tier 2 pays", 2, True), ("peer directly", 1, True))
+    assert [row["sub"] for row in outline_of([three])] == [False, False, True, True, False]
+    two = element(("Design flow:", 0, False), ("(1) Design entry", 1, False), ("(2) Synthesis", 1, False))
+    assert [row["sub"] for row in outline_of([two])] == [False, True, True]     # unchanged
+
+
+def test_the_scanned_page_itself_is_an_optional_figure(tmp_path):
+    """Row 177, slide 23: a slide with no text is read by the AI from its picture. The picture of the
+    whole page is a figure too, and showing it repeated the text; the figures check required it."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=720, height=540)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 640, 420), False)
+    pixmap.set_rect(pixmap.irect, (240, 240, 240))
+    pixmap.set_rect(pymupdf.IRect(40, 40, 300, 200), (20, 60, 160))
+    page.insert_image(pymupdf.Rect(40, 100, 680, 520), stream=pixmap.tobytes("png"))
+    doc.save(tmp_path / "scan.pdf")
+    slide = SlideIR(number=23, elements=[])
+    figures.extract(tmp_path / "scan.pdf", [slide], tmp_path)
+    assert [figure.scan for figure in slide.figures] == [True]
+    assert "s23f1 is the scanned slide itself" in figures.prompt_line(slide)
+    check = figures.check_figures([], [slide], html="<p>the text the AI read</p>")
+    assert check["status"] == "pass"
+
+
+# ---------------------------------------------------------------- fourth run, 4e1806fd72b6
+def test_superscripts_keep_their_meaning(tmp_path):
+    """Row 178, slides 20 and 36: "K = 10³" was read as "K = 103" and "2x10⁸" as "2x108"."""
+    from pptx import Presentation
+
+    from pipeline import ingest
+
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[5])
+    frame = slide.shapes.add_textbox(0, 0, 4000000, 2000000).text_frame
+
+    def write(paragraph, *pieces):
+        for text, baseline in pieces:
+            run = paragraph.add_run()
+            run.text = text
+            if baseline:
+                run._r.get_or_add_rPr().set("baseline", baseline)
+
+    write(frame.paragraphs[0], ("K = 10", None), ("3", "30000"), (" = 1000", None))
+    write(frame.add_paragraph(), ("H", None), ("2", "-25000"), ("O and R", None), ("s", "-25000"))
+    write(frame.add_paragraph(), ("the 5", None), ("th", "30000"), (" run", None))
+    deck.save(tmp_path / "deck.pptx")
+    slides, _ = ingest._pptx_slides(tmp_path / "deck.pptx")
+    assert slides[0].source_texts(False)[-3:] == ["K = 10³ = 1000", "H₂O and Rs", "the 5th run"]
+    from pipeline.checks.text_source import tokens
+    assert tokens("10³") == tokens("103")                  # the checks still match either way of writing
+
+
+def test_a_diagram_that_fills_the_slide_is_cut_without_its_title(tmp_path):
+    """Row 179, slide 48: the whole slide is one diagram. Refused for its size, its 57 labels were
+    written as a list."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=720, height=540)
+    page.insert_text((60, 50), "Encapsulation", fontsize=30)
+    for x in range(40, 680, 80):
+        for y in range(80, 520, 70):
+            page.draw_rect(pymupdf.Rect(x, y, x + 70, y + 60), color=(0, 0, 0))
+    for x, y, text in ((50, 105, "source"), (290, 245, "router"), (530, 455, "destination")):
+        page.insert_text((x, y), text, fontsize=10)
+    doc.save(tmp_path / "full.pdf")
+    slide = SlideIR(number=48, title="Encapsulation", elements=[
+        _element(48, 1, "Encapsulation", kind="title"), _element(48, 2, "source"),
+        _element(48, 3, "router"), _element(48, 4, "destination")])
+    figures.extract(tmp_path / "full.pdf", [slide], tmp_path)
+    assert len(slide.figures) == 1 and slide.figures[0].drawn
+    assert slide.figures[0].box[1] > 50                                # starts under the title
+    assert slide.source_texts(False) == ["Encapsulation"]
+
+
+def test_text_beside_a_diagram_is_cleared_from_its_crop(tmp_path):
+    """Row 180, slides 15 and 34: the end of a bullet ("rn):", "kets queue, wait for turn") and the page
+    number showed inside the cropped diagram."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=720, height=540)
+    for x, y in ((380, 150), (540, 150), (460, 300), (540, 440)):
+        page.draw_rect(pymupdf.Rect(x, y, x + 90, y + 50), color=(0, 0, 0), fill=(0.2, 0.6, 0.9))
+    page.draw_line(pymupdf.Point(470, 175), pymupdf.Point(540, 175))
+    page.draw_line(pymupdf.Point(425, 200), pymupdf.Point(505, 300))
+    page.draw_line(pymupdf.Point(505, 350), pymupdf.Point(585, 440))
+    page.insert_text((392, 180), "router", fontsize=14)
+    page.insert_text((150, 270), "• a long bullet running into the diagram", fontsize=16)
+    page.insert_text((600, 485), "7", fontsize=12)                        # the page number, in the corner
+    doc.save(tmp_path / "stray.pdf")
+    with pymupdf.open(tmp_path / "stray.pdf") as made:
+        areas = figures.drawn_areas(made[0], figures.repeated_drawings(made), 1, "",
+                                    [_element(1, 1, "router")])
+    (area, labels, strays), = areas
+    assert labels == ["router"]
+    assert len(strays) == 2                                             # the bullet line and the page number
+    assert strays[0].x0 < area.x0 and strays[1].y0 > 470                # not the label
+    slide = SlideIR(number=1, elements=[_element(1, 1, "router"),
+                                        _element(1, 2, "a long bullet running into the diagram", bullet=True)])
+    figures.extract(tmp_path / "stray.pdf", [slide], tmp_path)
+    with pymupdf.open(tmp_path / "stray.pdf") as original:
+        assert "bullet" in original[0].get_text()                       # the file itself is unchanged
+
+
+def test_text_under_pictures_and_filled_shapes_is_hidden():
+    """Row 181, slide 21: a text box under three cloud shapes (none covers it alone) never shows."""
+    from pipeline.ingest import _under_pictures
+
+    stack = [("s21e4", (414, 179, 696, 342)), ("cover", (384, 132, 551, 285)),
+             ("cover", (546, 146, 707, 307)), ("cover", (411, 272, 677, 486))]
+    assert _under_pictures(stack) == {"s21e4"}
+    beneath = [("cover", (384, 132, 707, 486)), ("s21e4", (414, 179, 696, 342))]     # the text is on top
+    assert _under_pictures(beneath) == set()
+    partly = [("s21e4", (414, 179, 696, 342)), ("cover", (384, 132, 551, 285))]
+    assert _under_pictures(partly) == set()
+
+
+def test_the_cover_pictures_are_optional(tmp_path):
+    """Row 182, slide 1: the logo and the title drawn as pictures had to be shown, so the cover became a
+    figure slide with cut pieces of the title."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=720, height=540)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 200, 200), False)
+    pixmap.set_rect(pixmap.irect, (30, 120, 60))
+    page.insert_image(pymupdf.Rect(60, 100, 260, 300), stream=pixmap.tobytes("png"))
+    page.insert_text((300, 200), "CENG415 Communication Networks", fontsize=24)
+    doc.save(tmp_path / "cover.pdf")
+    slide = SlideIR(number=1, title="CENG415 Communication Networks",
+                    elements=[_element(1, 1, "CENG415 Communication Networks", kind="title")])
+    figures.extract(tmp_path / "cover.pdf", [slide], tmp_path)
+    assert [figure.cover for figure in slide.figures] == [True]
+    assert "optional" in figures.prompt_line(slide)
+    assert figures.check_figures([], [slide], html="<h1>CENG415 Communication Networks</h1>")["status"] == "pass"
 
 
 # ---------------------------------------------------------------- row 166

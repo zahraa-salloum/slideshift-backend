@@ -42,6 +42,50 @@ def _clean(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
+# Superscripts and subscripts. Read as plain text, "K = 10³" became "K = 103" and "2x10⁸ m/sec"
+# became "2x108": a different number, and the checks passed because the source read the same way
+# (CENG415 ch1 slides 20 and 36, row 178). A raised or lowered piece is written with Unicode
+# superscript or subscript characters when every character of it has one. The text checks compare
+# words after NFKC, which turns them back into plain characters, so either way of writing matches.
+_SUPER = str.maketrans("0123456789+-=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ")
+# Subscripts only for digits and signs (H₂O, x₁): only some letters have a subscript form, so
+# "d" + "trans" and "d" + "proc" would come out unlike each other. Lowered letters stay plain.
+_SUB = str.maketrans("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎")
+
+
+def raised(text: str, up: bool) -> str:
+    """`text` as superscript (`up`) or subscript characters, or unchanged when one has none."""
+    table = _SUPER if up else _SUB
+    letters = text.strip()
+    if letters and all(ord(char) in table for char in letters):
+        return text.translate(table)
+    return text
+
+
+def _pptx_paragraph_text(paragraph) -> str:
+    """A PowerPoint paragraph's text with its superscripts and subscripts kept. A run with a raised
+    baseline ("30000") is a superscript, a lowered one ("-25000") a subscript."""
+    from pptx.oxml.ns import qn
+
+    parts = []
+    changed = False
+    for child in paragraph._p.iterchildren():
+        if child.tag == qn("a:r"):
+            text = child.text or ""
+            properties = child.find(qn("a:rPr"))
+            baseline = properties.get("baseline") if properties is not None else None
+            if baseline and baseline.lstrip("-").isdigit() and int(baseline) != 0:
+                written = raised(text, int(baseline) > 0)
+                changed = changed or written != text
+                text = written
+            parts.append(text)
+        elif child.tag == qn("a:br"):
+            parts.append("\v")
+        elif child.tag == qn("a:fld"):
+            parts.append(child.findtext(qn("a:t")) or "")
+    return "".join(parts) if changed else paragraph.text
+
+
 # --------------------------------------------------------------------- PDF
 # A PDF stores a slide as loose lines of text. The functions below rebuild the
 # paragraphs: they drop the bullet marks, join wrapped lines and work out which
@@ -114,7 +158,9 @@ def _pdf_rows(page: pymupdf.Page) -> list[dict]:
         if not bullet and following and _HANGING.match(first["text"].strip()):
             start = following       # "1." or a quote, then the text: a wrapped line starts under the text
         body = spans[spans.index(first) + 1:] if bullet else spans
-        text = _clean("".join(span["text"] for span in body))
+        # A span the PDF marks as superscript (flag 1) keeps it (row 178).
+        text = _clean("".join(raised(span["text"], True) if span.get("flags", 0) & 1 else span["text"]
+                              for span in body))
         if not bullet and _BULLET_PREFIX.match(text):
             bullet, text = True, _BULLET_PREFIX.sub("", text)
         if mark is not None:
@@ -337,6 +383,51 @@ def _pptx_bullet(shape, paragraph) -> bool:
     return shape.is_placeholder and shape.placeholder_format.type in (PP_PLACEHOLDER.BODY, PP_PLACEHOLDER.OBJECT)
 
 
+HIDDEN_SHARE = 0.6     # a text box this much under a picture on top of it does not show
+
+
+def _box(shape) -> tuple | None:
+    if None in (shape.left, shape.top, shape.width, shape.height):
+        return None
+    return (shape.left, shape.top, shape.left + shape.width, shape.top + shape.height)
+
+
+def _covers(shape) -> bool:
+    """Whether a shape hides what lies under it: a picture, an embedded object, or a filled shape
+    with no text of its own (a text box with a fill is slide text, not a cover)."""
+    if shape.shape_type in (7, 13):        # embedded object, picture
+        return True
+    if shape.shape_type not in (1, 5) or (getattr(shape, "has_text_frame", False) and shape.text_frame.text.strip()):
+        return False
+    try:
+        return shape.fill.type == 1        # solid fill
+    except Exception:  # noqa: BLE001 - shapes with no fill settings
+        return False
+
+
+def _under_pictures(stack: list[tuple[str, tuple | None]]) -> set[str]:
+    """The text boxes mostly covered by pictures or filled shapes placed above them. A slide can keep
+    text under a picture, as the earlier step of an animation: "Bandwidth division into pieces /
+    Dedicated allocation / Resource reservation ?" lies under the network drawing of CENG415 ch1
+    slide 21 and never shows, but it became slide text (row 181). Shapes are drawn in the order
+    PowerPoint keeps them, so a cover later in the list is on top. Covers count together: no one
+    cloud of that drawing hides the text, the three do."""
+    hidden: set[str] = set()
+    for position, (name, box) in enumerate(stack):
+        if name == "cover" or box is None or box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        covers = [cover for other, cover in stack[position + 1:]
+                  if other == "cover" and cover is not None and cover[2] > cover[0] and cover[3] > cover[1]]
+        if not covers:
+            continue
+        points = [(box[0] + (i + 0.5) * (box[2] - box[0]) / 12, box[1] + (j + 0.5) * (box[3] - box[1]) / 4)
+                  for i in range(12) for j in range(4)]
+        inside = sum(any(c[0] <= x <= c[2] and c[1] <= y <= c[3] for c in covers) for x, y in points)
+        if inside >= HIDDEN_SHARE * len(points):
+            hidden.add(name)
+    return hidden
+
+
 def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
     """Every slide, without the header and footer. Also returns the header and footer texts left out:
     the footer, date and slide number placeholders, and text repeated at the edge of most slides."""
@@ -355,6 +446,7 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
         title_shape = slide.shapes.title
         title = _clean(title_shape.text_frame.text) if title_shape is not None and title_shape.has_text_frame else ""
         pictures = 0
+        stack: list[tuple[str, tuple | None]] = []      # (element id or "picture", box), bottom to top
 
         def walk(shapes):
             nonlocal pictures
@@ -364,6 +456,8 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
                     continue
                 if shape.shape_type == 13:  # picture
                     pictures += 1
+                if _covers(shape):
+                    stack.append(("cover", _box(shape)))
                 if getattr(shape, "has_table", False) and shape.has_table:
                     rows = [" | ".join(_clean(cell.text) for cell in row.cells) for row in shape.table.rows]
                     elements.append(SlideElement(id=f"s{number}e{len(elements) + 1}", kind="table",
@@ -381,7 +475,7 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
                     continue
                 paragraphs = []
                 for p in shape.text_frame.paragraphs:
-                    line = _clean(p.text.replace("\v", " "))
+                    line = _clean(_pptx_paragraph_text(p).replace("\v", " "))
                     if line:
                         paragraphs.append(Paragraph(text=line, level=p.level,
                                                     bullet=not is_title and _pptx_bullet(shape, p)))
@@ -391,10 +485,22 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
                                        text="\n".join(paragraph.text for paragraph in paragraphs),
                                        paragraphs=paragraphs)
                 elements.append(element)
+                # Only loose text boxes can hide under a picture. A placeholder's box is the layout's
+                # whole content area, far bigger than its text (slide 49: two bullets on top, a
+                # screenshot under the rest of the box), so it would look covered when it is not.
+                if not shape.is_placeholder:
+                    stack.append((element.id, _box(shape)))
                 if not is_title and shape.top is not None and _at_edge(shape.top, height):
                     edge[element.id] = running_key(element.text)
 
         walk(slide.shapes)
+        under = _under_pictures(stack)
+        if under:
+            elements = [element for element in elements if element.id not in under]
+            for index, element in enumerate(elements, start=1):
+                if element.id in edge:
+                    edge[f"s{number}e{index}"] = edge.pop(element.id)
+                element.id = f"s{number}e{index}"
         notes = ""
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
             notes = _clean(slide.notes_slide.notes_text_frame.text)

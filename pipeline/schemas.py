@@ -60,6 +60,13 @@ class Figure(BaseModel):
     # inside it: they are part of the figure, so they are not slide text the model must write again.
     drawn: bool = False
     labels: list[str] = Field(default_factory=list)
+    # The scanned page itself: a picture over most of a slide with no text. The AI reads its text from
+    # the slide picture, so showing it too repeats the text, and it is optional (row 177).
+    scan: bool = False
+    # A picture on the deck's cover (its first slide): the logo, or the title drawn as a picture. The
+    # title layout shows no figures, so they are optional; required, they pushed the cover into a
+    # figure layout with cut pieces of the title ("G415", "ion Net", row 182).
+    cover: bool = False
 
 
 class SlideIR(BaseModel):
@@ -105,12 +112,34 @@ def outline_of(elements: list[dict]) -> list[dict] | None:
         if element.get("kind") in ("title", "notes"):
             continue
         parent = None
-        for paragraph in element.get("paragraphs") or []:
-            sub = bool(paragraph.get("level", 0) > 0 and parent is not None)
+        paragraphs = element.get("paragraphs") or []
+        for paragraph, level in zip(paragraphs, _levels(paragraphs)):
+            sub = bool(level > 0 and parent is not None)
             outline.append({"text": paragraph["text"], "sub": sub, "bullet": bool(paragraph.get("bullet"))})
             if not sub:
                 parent = paragraph
     return outline if known else None
+
+
+def _levels(paragraphs: list[dict]) -> list[int]:
+    """The level of each paragraph as the templates nest it. A plain line at the top level that heads
+    three levels (the line, bullets, and sub-bullets under them) counts as a heading: the bullets
+    under it are main points and their sub-bullets the sub-points. Folded as they were, the bullets
+    became sub-points of the line and their own sub-bullets were lost, and a reply that kept the
+    three levels failed "Structure kept" (CENG415 ch1 slide 30, row 176). A plain line with only one
+    level of bullets under it keeps them as its sub-points."""
+    levels = [int(paragraph.get("level", 0)) for paragraph in paragraphs]
+    shifted = list(levels)
+    start = 0
+    while start < len(paragraphs):
+        end = start + 1
+        while end < len(paragraphs) and levels[end] > 0:
+            end += 1
+        heading = levels[start] == 0 and not paragraphs[start].get("bullet")
+        if heading and any(level >= 2 for level in levels[start + 1:end]):
+            shifted[start + 1:end] = [max(0, level - 1) for level in levels[start + 1:end]]
+        start = end
+    return shifted
 
 
 class Deck(BaseModel):
@@ -177,7 +206,7 @@ SHOWN_FIELDS: dict[str, set[str]] = {
     "title": {"subtitle"},
     "bullets": {"items"},
     "steps": {"items"},
-    "two_column": {"left", "right"},
+    "two_column": {"left", "right", "text"},     # text: a line under both columns (row 174)
     "table": {"text", "headers", "rows"},
     "callout": {"text", "items"},
     "figure": {"text"},

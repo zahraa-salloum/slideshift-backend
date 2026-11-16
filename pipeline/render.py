@@ -53,6 +53,7 @@ td{padding:10px 14px;border-bottom:2px solid var(--primary)}
 table.dense{line-height:1.2}
 table.dense th,table.dense td{padding:0.25em 0.6em}
 .caption{margin:0 0 14px 0}
+.caption.under{margin:20px 0 0 0}
 .callout{border-left:12px solid var(--accent);padding:6px 0 6px 28px;font-size:1.3em;margin-bottom:24px}
 ol.options>li::before{content:counter(step, upper-alpha)}
 ol.own>li{padding-left:0;counter-increment:none}
@@ -158,6 +159,29 @@ def figure_grid(shown: list[dict], height: int = FIGURE_ROOM - HEADING_PX) -> tu
     return best[1], best[2]
 
 
+SIDE_ROOM = 480             # the height of the figure column beside the text, in px
+SIDE_WIDTH = 548            # its width, in px
+SIDE_GAP = 16
+
+
+def _side_heights(ids: list[str], figures: dict[str, dict]) -> str:
+    """A style giving each picture in the column beside the text a share of the column's height, in
+    proportion to its own size, so together they fit. Each was capped at 232 px whatever its size, so
+    three figures ran off the slide and a big network diagram was shown as small as its legend
+    (CENG415 ch1 slide 10, row 175)."""
+    shown = [(figure_id, figures[figure_id]) for figure_id in dict.fromkeys(ids)
+             if figure_id in figures and not figures[figure_id].get("diagram")]
+    if len(shown) < 2:
+        return ""
+    heights = {figure_id: float(f["height"] or 1) * min(1.0, SIDE_WIDTH / float(f["width"] or 1))
+               for figure_id, f in shown}
+    room = SIDE_ROOM - SIDE_GAP * (len(shown) - 1)
+    scale = min(1.0, room / sum(heights.values()))
+    rules = "".join(f'.side.many .fig[data-figure="{escape(figure_id)}"] img{{max-height:{int(height * scale)}px}}'
+                    for figure_id, height in heights.items())
+    return f"<style>{rules}</style>"
+
+
 def _body(spec: SlideSpec, figures: dict[str, dict]) -> tuple[str, str]:
     """Return (inner html, inline script) for the slide.
 
@@ -178,7 +202,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict]) -> tuple[str, str]:
                 f'<div class="figs" style="{grid}">{pictures}</div></div>'), script
     if pictures:
         side = "side many" if len(set(spec.figures)) > 1 else "side"
-        content = f'<div class="withfig"><div>{content}</div><div class="{side}">{pictures}</div></div>'
+        sizes = _side_heights(spec.figures, figures) if side == "side many" else ""
+        content = (f'<div class="withfig"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')
     return f'<div class="strip"></div><div class="content">{_heading(spec)}{content}</div>', script
 
 
@@ -200,7 +225,11 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
         for column in (spec.left, spec.right):
             heading = f"<h2>{escape(column.heading)}</h2>" if column and column.heading else ""
             columns.append(f'<div class="col">{heading}{_list(column.items if column else [])}</div>')
-        return f'<div class="cols">{"".join(columns)}</div>', ""
+        # A line that belongs to neither column (a formula, a link) goes under both. With no place for
+        # it, the model dropped "dnodal = dproc + dqueue + dtrans + dprop" from CENG415 ch1 slides 35
+        # and 36 in every run (row 174).
+        under = f'<p class="caption under">{_lines(spec.text)}</p>' if spec.text else ""
+        return f'<div class="cols">{"".join(columns)}</div>{under}', ""
 
     caption = f'<p class="caption">{_lines(spec.text)}</p>' if spec.text else ""
     if spec.layout == "table":
