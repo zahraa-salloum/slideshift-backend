@@ -571,16 +571,17 @@ def sources(deck_dir: Path, slides: list[SlideIR]) -> dict[str, dict]:
 
 
 def prompt_line(slide: SlideIR) -> str:
-    if not slide.figures:
+    """The figure ids the model may place. The cover's pictures (its logo, its title drawn as a picture)
+    are not offered: offered as optional, the model still put the cut title pieces in a figure layout
+    (CENG415 ch1 slide 1, rows 182 and 184), so the cover gets the title layout."""
+    offered = [figure for figure in slide.figures if not figure.cover]
+    if not offered:
         return ""
-    line = "[figures] " + ", ".join(figure.id for figure in slide.figures)
-    scans = [figure.id for figure in slide.figures if figure.scan]
+    line = "[figures] " + ", ".join(figure.id for figure in offered)
+    scans = [figure.id for figure in offered if figure.scan]
     if scans:
         line += (f" ({', '.join(scans)} {'is' if len(scans) == 1 else 'are'} the scanned slide itself: "
                  "leave it out when you write its text)")
-    if any(figure.cover for figure in slide.figures):
-        line += (" (the cover's logo and title pictures: optional, a cover slide may use the title "
-                 "layout without them)")
     return line
 
 

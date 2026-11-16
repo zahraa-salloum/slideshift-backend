@@ -211,10 +211,17 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
     for index, (paragraph, source, plain_line) in enumerate(zip(outline, sources, plain_lines(outline))):
         if not source:
             continue
+        # The item that holds the line: most of its words, then closest in length, then the deeper one.
+        # By share and depth alone, the plain label "frequency" was paired with the sub-bullet
+        # "frequency division (...)" and reported as shown with a bullet (CENG415 ch1 slides 17 and
+        # 29, row 183).
         best_depth, best_share, best_plain, best_words = 0, 0.0, False, []
+        best_key: tuple = ()
         for words, depth, plain in items:
             share = sum(1 for token in source if token in words) / len(source)
-            if share >= MATCH and (share, depth) > (best_share, best_depth):
+            key = (share, -abs(len(words) - len(source)), depth)
+            if share >= MATCH and (not best_key or key > best_key):
+                best_key = key
                 best_depth, best_share, best_plain, best_words = depth, share, plain, words
         before = sources[index - 1] if index else []
         joined = bool(before) and sum(1 for token in before if token in best_words) / len(before) >= MATCH

@@ -151,7 +151,7 @@ def _with_legend(slides: list[SlideIR], text: str, figures: bool = False, knobs:
                   for paragraph in element.paragraphs)
     notes = ([prompts.pick(knobs, prompts.SOURCE_LEGEND, prompts.SOURCE_LEGEND_POSITIVE)] if bullets else []) + \
             ([prompts.pick(knobs, figure_tools.FIGURES_NOTE, figure_tools.FIGURES_NOTE_POSITIVE)]
-             if figures and any(slide.figures for slide in slides) else [])
+             if figures and any(figure_tools.prompt_line(slide) for slide in slides) else [])
     return "\n\n".join(notes + [text])
 
 
@@ -160,8 +160,8 @@ def format_slide(slide: SlideIR, include_notes: bool, text_visible: bool, image_
     lines = [prompts.SLIDE_MARKER.replace("{n}", str(slide.number))]
     if image_index is not None:
         lines.append(f"(Image {image_index} attached to this message shows this slide.)")
-    if figures and slide.figures:
-        lines.append(figure_tools.prompt_line(slide))
+    if figures and (line := figure_tools.prompt_line(slide)):
+        lines.append(line)
     if text_visible:
         if not slide.elements:
             lines.append("(No text could be extracted from this slide.)")

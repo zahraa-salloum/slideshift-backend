@@ -333,8 +333,63 @@ def test_the_cover_pictures_are_optional(tmp_path):
                     elements=[_element(1, 1, "CENG415 Communication Networks", kind="title")])
     figures.extract(tmp_path / "cover.pdf", [slide], tmp_path)
     assert [figure.cover for figure in slide.figures] == [True]
-    assert "optional" in figures.prompt_line(slide)
+    assert figures.prompt_line(slide) == ""                  # not offered to the model at all (row 184)
     assert figures.check_figures([], [slide], html="<h1>CENG415 Communication Networks</h1>")["status"] == "pass"
+
+
+# ---------------------------------------------------------------- sixth run, 35d9a0e6c075
+def test_a_short_plain_line_is_paired_with_its_own_item():
+    """Row 183, slides 17 and 29: the plain label "frequency" was paired with the sub-bullet "frequency
+    division (...)", which holds the same word, and reported as shown with a bullet."""
+    from pipeline.checks.structure import check_structure
+
+    html = ('<ul><li>dividing link bandwidth into pieces<ul class="sub">'
+            '<li>frequency division (telephone frequency band is 4kHz)</li><li>time division</li></ul></li>'
+            '<li class="plain">frequency</li><li class="plain">time</li></ul>')
+    outline = [{"text": "dividing link bandwidth into pieces", "sub": False, "bullet": True},
+               {"text": "frequency division (telephone frequency band is 4kHz)", "sub": True, "bullet": True},
+               {"text": "time division", "sub": True, "bullet": True},
+               {"text": "frequency", "sub": False, "bullet": False},
+               {"text": "time", "sub": False, "bullet": False}]
+    assert check_structure(html, outline)["status"] == "pass"
+    shown = html.replace('<li class="plain">frequency</li>', "<li>frequency</li>")
+    assert [f["kind"] for f in check_structure(shown, outline)["findings"]] == ["extra_bullet"]
+
+
+def test_the_cover_pictures_are_not_offered_to_the_model():
+    """Row 184, slide 1: offered as optional, the cut title pictures were still put in a figure layout."""
+    from pipeline.schemas import Figure
+
+    cover = SlideIR(number=1, figures=[Figure(id="s1f1", file="a.png", width=10, height=10, cover=True)])
+    assert figures.prompt_line(cover) == ""
+    slide = SlideIR(number=2, figures=[Figure(id="s2f1", file="a.png", width=10, height=10)])
+    assert figures.prompt_line(slide) == "[figures] s2f1"
+
+
+def test_symbol_font_characters_become_unicode(tmp_path):
+    """Row 185, slide 21: a Wingdings arrow was a private use character, shown as a box, and the model
+    left out "Node receives complete packet before forwarding -> next slide" in four runs."""
+    from pptx import Presentation
+
+    from pipeline.ingest import _pptx_slides, symbol_text
+
+    assert symbol_text("", None, "Wingdings") == "➔"
+    assert symbol_text(" next slide", None, "Wingdings") == " next slide"      # letters keep their font
+    assert symbol_text("a ³ 1", "Symbol") == "α ≥ 1"                       # in Symbol, letters are Greek
+    assert symbol_text("a  b", None) == "a  b"                            # an unknown one is left out
+
+    deck = Presentation()
+    paragraph = deck.slides.add_slide(deck.slide_layouts[5]).shapes.add_textbox(0, 0, 4000000, 900000) \
+        .text_frame.paragraphs[0]
+    for text in ("before forwarding ", "", " next slide"):
+        run = paragraph.add_run()
+        run.text = text
+        sym = run._r.get_or_add_rPr().makeelement(
+            "{http://schemas.openxmlformats.org/drawingml/2006/main}sym", {"typeface": "Wingdings"})
+        run._r.get_or_add_rPr().append(sym)
+    deck.save(tmp_path / "deck.pptx")
+    slides, _ = _pptx_slides(tmp_path / "deck.pptx")
+    assert slides[0].source_texts(False)[-1] == "before forwarding ➔ next slide"
 
 
 # ---------------------------------------------------------------- row 166

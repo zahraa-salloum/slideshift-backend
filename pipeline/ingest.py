@@ -62,6 +62,49 @@ def raised(text: str, up: bool) -> str:
     return text
 
 
+# Symbol fonts. PowerPoint keeps a Wingdings or Symbol character as a private use character (U+F0xx)
+# or as a plain letter that only that font draws as a symbol. Shown in any other font it is a box:
+# "Node receives complete packet before forwarding □ next slide" on CENG415 ch1 slide 21 was a
+# Wingdings arrow, and the model left the line out in four runs (row 185). The common ones become
+# their Unicode characters; a private use character with no match is left out.
+_WINGDINGS = {0x6C: "●", 0x6E: "■", 0x71: "❑", 0x76: "❖", 0x9F: "•", 0xA7: "▪", 0xA8: "◻", 0xD8: "➢",
+              0xDF: "←", 0xE0: "→", 0xE1: "↑", 0xE2: "↓", 0xE8: "➔", 0xF0: "⇨", 0xFB: "✗", 0xFC: "✓",
+              0xFE: "☑"}
+_SYMBOL = {0x22: "∀", 0x24: "∃", 0x44: "Δ", 0x46: "Φ", 0x47: "Γ", 0x4C: "Λ", 0x50: "Π", 0x51: "Θ", 0x53: "Σ",
+           0x57: "Ω", 0x58: "Ξ", 0x59: "Ψ", 0x61: "α", 0x62: "β", 0x63: "χ", 0x64: "δ", 0x65: "ε", 0x66: "φ",
+           0x67: "γ", 0x68: "η", 0x69: "ι", 0x6B: "κ", 0x6C: "λ", 0x6D: "μ", 0x6E: "ν", 0x70: "π", 0x71: "θ",
+           0x72: "ρ", 0x73: "σ", 0x74: "τ", 0x75: "υ", 0x77: "ω", 0x78: "ξ", 0x79: "ψ", 0x7A: "ζ", 0xA3: "≤",
+           0xA5: "∞", 0xAB: "↔", 0xAC: "←", 0xAD: "↑", 0xAE: "→", 0xAF: "↓", 0xB1: "±", 0xB3: "≥", 0xB4: "×",
+           0xB6: "∂", 0xB7: "•", 0xB8: "÷", 0xB9: "≠", 0xBA: "≡", 0xBB: "≈", 0xC7: "∩", 0xC8: "∪", 0xCE: "∈",
+           0xD6: "√", 0xD8: "¬", 0xD9: "∧", 0xDA: "∨", 0xDB: "⇔", 0xDC: "⇐", 0xDE: "⇒", 0xE5: "∑", 0xF2: "∫"}
+
+
+def _symbol_table(font: str | None) -> dict | None:
+    name = (font or "").lower()
+    return _WINGDINGS if "wingdings" in name else _SYMBOL if name.startswith("symbol") else None
+
+
+def symbol_text(text: str, font: str | None, symbol_font: str | None = None) -> str:
+    """`text` with the characters of a Wingdings or Symbol font written as Unicode. `font` is the font
+    of the text; `symbol_font` (PowerPoint's "sym") draws only its private use characters."""
+    letters = _symbol_table(font)
+    symbols = _symbol_table(symbol_font) or letters
+    out = []
+    for char in text:
+        code = ord(char)
+        private = 0xF000 <= code <= 0xF0FF
+        table = symbols if private else letters
+        if table is not None and (private or code < 0x100):
+            fallback = "" if private or table is _WINGDINGS else char
+            out.append(table.get(code & 0xFF, fallback) if not char.isspace() else char)
+        elif private:
+            # No font given: Wingdings is by far the most common source, then Symbol's signs.
+            out.append(_WINGDINGS.get(code & 0xFF) or (_SYMBOL.get(code & 0xFF, "") if code & 0xFF >= 0xA0 else ""))
+        else:
+            out.append(char)
+    return "".join(out)
+
+
 def _pptx_paragraph_text(paragraph) -> str:
     """A PowerPoint paragraph's text with its superscripts and subscripts kept. A run with a raised
     baseline ("30000") is a superscript, a lowered one ("-25000") a subscript."""
@@ -74,6 +117,13 @@ def _pptx_paragraph_text(paragraph) -> str:
             text = child.text or ""
             properties = child.find(qn("a:rPr"))
             baseline = properties.get("baseline") if properties is not None else None
+            # The "sym" font draws only the private use characters; letters use the "latin" font.
+            latin = properties.find(qn("a:latin")) if properties is not None else None
+            sym = properties.find(qn("a:sym")) if properties is not None else None
+            written = symbol_text(text, latin.get("typeface") if latin is not None else None,
+                                  sym.get("typeface") if sym is not None else None)
+            changed = changed or written != text
+            text = written
             if baseline and baseline.lstrip("-").isdigit() and int(baseline) != 0:
                 written = raised(text, int(baseline) > 0)
                 changed = changed or written != text
@@ -159,8 +209,8 @@ def _pdf_rows(page: pymupdf.Page) -> list[dict]:
             start = following       # "1." or a quote, then the text: a wrapped line starts under the text
         body = spans[spans.index(first) + 1:] if bullet else spans
         # A span the PDF marks as superscript (flag 1) keeps it (row 178).
-        text = _clean("".join(raised(span["text"], True) if span.get("flags", 0) & 1 else span["text"]
-                              for span in body))
+        text = _clean("".join(raised(symbol_text(span["text"], span.get("font")), True) if span.get("flags", 0) & 1
+                              else symbol_text(span["text"], span.get("font")) for span in body))
         if not bullet and _BULLET_PREFIX.match(text):
             bullet, text = True, _BULLET_PREFIX.sub("", text)
         if mark is not None:
