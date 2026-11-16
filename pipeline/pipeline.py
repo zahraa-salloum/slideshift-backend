@@ -519,6 +519,11 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
     return best
 
 
+# The checks that say whether the slide's content is all there and nothing else: its words and its
+# figures. worse() ranks them before layout and bullets.
+CONTENT_CHECKS = ("lost_text", "added_text", "figures")
+
+
 def fail_count(checks: list[dict]) -> int:
     return sum(1 for check in checks if check["status"] == "fail")
 
@@ -527,11 +532,16 @@ def worse(candidate: list[dict], best: list[dict]) -> bool:
     """Whether a repair's checks are worse than the version kept so far. A reply that can not be
     read runs only the format check, so it shows one failure. Counted alone it beat a plan with
     three, and a whole lesson part was dropped (row 98). So a readable reply always comes first.
+    Next come the content checks: a version that lost the slide's words or figures, or added words
+    that are not on it, is worse than one whose only problem is layout or bullets. Counted equally, a repair that
+    brought back every word but ran over the footer lost to a first reply that kept 24% of the
+    words, and that reply was shown (row 165, CENG415 ch1 slides 10, 34, 42, 46).
     With as many failures as before, a repair that breaks a check which passed (it fixed lost text
     but dropped a figure) is worse too, so the earlier version is kept."""
-    def rank(checks: list[dict]) -> tuple[bool, int]:
+    def rank(checks: list[dict]) -> tuple[bool, int, int]:
         unreadable = any(check["name"] == "format" and check["status"] == "fail" for check in checks)
-        return unreadable, fail_count(checks)
+        content = sum(1 for check in checks if check["name"] in CONTENT_CHECKS and check["status"] == "fail")
+        return unreadable, content, fail_count(checks)
     if rank(candidate) != rank(best):
         return rank(candidate) > rank(best)
     passed = {check["name"] for check in best if check["status"] != "fail"}

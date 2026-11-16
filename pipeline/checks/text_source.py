@@ -153,8 +153,28 @@ class _Source:
         return None
 
 
+FROM_PICTURE = ("The source slide has no text we could read (a picture or a scanned page), so the AI read it "
+                "from the slide picture. Its words can not be checked against the source: compare it with the "
+                "original by eye.")
+
+
+def read_from_picture() -> list[dict]:
+    """The text checks of a slide with no text of its own. Everything the AI read from the picture
+    was counted as added text, so the scanned slide 23 of CENG415 ch1 failed with 11 findings and
+    was sent for a repair, though the reading was right (row 167). Nothing can be compared, so
+    the lecturer is asked to look instead of the check failing."""
+    return [
+        {"name": "added_text", "label": "No added text", "status": "warn", "summary": FROM_PICTURE,
+         "findings": [{"kind": "read_from_picture", "detail": FROM_PICTURE}]},
+        {"name": "lost_text", "label": "No lost text", "status": "skipped", "summary": FROM_PICTURE,
+         "findings": []},
+    ]
+
+
 def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str]) -> list[dict]:
     """Return two check results: added text and lost text. Lost text also carries the closeness score."""
+    if not any(tokens(text) for text in source_texts):
+        return read_from_picture()
     source = _Source(source_texts, strictness, ui_words)
     segments = visible_segments(html)
     output_set: set[str] = set()

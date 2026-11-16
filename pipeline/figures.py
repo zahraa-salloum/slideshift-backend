@@ -6,7 +6,10 @@ each picture in the page, decides its size and checks that every figure from the
 slides is shown exactly once. The pixels inside a figure are the lecturer's own, so
 the color check does not look inside them.
 
-Diagrams drawn with shapes (not pictures) are not found yet.
+A diagram drawn with PowerPoint shapes (boxes, lines, clouds, small icons and their labels) is
+found too (drawn_areas) and cropped the same way. Before, only pictures were figures, so on
+CENG415 ch1 25 slides lost their diagram and its labels were left as loose slide text (row 164).
+The labels inside it become part of the figure (Figure.labels) and leave the slide text.
 
 With the figure mode setting on "rebuild", a figure the model could read is drawn again
 as a diagram (diagrams.py). Its source then carries "diagram", and figure_html shows that
@@ -22,7 +25,7 @@ from pathlib import Path
 
 import pymupdf
 
-from .schemas import Figure, SlideIR
+from .schemas import Figure, SlideElement, SlideIR
 
 MIN_SIDE_PT = 40          # smaller pictures are icons or bullets
 MIN_AREA = 0.02           # share of the page a picture must cover to count as a figure
@@ -35,6 +38,15 @@ STRIP_RATIO = 4
 BLANK_SHARE = 0.995       # an area this much in one color shows nothing (it is covered, for example)
 MAX_COVERED = 0.5         # a picture with more than this share painted over by later shapes is hidden
 SEE_ZOOM = 1.5            # page render used to tell what is really visible
+# Diagrams drawn with shapes (drawn_areas).
+DRAWN_GAP = 14            # shapes this close (points) belong to one diagram
+DRAWN_MIN_SHAPES = 4      # fewer drawn pieces than this is a box or an arrow, not a diagram
+DRAWN_MAX_AREA = 0.6      # a "diagram" covering more of the page has the slide's text mixed in
+LABEL_LINE_WORDS = 5      # a label has short lines ...
+LABEL_WORDS = 12          # ... and few words, unlike a paragraph or a bullet
+DRAWN_FIGURE_PX = 1200    # drawn diagrams are saved this wide
+LOOSE_SHAPES_WARN = 12    # this many shapes outside every figure is a diagram that was not cut out
+_BULLET_MARKS = set("•◦▪▫■□●○❖➢►➤–—*·")
 
 _SHOWN = re.compile(r'data-figure="([^"]+)"')
 
@@ -185,22 +197,275 @@ def count_shapes(page: pymupdf.Page) -> int:
     return count
 
 
+def _key(rect: pymupdf.Rect) -> tuple:
+    return tuple(round(value) for value in rect)
+
+
+def repeated_drawings(doc: pymupdf.Document) -> Counter:
+    """How many pages each drawn shape (by its rounded box) is on. A shape on most pages is the
+    slide master's (a line under the title, a frame), not part of a diagram."""
+    pages: Counter = Counter()
+    for page in doc:
+        pages.update({_key(drawing["rect"]) for drawing in page.get_drawings()})
+    return pages
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text.lower())
+
+
+def _text_blocks(page: pymupdf.Page) -> list[tuple[pymupdf.Rect, str, list[str]]]:
+    """The text blocks of the page as (box, text, lines)."""
+    found = []
+    for block in page.get_text("dict")["blocks"]:
+        lines = [" ".join(span["text"] for span in line["spans"]).strip() for line in block.get("lines", [])]
+        lines = [line for line in lines if line]
+        if lines:
+            found.append((pymupdf.Rect(block["bbox"]), " ".join(lines), lines))
+    return found
+
+
+def _is_label(text: str, lines: list[str], title_words: set[str]) -> bool:
+    """A short text that can sit in a diagram: not a bullet, not the title, not a paragraph.
+    Bullets are recognised by their mark, which PowerPoint fonts often draw as a private use
+    character (U+F076, U+F0A7)."""
+    if text[0] in _BULLET_MARKS or any(0xE000 <= ord(char) <= 0xF8FF or char in "•▪❖➢►" for char in text):
+        return False
+    if "://" in text or "www." in text:     # a link line, often underlined with drawn lines
+        return False
+    words = _words(text)
+    if not words or (title_words and set(words) >= title_words):
+        return False
+    return len(words) <= LABEL_WORDS and all(len(_words(line)) <= LABEL_LINE_WORDS for line in lines)
+
+
+def label_box(element: SlideElement) -> bool:
+    """Whether a text box of the slide can be a diagram's labels: no bullets, few words."""
+    paragraphs = element.paragraphs or []
+    return (element.kind == "text" and not any(paragraph.bullet for paragraph in paragraphs)
+            and len(_words(element.text)) <= 2 * LABEL_WORDS)
+
+
+def _body_text(letters: str, elements: list[SlideElement] | None) -> bool:
+    """Whether a short line of the PDF is a piece of the slide's own text (a wrapped line of a bullet or
+    of a paragraph) rather than a label. The PDF breaks "Tier-1 ISPs & Content Distributors,
+    interconnect ..." into short lines, which look like labels (slide 29)."""
+    if not elements or not letters:
+        return False
+    texts = [element for element in elements if element.kind == "text"]
+    boxes = ["".join(_words(element.text)) for element in texts]
+    labels = [box for box, element in zip(boxes, texts) if label_box(element)]
+    if any(letters in box for box in labels):
+        return False
+    # The PDF may join two labels side by side into one line ("100 km 100 km" on slide 37).
+    rest = letters
+    for box in sorted(labels, key=len, reverse=True):
+        while box and box in rest:
+            rest = rest.replace(box, "", 1)
+    return bool(rest) and any(letters in box for box in boxes)
+
+
+def _group(rects: list[pymupdf.Rect], gap: float) -> list[tuple[pymupdf.Rect, int]]:
+    """Rects whose boxes, grown by `gap`, touch, joined into (box, how many rects)."""
+    groups = [(pymupdf.Rect(rect), 1) for rect in rects]
+    changed = True
+    while changed:
+        changed = False
+        merged: list[tuple[pymupdf.Rect, int]] = []
+        for rect, count in groups:
+            for index, (other, total) in enumerate(merged):
+                if (pymupdf.Rect(other) + (-gap, -gap, gap, gap)).intersects(rect):
+                    merged[index] = (other | rect, total + count)
+                    changed = True
+                    break
+            else:
+                merged.append((rect, count))
+        groups = merged
+    return groups
+
+
+def _shape_rects(page: pymupdf.Page, repeated: Counter, pages: int) -> list[pymupdf.Rect]:
+    """The pieces a drawn diagram is made of: shapes and small pictures (icons). Left out: page
+    backgrounds, the slide master's shapes, and pictures at the page edge (a logo, a background)."""
+    page_area = page.rect.width * page.rect.height
+    found = []
+    for drawing in page.get_drawings():
+        rect = pymupdf.Rect(drawing["rect"])
+        if rect.width < 0.5 and rect.height < 0.5:
+            continue
+        # A straight line has a box with no height (or width), which touches nothing: give it 1 pt.
+        rect = pymupdf.Rect(rect.x0 - 0.5, rect.y0 - 0.5, rect.x1 + 0.5, rect.y1 + 0.5) & page.rect
+        if rect.width * rect.height > 0.5 * page_area or (pages >= 3 and repeated[_key(rect)] > REPEAT_SHARE * pages):
+            continue
+        found.append(rect)
+    for image in page.get_images(full=True):
+        for rect in page.get_image_rects(image[0]):
+            rect = rect & page.rect
+            at_edge = rect.x0 <= 2 or rect.y0 <= 2 or rect.x1 >= page.rect.x1 - 2 or rect.y1 >= page.rect.y1 - 2
+            if not rect.is_empty and rect.width * rect.height < 0.3 * page_area and not at_edge:
+                found.append(rect)
+    return found
+
+
+def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = "",
+                elements: list[SlideElement] | None = None) -> list[tuple[pymupdf.Rect, list[str]]]:
+    """The diagrams drawn with shapes on a page, as (box, label texts inside it).
+
+    Shapes close together form one diagram. Short texts touching it (labels such as "router" or
+    "Tier 1 ISP") join it, but a label never joins another label, so the wrapped lines of a bullet
+    can not chain the diagram into the slide's text. A diagram is kept only when it is big enough
+    and covers no other text of the slide: a bullet, a paragraph or the title inside it means the
+    shapes are mixed with the slide's text, and cutting them out would take the text with them.
+    """
+    page_area = page.rect.width * page.rect.height
+    title_words = set(_words(title))
+    blocks = _text_blocks(page)
+    is_label = [_is_label(text, lines, title_words) and not _body_text("".join(_words(text)), elements)
+                for _, text, lines in blocks]
+    labels = [(rect, text) for (rect, text, _), label in zip(blocks, is_label) if label]
+    others = [rect for (rect, _, _), label in zip(blocks, is_label)
+              if not label and rect.width * rect.height < 0.9 * page_area]
+    groups = [[rect, count] for rect, count in _group(_shape_rects(page, repeated, pages), DRAWN_GAP)
+              if count >= DRAWN_MIN_SHAPES]
+    for rect, _ in labels:
+        for group in groups:
+            if (pymupdf.Rect(group[0]) + (-DRAWN_GAP, -DRAWN_GAP, DRAWN_GAP, DRAWN_GAP)).intersects(rect):
+                group[0] = group[0] | rect
+                break
+    joined = _group([group[0] for group in groups], 0)
+    counts = [sum(count for rect, count in groups if _is_inside(rect, area)) for area, _ in joined]
+    found = []
+    for (area, _), count in zip(joined, counts):
+        share = area.width * area.height / page_area
+        if count < DRAWN_MIN_SHAPES or share < MIN_AREA or share > DRAWN_MAX_AREA \
+                or min(area.width, area.height) < MIN_SIDE_PT:
+            continue
+        if any((other & area).get_area() > 0.3 * other.get_area() for other in others):
+            continue
+        # The crop's edge would cut through a text (half of "d_prop = d/s" under an arrow, slide 36).
+        if any(0.15 * rect.get_area() < (rect & area).get_area() < 0.6 * rect.get_area() for rect, _, _ in blocks):
+            continue
+        inside = [text for rect, text in labels if (rect & area).get_area() >= 0.6 * rect.get_area()]
+        found.append((area, inside))
+    return found
+
+
+def _use_up(labels: list[list[str | None]], letters: str) -> bool:
+    """Find `letters` as whole words next to each other in one of the labels and mark those words
+    used. "rsbitssec" is found in ["r", "s", "bits", "sec"]; "a" is not found in ["packet", ...]."""
+    for words in labels:
+        for start in range(len(words)):
+            joined = ""
+            for end in range(start, len(words)):
+                word = words[end]
+                if word is None:
+                    break
+                joined += word
+                if joined == letters:
+                    words[start:end + 1] = [None] * (end + 1 - start)
+                    return True
+                if not letters.startswith(joined):
+                    break
+    return False
+
+
+def take_labels(slide: SlideIR, labels: list[str]) -> list[str]:
+    """Move the slide texts that are labels of a drawn diagram out of the slide's text. Returns them.
+
+    A paragraph that is not a bullet goes when its letters are part of one label of the diagram.
+    Letters, not words, because the PDF writes "Rs bits/sec" as "R s bits/sec". PowerPoint keeps
+    "Large Content / Distributor / (e.g., Google)" as one text box, which the PDF may split into
+    lines or join, so each paragraph is matched on its own. Each label is used up as it matches,
+    longest paragraph first, so the same words elsewhere on the slide ("ticket" beside the diagram
+    of slide 46) stay slide text."""
+    remaining: list[list[str | None]] = [list(_words(label)) for label in labels]
+    candidates = sorted(((len(paragraph.text), index, number)
+                         for index, element in enumerate(slide.elements) if label_box(element)
+                         for number, paragraph in enumerate(element.paragraphs or [None])), reverse=True)
+    gone: set[tuple[int, int]] = set()
+    taken: list[str] = []
+    for _, index, number in candidates:
+        element = slide.elements[index]
+        text = element.paragraphs[number].text if element.paragraphs else element.text
+        letters = "".join(_words(text))
+        if not letters:
+            continue
+        if _use_up(remaining, letters):
+            gone.add((index, number))
+            taken.append(text)
+    # A text box goes whole or not at all: "Tier-1 ISPs &" is a label only if the rest of its box is too.
+    for index, element in enumerate(slide.elements):
+        numbers = range(len(element.paragraphs or [None]))
+        if any((index, number) in gone for number in numbers) and not all((index, number) in gone for number in numbers):
+            for number in numbers:
+                if (index, number) in gone:
+                    gone.discard((index, number))
+                    paragraph_text = element.paragraphs[number].text if element.paragraphs else element.text
+                    taken.remove(paragraph_text)
+    if not gone:
+        return []
+    kept_elements = []
+    for index, element in enumerate(slide.elements):
+        if element.paragraphs:
+            kept = [paragraph for number, paragraph in enumerate(element.paragraphs) if (index, number) not in gone]
+            if not kept:
+                continue
+            if len(kept) != len(element.paragraphs):
+                element = element.model_copy(update={"paragraphs": kept,
+                                                     "text": "\n".join(paragraph.text for paragraph in kept)})
+        elif (index, 0) in gone:
+            continue
+        kept_elements.append(element)
+    for position, element in enumerate(kept_elements, start=1):
+        element.id = f"s{slide.number}e{position}"
+    slide.elements = kept_elements
+    return taken
+
+
+def loose_shapes(page: pymupdf.Page, areas: list[pymupdf.Rect]) -> int:
+    """count_shapes() of the shapes outside every figure: a drawn diagram that was not cut out."""
+    page_area = page.rect.width * page.rect.height
+    count = 0
+    for drawing in page.get_drawings():
+        rect = drawing["rect"]
+        if max(rect.width, rect.height) >= MIN_SHAPE_PT and rect.width * rect.height < MAX_AREA * page_area \
+                and not any(_is_inside(rect, area) for area in areas):
+            count += 1
+    return count
+
+
 def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
     """Crop every figure of every page and record it on its slide, with the number of drawn
-    shapes (pages and slides in the same order)."""
+    shapes (pages and slides in the same order). Pictures and drawn diagrams are both figures.
+    A picture inside or touching a drawn diagram (an icon, a photo in it) is part of that diagram."""
     with pymupdf.open(pdf_path) as doc:
+        repeated = repeated_drawings(doc)
         for slide, page, areas in zip(slides, doc, find_areas(doc)):
             slide.shapes = count_shapes(page)
+            drawn = drawn_areas(page, repeated, doc.page_count, slide.title, slide.elements)
+            found: list[tuple[pymupdf.Rect, int, list[str] | None]] = []
+            for rect, labels in drawn:
+                for picture, _ in areas:
+                    if picture.intersects(rect):
+                        rect = rect | picture
+                found.append((rect, DRAWN_FIGURE_PX, labels))
+            found += [(picture, width, None) for picture, width in areas
+                      if not any(picture.intersects(rect) for rect, _, labels in found if labels is not None)]
+            slide.loose_shapes = loose_shapes(page, [rect for rect, _, _ in found])
             slide.figures = []
-            for index, (rect, pixel_width) in enumerate(areas, start=1):
+            for index, (rect, pixel_width, labels) in enumerate(reading_order(found), start=1):
                 # One pixel under the target, because the crop is rounded outwards to whole pixels.
                 zoom = (min(MAX_WIDTH_PX, max(pixel_width, 600)) - 1) / rect.width
                 pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=rect, alpha=False)
                 figure_id = f"s{slide.number}f{index}"
                 name = f"figure_{figure_id}.png"
                 pixmap.save(out_dir / name)
-                slide.figures.append(Figure(id=figure_id, file=name, width=pixmap.width, height=pixmap.height,
-                                            box=[round(value, 2) for value in rect]))
+                figure = Figure(id=figure_id, file=name, width=pixmap.width, height=pixmap.height,
+                                box=[round(value, 2) for value in rect])
+                if labels is not None:
+                    figure.drawn = True
+                    figure.labels = take_labels(slide, labels)
+                slide.figures.append(figure)
 
 
 # -------------------------------------------------------------- at a run
@@ -278,7 +543,8 @@ def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], ke
     With `keep`, a figure must stay with its own slide. None when there is nothing to check.
     """
     owner = {figure.id: slide.number for slide in slides for figure in slide.figures}
-    if not owner and not placed:
+    uncut = not_cut_out(slides)
+    if not owner and not placed and not uncut:
         return None
     findings: list[dict] = []
     used = Counter(figure_id for figure_id, _ in placed)
@@ -300,13 +566,29 @@ def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], ke
                                  "detail": f"Figure {figure_id} belongs to slide {owner[figure_id]} but was "
                                            f"placed with slide(s) {', '.join(map(str, numbers))}."})
     shown = sum(1 for figure_id in owner if figure_id in on_page)
-    return {
-        "name": "figures", "label": "Figures from the slides",
-        "status": "fail" if findings else "pass",
-        "summary": (f"{len(findings)} problem(s) with figures" if findings
-                    else f"All {shown} figure(s) from the slides are shown"),
-        "findings": findings,
-    }
+    if findings:
+        status, summary = "fail", f"{len(findings)} problem(s) with figures"
+    elif uncut:
+        status = "warn"
+        summary = (f"All {shown} figure(s) from the slides are shown, but " if owner else "") + \
+                  f"{len(uncut)} drawn diagram(s) could not be cut out of the slide, so they are not on the page"
+    else:
+        status, summary = "pass", f"All {shown} figure(s) from the slides are shown"
+    return {"name": "figures", "label": "Figures from the slides", "status": status, "summary": summary,
+            "findings": findings + uncut}
+
+
+def not_cut_out(slides: list[SlideIR]) -> list[dict]:
+    """A finding for each slide with many drawn shapes outside its figures: a diagram drawn with shapes
+    that drawn_areas() could not cut out, because the slide's text is mixed into it. It is not on the
+    new page, and the check passed anyway: 7 slides of CENG415 ch1 passed with no diagram (row 166).
+    A table drawn with lines is read as a table, so a slide with a table is left out."""
+    return [{"kind": "diagram_not_cut",
+             "detail": f"Slide {slide.number} has a diagram drawn with shapes that could not be cut out, "
+                       "so it is not on the new page. Compare with the original slide."}
+            for slide in slides
+            if (slide.loose_shapes or 0) >= LOOSE_SHAPES_WARN
+            and not any(element.kind == "table" for element in slide.elements)]
 
 
 def skipped(reason: str) -> dict:

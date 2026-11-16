@@ -56,6 +56,10 @@ class Figure(BaseModel):
     height: int
     # Where it sits on the PDF page, in points. Empty for decks uploaded before it was saved.
     box: list[float] = Field(default_factory=list)
+    # A diagram drawn with shapes (figures.drawn_areas), not a picture. Its labels are the slide texts
+    # inside it: they are part of the figure, so they are not slide text the model must write again.
+    drawn: bool = False
+    labels: list[str] = Field(default_factory=list)
 
 
 class SlideIR(BaseModel):
@@ -69,6 +73,9 @@ class SlideIR(BaseModel):
     figures: list[Figure] = Field(default_factory=list)
     # Lines and shapes drawn on the slide, such as a diagram or a table drawn with lines (figures.count_shapes).
     shapes: int = 0
+    # Of those, the ones outside every figure: a drawn diagram that could not be cut out. None for
+    # decks uploaded before it was counted.
+    loose_shapes: Optional[int] = None
 
     def source_texts(self, include_notes: bool) -> list[str]:
         texts: list[str] = []
