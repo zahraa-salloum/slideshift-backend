@@ -4,7 +4,15 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
-from app.schemas.project import ProjectCreated, ProjectOut, ProjectPage, ProjectQuery, ProjectUpdate
+from app.core.security import create_previews_token
+from app.schemas.project import (
+    ProjectCreated,
+    ProjectOut,
+    ProjectPage,
+    ProjectQuery,
+    ProjectUpdate,
+    with_previews,
+)
 from app.schemas.run import RunOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
 from app.services.model_service import ModelService
@@ -17,9 +25,11 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 @router.get("", response_model=ProjectPage)
 async def list_projects(
-    query: Annotated[ProjectQuery, Query()], user: CurrentUser, db: DbDep
+    query: Annotated[ProjectQuery, Query()], user: CurrentUser, db: DbDep, settings: SettingsDep
 ) -> ProjectPage:
-    return await ProjectService(db, user.id).list_page(query)
+    page = await ProjectService(db, user.id).list_page(query)
+    with_previews(page.items, create_previews_token(settings, user.id))
+    return page
 
 
 @router.post("", response_model=ProjectCreated, status_code=status.HTTP_201_CREATED)

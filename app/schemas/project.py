@@ -22,6 +22,9 @@ class ProjectOut(OutModel):
     failed_count: int
     created_at: datetime
     updated_at: datetime
+    # Opens the picture of the first slide or screen (GET /projects/{id}/preview?token=). None
+    # while the project is still being made; the card then shows its icon.
+    preview_token: str | None = None
 
 
 class ProjectUpdate(ApiModel):
@@ -55,3 +58,11 @@ class ProjectQuery(ApiModel):
 class ProjectCreated(OutModel):
     project: ProjectOut
     run_id: uuid.UUID
+
+
+def with_previews(items: "list[ProjectOut]", token: str) -> "list[ProjectOut]":
+    """The projects with the previews token on every one that is not still being made."""
+    for item in items:
+        if item.status is not ProjectStatus.PROCESSING:
+            item.preview_token = token
+    return items

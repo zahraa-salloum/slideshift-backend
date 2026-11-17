@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.core.config import Settings
 from app.core.errors import NotFoundError
-from app.core.security import decode_page_token
+from app.core.security import decode_page_token, decode_previews_token
 from app.models import Deck, Project, Run, RunStatus, User
 from app.schemas.editor import (
     DownloadKind,
@@ -146,6 +146,11 @@ async def _owned_run(
     project = await db.get(Project, project_id)
     if project is None or project.owner_id != user_id:
         raise NotFoundError("Not found.")
+    return project, await _done_run(db, project_id)
+
+
+async def _done_run(db: AsyncSession, project_id: uuid.UUID) -> Run:
+    """The project's latest finished run, which the editor and its pictures show."""
     run = (
         await db.execute(
             select(Run)
@@ -156,7 +161,7 @@ async def _owned_run(
     ).scalar_one_or_none()
     if run is None or not run.pipeline_run_id:
         raise NotFoundError("Not found.")
-    return project, run
+    return run
 
 
 @router.get("/pages/{name}", include_in_schema=False)
@@ -224,6 +229,30 @@ async def slide_picture(
     _, run = await _owned_run(project_id, token, db, settings)
     pipeline_id = str(run.pipeline_run_id)
     path = await anyio.to_thread.run_sync(editor_service.slide_picture, pipeline_id, slide)
+    return Response(
+        path.read_bytes(),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/preview", include_in_schema=False)
+async def preview(
+    project_id: uuid.UUID,
+    db: DbDep,
+    settings: SettingsDep,
+    token: Annotated[str, Query(min_length=20, max_length=2000)],
+) -> Response:
+    """The project card's picture: the first slide, or the first screen of a lecture. Opened with
+    the previews token of the project list. `v` in the address changes after every edit."""
+    user_id = decode_previews_token(settings, token)
+    project = await db.get(Project, project_id)
+    if project is None or project.owner_id != user_id:
+        raise NotFoundError("Not found.")
+    run = await _done_run(db, project_id)
+    path = await anyio.to_thread.run_sync(
+        editor_service.preview_picture, str(run.pipeline_run_id), project.mode.makes_slides
+    )
     return Response(
         path.read_bytes(),
         media_type="image/jpeg",

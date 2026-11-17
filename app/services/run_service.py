@@ -61,7 +61,7 @@ def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
     slides = slide_states(run, known)
     count = {state: sum(1 for s in slides if s.state == state) for state in get_args(SlideState)}
     knobs = (run.request or {}).get("knobs", {})
-    # AI pictures are made at the end: of the deck's figures, or the new pictures of creative slides.
+    # AI pictures are made at the end: of the deck's figures, or new ones for creative slides.
     pictures = knobs.get("picture_mode") == "replace" or (
         bool(knobs.get("creative")) and bool(knobs.get("creative_pictures"))
     )

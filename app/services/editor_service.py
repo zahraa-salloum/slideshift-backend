@@ -221,6 +221,24 @@ def slide_picture(pipeline_run_id: str, slide: int) -> Path:
     return small
 
 
+def preview_picture(pipeline_run_id: str, slides: bool) -> Path:
+    """The project card's picture: the first slide still in the deck that has a picture, or
+    the first screen of a lecture."""
+    from pipeline import pipeline
+
+    if not slides:
+        return screen_picture(pipeline_run_id, 1)
+    state = pipeline.get_run(pipeline_run_id) or {}
+    numbers = sorted(
+        int(e["slide"])
+        for e in state.get("results") or []
+        if e.get("repeat", 1) == REPEAT and not e.get("deleted") and e.get("has_screenshot")
+    )
+    if not numbers:
+        raise NotFoundError("No picture of this project.", code="slide_image_not_found")
+    return slide_picture(pipeline_run_id, numbers[0])
+
+
 _SCREEN = re.compile(r'<div class="screen"')
 _SECTION_NUMBER = re.compile(r'<section class="sec"[^>]*?\sdata-section="(\d+)"')
 

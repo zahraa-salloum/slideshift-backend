@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
+from app.core.security import create_previews_token
 from app.models import Run
 from app.services.pipeline_runner import LabPipeline
 from app.worker import Worker
@@ -365,7 +366,10 @@ async def test_edit_text_of_a_slide_and_a_screen(
     assert saved.status_code == 200, saved.text
     item = saved.json()["items"][1]
     title = item["texts"][0]
-    assert (title["value"], title["was"]) == ("Insertion sort, step by step", slide["texts"][0]["value"])
+    assert (title["value"], title["was"]) == (
+        "Insertion sort, step by step",
+        slide["texts"][0]["value"],
+    )
     mine = next(c for c in item["checks"] if c["name"] == "your_text")
     assert mine["status"] == "pass" and "Title was changed by you" in mine["summary"]
     assert saved.json()["can_undo"] is True
@@ -377,7 +381,6 @@ async def test_edit_text_of_a_slide_and_a_screen(
     ):
         response = await client.post(f"/projects/{pid}/editor/text", json=wrong, headers=auth)
         assert response.status_code in (400, 422), response.text
-
 
 
 async def test_edit_text_of_a_screen(
@@ -396,3 +399,54 @@ async def test_edit_text_of_a_screen(
     )
     assert saved.status_code == 200, saved.text
     assert saved.json()["items"][0]["texts"][0]["was"] == value
+
+
+async def test_project_cards_get_a_picture_of_the_first_slide(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    pid = await finished_project(client, auth, session_factory, settings)
+    listed = (await client.get("/projects", headers=auth)).json()["items"]
+    token = next(p for p in listed if p["id"] == pid)["preview_token"]
+    assert token
+
+    picture = await client.get(f"/projects/{pid}/preview", params={"token": token})
+    assert picture.status_code == 200, picture.text
+    assert picture.headers["content-type"] == "image/jpeg"
+    # Search results carry the same token.
+    found = (await client.get("/search", params={"q": "Introduction"}, headers=auth)).json()
+    assert all(p["preview_token"] for p in found["projects"])
+
+    # The first slide deleted: the card shows the next one.
+    await client.post(
+        f"/projects/{pid}/editor/edits", json={"action": "delete_slide", "slide": 1}, headers=auth
+    )
+    assert (
+        await client.get(f"/projects/{pid}/preview", params={"token": token})
+    ).status_code == 200
+
+    # Another lecturer's token, a page token or a forged one opens nothing.
+    other = bearer(await signup(client, email="razan@mail.aub.edu", name="Razan"))
+    theirs = (await client.get("/projects", headers=other)).json()
+    other_token = create_previews_token(settings, uuid.uuid4())
+    assert (
+        await client.get(f"/projects/{pid}/preview", params={"token": other_token})
+    ).status_code == 404
+    page_token = (await view(client, auth, pid))["page_token"]
+    assert (
+        await client.get(f"/projects/{pid}/preview", params={"token": page_token})
+    ).status_code == 401
+    assert theirs["items"] == []  # and they do not see the project at all
+
+
+async def test_a_project_still_being_made_has_no_picture(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    course = await create_course(client, auth)
+    deck = (await upload(client, auth, make_pdf(TITLES))).json()
+    await client.post("/projects", json=wizard_body(course["id"], deck["id"]), headers=auth)
+    listed = (await client.get("/projects", headers=auth)).json()["items"]
+    assert listed[0]["status"] == "processing"
+    assert listed[0]["preview_token"] is None

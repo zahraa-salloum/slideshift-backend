@@ -119,6 +119,34 @@ def create_page_token(
     return jwt.encode(claims, settings.jwt_secret.get_secret_value(), settings.jwt_algorithm)
 
 
+PREVIEWS = "previews"
+
+
+def create_previews_token(settings: Settings, user_id: uuid.UUID) -> str:
+    """A short lived token for the preview pictures of a lecturer's project cards. An <img> can
+    not send the bearer token, so its address carries this. It opens only the first slide or
+    screen picture of the lecturer's own projects (the endpoint checks the owner)."""
+    return create_page_token(settings, user_id, user_id, PREVIEWS)
+
+
+def decode_previews_token(settings: Settings, token: str) -> uuid.UUID:
+    """Return the user id if the token is a valid previews token."""
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=[settings.jwt_algorithm],
+            audience=settings.jwt_audience,
+            issuer=settings.jwt_issuer,
+            options={"require": ["exp", "sub", "typ", "pid"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise AuthenticationError("This picture link expired.", code="page_token_invalid") from exc
+    if claims.get("typ") != PREVIEWS or claims.get("pid") != claims.get("sub"):
+        raise AuthenticationError("This picture link is not valid.", code="page_token_invalid")
+    return uuid.UUID(str(claims["sub"]))
+
+
 def decode_page_token(
     settings: Settings, token: str, project_id: uuid.UUID, kind: str = "page"
 ) -> uuid.UUID:
