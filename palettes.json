@@ -1,30 +1,1900 @@
 {
-  "_about": [
-    "Ready made theme palettes. Picking one fills the four locked theme colors, which can still be edited.",
-    "Taken from popular palettes on https://colorhunt.co on 16 October 2026. Each source link opens the original palette.",
-    "Only palettes whose color pairs stay readable on our pages are kept (see app/palettes.py). 16 of the 320 most popular passed.",
-    "In the main project an admin adds palettes. The same readability rule decides whether one is accepted."
-  ],
-  "palettes": [
-    {"id": "navy-night", "name": "Navy Night (dark)", "source": "https://colorhunt.co/palette/f9f7f7dbe2ef3f72af112d4e",
-     "primary": "#DBE2EF", "accent": "#3F72AF", "background": "#112D4E", "text": "#F9F7F7"},
-    {"id": "teal-mist", "name": "Teal Mist", "source": "https://colorhunt.co/palette/2c3333395b64a5c9cae7f6f2",
-     "primary": "#395B64", "accent": "#A5C9CA", "background": "#E7F6F2", "text": "#2C3333"},
-    {"id": "slate", "name": "Slate", "source": "https://colorhunt.co/palette/f1f6f9394867212a3e9ba4b5",
-     "primary": "#394867", "accent": "#9BA4B5", "background": "#F1F6F9", "text": "#212A3E"},
-    {"id": "charcoal-teal", "name": "Charcoal and Teal", "source": "https://colorhunt.co/palette/22283131363f76abaeeeeeee",
-     "primary": "#31363F", "accent": "#76ABAE", "background": "#EEEEEE", "text": "#222831"},
-    {"id": "midnight", "name": "Midnight (dark)", "source": "https://colorhunt.co/palette/dcf2f17fc7d93654860f1035",
-     "primary": "#7FC7D9", "accent": "#365486", "background": "#0F1035", "text": "#DCF2F1"},
-    {"id": "forest-cream", "name": "Forest and Cream", "source": "https://colorhunt.co/palette/12372a436850adbc9ffbfada",
-     "primary": "#436850", "accent": "#ADBC9F", "background": "#FBFADA", "text": "#12372A"},
-    {"id": "navy-sand", "name": "Navy and Sand (dark)", "source": "https://colorhunt.co/palette/2135553e5879d8c4b6f5efe7",
-     "primary": "#D8C4B6", "accent": "#3E5879", "background": "#213555", "text": "#F5EFE7"},
-    {"id": "crimson", "name": "Crimson (dark)", "source": "https://colorhunt.co/palette/7d0a0abf3131ead196f3edc8",
-     "primary": "#EAD196", "accent": "#BF3131", "background": "#7D0A0A", "text": "#F3EDC8"},
-    {"id": "plum-linen", "name": "Plum and Linen", "source": "https://colorhunt.co/palette/352f445c5470b9b4c7faf0e6",
-     "primary": "#5C5470", "accent": "#B9B4C7", "background": "#FAF0E6", "text": "#352F44"},
-    {"id": "moss", "name": "Moss", "source": "https://colorhunt.co/palette/191a191e51284e9f3dd8e9a8",
-     "primary": "#1E5128", "accent": "#4E9F3D", "background": "#D8E9A8", "text": "#191A19"}
-  ]
+ "_about": [
+  "Ready made theme palettes. Picking one fills the four locked theme colors, which can still be edited.",
+  "Taken from popular palettes on https://colorhunt.co: 10 on 16 October 2026, 200 more on 17 November 2026 from the 3906 most popular of all time. Each source link opens the original palette.",
+  "Every palette is kept with the roles (main, second, background, text) that pass the readability rule (pipeline/palettes.py), a light page first. Palettes with three colours in common with one already here were left out.",
+  "In the main project an admin adds palettes. The same readability rule decides whether one is accepted."
+ ],
+ "palettes": [
+  {
+   "id": "navy-night",
+   "name": "Navy Night (dark)",
+   "source": "https://colorhunt.co/palette/f9f7f7dbe2ef3f72af112d4e",
+   "primary": "#DBE2EF",
+   "accent": "#3F72AF",
+   "background": "#112D4E",
+   "text": "#F9F7F7"
+  },
+  {
+   "id": "teal-mist",
+   "name": "Teal Mist",
+   "source": "https://colorhunt.co/palette/2c3333395b64a5c9cae7f6f2",
+   "primary": "#395B64",
+   "accent": "#A5C9CA",
+   "background": "#E7F6F2",
+   "text": "#2C3333"
+  },
+  {
+   "id": "slate",
+   "name": "Slate",
+   "source": "https://colorhunt.co/palette/f1f6f9394867212a3e9ba4b5",
+   "primary": "#394867",
+   "accent": "#9BA4B5",
+   "background": "#F1F6F9",
+   "text": "#212A3E"
+  },
+  {
+   "id": "charcoal-teal",
+   "name": "Charcoal and Teal",
+   "source": "https://colorhunt.co/palette/22283131363f76abaeeeeeee",
+   "primary": "#31363F",
+   "accent": "#76ABAE",
+   "background": "#EEEEEE",
+   "text": "#222831"
+  },
+  {
+   "id": "midnight",
+   "name": "Midnight (dark)",
+   "source": "https://colorhunt.co/palette/dcf2f17fc7d93654860f1035",
+   "primary": "#7FC7D9",
+   "accent": "#365486",
+   "background": "#0F1035",
+   "text": "#DCF2F1"
+  },
+  {
+   "id": "forest-cream",
+   "name": "Forest and Cream",
+   "source": "https://colorhunt.co/palette/12372a436850adbc9ffbfada",
+   "primary": "#436850",
+   "accent": "#ADBC9F",
+   "background": "#FBFADA",
+   "text": "#12372A"
+  },
+  {
+   "id": "navy-sand",
+   "name": "Navy and Sand (dark)",
+   "source": "https://colorhunt.co/palette/2135553e5879d8c4b6f5efe7",
+   "primary": "#D8C4B6",
+   "accent": "#3E5879",
+   "background": "#213555",
+   "text": "#F5EFE7"
+  },
+  {
+   "id": "crimson",
+   "name": "Crimson (dark)",
+   "source": "https://colorhunt.co/palette/7d0a0abf3131ead196f3edc8",
+   "primary": "#EAD196",
+   "accent": "#BF3131",
+   "background": "#7D0A0A",
+   "text": "#F3EDC8"
+  },
+  {
+   "id": "plum-linen",
+   "name": "Plum and Linen",
+   "source": "https://colorhunt.co/palette/352f445c5470b9b4c7faf0e6",
+   "primary": "#5C5470",
+   "accent": "#B9B4C7",
+   "background": "#FAF0E6",
+   "text": "#352F44"
+  },
+  {
+   "id": "moss",
+   "name": "Moss",
+   "source": "https://colorhunt.co/palette/191a191e51284e9f3dd8e9a8",
+   "primary": "#1E5128",
+   "accent": "#4E9F3D",
+   "background": "#D8E9A8",
+   "text": "#191A19"
+  },
+  {
+   "id": "aqua-cobalt",
+   "name": "Aqua and Cobalt (dark)",
+   "source": "https://colorhunt.co/palette/1b365d005a9c60c1e5a0e0ef",
+   "primary": "#60C1E5",
+   "accent": "#005A9C",
+   "background": "#1B365D",
+   "text": "#A0E0EF"
+  },
+  {
+   "id": "plum-tangerine",
+   "name": "Plum and Tangerine",
+   "source": "https://colorhunt.co/palette/421454802c62ff5b42ffd749",
+   "primary": "#802C62",
+   "accent": "#FF5B42",
+   "background": "#FFD749",
+   "text": "#421454"
+  },
+  {
+   "id": "violet-lavender",
+   "name": "Violet and Lavender",
+   "source": "https://colorhunt.co/palette/00105b6061b6c9b5e0fcf9ec",
+   "primary": "#6061B6",
+   "accent": "#C9B5E0",
+   "background": "#FCF9EC",
+   "text": "#00105B"
+  },
+  {
+   "id": "pine-slate",
+   "name": "Pine and Slate",
+   "source": "https://colorhunt.co/palette/040d12183d3d5c837493b1a6",
+   "primary": "#183D3D",
+   "accent": "#5C8374",
+   "background": "#93B1A6",
+   "text": "#040D12"
+  },
+  {
+   "id": "graphite-grey",
+   "name": "Graphite and Grey",
+   "source": "https://colorhunt.co/palette/f1f6f914274e3948679ba4b4",
+   "primary": "#394867",
+   "accent": "#9BA4B4",
+   "background": "#F1F6F9",
+   "text": "#14274E"
+  },
+  {
+   "id": "blush-coffee",
+   "name": "Blush and Coffee (dark)",
+   "source": "https://colorhunt.co/palette/4834346b4f4feed6c4fff3e4",
+   "primary": "#EED6C4",
+   "accent": "#483434",
+   "background": "#6B4F4F",
+   "text": "#FFF3E4"
+  },
+  {
+   "id": "mist-cobalt",
+   "name": "Mist and Cobalt (dark)",
+   "source": "https://colorhunt.co/palette/f6f6f6d6e4f01e56a0163172",
+   "primary": "#D6E4F0",
+   "accent": "#1E56A0",
+   "background": "#163172",
+   "text": "#F6F6F6"
+  },
+  {
+   "id": "coffee-sage",
+   "name": "Coffee and Sage",
+   "source": "https://colorhunt.co/palette/362706464e2eacb992e9e5d6",
+   "primary": "#464E2E",
+   "accent": "#ACB992",
+   "background": "#E9E5D6",
+   "text": "#362706"
+  },
+  {
+   "id": "ocean-emerald",
+   "name": "Ocean and Emerald",
+   "source": "https://colorhunt.co/palette/071a5208697217b978a7ff83",
+   "primary": "#086972",
+   "accent": "#17B978",
+   "background": "#A7FF83",
+   "text": "#071A52"
+  },
+  {
+   "id": "coffee-beige",
+   "name": "Coffee and Beige",
+   "source": "https://colorhunt.co/palette/e6e6e6c5a880532e1c0f0f0f",
+   "primary": "#532E1C",
+   "accent": "#C5A880",
+   "background": "#E6E6E6",
+   "text": "#0F0F0F"
+  },
+  {
+   "id": "blush-mocha",
+   "name": "Blush and Mocha (dark)",
+   "source": "https://colorhunt.co/palette/fff0f0ebd4d4835858463333",
+   "primary": "#EBD4D4",
+   "accent": "#835858",
+   "background": "#463333",
+   "text": "#FFF0F0"
+  },
+  {
+   "id": "charcoal-grey",
+   "name": "Charcoal and Grey",
+   "source": "https://colorhunt.co/palette/331d2c3f2e3ea78295efe1d1",
+   "primary": "#3F2E3E",
+   "accent": "#A78295",
+   "background": "#EFE1D1",
+   "text": "#331D2C"
+  },
+  {
+   "id": "navy-silver",
+   "name": "Navy and Silver",
+   "source": "https://colorhunt.co/palette/161a3031304db6bbc4f0ece5",
+   "primary": "#31304D",
+   "accent": "#B6BBC4",
+   "background": "#F0ECE5",
+   "text": "#161A30"
+  },
+  {
+   "id": "burgundy-linen",
+   "name": "Burgundy and Linen",
+   "source": "https://colorhunt.co/palette/eeebddd8b6a4630000000000",
+   "primary": "#630000",
+   "accent": "#EEEBDD",
+   "background": "#D8B6A4",
+   "text": "#000000"
+  },
+  {
+   "id": "ocean-grey",
+   "name": "Ocean and Grey",
+   "source": "https://colorhunt.co/palette/003c43135d6677b0aae3fef7",
+   "primary": "#135D66",
+   "accent": "#77B0AA",
+   "background": "#E3FEF7",
+   "text": "#003C43"
+  },
+  {
+   "id": "purple-lavender",
+   "name": "Purple and Lavender",
+   "source": "https://colorhunt.co/palette/440a6793329eb4aee8ffe3fe",
+   "primary": "#93329E",
+   "accent": "#B4AEE8",
+   "background": "#FFE3FE",
+   "text": "#440A67"
+  },
+  {
+   "id": "charcoal-aqua",
+   "name": "Charcoal and Aqua",
+   "source": "https://colorhunt.co/palette/232931393e464ecca3eeeeee",
+   "primary": "#232931",
+   "accent": "#4ECCA3",
+   "background": "#EEEEEE",
+   "text": "#393E46"
+  },
+  {
+   "id": "ocean-teal",
+   "name": "Ocean and Teal",
+   "source": "https://colorhunt.co/palette/0719520b666a35a29f97feed",
+   "primary": "#0B666A",
+   "accent": "#35A29F",
+   "background": "#97FEED",
+   "text": "#071952"
+  },
+  {
+   "id": "lilac-slate",
+   "name": "Lilac and Slate (dark)",
+   "source": "https://colorhunt.co/palette/27282961677ad8d9dafff6e0",
+   "primary": "#D8D9DA",
+   "accent": "#61677A",
+   "background": "#272829",
+   "text": "#FFF6E0"
+  },
+  {
+   "id": "cream-moss",
+   "name": "Cream and Moss (dark)",
+   "source": "https://colorhunt.co/palette/1a4d2e4f6f52e8dfcaf5efe6",
+   "primary": "#E8DFCA",
+   "accent": "#4F6F52",
+   "background": "#1A4D2E",
+   "text": "#F5EFE6"
+  },
+  {
+   "id": "ice-slate",
+   "name": "Ice and Slate (dark)",
+   "source": "https://colorhunt.co/palette/333333ffffffe1f4f3706c61",
+   "primary": "#E1F4F3",
+   "accent": "#706C61",
+   "background": "#333333",
+   "text": "#FFFFFF"
+  },
+  {
+   "id": "ocean-aqua",
+   "name": "Ocean and Aqua",
+   "source": "https://colorhunt.co/palette/053b50176b8764ccc5eeeeee",
+   "primary": "#176B87",
+   "accent": "#64CCC5",
+   "background": "#EEEEEE",
+   "text": "#053B50"
+  },
+  {
+   "id": "ocean-azure",
+   "name": "Ocean and Azure",
+   "source": "https://colorhunt.co/palette/06283d256d8547b5ffdff6ff",
+   "primary": "#256D85",
+   "accent": "#47B5FF",
+   "background": "#DFF6FF",
+   "text": "#06283D"
+  },
+  {
+   "id": "ocean-silver",
+   "name": "Ocean and Silver",
+   "source": "https://colorhunt.co/palette/0a043c03506fbbbbbbffe3d8",
+   "primary": "#03506F",
+   "accent": "#BBBBBB",
+   "background": "#FFE3D8",
+   "text": "#0A043C"
+  },
+  {
+   "id": "ocean-aqua-2",
+   "name": "Ocean and Aqua 2",
+   "source": "https://colorhunt.co/palette/04364a176b8764ccc5dafffb",
+   "primary": "#176B87",
+   "accent": "#64CCC5",
+   "background": "#DAFFFB",
+   "text": "#04364A"
+  },
+  {
+   "id": "rust-copper",
+   "name": "Rust and Copper",
+   "source": "https://colorhunt.co/palette/29000187431dc87941dbcbbd",
+   "primary": "#87431D",
+   "accent": "#C87941",
+   "background": "#DBCBBD",
+   "text": "#290001"
+  },
+  {
+   "id": "grape-violet",
+   "name": "Grape and Violet",
+   "source": "https://colorhunt.co/palette/2d033b810ca8c147e9e5b8f4",
+   "primary": "#810CA8",
+   "accent": "#C147E9",
+   "background": "#E5B8F4",
+   "text": "#2D033B"
+  },
+  {
+   "id": "red-orange",
+   "name": "Red and Orange",
+   "source": "https://colorhunt.co/palette/000000cf0a0adc5f00eeeeee",
+   "primary": "#CF0A0A",
+   "accent": "#DC5F00",
+   "background": "#EEEEEE",
+   "text": "#000000"
+  },
+  {
+   "id": "magenta",
+   "name": "Magenta",
+   "source": "https://colorhunt.co/palette/1200789d0191fd3a69fecd1a",
+   "primary": "#9D0191",
+   "accent": "#FD3A69",
+   "background": "#FECD1A",
+   "text": "#120078"
+  },
+  {
+   "id": "navy-aqua",
+   "name": "Navy and Aqua",
+   "source": "https://colorhunt.co/palette/02152603346e6eacdae2e2b6",
+   "primary": "#03346E",
+   "accent": "#6EACDA",
+   "background": "#E2E2B6",
+   "text": "#021526"
+  },
+  {
+   "id": "graphite-tangerine",
+   "name": "Graphite and Tangerine",
+   "source": "https://colorhunt.co/palette/f5f5f5f0545430475e121212",
+   "primary": "#30475E",
+   "accent": "#F05454",
+   "background": "#F5F5F5",
+   "text": "#121212"
+  },
+  {
+   "id": "silver-navy",
+   "name": "Silver and Navy (dark)",
+   "source": "https://colorhunt.co/palette/f1efecd4c9be123458030303",
+   "primary": "#D4C9BE",
+   "accent": "#123458",
+   "background": "#030303",
+   "text": "#F1EFEC"
+  },
+  {
+   "id": "ocean-peach",
+   "name": "Ocean and Peach",
+   "source": "https://colorhunt.co/palette/1320431f4172f1b4bbfdf0f0",
+   "primary": "#1F4172",
+   "accent": "#F1B4BB",
+   "background": "#FDF0F0",
+   "text": "#132043"
+  },
+  {
+   "id": "forest-silver",
+   "name": "Forest and Silver",
+   "source": "https://colorhunt.co/palette/163020304d30b6c4b6eef0e5",
+   "primary": "#304D30",
+   "accent": "#B6C4B6",
+   "background": "#EEF0E5",
+   "text": "#163020"
+  },
+  {
+   "id": "crimson-coral",
+   "name": "Crimson and Coral",
+   "source": "https://colorhunt.co/palette/fff5e0ff6969c70039141e46",
+   "primary": "#C70039",
+   "accent": "#FF6969",
+   "background": "#FFF5E0",
+   "text": "#141E46"
+  },
+  {
+   "id": "peach-crimson",
+   "name": "Peach and Crimson (dark)",
+   "source": "https://colorhunt.co/palette/911f27630a10fcf0c8face7f",
+   "primary": "#FACE7F",
+   "accent": "#911F27",
+   "background": "#630A10",
+   "text": "#FCF0C8"
+  },
+  {
+   "id": "crimson-apricot",
+   "name": "Crimson and Apricot",
+   "source": "https://colorhunt.co/palette/eee2deea906cb313122b2a4c",
+   "primary": "#B31312",
+   "accent": "#EA906C",
+   "background": "#EEE2DE",
+   "text": "#2B2A4C"
+  },
+  {
+   "id": "teal-azure",
+   "name": "Teal and Azure",
+   "source": "https://colorhunt.co/palette/f6f1f119a7ce146c94000000",
+   "primary": "#146C94",
+   "accent": "#19A7CE",
+   "background": "#F6F1F1",
+   "text": "#000000"
+  },
+  {
+   "id": "navy-blue",
+   "name": "Navy and Blue",
+   "source": "https://colorhunt.co/palette/03001c301e675b8fb9b6eada",
+   "primary": "#301E67",
+   "accent": "#5B8FB9",
+   "background": "#B6EADA",
+   "text": "#03001C"
+  },
+  {
+   "id": "cobalt-cyan",
+   "name": "Cobalt and Cyan",
+   "source": "https://colorhunt.co/palette/00204a00579200bbf0d9faff",
+   "primary": "#005792",
+   "accent": "#00BBF0",
+   "background": "#D9FAFF",
+   "text": "#00204A"
+  },
+  {
+   "id": "cobalt-aqua",
+   "name": "Cobalt and Aqua",
+   "source": "https://colorhunt.co/palette/f3f9fb87c0cd226597113f67",
+   "primary": "#226597",
+   "accent": "#87C0CD",
+   "background": "#F3F9FB",
+   "text": "#113F67"
+  },
+  {
+   "id": "graphite-cyan",
+   "name": "Graphite and Cyan",
+   "source": "https://colorhunt.co/palette/222831393e4600adb500fff5",
+   "primary": "#393E46",
+   "accent": "#00ADB5",
+   "background": "#00FFF5",
+   "text": "#222831"
+  },
+  {
+   "id": "cream-moss-2",
+   "name": "Cream and Moss 2 (dark)",
+   "source": "https://colorhunt.co/palette/8200004e6c50f2debafaecd6",
+   "primary": "#F2DEBA",
+   "accent": "#4E6C50",
+   "background": "#820000",
+   "text": "#FAECD6"
+  },
+  {
+   "id": "indigo-blue",
+   "name": "Indigo and Blue",
+   "source": "https://colorhunt.co/palette/070d591f3c885893d4ceddef",
+   "primary": "#1F3C88",
+   "accent": "#5893D4",
+   "background": "#CEDDEF",
+   "text": "#070D59"
+  },
+  {
+   "id": "blush-black",
+   "name": "Blush and Black (dark)",
+   "source": "https://colorhunt.co/palette/100f0f0f3d3ee2dcc8f1f1f1",
+   "primary": "#E2DCC8",
+   "accent": "#100F0F",
+   "background": "#0F3D3E",
+   "text": "#F1F1F1"
+  },
+  {
+   "id": "crimson-copper",
+   "name": "Crimson and Copper",
+   "source": "https://colorhunt.co/palette/f9e4d4d67d3e9c0f48470d21",
+   "primary": "#9C0F48",
+   "accent": "#D67D3E",
+   "background": "#F9E4D4",
+   "text": "#470D21"
+  },
+  {
+   "id": "graphite-pistachio",
+   "name": "Graphite and Pistachio",
+   "source": "https://colorhunt.co/palette/ccffbd7eca9c40394a1c1427",
+   "primary": "#40394A",
+   "accent": "#CCFFBD",
+   "background": "#7ECA9C",
+   "text": "#1C1427"
+  },
+  {
+   "id": "indigo-snow",
+   "name": "Indigo and Snow",
+   "source": "https://colorhunt.co/palette/f1f1f1fdb82721209c23120b",
+   "primary": "#21209C",
+   "accent": "#F1F1F1",
+   "background": "#FDB827",
+   "text": "#23120B"
+  },
+  {
+   "id": "lemon-red",
+   "name": "Lemon and Red (dark)",
+   "source": "https://colorhunt.co/palette/0d1282eeededf0de36d71313",
+   "primary": "#F0DE36",
+   "accent": "#D71313",
+   "background": "#0D1282",
+   "text": "#EEEDED"
+  },
+  {
+   "id": "graphite-beige",
+   "name": "Graphite and Beige",
+   "source": "https://colorhunt.co/palette/22283130475ec1a57bececec",
+   "primary": "#30475E",
+   "accent": "#C1A57B",
+   "background": "#ECECEC",
+   "text": "#222831"
+  },
+  {
+   "id": "slate-silver",
+   "name": "Slate and Silver",
+   "source": "https://colorhunt.co/palette/1b3c53456882d2c1b6f9f3ef",
+   "primary": "#456882",
+   "accent": "#D2C1B6",
+   "background": "#F9F3EF",
+   "text": "#1B3C53"
+  },
+  {
+   "id": "cyan-ocean",
+   "name": "Cyan and Ocean (dark)",
+   "source": "https://colorhunt.co/palette/eeeeee32e0c40d7377212121",
+   "primary": "#32E0C4",
+   "accent": "#0D7377",
+   "background": "#212121",
+   "text": "#EEEEEE"
+  },
+  {
+   "id": "graphite-teal",
+   "name": "Graphite and Teal",
+   "source": "https://colorhunt.co/palette/f3efe043424222222222a39f",
+   "primary": "#434242",
+   "accent": "#22A39F",
+   "background": "#F3EFE0",
+   "text": "#222222"
+  },
+  {
+   "id": "peach-red",
+   "name": "Peach and Red (dark)",
+   "source": "https://colorhunt.co/palette/dc0000850000ffdb89fff6c3",
+   "primary": "#FFDB89",
+   "accent": "#DC0000",
+   "background": "#850000",
+   "text": "#FFF6C3"
+  },
+  {
+   "id": "plum-rose",
+   "name": "Plum and Rose",
+   "source": "https://colorhunt.co/palette/0000006a097dc060a1f1d4d4",
+   "primary": "#6A097D",
+   "accent": "#C060A1",
+   "background": "#F1D4D4",
+   "text": "#000000"
+  },
+  {
+   "id": "ocean-pink",
+   "name": "Ocean and Pink",
+   "source": "https://colorhunt.co/palette/fff5fdff96ad005a8d022e57",
+   "primary": "#005A8D",
+   "accent": "#FF96AD",
+   "background": "#FFF5FD",
+   "text": "#022E57"
+  },
+  {
+   "id": "ocean-amber",
+   "name": "Ocean and Amber",
+   "source": "https://colorhunt.co/palette/f8b400faf5e42c786c004445",
+   "primary": "#2C786C",
+   "accent": "#F8B400",
+   "background": "#FAF5E4",
+   "text": "#004445"
+  },
+  {
+   "id": "aqua-charcoal",
+   "name": "Aqua and Charcoal (dark)",
+   "source": "https://colorhunt.co/palette/2525256930c364dfdf80ffdb",
+   "primary": "#80FFDB",
+   "accent": "#252525",
+   "background": "#6930C3",
+   "text": "#64DFDF"
+  },
+  {
+   "id": "charcoal-magenta",
+   "name": "Charcoal and Magenta",
+   "source": "https://colorhunt.co/palette/000000323232ff1e56ffac41",
+   "primary": "#323232",
+   "accent": "#FF1E56",
+   "background": "#FFAC41",
+   "text": "#000000"
+  },
+  {
+   "id": "charcoal-orange",
+   "name": "Charcoal and Orange",
+   "source": "https://colorhunt.co/palette/f4f4f4ff73153a3535232020",
+   "primary": "#3A3535",
+   "accent": "#FF7315",
+   "background": "#F4F4F4",
+   "text": "#232020"
+  },
+  {
+   "id": "forest-amber",
+   "name": "Forest and Amber",
+   "source": "https://colorhunt.co/palette/0000001a4d2eff9f29faf3e3",
+   "primary": "#1A4D2E",
+   "accent": "#FF9F29",
+   "background": "#FAF3E3",
+   "text": "#000000"
+  },
+  {
+   "id": "sand-graphite",
+   "name": "Sand and Graphite (dark)",
+   "source": "https://colorhunt.co/palette/001524445d48d6cc99fde5d4",
+   "primary": "#D6CC99",
+   "accent": "#445D48",
+   "background": "#001524",
+   "text": "#FDE5D4"
+  },
+  {
+   "id": "wine-apricot",
+   "name": "Wine and Apricot",
+   "source": "https://colorhunt.co/palette/7d063331112cf2a07bfbdcc4",
+   "primary": "#7D0633",
+   "accent": "#F2A07B",
+   "background": "#FBDCC4",
+   "text": "#31112C"
+  },
+  {
+   "id": "silver-graphite",
+   "name": "Silver and Graphite (dark)",
+   "source": "https://colorhunt.co/palette/2c2e43595260b2b1b9ffd523",
+   "primary": "#B2B1B9",
+   "accent": "#595260",
+   "background": "#2C2E43",
+   "text": "#FFD523"
+  },
+  {
+   "id": "ocean-orange",
+   "name": "Ocean and Orange",
+   "source": "https://colorhunt.co/palette/112b3c205375f66b0eefefef",
+   "primary": "#205375",
+   "accent": "#F66B0E",
+   "background": "#EFEFEF",
+   "text": "#112B3C"
+  },
+  {
+   "id": "sky-violet",
+   "name": "Sky and Violet (dark)",
+   "source": "https://colorhunt.co/palette/27005d9400ffaed2ffe4f1ff",
+   "primary": "#AED2FF",
+   "accent": "#9400FF",
+   "background": "#27005D",
+   "text": "#E4F1FF"
+  },
+  {
+   "id": "violet-magenta",
+   "name": "Violet and Magenta",
+   "source": "https://colorhunt.co/palette/0000005800ffe900ffffc600",
+   "primary": "#5800FF",
+   "accent": "#E900FF",
+   "background": "#FFC600",
+   "text": "#000000"
+  },
+  {
+   "id": "forest-olive",
+   "name": "Forest and Olive",
+   "source": "https://colorhunt.co/palette/1a1a1931511e859f3df6fcdf",
+   "primary": "#31511E",
+   "accent": "#859F3D",
+   "background": "#F6FCDF",
+   "text": "#1A1A19"
+  },
+  {
+   "id": "lemon-blue",
+   "name": "Lemon and Blue (dark)",
+   "source": "https://colorhunt.co/palette/0a1931185adbffc947efefef",
+   "primary": "#FFC947",
+   "accent": "#185ADB",
+   "background": "#0A1931",
+   "text": "#EFEFEF"
+  },
+  {
+   "id": "sky-slate",
+   "name": "Sky and Slate (dark)",
+   "source": "https://colorhunt.co/palette/32364360647093defff7f7f7",
+   "primary": "#93DEFF",
+   "accent": "#606470",
+   "background": "#323643",
+   "text": "#F7F7F7"
+  },
+  {
+   "id": "crimson-coral-2",
+   "name": "Crimson and Coral 2",
+   "source": "https://colorhunt.co/palette/fff5e1ff6969c800360c1844",
+   "primary": "#C80036",
+   "accent": "#FF6969",
+   "background": "#FFF5E1",
+   "text": "#0C1844"
+  },
+  {
+   "id": "grape-pink",
+   "name": "Grape and Pink",
+   "source": "https://colorhunt.co/palette/ffd9e8de95ba7f4a884a266a",
+   "primary": "#7F4A88",
+   "accent": "#DE95BA",
+   "background": "#FFD9E8",
+   "text": "#4A266A"
+  },
+  {
+   "id": "graphite-coral",
+   "name": "Graphite and Coral",
+   "source": "https://colorhunt.co/palette/3a6351f2edd7e48257393232",
+   "primary": "#3A6351",
+   "accent": "#E48257",
+   "background": "#F2EDD7",
+   "text": "#393232"
+  },
+  {
+   "id": "graphite-grey-2",
+   "name": "Graphite and Grey 2",
+   "source": "https://colorhunt.co/palette/f6acc8af8baf58415326191b",
+   "primary": "#584153",
+   "accent": "#AF8BAF",
+   "background": "#F6ACC8",
+   "text": "#26191B"
+  },
+  {
+   "id": "ocean-cyan",
+   "name": "Ocean and Cyan",
+   "source": "https://colorhunt.co/palette/f8f1f111698e19456b16c79a",
+   "primary": "#11698E",
+   "accent": "#16C79A",
+   "background": "#F8F1F1",
+   "text": "#19456B"
+  },
+  {
+   "id": "mint-ocean",
+   "name": "Mint and Ocean (dark)",
+   "source": "https://colorhunt.co/palette/0a043c03506fa3ddcbffe3de",
+   "primary": "#A3DDCB",
+   "accent": "#03506F",
+   "background": "#0A043C",
+   "text": "#FFE3DE"
+  },
+  {
+   "id": "crimson-red",
+   "name": "Crimson and Red",
+   "source": "https://colorhunt.co/palette/ffe6e6ff2626bd1616000000",
+   "primary": "#BD1616",
+   "accent": "#FF2626",
+   "background": "#FFE6E6",
+   "text": "#000000"
+  },
+  {
+   "id": "navy-red",
+   "name": "Navy and Red",
+   "source": "https://colorhunt.co/palette/111f4df2f4f7e43a19020205",
+   "primary": "#111F4D",
+   "accent": "#E43A19",
+   "background": "#F2F4F7",
+   "text": "#020205"
+  },
+  {
+   "id": "ice-blue",
+   "name": "Ice and Blue (dark)",
+   "source": "https://colorhunt.co/palette/fafafac7eeff0077c01d242b",
+   "primary": "#C7EEFF",
+   "accent": "#0077C0",
+   "background": "#1D242B",
+   "text": "#FAFAFA"
+  },
+  {
+   "id": "coffee-cream",
+   "name": "Coffee and Cream",
+   "source": "https://colorhunt.co/palette/fff0dcf0bb78543a14131010",
+   "primary": "#543A14",
+   "accent": "#FFF0DC",
+   "background": "#F0BB78",
+   "text": "#131010"
+  },
+  {
+   "id": "amber-purple",
+   "name": "Amber and Purple (dark)",
+   "source": "https://colorhunt.co/palette/343a407952b3ffc107e1e8eb",
+   "primary": "#FFC107",
+   "accent": "#7952B3",
+   "background": "#343A40",
+   "text": "#E1E8EB"
+  },
+  {
+   "id": "wine-magenta",
+   "name": "Wine and Magenta",
+   "source": "https://colorhunt.co/palette/26001b810034ff005cfff600",
+   "primary": "#810034",
+   "accent": "#FF005C",
+   "background": "#FFF600",
+   "text": "#26001B"
+  },
+  {
+   "id": "ocean-teal-2",
+   "name": "Ocean and Teal 2",
+   "source": "https://colorhunt.co/palette/f9dfdc0a81ab0c4271000000",
+   "primary": "#0C4271",
+   "accent": "#0A81AB",
+   "background": "#F9DFDC",
+   "text": "#000000"
+  },
+  {
+   "id": "slate-sage",
+   "name": "Slate and Sage",
+   "source": "https://colorhunt.co/palette/293b5f47597edbe6fdb2ab8c",
+   "primary": "#47597E",
+   "accent": "#B2AB8C",
+   "background": "#DBE6FD",
+   "text": "#293B5F"
+  },
+  {
+   "id": "sky-slate-2",
+   "name": "Sky and Slate 2 (dark)",
+   "source": "https://colorhunt.co/palette/25316d5f6f9497d2ecfef5ac",
+   "primary": "#97D2EC",
+   "accent": "#5F6F94",
+   "background": "#25316D",
+   "text": "#FEF5AC"
+  },
+  {
+   "id": "wine-rose",
+   "name": "Wine and Rose",
+   "source": "https://colorhunt.co/palette/56021f7d1c4ad17d98f4cce9",
+   "primary": "#7D1C4A",
+   "accent": "#D17D98",
+   "background": "#F4CCE9",
+   "text": "#56021F"
+  },
+  {
+   "id": "indigo-teal",
+   "name": "Indigo and Teal",
+   "source": "https://colorhunt.co/palette/21094e5112814ca1a3a5e1ad",
+   "primary": "#511281",
+   "accent": "#4CA1A3",
+   "background": "#A5E1AD",
+   "text": "#21094E"
+  },
+  {
+   "id": "peach-cobalt",
+   "name": "Peach and Cobalt (dark)",
+   "source": "https://colorhunt.co/palette/ffdfdffbc1bc315b96233567",
+   "primary": "#FBC1BC",
+   "accent": "#315B96",
+   "background": "#233567",
+   "text": "#FFDFDF"
+  },
+  {
+   "id": "ocean-mist",
+   "name": "Ocean and Mist",
+   "source": "https://colorhunt.co/palette/ebf0f698ccd3364e68132238",
+   "primary": "#364E68",
+   "accent": "#EBF0F6",
+   "background": "#98CCD3",
+   "text": "#132238"
+  },
+  {
+   "id": "plum-coral",
+   "name": "Plum and Coral",
+   "source": "https://colorhunt.co/palette/202040543864ff6363ffbd69",
+   "primary": "#543864",
+   "accent": "#FF6363",
+   "background": "#FFBD69",
+   "text": "#202040"
+  },
+  {
+   "id": "mint-ocean-2",
+   "name": "Mint and Ocean 2 (dark)",
+   "source": "https://colorhunt.co/palette/ececec9fd3c7385170142d4c",
+   "primary": "#9FD3C7",
+   "accent": "#385170",
+   "background": "#142D4C",
+   "text": "#ECECEC"
+  },
+  {
+   "id": "crimson-emerald",
+   "name": "Crimson and Emerald",
+   "source": "https://colorhunt.co/palette/2a09443fa796fec260a10035",
+   "primary": "#A10035",
+   "accent": "#3FA796",
+   "background": "#FEC260",
+   "text": "#2A0944"
+  },
+  {
+   "id": "slate-amber",
+   "name": "Slate and Amber",
+   "source": "https://colorhunt.co/palette/f7f7f7393e465c636ef8b500",
+   "primary": "#5C636E",
+   "accent": "#F8B500",
+   "background": "#F7F7F7",
+   "text": "#393E46"
+  },
+  {
+   "id": "cobalt-mint",
+   "name": "Cobalt and Mint",
+   "source": "https://colorhunt.co/palette/1e03420e46a39ac8cde1f7f5",
+   "primary": "#0E46A3",
+   "accent": "#9AC8CD",
+   "background": "#E1F7F5",
+   "text": "#1E0342"
+  },
+  {
+   "id": "ocean-gold",
+   "name": "Ocean and Gold",
+   "source": "https://colorhunt.co/palette/f5eedc27548a183b4edda853",
+   "primary": "#27548A",
+   "accent": "#DDA853",
+   "background": "#F5EEDC",
+   "text": "#183B4E"
+  },
+  {
+   "id": "ocean-lavender",
+   "name": "Ocean and Lavender",
+   "source": "https://colorhunt.co/palette/e7eaf6a2a8d338598b113f67",
+   "primary": "#38598B",
+   "accent": "#A2A8D3",
+   "background": "#E7EAF6",
+   "text": "#113F67"
+  },
+  {
+   "id": "purple-cyan",
+   "name": "Purple and Cyan",
+   "source": "https://colorhunt.co/palette/f7f7f743d8c995389e100303",
+   "primary": "#95389E",
+   "accent": "#43D8C9",
+   "background": "#F7F7F7",
+   "text": "#100303"
+  },
+  {
+   "id": "amber-pine",
+   "name": "Amber and Pine (dark)",
+   "source": "https://colorhunt.co/palette/ffcc1d0b4619116530e8e8cc",
+   "primary": "#FFCC1D",
+   "accent": "#0B4619",
+   "background": "#116530",
+   "text": "#E8E8CC"
+  },
+  {
+   "id": "navy-aqua-2",
+   "name": "Navy and Aqua 2",
+   "source": "https://colorhunt.co/palette/00363805505253b8bbf3f2c9",
+   "primary": "#055052",
+   "accent": "#53B8BB",
+   "background": "#F3F2C9",
+   "text": "#003638"
+  },
+  {
+   "id": "cobalt-azure",
+   "name": "Cobalt and Azure",
+   "source": "https://colorhunt.co/palette/0000000b60b040a2d8f0edcf",
+   "primary": "#0B60B0",
+   "accent": "#40A2D8",
+   "background": "#F0EDCF",
+   "text": "#000000"
+  },
+  {
+   "id": "plum-rose-2",
+   "name": "Plum and Rose 2",
+   "source": "https://colorhunt.co/palette/00005c6a097dc060a1ffdcb4",
+   "primary": "#6A097D",
+   "accent": "#C060A1",
+   "background": "#FFDCB4",
+   "text": "#00005C"
+  },
+  {
+   "id": "raspberry-rose",
+   "name": "Raspberry and Rose",
+   "source": "https://colorhunt.co/palette/ebe8dbd76c82b030523d0301",
+   "primary": "#B03052",
+   "accent": "#D76C82",
+   "background": "#EBE8DB",
+   "text": "#3D0301"
+  },
+  {
+   "id": "graphite-amber",
+   "name": "Graphite and Amber",
+   "source": "https://colorhunt.co/palette/2c061f374045d89216e1d89f",
+   "primary": "#374045",
+   "accent": "#D89216",
+   "background": "#E1D89F",
+   "text": "#2C061F"
+  },
+  {
+   "id": "navy-rust",
+   "name": "Navy and Rust",
+   "source": "https://colorhunt.co/palette/000000262a56b8621be3ccae",
+   "primary": "#262A56",
+   "accent": "#B8621B",
+   "background": "#E3CCAE",
+   "text": "#000000"
+  },
+  {
+   "id": "indigo-blue-2",
+   "name": "Indigo and Blue 2",
+   "source": "https://colorhunt.co/palette/010038293a80537ec5f39422",
+   "primary": "#293A80",
+   "accent": "#537EC5",
+   "background": "#F39422",
+   "text": "#010038"
+  },
+  {
+   "id": "purple-pink",
+   "name": "Purple and Pink",
+   "source": "https://colorhunt.co/palette/432c7a80489cff8fb1fce2db",
+   "primary": "#80489C",
+   "accent": "#FF8FB1",
+   "background": "#FCE2DB",
+   "text": "#432C7A"
+  },
+  {
+   "id": "blue",
+   "name": "Blue",
+   "source": "https://colorhunt.co/palette/0513672d31fa5d8bf4dff6ff",
+   "primary": "#2D31FA",
+   "accent": "#5D8BF4",
+   "background": "#DFF6FF",
+   "text": "#051367"
+  },
+  {
+   "id": "blue-azure",
+   "name": "Blue and Azure",
+   "source": "https://colorhunt.co/palette/0000004e4feb068fffeeeeee",
+   "primary": "#4E4FEB",
+   "accent": "#068FFF",
+   "background": "#EEEEEE",
+   "text": "#000000"
+  },
+  {
+   "id": "burgundy-taupe",
+   "name": "Burgundy and Taupe",
+   "source": "https://colorhunt.co/palette/0f0e0e5412128b9a46eeeeee",
+   "primary": "#541212",
+   "accent": "#8B9A46",
+   "background": "#EEEEEE",
+   "text": "#0F0E0E"
+  },
+  {
+   "id": "cobalt-orange",
+   "name": "Cobalt and Orange",
+   "source": "https://colorhunt.co/palette/091057024caaec8305dbd3d3",
+   "primary": "#024CAA",
+   "accent": "#EC8305",
+   "background": "#DBD3D3",
+   "text": "#091057"
+  },
+  {
+   "id": "indigo-coral",
+   "name": "Indigo and Coral",
+   "source": "https://colorhunt.co/palette/f6f5f5ee6f571f3c88070d59",
+   "primary": "#1F3C88",
+   "accent": "#EE6F57",
+   "background": "#F6F5F5",
+   "text": "#070D59"
+  },
+  {
+   "id": "wine-azure",
+   "name": "Wine and Azure",
+   "source": "https://colorhunt.co/palette/7b113a150e561597bb8fd6e1",
+   "primary": "#7B113A",
+   "accent": "#1597BB",
+   "background": "#8FD6E1",
+   "text": "#150E56"
+  },
+  {
+   "id": "slate-amber-2",
+   "name": "Slate and Amber 2",
+   "source": "https://colorhunt.co/palette/3630624d4c7df99417f5f5f5",
+   "primary": "#4D4C7D",
+   "accent": "#F99417",
+   "background": "#F5F5F5",
+   "text": "#363062"
+  },
+  {
+   "id": "ocean-lavender-2",
+   "name": "Ocean and Lavender 2",
+   "source": "https://colorhunt.co/palette/fff3e61a508b0d335dc1a1d3",
+   "primary": "#1A508B",
+   "accent": "#C1A1D3",
+   "background": "#FFF3E6",
+   "text": "#0D335D"
+  },
+  {
+   "id": "graphite-orange",
+   "name": "Graphite and Orange",
+   "source": "https://colorhunt.co/palette/222831393e46fd7014eeeeee",
+   "primary": "#393E46",
+   "accent": "#FD7014",
+   "background": "#EEEEEE",
+   "text": "#222831"
+  },
+  {
+   "id": "plum-silver",
+   "name": "Plum and Silver",
+   "source": "https://colorhunt.co/palette/7c3e66f2ebe9a5becc243a73",
+   "primary": "#7C3E66",
+   "accent": "#A5BECC",
+   "background": "#F2EBE9",
+   "text": "#243A73"
+  },
+  {
+   "id": "grape-lavender",
+   "name": "Grape and Lavender",
+   "source": "https://colorhunt.co/palette/3d1860643579bb99cdf5edf7",
+   "primary": "#643579",
+   "accent": "#BB99CD",
+   "background": "#F5EDF7",
+   "text": "#3D1860"
+  },
+  {
+   "id": "rust-sage",
+   "name": "Rust and Sage",
+   "source": "https://colorhunt.co/palette/d3eca7a1b57db3303019282f",
+   "primary": "#B33030",
+   "accent": "#A1B57D",
+   "background": "#D3ECA7",
+   "text": "#19282F"
+  },
+  {
+   "id": "lilac-cobalt",
+   "name": "Lilac and Cobalt (dark)",
+   "source": "https://colorhunt.co/palette/eff0f4d3d6db415f9d233b6e",
+   "primary": "#D3D6DB",
+   "accent": "#415F9D",
+   "background": "#233B6E",
+   "text": "#EFF0F4"
+  },
+  {
+   "id": "graphite-grey-3",
+   "name": "Graphite and Grey 3",
+   "source": "https://colorhunt.co/palette/d3d5fd929aab474a560b0b0d",
+   "primary": "#474A56",
+   "accent": "#929AAB",
+   "background": "#D3D5FD",
+   "text": "#0B0B0D"
+  },
+  {
+   "id": "indigo-blue-3",
+   "name": "Indigo and Blue 3",
+   "source": "https://colorhunt.co/palette/52d3d83887be38419d200e3a",
+   "primary": "#38419D",
+   "accent": "#3887BE",
+   "background": "#52D3D8",
+   "text": "#200E3A"
+  },
+  {
+   "id": "wine-magenta-2",
+   "name": "Wine and Magenta 2",
+   "source": "https://colorhunt.co/palette/00000086003ce41f7bff8ba0",
+   "primary": "#86003C",
+   "accent": "#E41F7B",
+   "background": "#FF8BA0",
+   "text": "#000000"
+  },
+  {
+   "id": "crimson-orange",
+   "name": "Crimson and Orange",
+   "source": "https://colorhunt.co/palette/ff5f00b2060000092ceeeeee",
+   "primary": "#B20600",
+   "accent": "#FF5F00",
+   "background": "#EEEEEE",
+   "text": "#00092C"
+  },
+  {
+   "id": "charcoal-tangerine",
+   "name": "Charcoal and Tangerine",
+   "source": "https://colorhunt.co/palette/363333272121e16428f6e9e9",
+   "primary": "#363333",
+   "accent": "#E16428",
+   "background": "#F6E9E9",
+   "text": "#272121"
+  },
+  {
+   "id": "graphite-beige-2",
+   "name": "Graphite and Beige 2",
+   "source": "https://colorhunt.co/palette/ebebe32b2b284a4a48c19898",
+   "primary": "#4A4A48",
+   "accent": "#C19898",
+   "background": "#EBEBE3",
+   "text": "#2B2B28"
+  },
+  {
+   "id": "purple-salmon",
+   "name": "Purple and Salmon",
+   "source": "https://colorhunt.co/palette/54086392487ae49ba6ffd3d5",
+   "primary": "#92487A",
+   "accent": "#E49BA6",
+   "background": "#FFD3D5",
+   "text": "#540863"
+  },
+  {
+   "id": "ocean-grey-2",
+   "name": "Ocean and Grey 2",
+   "source": "https://colorhunt.co/palette/f5f5c67da87b32676527253d",
+   "primary": "#326765",
+   "accent": "#7DA87B",
+   "background": "#F5F5C6",
+   "text": "#27253D"
+  },
+  {
+   "id": "sand-crimson",
+   "name": "Sand and Crimson (dark)",
+   "source": "https://colorhunt.co/palette/0000008e1616e8c999f8eedf",
+   "primary": "#E8C999",
+   "accent": "#8E1616",
+   "background": "#000000",
+   "text": "#F8EEDF"
+  },
+  {
+   "id": "teal-amber",
+   "name": "Teal and Amber",
+   "source": "https://colorhunt.co/palette/f4f6fff3c62312768110375c",
+   "primary": "#127681",
+   "accent": "#F3C623",
+   "background": "#F4F6FF",
+   "text": "#10375C"
+  },
+  {
+   "id": "crimson-amber",
+   "name": "Crimson and Amber",
+   "source": "https://colorhunt.co/palette/e6dedd8f1d141b120ff89d13",
+   "primary": "#8F1D14",
+   "accent": "#F89D13",
+   "background": "#E6DEDD",
+   "text": "#1B120F"
+  },
+  {
+   "id": "cobalt-green",
+   "name": "Cobalt and Green",
+   "source": "https://colorhunt.co/palette/153e900e49b554e346fffaa4",
+   "primary": "#0E49B5",
+   "accent": "#54E346",
+   "background": "#FFFAA4",
+   "text": "#153E90"
+  },
+  {
+   "id": "indigo-teal-2",
+   "name": "Indigo and Teal 2",
+   "source": "https://colorhunt.co/palette/0204382841841f8ea300eaff",
+   "primary": "#284184",
+   "accent": "#1F8EA3",
+   "background": "#00EAFF",
+   "text": "#020438"
+  },
+  {
+   "id": "mint-ocean-3",
+   "name": "Mint and Ocean 3 (dark)",
+   "source": "https://colorhunt.co/palette/fffbdfc6ffc134656d334443",
+   "primary": "#C6FFC1",
+   "accent": "#34656D",
+   "background": "#334443",
+   "text": "#FFFBDF"
+  },
+  {
+   "id": "ocean-silver-2",
+   "name": "Ocean and Silver 2",
+   "source": "https://colorhunt.co/palette/fae3e3b7b7b71370833d0240",
+   "primary": "#137083",
+   "accent": "#B7B7B7",
+   "background": "#FAE3E3",
+   "text": "#3D0240"
+  },
+  {
+   "id": "cobalt-sky",
+   "name": "Cobalt and Sky",
+   "source": "https://colorhunt.co/palette/2016581d24ca98abeef9e8c9",
+   "primary": "#1D24CA",
+   "accent": "#98ABEE",
+   "background": "#F9E8C9",
+   "text": "#201658"
+  },
+  {
+   "id": "raspberry-amber",
+   "name": "Raspberry and Amber",
+   "source": "https://colorhunt.co/palette/293462d61c4efeb139fff80a",
+   "primary": "#D61C4E",
+   "accent": "#FEB139",
+   "background": "#FFF80A",
+   "text": "#293462"
+  },
+  {
+   "id": "graphite-sage",
+   "name": "Graphite and Sage",
+   "source": "https://colorhunt.co/palette/4d46465b56567fcd91f5eaea",
+   "primary": "#5B5656",
+   "accent": "#7FCD91",
+   "background": "#F5EAEA",
+   "text": "#4D4646"
+  },
+  {
+   "id": "silver-cobalt",
+   "name": "Silver and Cobalt (dark)",
+   "source": "https://colorhunt.co/palette/e3e8f8c0c5cd3e588f203562",
+   "primary": "#C0C5CD",
+   "accent": "#3E588F",
+   "background": "#203562",
+   "text": "#E3E8F8"
+  },
+  {
+   "id": "blue-sky",
+   "name": "Blue and Sky",
+   "source": "https://colorhunt.co/palette/4721834b56d282c3ecf1f6f5",
+   "primary": "#4B56D2",
+   "accent": "#82C3EC",
+   "background": "#F1F6F5",
+   "text": "#472183"
+  },
+  {
+   "id": "indigo-magenta",
+   "name": "Indigo and Magenta",
+   "source": "https://colorhunt.co/palette/11052c3d087bf43b86ffe459",
+   "primary": "#3D087B",
+   "accent": "#F43B86",
+   "background": "#FFE459",
+   "text": "#11052C"
+  },
+  {
+   "id": "teal-aqua",
+   "name": "Teal and Aqua",
+   "source": "https://colorhunt.co/palette/f1f3f479bac12a7886512b58",
+   "primary": "#2A7886",
+   "accent": "#79BAC1",
+   "background": "#F1F3F4",
+   "text": "#512B58"
+  },
+  {
+   "id": "graphite-teal-2",
+   "name": "Graphite and Teal 2",
+   "source": "https://colorhunt.co/palette/222831393e4629a19ca3f7bf",
+   "primary": "#393E46",
+   "accent": "#29A19C",
+   "background": "#A3F7BF",
+   "text": "#222831"
+  },
+  {
+   "id": "slate-sky",
+   "name": "Slate and Sky",
+   "source": "https://colorhunt.co/palette/fdffe283b4ff5a72a01a2130",
+   "primary": "#5A72A0",
+   "accent": "#83B4FF",
+   "background": "#FDFFE2",
+   "text": "#1A2130"
+  },
+  {
+   "id": "forest-emerald",
+   "name": "Forest and Emerald",
+   "source": "https://colorhunt.co/palette/091413285a48408a71b0e4cc",
+   "primary": "#285A48",
+   "accent": "#408A71",
+   "background": "#B0E4CC",
+   "text": "#091413"
+  },
+  {
+   "id": "raspberry-amber-2",
+   "name": "Raspberry and Amber 2",
+   "source": "https://colorhunt.co/palette/f2cd5cf2921da61f69400e32",
+   "primary": "#A61F69",
+   "accent": "#F2921D",
+   "background": "#F2CD5C",
+   "text": "#400E32"
+  },
+  {
+   "id": "cobalt-tangerine",
+   "name": "Cobalt and Tangerine",
+   "source": "https://colorhunt.co/palette/0032852a629aff7f3effda78",
+   "primary": "#2A629A",
+   "accent": "#FF7F3E",
+   "background": "#FFDA78",
+   "text": "#003285"
+  },
+  {
+   "id": "rust-orange",
+   "name": "Rust and Orange",
+   "source": "https://colorhunt.co/palette/f8ededff8225b43f3f173b45",
+   "primary": "#B43F3F",
+   "accent": "#FF8225",
+   "background": "#F8EDED",
+   "text": "#173B45"
+  },
+  {
+   "id": "ocean-cyan-2",
+   "name": "Ocean and Cyan 2",
+   "source": "https://colorhunt.co/palette/1b262c0f4c7500b7c2fdcb9e",
+   "primary": "#0F4C75",
+   "accent": "#00B7C2",
+   "background": "#FDCB9E",
+   "text": "#1B262C"
+  },
+  {
+   "id": "mocha-amber",
+   "name": "Mocha and Amber",
+   "source": "https://colorhunt.co/palette/f7f7f7ffb22c854836000000",
+   "primary": "#854836",
+   "accent": "#FFB22C",
+   "background": "#F7F7F7",
+   "text": "#000000"
+  },
+  {
+   "id": "charcoal-teal-2",
+   "name": "Charcoal and Teal 2",
+   "source": "https://colorhunt.co/palette/1a1a1b333f4437aa9c94f3e4",
+   "primary": "#333F44",
+   "accent": "#37AA9C",
+   "background": "#94F3E4",
+   "text": "#1A1A1B"
+  },
+  {
+   "id": "peach-moss",
+   "name": "Peach and Moss (dark)",
+   "source": "https://colorhunt.co/palette/1f452947663be8ecd7eed3b1",
+   "primary": "#EED3B1",
+   "accent": "#47663B",
+   "background": "#1F4529",
+   "text": "#E8ECD7"
+  },
+  {
+   "id": "plum-coral-2",
+   "name": "Plum and Coral 2",
+   "source": "https://colorhunt.co/palette/ffe227eb596e4d375d121013",
+   "primary": "#4D375D",
+   "accent": "#EB596E",
+   "background": "#FFE227",
+   "text": "#121013"
+  },
+  {
+   "id": "blush-graphite",
+   "name": "Blush and Graphite (dark)",
+   "source": "https://colorhunt.co/palette/45282957595be8d1c5f3e8df",
+   "primary": "#E8D1C5",
+   "accent": "#57595B",
+   "background": "#452829",
+   "text": "#F3E8DF"
+  },
+  {
+   "id": "ocean-coral",
+   "name": "Ocean and Coral",
+   "source": "https://colorhunt.co/palette/1b262c0f4c81ed6663ffa372",
+   "primary": "#0F4C81",
+   "accent": "#ED6663",
+   "background": "#FFA372",
+   "text": "#1B262C"
+  },
+  {
+   "id": "graphite-ice",
+   "name": "Graphite and Ice",
+   "source": "https://colorhunt.co/palette/e4f1fe8dc6ff22313f34495e",
+   "primary": "#34495E",
+   "accent": "#E4F1FE",
+   "background": "#8DC6FF",
+   "text": "#22313F"
+  },
+  {
+   "id": "slate-grey",
+   "name": "Slate and Grey",
+   "source": "https://colorhunt.co/palette/1118444b56947288aeeae0cf",
+   "primary": "#4B5694",
+   "accent": "#7288AE",
+   "background": "#EAE0CF",
+   "text": "#111844"
+  },
+  {
+   "id": "crimson-coral-3",
+   "name": "Crimson and Coral 3",
+   "source": "https://colorhunt.co/palette/fdd2bfff6b6bb61919012443",
+   "primary": "#B61919",
+   "accent": "#FF6B6B",
+   "background": "#FDD2BF",
+   "text": "#012443"
+  },
+  {
+   "id": "grape-sky",
+   "name": "Grape and Sky",
+   "source": "https://colorhunt.co/palette/fefbf6a6d1e67f52833d3c42",
+   "primary": "#7F5283",
+   "accent": "#A6D1E6",
+   "background": "#FEFBF6",
+   "text": "#3D3C42"
+  },
+  {
+   "id": "graphite-grey-4",
+   "name": "Graphite and Grey 4",
+   "source": "https://colorhunt.co/palette/a6f0c6a98b984e3d530f1123",
+   "primary": "#4E3D53",
+   "accent": "#A98B98",
+   "background": "#A6F0C6",
+   "text": "#0F1123"
+  },
+  {
+   "id": "graphite-salmon",
+   "name": "Graphite and Salmon",
+   "source": "https://colorhunt.co/palette/30293950595ce99b9bffd8d8",
+   "primary": "#50595C",
+   "accent": "#E99B9B",
+   "background": "#FFD8D8",
+   "text": "#302939"
+  },
+  {
+   "id": "graphite-mist",
+   "name": "Graphite and Mist",
+   "source": "https://colorhunt.co/palette/2c3e5034495eecf0f1bdc3c7",
+   "primary": "#34495E",
+   "accent": "#ECF0F1",
+   "background": "#BDC3C7",
+   "text": "#2C3E50"
+  },
+  {
+   "id": "green-ocean",
+   "name": "Green and Ocean (dark)",
+   "source": "https://colorhunt.co/palette/0000000f629216ff00ffed00",
+   "primary": "#16FF00",
+   "accent": "#0F6292",
+   "background": "#000000",
+   "text": "#FFED00"
+  },
+  {
+   "id": "cobalt-tangerine-2",
+   "name": "Cobalt and Tangerine 2",
+   "source": "https://colorhunt.co/palette/fe7a363652ad280274e9f6ff",
+   "primary": "#3652AD",
+   "accent": "#FE7A36",
+   "background": "#E9F6FF",
+   "text": "#280274"
+  },
+  {
+   "id": "cobalt-gold",
+   "name": "Cobalt and Gold",
+   "source": "https://colorhunt.co/palette/2319551f4690e8aa42ffe5b4",
+   "primary": "#1F4690",
+   "accent": "#E8AA42",
+   "background": "#FFE5B4",
+   "text": "#231955"
+  },
+  {
+   "id": "ocean-teal-3",
+   "name": "Ocean and Teal 3",
+   "source": "https://colorhunt.co/palette/cdffeb009f9d07456f0f0a3c",
+   "primary": "#07456F",
+   "accent": "#009F9D",
+   "background": "#CDFFEB",
+   "text": "#0F0A3C"
+  },
+  {
+   "id": "navy-tangerine",
+   "name": "Navy and Tangerine",
+   "source": "https://colorhunt.co/palette/2228312d4059ff5722eeeeee",
+   "primary": "#2D4059",
+   "accent": "#FF5722",
+   "background": "#EEEEEE",
+   "text": "#222831"
+  },
+  {
+   "id": "ocean-slate",
+   "name": "Ocean and Slate",
+   "source": "https://colorhunt.co/palette/061e291d546d5f9598f3f4f4",
+   "primary": "#1D546D",
+   "accent": "#5F9598",
+   "background": "#F3F4F4",
+   "text": "#061E29"
+  },
+  {
+   "id": "sky-navy",
+   "name": "Sky and Navy (dark)",
+   "source": "https://colorhunt.co/palette/23314236506ca5def1ebf7fd",
+   "primary": "#A5DEF1",
+   "accent": "#233142",
+   "background": "#36506C",
+   "text": "#EBF7FD"
+  },
+  {
+   "id": "crimson-coral-4",
+   "name": "Crimson and Coral 4",
+   "source": "https://colorhunt.co/palette/000b499b0000ff7272ffb5b5",
+   "primary": "#9B0000",
+   "accent": "#FF7272",
+   "background": "#FFB5B5",
+   "text": "#000B49"
+  },
+  {
+   "id": "crimson-orange-2",
+   "name": "Crimson and Orange 2",
+   "source": "https://colorhunt.co/palette/f2e8c6f5841abb002903002c",
+   "primary": "#BB0029",
+   "accent": "#F5841A",
+   "background": "#F2E8C6",
+   "text": "#03002C"
+  },
+  {
+   "id": "sage-raspberry",
+   "name": "Sage and Raspberry (dark)",
+   "source": "https://colorhunt.co/palette/1f441ecee6b49ecca49b3675",
+   "primary": "#9ECCA4",
+   "accent": "#9B3675",
+   "background": "#1F441E",
+   "text": "#CEE6B4"
+  },
+  {
+   "id": "raspberry-teal",
+   "name": "Raspberry and Teal",
+   "source": "https://colorhunt.co/palette/231e2339a6a3deeeeabf1363",
+   "primary": "#BF1363",
+   "accent": "#39A6A3",
+   "background": "#DEEEEA",
+   "text": "#231E23"
+  },
+  {
+   "id": "ocean-sage",
+   "name": "Ocean and Sage",
+   "source": "https://colorhunt.co/palette/ddf4e767c09026667f124170",
+   "primary": "#26667F",
+   "accent": "#67C090",
+   "background": "#DDF4E7",
+   "text": "#124170"
+  },
+  {
+   "id": "graphite-sage-2",
+   "name": "Graphite and Sage 2",
+   "source": "https://colorhunt.co/palette/313647435663a3b087fff8d4",
+   "primary": "#435663",
+   "accent": "#A3B087",
+   "background": "#FFF8D4",
+   "text": "#313647"
+  },
+  {
+   "id": "plum-coral-3",
+   "name": "Plum and Coral 3",
+   "source": "https://colorhunt.co/palette/0b032d843b62f67e7dffb997",
+   "primary": "#843B62",
+   "accent": "#F67E7D",
+   "background": "#FFB997",
+   "text": "#0B032D"
+  },
+  {
+   "id": "grape-sky-2",
+   "name": "Grape and Sky 2",
+   "source": "https://colorhunt.co/palette/d5def58594e46643b5430f58",
+   "primary": "#6643B5",
+   "accent": "#8594E4",
+   "background": "#D5DEF5",
+   "text": "#430F58"
+  },
+  {
+   "id": "navy-tangerine-2",
+   "name": "Navy and Tangerine 2",
+   "source": "https://colorhunt.co/palette/10316b000000e25822ececeb",
+   "primary": "#10316B",
+   "accent": "#E25822",
+   "background": "#ECECEB",
+   "text": "#000000"
+  },
+  {
+   "id": "sage-ocean",
+   "name": "Sage and Ocean (dark)",
+   "source": "https://colorhunt.co/palette/ddeb9da0c87827667b143d60",
+   "primary": "#A0C878",
+   "accent": "#27667B",
+   "background": "#143D60",
+   "text": "#DDEB9D"
+  },
+  {
+   "id": "ocean-cyan-3",
+   "name": "Ocean and Cyan 3",
+   "source": "https://colorhunt.co/palette/0c084c09638600b7a8f0eec8",
+   "primary": "#096386",
+   "accent": "#00B7A8",
+   "background": "#F0EEC8",
+   "text": "#0C084C"
+  },
+  {
+   "id": "raspberry-pink",
+   "name": "Raspberry and Pink",
+   "source": "https://colorhunt.co/palette/691a409e3668f6a9cefde3f0",
+   "primary": "#9E3668",
+   "accent": "#F6A9CE",
+   "background": "#FDE3F0",
+   "text": "#691A40"
+  },
+  {
+   "id": "wine-orange",
+   "name": "Wine and Orange",
+   "source": "https://colorhunt.co/palette/191919750e21e3651dbed754",
+   "primary": "#750E21",
+   "accent": "#E3651D",
+   "background": "#BED754",
+   "text": "#191919"
+  },
+  {
+   "id": "forest-taupe",
+   "name": "Forest and Taupe",
+   "source": "https://colorhunt.co/palette/21336317594a8eac50d3d04f",
+   "primary": "#17594A",
+   "accent": "#8EAC50",
+   "background": "#D3D04F",
+   "text": "#213363"
+  },
+  {
+   "id": "indigo-violet",
+   "name": "Indigo and Violet",
+   "source": "https://colorhunt.co/palette/090040471396b13bffffcc00",
+   "primary": "#471396",
+   "accent": "#B13BFF",
+   "background": "#FFCC00",
+   "text": "#090040"
+  },
+  {
+   "id": "slate-lavender",
+   "name": "Slate and Lavender",
+   "source": "https://colorhunt.co/palette/f3e2d4c5b0cd415e7217313e",
+   "primary": "#415E72",
+   "accent": "#C5B0CD",
+   "background": "#F3E2D4",
+   "text": "#17313E"
+  },
+  {
+   "id": "ocean-aqua-3",
+   "name": "Ocean and Aqua 3",
+   "source": "https://colorhunt.co/palette/232855215b635fcc9caaffc7",
+   "primary": "#215B63",
+   "accent": "#5FCC9C",
+   "background": "#AAFFC7",
+   "text": "#232855"
+  },
+  {
+   "id": "ocean-grey-3",
+   "name": "Ocean and Grey 3",
+   "source": "https://colorhunt.co/palette/0c2c55296374629fadededce",
+   "primary": "#296374",
+   "accent": "#629FAD",
+   "background": "#EDEDCE",
+   "text": "#0C2C55"
+  },
+  {
+   "id": "graphite-orange-2",
+   "name": "Graphite and Orange 2",
+   "source": "https://colorhunt.co/palette/222831393e46f96d00f2f2f2",
+   "primary": "#393E46",
+   "accent": "#F96D00",
+   "background": "#F2F2F2",
+   "text": "#222831"
+  },
+  {
+   "id": "navy-coral",
+   "name": "Navy and Coral",
+   "source": "https://colorhunt.co/palette/062743113a5dff7a8af9f9f9",
+   "primary": "#113A5D",
+   "accent": "#FF7A8A",
+   "background": "#F9F9F9",
+   "text": "#062743"
+  },
+  {
+   "id": "pistachio-rust",
+   "name": "Pistachio and Rust (dark)",
+   "source": "https://colorhunt.co/palette/ac4425224b0cc1d5a4f0f2b6",
+   "primary": "#C1D5A4",
+   "accent": "#AC4425",
+   "background": "#224B0C",
+   "text": "#F0F2B6"
+  },
+  {
+   "id": "slate-salmon",
+   "name": "Slate and Salmon",
+   "source": "https://colorhunt.co/palette/e9e2d0ea90856e57734f323b",
+   "primary": "#6E5773",
+   "accent": "#EA9085",
+   "background": "#E9E2D0",
+   "text": "#4F323B"
+  },
+  {
+   "id": "navy-tangerine-3",
+   "name": "Navy and Tangerine 3",
+   "source": "https://colorhunt.co/palette/fe7743efeeea273f4f000000",
+   "primary": "#273F4F",
+   "accent": "#FE7743",
+   "background": "#EFEEEA",
+   "text": "#000000"
+  },
+  {
+   "id": "cobalt-coral",
+   "name": "Cobalt and Coral",
+   "source": "https://colorhunt.co/palette/0023660f52bafa8072ffdab9",
+   "primary": "#0F52BA",
+   "accent": "#FA8072",
+   "background": "#FFDAB9",
+   "text": "#002366"
+  },
+  {
+   "id": "olive-lime",
+   "name": "Olive and Lime",
+   "source": "https://colorhunt.co/palette/1b1919616f39a7d129f8eeb4",
+   "primary": "#616F39",
+   "accent": "#A7D129",
+   "background": "#F8EEB4",
+   "text": "#1B1919"
+  },
+  {
+   "id": "slate-aqua",
+   "name": "Slate and Aqua",
+   "source": "https://colorhunt.co/palette/47347253629e87bac3d6f4ed",
+   "primary": "#53629E",
+   "accent": "#87BAC3",
+   "background": "#D6F4ED",
+   "text": "#473472"
+  },
+  {
+   "id": "graphite-amber-2",
+   "name": "Graphite and Amber 2",
+   "source": "https://colorhunt.co/palette/3038413a4750ea9215eeeeee",
+   "primary": "#3A4750",
+   "accent": "#EA9215",
+   "background": "#EEEEEE",
+   "text": "#303841"
+  },
+  {
+   "id": "graphite-orange-3",
+   "name": "Graphite and Orange 3",
+   "source": "https://colorhunt.co/palette/32012f524c42e2dfd0f97300",
+   "primary": "#524C42",
+   "accent": "#F97300",
+   "background": "#E2DFD0",
+   "text": "#32012F"
+  },
+  {
+   "id": "blush-ocean",
+   "name": "Blush and Ocean (dark)",
+   "source": "https://colorhunt.co/palette/e7f5f2f9c7cf12776f0f4137",
+   "primary": "#F9C7CF",
+   "accent": "#12776F",
+   "background": "#0F4137",
+   "text": "#E7F5F2"
+  },
+  {
+   "id": "grape-aqua",
+   "name": "Grape and Aqua",
+   "source": "https://colorhunt.co/palette/e1f5f26bc5d25a5d9d390050",
+   "primary": "#5A5D9D",
+   "accent": "#6BC5D2",
+   "background": "#E1F5F2",
+   "text": "#390050"
+  },
+  {
+   "id": "blush-grape",
+   "name": "Blush and Grape (dark)",
+   "source": "https://colorhunt.co/palette/352961774181e6b2c6f6e5e5",
+   "primary": "#E6B2C6",
+   "accent": "#774181",
+   "background": "#352961",
+   "text": "#F6E5E5"
+  },
+  {
+   "id": "mocha-sage",
+   "name": "Mocha and Sage",
+   "source": "https://colorhunt.co/palette/d1f5d39dc6a77d5e2a231903",
+   "primary": "#7D5E2A",
+   "accent": "#9DC6A7",
+   "background": "#D1F5D3",
+   "text": "#231903"
+  }
+ ]
 }
