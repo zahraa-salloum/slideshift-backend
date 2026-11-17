@@ -13,6 +13,7 @@ from html import escape
 from .config import SLIDE_HEIGHT, SLIDE_WIDTH
 from .diagram_render import SLIDE_PRINT, page_assets
 from .figures import figure_html, on_fixed_slides
+from .logo import slide_parts as logo_parts
 from .schemas import Item, SlideSpec, Theme
 from .templates import slide_css
 
@@ -80,6 +81,9 @@ ol.own>li::before{content:none}
 .cover-pageno{color:var(--background)}
 .foot-course{position:absolute;left:28px;bottom:16px;max-width:60%%;font-size:%(foot)dpx;color:var(--text)}
 .foot-course.cover-pageno{color:var(--background)}
+/* The course logo (logo.py), placed by code: big on the cover, small in the footer. */
+.cover-logo{display:block;align-self:flex-start;width:auto;height:auto;max-width:360px;max-height:150px;margin-bottom:28px;position:relative;z-index:1}
+.foot-logo{position:absolute;left:28px;bottom:10px;height:32px;object-fit:contain;object-position:left center}
 @media print{html{height:%(h)dpx;overflow:hidden}}
 """
 
@@ -182,14 +186,14 @@ def _side_heights(ids: list[str], figures: dict[str, dict]) -> str:
     return f"<style>{rules}</style>"
 
 
-def _body(spec: SlideSpec, figures: dict[str, dict]) -> tuple[str, str]:
+def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "") -> tuple[str, str]:
     """Return (inner html, inline script) for the slide.
 
     Figures sit beside the content, or fill the slide in the figure layout. A cover and a quiz have none.
     """
     if spec.layout == "title":
         subtitle = f'<div class="subtitle">{escape(spec.subtitle)}</div>' if spec.subtitle else ""
-        return (f'<div class="cover"><h1>{escape(spec.title)}</h1>'
+        return (f'<div class="cover">{cover_logo}<h1>{escape(spec.title)}</h1>'
                 f'<div class="rule"></div>{subtitle}</div>'), ""
     content, script = _content(spec)
     pictures = figure_html(spec.figures, on_fixed_slides(figures)) if spec.layout != "quiz" else ""
@@ -272,29 +276,34 @@ def theme_variables(theme: Theme) -> str:
 
 def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
-                 footer: str = "", template: str = "classic", template_css: str | None = None) -> str:
+                 footer: str = "", template: str = "classic", template_css: str | None = None,
+                 logo: str = "", logo_place: str = "none") -> str:
     """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
     `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
     slide number is always on the right. `template` is the slide template (knob slide_template,
     templates.py): a layer of CSS over this stylesheet, so its layouts and checks stay the same.
     `template_css` is that layer itself, when the run kept it (knob slide_template_css), so a run
-    looks the same even if its template is changed or withdrawn later."""
+    looks the same even if its template is changed or withdrawn later. `logo` is the course logo as a PNG
+    data URI (knob logo) and `logo_place` where it goes (knob logo_place, logo.PLACES)."""
     font = f"{BASE_FONT_PX * scale:.2f}".rstrip("0").rstrip(".")
     css = CSS % {"w": SLIDE_WIDTH, "h": SLIDE_HEIGHT, "font": font, "foot": max(14, min_font_px),
                  "below": SLIDE_HEIGHT - 14}
     variables = theme_variables(theme)
     css += template_css if template_css is not None else slide_css(template)
-    inner, script = _body(spec, figures or {})
+    cover_logo, foot_logo, foot_left = logo_parts(logo, logo_place, spec.layout == "title")
+    inner, script = _body(spec, figures or {}, cover_logo)
     diagram_css, diagram_script = page_assets(inner)
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")
     script += diagram_script
     page_class = "pageno cover-pageno" if spec.layout == "title" else "pageno"
     course_class = "foot-course cover-pageno" if spec.layout == "title" else "foot-course"
-    course = f'<div class="{course_class}">{escape(footer)}</div>' if footer else ""
+    # The footer text moves right of a footer logo.
+    shift = f' style="left:{foot_left}px"' if foot_logo else ""
+    course = f'<div class="{course_class}"{shift}>{escape(footer)}</div>' if footer else ""
     script_tag = f"<script>{script}</script>" if script else ""
     return (
         "<!DOCTYPE html>\n"
         f'<html lang="en"><head><meta charset="utf-8"><title>Slide {number}</title>'
         f"<style>:root{{{variables}}}{css}</style></head>"
-        f"<body>{inner}{course}<div class=\"{page_class}\">{number} / {total}</div>{script_tag}</body></html>"
+        f"<body>{inner}{foot_logo}{course}<div class=\"{page_class}\">{number} / {total}</div>{script_tag}</body></html>"
     )

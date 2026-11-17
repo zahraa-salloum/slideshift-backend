@@ -55,7 +55,9 @@ def theme_from_colors(colors: list[str]) -> dict[str, str]:
     return {"primary": main, "accent": second, "text": text, "background": background}
 
 
-def picture_knobs(pictures: PictureSettings, settings: Settings, image_model: str) -> dict[str, Any]:
+def picture_knobs(
+    pictures: PictureSettings, settings: Settings, image_model: str
+) -> dict[str, Any]:
     return {
         "picture_mode": pictures.mode,
         "picture_kinds": list(pictures.kinds),
@@ -79,8 +81,10 @@ def build_knobs(
     settings: Settings | None = None,
     image_model: str = "",
     course_code: str = "",
+    logo: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    knobs = dict(FIXED_KNOBS)
+    """`logo` is the course logo's knobs (course_logo.knobs): the logo and its place on slides."""
+    knobs = dict(FIXED_KNOBS) | (logo or {})
     ai = data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
     if settings is not None:
         knobs |= picture_knobs(ai.pictures, settings, image_model or settings.image_model)
@@ -124,6 +128,7 @@ def build_request(
     model: str,
     image_model: str = "",
     course_code: str = "",
+    logo: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """The pipeline RunRequest, stored with the run so the worker needs nothing else."""
     return {
@@ -132,6 +137,6 @@ def build_request(
         "provider": settings.pipeline_provider,
         "model": model,
         "theme": theme_from_colors(list(data.look.colors)),
-        "knobs": build_knobs(data, settings, image_model, course_code),
+        "knobs": build_knobs(data, settings, image_model, course_code, logo),
         "label": data.title[:80],
     }

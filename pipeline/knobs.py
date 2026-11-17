@@ -552,6 +552,28 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "logo", "group": "Template slides", "label": "Course logo",
+        "type": "text", "default": "",
+        "help": "Set by the app, not by hand: the course logo as a PNG data URI, kept with the run (logo.py). Drawn by code on template slides (see logo_place) and above the lesson title. Deck pictures that show the same logo are not offered to the model and are optional for the figures check.",
+        "expect": [
+            ["empty", "No logo. Deck pictures are offered as before."],
+            ["a PNG data URI", "The logo is drawn by code, and the deck's own copies of it are left out."],
+        ],
+    },
+    {
+        "key": "logo_place", "group": "Template slides", "label": "Logo place",
+        "type": "select", "default": "cover_footer",
+        "options": [["cover_footer", "Cover and footer"], ["cover", "Cover only"], ["footer", "Footer of every slide"],
+                    ["none", "Not on slides"]],
+        "help": "Template mode only, with a course logo. Where code draws it: big above the cover title, small at the left of the footer (the footer text moves right of it), or both.",
+        "expect": [
+            ["cover_footer", "Big on the cover, small in the footer of every other slide."],
+            ["cover", "Only on the cover."],
+            ["footer", "Small in the footer of every slide, the cover too."],
+            ["none", "Not on slides. A lesson still shows it above its title."],
+        ],
+    },
+    {
         "key": "min_font_px", "group": "Checks and repair", "label": "Smallest allowed text (pixels)",
         "type": "int", "min": 8, "max": 28, "step": 1, "default": 14,
         "help": "Text smaller than this on the 1280 by 720 slide is reported as hard to read. It also limits how far automatic fit may shrink text.",

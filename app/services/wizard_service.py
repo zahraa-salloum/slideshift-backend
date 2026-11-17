@@ -19,6 +19,7 @@ from app.models import Course, Deck, Project, ProjectMode, ProjectStatus, Run, R
 from app.schemas.course import CourseDefaults
 from app.schemas.project import ProjectOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
+from app.services import course_logo
 from app.services.course_service import CourseService
 from app.services.deck_service import DeckService
 from app.services.model_service import ModelService, prices
@@ -159,6 +160,12 @@ class WizardService:
         return course, deck
 
     @staticmethod
+    def _logo(course: Course) -> dict[str, str]:
+        """The course logo as it is now, kept with the run, and where it goes on slides."""
+        place = CourseDefaults.model_validate(course.defaults).slides_logo
+        return course_logo.knobs(course.id, place)
+
+    @staticmethod
     def _fill(project: Project, data: ProjectCreate) -> None:
         project.course_id = data.course_id
         project.deck_id = data.deck_id
@@ -181,7 +188,9 @@ class WizardService:
             owner_id=self.user.id,
             status=RunStatus.QUEUED,
             model=model,
-            request=build_request(data, deck, self.settings, model, image_model, course.code),
+            request=build_request(
+                data, deck, self.settings, model, image_model, course.code, self._logo(course)
+            ),
             progress={"done": 0, "total": len(data.slides), "message": "Waiting to start"},
             summary={},
             cost_usd=Decimal("0"),

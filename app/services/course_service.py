@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, NotFoundError
 from app.models import Course, Project, ProjectStatus
 from app.schemas.course import CourseCreate, CourseDefaults, CourseOut, CourseUpdate
+from app.services import course_logo
 
 DUPLICATE = "You already have a course with this code in this term."
 
@@ -81,6 +82,7 @@ class CourseService:
             await self.db.delete(project)
         await self.db.delete(course)
         await self.db.flush()
+        course_logo.remove(course.id)
 
     async def _flush_unique(self) -> None:
         try:
@@ -122,6 +124,7 @@ class CourseService:
                 term=course.term,
                 colors=course.colors,
                 defaults=CourseDefaults.model_validate(course.defaults),
+                logo=course_logo.state(course.id),
                 project_count=total or 0,
                 needs_review_count=review or 0,
                 failed_count=failed or 0,

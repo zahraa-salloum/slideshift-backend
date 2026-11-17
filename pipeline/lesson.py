@@ -946,7 +946,8 @@ def _place_left_out_figures(plan: "LessonPlan", slides: list[SlideIR]) -> list[s
     placed = []
     for slide in slides:
         for figure in slide.figures:
-            if figure.id in listed:
+            # Never offered to the model, so never put back either (rows 184 and 189).
+            if figure.id in listed or figure.cover or figure.logo:
                 continue
             homes = [section for section in plan.sections
                      if slide.number in section.source_slides and section.component != "quiz"]
@@ -1132,7 +1133,7 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
                              keep_slides=[slide.number for slide in slides] if keep else None, figures=figures,
                              slide_titles={slide.number: slide.title for slide in slides}, fit=fit, alone=alone,
                              template=knobs.get("lesson_template", "classic"),
-                             template_css=knobs.get("lesson_template_css") or None)
+                             template_css=knobs.get("lesson_template_css") or None, logo=knobs.get("logo", ""))
 
     html = build()
     outcome["html"] = html

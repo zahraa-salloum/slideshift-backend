@@ -24,7 +24,7 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from . import background, config, diagram_render, diagrams, figures as figure_tools, images, lesson, pipeline, text_edits
+from . import background, config, diagram_render, diagrams, figures as figure_tools, images, lesson, logo, pipeline, text_edits
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
@@ -458,6 +458,7 @@ def image_loader(run: dict) -> Callable[[str], bytes]:
 # --------------------------------------------------------------- the edits
 def _context(run: dict) -> tuple:
     deck = pipeline.load_deck(run["deck_id"])
+    logo.mark(deck, run.get("logo_figures") or [])
     slides = [slide for slide in deck.slides if slide.number in run["slides"]]
     sources = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
     if run.get("diagrams"):

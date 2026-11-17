@@ -72,6 +72,9 @@ class Figure(BaseModel):
     # title layout shows no figures, so they are optional; required, they pushed the cover into a
     # figure layout with cut pieces of the title ("G415", "ion Net", row 182).
     cover: bool = False
+    # A copy of the course logo (logo.py). The template places the logo itself, so it is not offered to
+    # the model and is optional. Set for a run from run["logo_figures"], never stored in deck.json.
+    logo: bool = False
 
 
 class SlideIR(BaseModel):

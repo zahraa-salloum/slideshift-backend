@@ -20,7 +20,7 @@ import pymupdf
 from pydantic import ValidationError
 
 from . import config, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, prompts, replies
-from . import tools as tool_defs
+from . import logo as logo_tools, tools as tool_defs
 from .checks import LayoutChecker, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
 from .llm import LLMError, LLMResult, call_llm, call_with_tools
@@ -425,7 +425,8 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             problems += figure_tools.dropped_note(dropped)
             html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
-                           template_css=knobs.get("slide_template_css") or None)
+                           template_css=knobs.get("slide_template_css") or None,
+                           logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"))
     else:
         html, found = parse_raw_html(chunk)
         problems += found
@@ -484,7 +485,8 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
     started = time.perf_counter()
     html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
-                           template_css=knobs.get("slide_template_css") or None)
+                           template_css=knobs.get("slide_template_css") or None,
+                           logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"))
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide))
@@ -509,7 +511,8 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
         started = time.perf_counter()
         html = render_slide(spec, theme, shown or slide.number, total, scale, knobs["min_font_px"], figures,
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
-                           template_css=knobs.get("slide_template_css") or None)
+                           template_css=knobs.get("slide_template_css") or None,
+                           logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"))
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
@@ -613,6 +616,9 @@ def start_run(request: RunRequest) -> dict:
     numbers = sorted(set(request.slides) & known) or sorted(known)
 
     run_id = uuid.uuid4().hex[:12]
+    # Pictures that show the course logo: the template draws the logo itself (logo.py).
+    logo_figures = logo_tools.find(deck, numbers, knobs.get("logo", ""))
+    logo_tools.mark(deck, logo_figures)
     run = {
         "id": run_id, "created": datetime.now().isoformat(timespec="seconds"), "status": "running",
         "label": request.label.strip()[:80], "deck_id": deck.id, "deck_name": deck.name,
@@ -620,7 +626,7 @@ def start_run(request: RunRequest) -> dict:
         "knobs": knobs, "slides": numbers,
         "progress": {"done": 0, "message": "Starting",
                      "total": knobs["repeats"] * (1 if knobs["output_mode"] == "lesson" else len(numbers))},
-        "results": [], "summary": {}, "error": "", "browser": "",
+        "results": [], "summary": {}, "error": "", "browser": "", "logo_figures": logo_figures,
         "browser_start_seconds": 0.0, "deck_read_seconds": round(sum(deck.timings.values()), 3),
         # What the model sees of each slide ("text", "image" or "both"), decided by slide_input().
         "slide_input": {str(slide.number): slide_input(slide, knobs["input_mode"])

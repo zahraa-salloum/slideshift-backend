@@ -309,3 +309,17 @@ def test_the_figures_check_counts_only_figures_that_are_on_the_page(deck):
     assert check["status"] == "fail" and "It is listed" in check["findings"][0]["detail"]
     page_with = figures.figure_html(["s4f1"], sources)
     assert figures.check_figures(listed, [slides[3]], html=page_with)["status"] == "pass"
+
+
+@pytest.mark.parametrize("flag", ["cover", "logo"])
+def test_a_cover_or_logo_picture_the_plan_left_out_is_not_put_back(deck, flag):
+    """Row 189: the cover's pictures (row 184) and copies of the course logo are never offered to the
+    model, but a lesson put every picture the plan left out back into a section of its slide, so the
+    cut title pieces and the logo came back. They stay out, and the figures check allows it."""
+    slides, sources = deck
+    slides = [slide.model_copy(deep=True) for slide in slides]
+    setattr(slides[0].figures[0], flag, True)
+    knobs = knob_defs.validate({"lesson_components": list(lesson.COMPONENTS)})
+    outcome = lesson.evaluate(full_plan(slides, first_figures=()), slides, THEME, knobs, None, False, sources)
+    assert outcome["spec"]["sections"][0]["figures"] == []
+    assert figure_check(outcome["checks"])["status"] == "pass"

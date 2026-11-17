@@ -357,7 +357,7 @@ def check_layout(data: dict | None, blocked: list[str], reason: str = "") -> dic
     }
 
 
-_FOOTER = ("div.foot-course", "div.pageno")
+_FOOTER = ("div.foot-course", "div.pageno", "img.foot-logo")
 
 
 def has_overflow(check: dict) -> bool:

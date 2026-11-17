@@ -18,6 +18,7 @@ from typing import Callable
 
 from .diagram_render import page_assets
 from .figures import figure_html, on_fixed_slides
+from .logo import hero_html as hero_logo
 from .schemas import Theme
 from .templates import lesson_css
 
@@ -42,6 +43,7 @@ button{font:inherit;color:inherit;text-align:left;cursor:pointer}
 
 .hero{background:var(--primary);color:var(--background);border-radius:20px;padding:clamp(28px,6vw,56px) clamp(20px,5vw,44px)}
 .hero h1{font-size:clamp(1.7rem,5.2vw,2.7rem);line-height:1.15}
+.hero-logo{display:block;width:auto;height:auto;max-width:min(220px,60%);max-height:72px;margin-bottom:18px;position:relative;z-index:1}
 .hero .rule{width:88px;height:6px;border-radius:3px;background:var(--accent);margin:18px 0 0}
 .hero p{margin-top:16px;font-size:1.08rem}
 
@@ -528,7 +530,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   figures: dict[str, dict] | None = None, slide_titles: dict[int, str] | None = None,
                   fit: dict[int, float] | None = None, alone: set[int] | None = None,
                   title_screen: bool = True, template: str = "classic",
-                  template_css: str | None = None) -> str:
+                  template_css: str | None = None, logo: str = "") -> str:
     """Build the page. `covers(text)` says whether a text comes from the slides.
 
     layout       "scroll" is one long page. "slides" shows one screen at a time, moved with
@@ -548,12 +550,13 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
     template     the lesson template (knob lesson_template, templates.py): a layer of CSS over this
                  stylesheet, so the components and the checks stay the same.
     template_css that layer itself, when the run kept it (knob lesson_template_css).
+    logo         the course logo as a PNG data URI (knob logo), drawn above the lecture title.
     title_screen False leaves out the lecture title: a preview of some sections in the editor shows
                  only their own screens, as the student sees them (run 1643edfd195f, a table on 2 screens).
     """
     if layout == "slides":                          # a screen can not scroll, see on_fixed_slides
         figures = on_fixed_slides(figures)
-    hero = ('<header class="hero">'
+    hero = ('<header class="hero">' + hero_logo(logo) +
             f'<h1 data-role="heading">{escape(plan.title or "Lesson")}</h1><div class="rule"></div>'
             + (f'<p data-role="heading">{escape(plan.subtitle)}</p>' if plan.subtitle else "") + "</header>")
     number_sections(plan)

@@ -56,6 +56,9 @@ class PictureSettings(ApiModel):
 # The footer of every template slide. The slide number is always on the right; "course" adds
 # the course code and the chapter (the project title) on the left. Written by code, never the AI.
 SlidesFooter = Literal["number", "course"]
+# Where code draws the course logo on template slides (pipeline/logo.py). A lesson shows it
+# above its title whenever the course has one.
+SlidesLogo = Literal["cover_footer", "cover", "footer", "none"]
 
 
 class CourseDefaults(ApiModel):
@@ -65,6 +68,7 @@ class CourseDefaults(ApiModel):
     slides_look: SlidesLook = "classic"
     slides_change_level: ChangeLevel = "light"
     slides_footer: SlidesFooter = "number"
+    slides_logo: SlidesLogo = "cover_footer"
     lesson_template: LessonTemplate = "classic"
     # Not used any more: a lecture is always slides. Kept so saved courses still read.
     lesson_page_style: PageStyle = "slides"
@@ -96,6 +100,20 @@ class CourseUpdate(ApiModel):
     defaults: CourseDefaults | None = None
 
 
+class CourseLogo(ApiModel):
+    """The course logo as stored (services/course_logo.py). Its picture: GET /courses/{id}/logo."""
+
+    width: int = Field(ge=1)
+    height: int = Field(ge=1)
+    background_removed: bool = False
+    # Goes up with every change, so the page asks for the new picture.
+    version: int = Field(default=1, ge=1)
+
+
+class LogoBackgroundIn(ApiModel):
+    remove: bool
+
+
 class CourseOut(OutModel):
     id: uuid.UUID
     code: str
@@ -103,6 +121,7 @@ class CourseOut(OutModel):
     term: str
     colors: list[str]
     defaults: CourseDefaults
+    logo: CourseLogo | None = None
     project_count: int = 0
     needs_review_count: int = 0
     failed_count: int = 0
