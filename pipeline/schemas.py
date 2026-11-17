@@ -185,7 +185,17 @@ class Item(BaseModel):
     @field_validator("sub", mode="before")
     @classmethod
     def _sub(cls, value: object) -> object:
-        return [_plain(entry) for entry in value] if isinstance(value, list) else value
+        """A sub-bullet with sub-bullets of its own (a third level) is followed by them: the templates
+        show two levels, and its sub-bullets were dropped with no word ("authorization (agent <-->server)
+        and download" under "POP" on CENG415 ch2 slide 50, run e9bf54346d5e, row 196)."""
+        if not isinstance(value, list):
+            return value
+        flat: list[object] = []
+        for entry in value:
+            flat.append(_plain(entry))
+            if isinstance(entry, dict) and isinstance(entry.get("sub"), list):
+                flat += cls._sub(entry["sub"])
+        return flat
 
 
 def _items(value: object) -> object:

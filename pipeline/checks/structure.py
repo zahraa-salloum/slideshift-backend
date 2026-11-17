@@ -219,8 +219,13 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
         def close(words: set[str]) -> bool:
             return all(t in words for t in source) and len(words) <= len(source) + 2
 
-        if source and not paragraph["sub"] and not any(close(words) for words in listed) \
-                and any(close(words) for words in shown):
+        # A heading with exactly the line's words also wins over a list item that holds them in a few
+        # more: "server:" heads a column, and "communicate with server" is a bullet of the other one
+        # (run e9bf54346d5e, slide 7, row 196).
+        exact = set(source)
+        if source and not paragraph["sub"] and (
+                (not any(close(words) for words in listed) and any(close(words) for words in shown))
+                or (any(words == exact for words in shown) and not any(words == exact for words in listed))):
             as_heading.add(index)
     parent = None
     parents: list[int | None] = []

@@ -2,10 +2,20 @@
  "_about": [
   "Ready made theme palettes. Picking one fills the four locked theme colors, which can still be edited.",
   "Taken from popular palettes on https://colorhunt.co: 10 on 16 October 2026, 200 more on 17 November 2026 from the 3906 most popular of all time. Each source link opens the original palette.",
+  "AUB (first) is the American University of Beirut's maroon on white, added on 17 November 2026. Its olive is a shade darker than the brand's #D7D889, which is too faint for bullets on the page.",
   "Every palette is kept with the roles (main, second, background, text) that pass the readability rule (pipeline/palettes.py), a light page first. Palettes with three colours in common with one already here were left out.",
   "In the main project an admin adds palettes. The same readability rule decides whether one is accepted."
  ],
  "palettes": [
+  {
+   "id": "aub",
+   "name": "AUB",
+   "source": "https://www.aub.edu.lb/communications/logo/Pages/default.aspx",
+   "primary": "#840132",
+   "accent": "#BDBE5E",
+   "background": "#FFFFFF",
+   "text": "#1F1F1F"
+  },
   {
    "id": "navy-night",
    "name": "Navy Night (dark)",
