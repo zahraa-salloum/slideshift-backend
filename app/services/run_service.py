@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.models import Project, ProjectStatus, Run, RunStatus
-from app.schemas.run import RunOut, RunSlide, SlideState
+from app.schemas.run import CreativeProgress, RunOut, RunSlide, SlideState
 from app.services import pipeline_runner
 
 
@@ -35,8 +35,12 @@ def finished_lesson_states(run: Run) -> dict[str, str] | None:
 
 
 def slide_states(run: Run, known: dict[str, str] | None = None) -> list[RunSlide]:
-    """Every selected slide with its state, for the grid on the processing page."""
-    numbers: list[int] = list(run.request.get("slides", []))
+    """Every selected slide with its state, for the grid on the processing page. Creative slides
+    show the new slides instead, none until the plan is made."""
+    creative = bool((run.request or {}).get("knobs", {}).get("creative"))
+    numbers: list[int] = list(
+        (run.progress or {}).get("numbers", []) if creative else run.request.get("slides", [])
+    )
     if known is None:
         known = run.progress.get("slides", {})
     per_call = int(run.request.get("knobs", {}).get("slides_per_call", 5))
@@ -56,6 +60,11 @@ def slide_states(run: Run, known: dict[str, str] | None = None) -> list[RunSlide
 def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
     slides = slide_states(run, known)
     count = {state: sum(1 for s in slides if s.state == state) for state in get_args(SlideState)}
+    knobs = (run.request or {}).get("knobs", {})
+    # AI pictures are made at the end: of the deck's figures, or the new pictures of creative slides.
+    pictures = knobs.get("picture_mode") == "replace" or (
+        bool(knobs.get("creative")) and bool(knobs.get("creative_pictures"))
+    )
     return RunOut(
         id=run.id,
         project_id=run.project_id,
@@ -72,7 +81,10 @@ def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
         created_at=run.created_at,
         started_at=run.started_at,
         finished_at=run.finished_at,
-        ai_pictures=(run.request or {}).get("knobs", {}).get("picture_mode") == "replace",
+        ai_pictures=pictures,
+        creative=CreativeProgress(**run.progress["creative"])
+        if (run.progress or {}).get("creative")
+        else None,
     )
 
 

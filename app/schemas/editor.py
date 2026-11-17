@@ -63,6 +63,45 @@ class FigureOut(OutModel):
     crops: dict[str, list[float]] = Field(default_factory=dict)
     # The versions whose flat background is removed (shown transparent on the page).
     backgrounds: list[str] = Field(default_factory=list)
+    # Creative slides: the place for an AI picture on a new slide. Its "original" is no picture.
+    slot: bool = False
+
+
+class SourceLine(OutModel):
+    """Creative slides: a line of an old slide this new slide was written from, and where it is now."""
+
+    id: str  # "13.2": the second line of old slide 13
+    slide: int  # the old slide
+    text: str
+    where: int | None  # the new slide it is on, None when it is on no slide
+    open: bool = False  # on no slide, and the lecturer has not decided about it yet
+
+
+class LeftOutLine(OutModel):
+    id: str
+    slide: int
+    text: str
+    suggested: int | None  # the new slide it fits best: the one with most lines of its old slide
+
+
+class SlideMove(OutModel):
+    slide: int  # an old slide
+    to: list[int]  # the new slides its lines are on
+
+
+class CreativeOut(OutModel):
+    """Creative slides, for the whole deck: how much of the text is on the new slides, the lines on
+    no slide, where each old slide went, and the AI pictures."""
+
+    lines: int
+    kept: int
+    left_out: list[LeftOutLine]
+    moves: list[SlideMove]
+    pictures_allowed: int
+    pictures_made: int
+    theme: str
+    theme_text: str
+    plan_fallback: bool = False
 
 
 class PictureDraftOut(OutModel):
@@ -117,6 +156,8 @@ class EditorItem(OutModel):
     # A picture of the new slide exists (Slides mode). Changes when the slide is edited, so
     # the list asks for the new picture; empty when there is none (a failed slide).
     picture: str = ""
+    # Creative slides: the lines of the old slides this new slide was written from.
+    sources: list[SourceLine] = Field(default_factory=list)
 
 
 class PatchOut(OutModel):
@@ -143,6 +184,15 @@ class EditorOut(OutModel):
     figures: list[FigureOut] = Field(default_factory=list)
     ai_texts: list[AiTextOut] = Field(default_factory=list)
     page_token: str
+    creative: CreativeOut | None = None
+
+
+class LineIn(ApiModel):
+    """Creative slides: add a line on no slide to a new slide, or leave it out on purpose."""
+
+    action: Literal["add_line", "leave_line"]
+    line: str = Field(pattern=r"^\d{1,4}\.\d{1,4}$")
+    slide: int | None = Field(default=None, ge=1, le=500)
 
 
 class EditIn(ApiModel):

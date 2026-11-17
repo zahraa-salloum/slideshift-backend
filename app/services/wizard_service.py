@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import Course, Deck, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
-from app.schemas.course import CourseDefaults
+from app.schemas.course import CourseDefaults, CreativeSettings
 from app.schemas.project import ProjectOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
 from app.services import course_logo
@@ -32,17 +32,20 @@ TOKENS_IN_PER_SLIDE = 900
 TOKENS_OUT_PER_SLIDE = 350
 TOKENS_IN_PER_CALL = 2_500  # system prompt and rules, paid on every call
 TOKENS_PER_FIGURE = (1_500, 400)
+TOKENS_OUT_PER_PLANNED_LINE = 60  # creative slides: the plan names each old slide's lines once
 
 
 def estimate(data: EstimateRequest, settings: Settings, model: str) -> EstimateOut:
     """A price range for the run, at the prices of the model this lecturer's runs use."""
+    creative = data.mode is ProjectMode.CREATIVE
     per_call = (
         int(FIXED_KNOBS["slides_per_call"])
-        if data.mode is ProjectMode.SLIDES
+        if data.mode.makes_slides
         else int(FIXED_KNOBS["lesson_part_size"])
     )
-    calls = math.ceil(data.slide_count / per_call)
-    figure_calls = data.figure_count if data.figure_mode == "rebuild" else 0
+    # Creative slides: one planning call first, then about as many new slides as old ones at most.
+    calls = math.ceil(data.slide_count / per_call) + (1 if creative else 0)
+    figure_calls = data.figure_count if data.figure_mode == "rebuild" and not creative else 0
     price_in, price_out = prices(settings, model)
     tokens_in = calls * TOKENS_IN_PER_CALL + data.slide_count * TOKENS_IN_PER_SLIDE
     tokens_out = data.slide_count * TOKENS_OUT_PER_SLIDE
@@ -55,12 +58,20 @@ def estimate(data: EstimateRequest, settings: Settings, model: str) -> EstimateO
     repairs = int(FIXED_KNOBS["repair_loops"])
     # AI pictures: every figure is read once to sort it (unless rebuilding reads it anyway), and
     # at most one image call each. Charts and diagrams are skipped, so this is the most it costs.
-    picture_calls = data.figure_count if data.picture_mode == "replace" else 0
+    # Creative slides: at most the number of AI pictures the lecturer allows, with nothing to sort.
+    if creative:
+        picture_calls = data.picture_count
+        base += (
+            data.slide_count * TOKENS_OUT_PER_PLANNED_LINE * price_out
+            + TOKENS_IN_PER_CALL * price_in
+        ) / 1_000_000
+    else:
+        picture_calls = data.figure_count if data.picture_mode == "replace" else 0
     sorting = (
         picture_calls
         * (TOKENS_PER_FIGURE[0] * price_in + TOKENS_PER_FIGURE[1] * price_out)
         / 1_000_000
-        if data.figure_mode != "rebuild"
+        if data.figure_mode != "rebuild" and not creative
         else 0.0
     )
     pictures = picture_calls * image_price(settings) + sorting
@@ -216,6 +227,13 @@ class WizardService:
                             "slides_footer": data.slides_ai.footer,
                         }
                         if data.mode is ProjectMode.SLIDES
+                        else {
+                            "creative": CreativeSettings.model_validate(
+                                data.creative_ai.model_dump(exclude={"layouts", "footer"})
+                            ),
+                            "slides_footer": data.creative_ai.footer,
+                        }
+                        if data.mode is ProjectMode.CREATIVE
                         else {
                             "lesson_figure_mode": data.lesson_ai.figure_mode,
                             "lesson_pictures": data.lesson_ai.pictures,

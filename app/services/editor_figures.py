@@ -97,6 +97,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
     for slide in slides:
         for figure in slide.figures:
             source = with_numbers.get(figure.id)
+            if source is None and figure.slot:
+                source = {}  # a creative slide's place for an AI picture: no picture of its own
             if source is None:
                 continue
             record: dict[str, Any] = source.get("record") or {}
@@ -117,7 +119,11 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 on_page = "original"
 
             versions = [
-                FigureVersion(key="original", label="Original", on_page=on_page == "original")
+                FigureVersion(
+                    key="original",
+                    label="No picture" if figure.slot else "Original",
+                    on_page=on_page == "original",
+                )
             ]
             if has_diagram:
                 versions.append(
@@ -177,6 +183,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     colors=colors,
                     crops=crops.get(figure.id, {}),
                     backgrounds=sorted(cleared.get(figure.id, set())),
+                    slot=figure.slot,
                 )
             )
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}
@@ -232,6 +239,8 @@ def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[by
     if owner is None:
         raise NotFoundError("Figure not found.", code="figure_not_found")
     if version == "original":
+        if owner.slot:
+            raise NotFoundError("This place has no picture of its own.", code="figure_not_found")
         path = Path(str(config.DECKS_DIR)) / context["deck_id"] / owner.file
         return _without_background(state, figure_id, version, path.read_bytes()), "image/png"
     if version == "diagram":

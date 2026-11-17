@@ -151,6 +151,9 @@ def generate(context: dict, knobs: dict, system: str, user_text: str) -> str:
     if context.get("mode") == "picture_prompt":
         from .picture_draft import mock_reply    # Write it for me (picture_draft.py)
         return mock_reply(context)
+    if context.get("mode") == "creative_plan":
+        from .creative import mock_plan          # the plan of creative slides (creative.py)
+        return mock_plan(context)
     if context.get("mode") == "diagram":
         from .diagrams import mock_reply   # imported here, as for lesson mode
         return mock_reply(context, knobs, sloppy)

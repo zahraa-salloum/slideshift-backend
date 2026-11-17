@@ -1,8 +1,9 @@
 """The new project wizard: what the lecturer picks in steps 3 to 6.
 
 Every choice is a fixed value from a short list, never free text, so nothing the
-lecturer types here reaches the model as an instruction. The mapping to the pipeline's
-own settings is in app/services/run_settings.py.
+lecturer types here reaches the model as an instruction. The one exception is the picture
+theme of creative slides, which only the image model sees (CreativeSettings). The mapping to
+the pipeline's own settings is in app/services/run_settings.py.
 """
 
 import uuid
@@ -13,6 +14,7 @@ from pydantic import Field, model_validator
 from app.models.enums import ProjectMode
 from app.schemas.common import ApiModel, HexColor, Text200
 from app.schemas.course import (
+    CreativeSettings,
     Font,
     LessonTemplate,
     PageStyle,
@@ -95,6 +97,11 @@ class LessonAiSettings(ApiModel):
     pictures: PictureSettings = Field(default_factory=PictureSettings)
 
 
+class CreativeAiSettings(CreativeSettings):
+    layouts: list[SlideLayout] = Field(default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1)
+    footer: SlidesFooter = "number"
+
+
 class ProjectCreate(ApiModel):
     course_id: uuid.UUID
     deck_id: uuid.UUID
@@ -104,6 +111,7 @@ class ProjectCreate(ApiModel):
     look: LookSettings
     slides_ai: SlidesAiSettings = Field(default_factory=SlidesAiSettings)
     lesson_ai: LessonAiSettings = Field(default_factory=LessonAiSettings)
+    creative_ai: CreativeAiSettings = Field(default_factory=CreativeAiSettings)
     save_as_course_default: bool = False
 
     @model_validator(mode="after")
@@ -120,6 +128,8 @@ class EstimateRequest(ApiModel):
     figure_count: int = Field(default=0, ge=0, le=2000)
     figure_mode: FigureMode = "keep"
     picture_mode: Literal["keep", "replace"] = "keep"
+    # Creative slides: the most AI pictures the lecturer allows.
+    picture_count: int = Field(default=0, ge=0, le=20)
 
 
 class EstimateOut(ApiModel):

@@ -61,9 +61,45 @@ SlidesFooter = Literal["number", "course"]
 SlidesLogo = Literal["cover_footer", "cover", "footer", "none"]
 
 
+CreativeTheme = Literal["match", "photo", "flat", "watercolour", "line"]
+
+
+def _theme_text(value: object) -> str:
+    from pipeline.images import clean_theme_text
+
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("Describe the theme in words.")
+    return clean_theme_text(value)
+
+
+class CreativeSettings(ApiModel):
+    """Creative slides: new slides written from the text of the deck, with AI pictures.
+
+    theme_text is the one thing a lecturer types that reaches a model. It goes only to the image
+    model, which can only answer with a picture (pipeline/images.py checks that), never to the
+    model that writes the slides, and it is cleaned to one short line first."""
+
+    # "most": every line of the deck is placed. "main": details may be left out (listed in the
+    # editor).
+    text: Literal["most", "main"] = "most"
+    # None: the AI decides, about one slide per idea.
+    slide_count: int | None = Field(default=None, ge=3, le=200)
+    # The most AI pictures the AI may add. 0: none.
+    pictures: int = Field(default=8, ge=0, le=20)
+    theme: CreativeTheme = "match"
+    theme_text: Annotated[str, BeforeValidator(_theme_text)] = ""
+    # The new pictures wait in the editor, and the slide has no picture until approved.
+    approval: bool = True
+    # The deck's own photos, charts and diagrams: kept with their text, or left out.
+    own_pictures: Literal["keep", "drop"] = "keep"
+
+
 class CourseDefaults(ApiModel):
-    """What a new project in this course starts with. Every value is a fixed choice,
-    never free text, so nothing here can carry instructions to the model."""
+    """What a new project in this course starts with. Every value is a fixed choice, never free
+    text, so nothing here can carry instructions to the model. The one exception is the creative
+    picture theme in words, which only the image model sees (CreativeSettings)."""
 
     slides_look: SlidesLook = "classic"
     slides_change_level: ChangeLevel = "light"
@@ -79,6 +115,7 @@ class CourseDefaults(ApiModel):
     lesson_figure_mode: FigureMode | None = None
     slides_pictures: PictureSettings = Field(default_factory=PictureSettings)
     lesson_pictures: PictureSettings = Field(default_factory=PictureSettings)
+    creative: CreativeSettings = Field(default_factory=CreativeSettings)
     font: Font = "Inter"
 
 

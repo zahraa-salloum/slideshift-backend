@@ -414,6 +414,64 @@ KNOBS: list[dict[str, Any]] = [
         "help": "One of the provider's image_models.",
         "expect": [["mock-image", "The offline mock."]],
     },
+    # ------------------------------------------------------- creative slides
+    {
+        "key": "creative", "group": "Creative slides", "label": "Creative slides",
+        "type": "bool", "default": False,
+        "help": "Template mode only. One planning call reads the text of every chosen slide and plans new "
+                "slides, about one per idea, then each new slide is written and checked from the lines it was "
+                "given (creative.py). The deck's slide order and count are not kept.",
+        "expect": [
+            ["off", "One new slide for every slide of the deck."],
+            ["on", "New slides from the deck's text. Lines on no slide are listed in the editor."],
+        ],
+    },
+    {
+        "key": "creative_text", "group": "Creative slides", "label": "Text to keep",
+        "type": "select", "default": "most",
+        "options": [["most", "Keep almost all of it"], ["main", "Keep the main points"]],
+        "help": "How much of the deck's text the planning call must place on the new slides.",
+        "expect": [
+            ["most", "Every line is asked for. Lines left out anyway are listed."],
+            ["main", "Details and examples may be left out. They are listed so the lecturer can add them back."],
+        ],
+    },
+    {
+        "key": "creative_slides", "group": "Creative slides", "label": "Number of new slides",
+        "type": "int", "min": 0, "max": 200, "step": 1, "default": 0,
+        "help": "0: the planning call decides, about one slide per idea. Otherwise it aims for this number.",
+        "expect": [["0", "About one slide per idea."]],
+    },
+    {
+        "key": "creative_pictures", "group": "Creative slides", "label": "Most AI pictures",
+        "type": "int", "min": 0, "max": 20, "step": 1, "default": 8,
+        "help": "The most new slides that get an AI picture. The planning call picks the slides that need "
+                "one, up to this number, and code never makes more. Each one is an image model call.",
+        "expect": [["0", "No AI pictures."], ["8", "Up to 8 image model calls."]],
+    },
+    {
+        "key": "picture_theme", "group": "Creative slides", "label": "Picture theme",
+        "type": "select", "default": "match",
+        "options": [["match", "Match the subject"], ["photo", "Realistic photo"], ["flat", "Flat illustration"],
+                    ["watercolour", "Watercolour"], ["line", "Line art"]],
+        "help": "The look of every AI picture of a creative deck.",
+        "expect": [["match", "The image model picks a look that suits each subject."]],
+    },
+    {
+        "key": "picture_theme_text", "group": "Creative slides", "label": "Theme in the lecturer's words",
+        "type": "text", "default": "",
+        "help": "At most 120 characters, cleaned to one line (images.clean_theme_text). Sent only to the image "
+                "model, never to the model that writes the slides.",
+        "expect": [["empty", "Only the theme above."]],
+    },
+    {
+        "key": "creative_own_pictures", "group": "Creative slides", "label": "Pictures from the slides",
+        "type": "select", "default": "keep",
+        "options": [["keep", "Keep them with their text"], ["drop", "Leave them out"]],
+        "help": "The deck's photos, charts and diagrams. Kept ones go on the new slide with their text and do "
+                "not count toward the AI pictures.",
+        "expect": [["keep", "Each figure is placed once."], ["drop", "Only text and AI pictures."]],
+    },
     # ---------------------------------------------------------------- tools
     {
         "key": "use_tools", "group": "Tools", "label": "Use tools",

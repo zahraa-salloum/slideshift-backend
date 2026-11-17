@@ -298,7 +298,7 @@ class AdminService:
             spend_usd=total,
             lecturers=len(per_user),
             runs=len(runs),
-            slide_runs=sum(1 for _run, mode in runs if mode is ProjectMode.SLIDES),
+            slide_runs=sum(1 for _run, mode in runs if mode.makes_slides),
             lesson_runs=sum(1 for _run, mode in runs if mode is ProjectMode.LESSON),
             slides_total=len(states),
             slides_passed=passed,

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -84,6 +85,40 @@ def picture_prompt(title: str, style: str, colors: dict[str, str], picture: str)
     return (f"Make a new picture of what this {kind}{about} shows, as {STYLES.get(style, STYLES['match'])}. "
             "Show the same subject as the original and add nothing new, so it teaches the same thing."
             f"{palette} The picture must contain no writing at all: no words, letters, numbers, "
+            "colour codes, labels, logos or watermark.")
+
+
+# Creative slides (creative.py): the picture theme the lecturer picks for the whole deck.
+THEMES = {"match": "an illustration in whatever style suits the subject best",
+          "photo": "a realistic photo",
+          "flat": "a flat illustration made of simple shapes",
+          "watercolour": "a soft watercolour painting",
+          "line": "a simple line drawing"}
+THEME_TEXT_CHARS = 120
+_UNSAFE = re.compile(r"[^\w\s,.'()&/-]", re.UNICODE)
+
+
+def clean_theme_text(text: str) -> str:
+    """The theme in the lecturer's words, as the image model may see it: one line of at most
+    THEME_TEXT_CHARS characters, letters, numbers and plain punctuation only. It is the one free
+    text a lecturer can send to a model, and only the image model gets it, which can only answer
+    with a picture."""
+    line = _UNSAFE.sub(" ", " ".join(str(text or "").split()))
+    return " ".join(line.split())[:THEME_TEXT_CHARS].strip()
+
+
+def creative_prompt(title: str, subject: str, theme: str, theme_text: str, colors: dict[str, str]) -> str:
+    """The prompt for an AI picture on a creative slide. `subject` is what the planning call said the
+    picture shows. Never a colour code, and no writing in the picture (row 146)."""
+    about = f' for a lecture slide titled "{title.strip()[:120]}"' if title.strip() else " for a lecture slide"
+    shows = " ".join(str(subject or "").split())[:200] or title.strip()[:120]
+    words = [name for name in dict.fromkeys(color_name(value) for value in colors.values())
+             if name and name not in ("white", "black", "grey")]
+    palette = f" Use mostly {' and '.join(words[:2])} colours." if theme != "photo" and words else ""
+    own = clean_theme_text(theme_text)
+    wished = f" The lecturer describes the look as: {own}." if own else ""
+    return (f"Make a picture{about}. It shows: {shows}. Make it {THEMES.get(theme, THEMES['match'])}."
+            f"{palette}{wished} The picture must contain no writing at all: no words, letters, numbers, "
             "colour codes, labels, logos or watermark.")
 
 
@@ -169,11 +204,12 @@ def _reply_picture(response: httpx.Response) -> bytes:
     return found
 
 
-def _gemini(provider: dict, model: str, prompt: str, png: bytes) -> bytes:
+def _gemini(provider: dict, model: str, prompt: str, png: bytes | None) -> bytes:
     headers = {"x-goog-api-key": provider["api_key"], "Content-Type": "application/json"}
-    picture = base64.b64encode(png).decode("ascii")
+    picture = base64.b64encode(png).decode("ascii") if png else None
     body = {"model": model,
-            "input": [{"type": "text", "text": prompt}, {"type": "image", "mime_type": "image/png", "data": picture}],
+            "input": [{"type": "text", "text": prompt}]
+            + ([{"type": "image", "mime_type": "image/png", "data": picture}] if picture else []),
             # The Interactions API answers only in JPEG (a PNG request is refused with 400). Every
             # reply is drawn again as a PNG by clean_picture(), so the page still gets a fresh PNG.
             "response_format": {"type": "image", "mime_type": "image/jpeg"}}
@@ -183,30 +219,38 @@ def _gemini(provider: dict, model: str, prompt: str, png: bytes) -> bytes:
         if "answered 404" not in str(error):
             raise
     # Older image models are only on generateContent.
-    body = {"contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/png", "data": picture}}]}],
-            "generationConfig": {"responseModalities": ["IMAGE"]}}
+    parts = [{"text": prompt}] + ([{"inline_data": {"mime_type": "image/png", "data": picture}}] if picture else [])
+    body = {"contents": [{"parts": parts}], "generationConfig": {"responseModalities": ["IMAGE"]}}
     return _reply_picture(_post(f"{GEMINI_URL}/models/{model}:generateContent", headers, json=body))
 
 
-def _openai(provider: dict, model: str, prompt: str, png: bytes) -> bytes:
+def _openai(provider: dict, model: str, prompt: str, png: bytes | None) -> bytes:
     headers = {"Authorization": f"Bearer {provider['api_key']}"}
     base = provider.get("base_url") or OPENAI_URL
+    if png is None:                     # a new picture with nothing to start from
+        return _reply_picture(_post(f"{base}/images/generations", headers, json={"model": model, "prompt": prompt}))
     response = _post(f"{base}/images/edits", headers, data={"model": model, "prompt": prompt},
                      files=[("image[]", ("figure.png", png, "image/png"))])
     return _reply_picture(response)
 
 
-def _cloudflare(provider: dict, model: str, prompt: str, png: bytes) -> bytes:
+def _cloudflare(provider: dict, model: str, prompt: str, png: bytes | None) -> bytes:
     headers = {"Authorization": f"Bearer {provider['api_key']}"}
     # base_url ends in /ai/v1 (the chat API). Image models are on /ai/run/<model>.
     base = provider["base_url"].rsplit("/v1", 1)[0]
-    response = _post(f"{base}/run/{model}", headers, data={"prompt": prompt},
-                     files=[("input_image_0", ("figure.png", _small(png, FLUX_INPUT_PX), "image/png"))])
+    files = [("input_image_0", ("figure.png", _small(png, FLUX_INPUT_PX), "image/png"))] if png else None
+    response = _post(f"{base}/run/{model}", headers, data={"prompt": prompt}, files=files)
     return _reply_picture(response)
 
 
-def _mock(prompt: str, png: bytes) -> bytes:
-    """The original picture with its colors inverted, so an offline run shows a change."""
+def _mock(prompt: str, png: bytes | None) -> bytes:
+    """The original picture with its colors inverted, so an offline run shows a change. With no
+    original, a plain picture in two colours."""
+    if png is None:
+        picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 640, 480), False)
+        picture.clear_with(200)
+        picture.set_rect(pymupdf.IRect(160, 120, 480, 360), (90, 140, 160))
+        return picture.tobytes("png")
     picture = pymupdf.Pixmap(png)
     if picture.alpha:
         picture = pymupdf.Pixmap(picture, 0)
@@ -219,8 +263,9 @@ def _mock(prompt: str, png: bytes) -> bytes:
 CALLS = {"gemini": _gemini, "openai": _openai, "cloudflare": _cloudflare}
 
 
-def generate(provider: dict, model: str, prompt: str, png: bytes) -> ImageResult:
-    """One new picture from `prompt` and the original picture `png`. Raises LLMError."""
+def generate(provider: dict, model: str, prompt: str, png: bytes | None) -> ImageResult:
+    """One new picture from `prompt` and the original picture `png`, or from the prompt alone when
+    `png` is None (an AI picture on a creative slide has no original). Raises LLMError."""
     prompt = " ".join((prompt or "").split())[:MAX_PROMPT_CHARS]
     if not prompt:
         raise LLMError("Write a prompt for the new picture.", "provider_error")
@@ -237,4 +282,5 @@ def generate(provider: dict, model: str, prompt: str, png: bytes) -> ImageResult
     clean, width, height = clean_picture(reply)
     return ImageResult(png=clean, width=width, height=height, latency=round(time.perf_counter() - started, 3),
                        cost=model_entry(provider, model).get("price_per_image"),
-                       sent={"provider": provider["id"], "model": model, "prompt": prompt, "reference_picture": True})
+                       sent={"provider": provider["id"], "model": model, "prompt": prompt,
+                             "reference_picture": png is not None})

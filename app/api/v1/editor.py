@@ -24,6 +24,7 @@ from app.schemas.editor import (
     FigureCropIn,
     FigureNumbersIn,
     FigurePictureIn,
+    LineIn,
     PatchIn,
     PictureDraftOut,
     TextFitOut,
@@ -79,6 +80,14 @@ async def check_text(
 ) -> TextFitOut:
     """Would the page still fit with these words? Nothing is saved."""
     return await EditorService(db, user, settings).text_fits(project_id, body)
+
+
+@router.post("/editor/lines", response_model=EditorOut)
+async def line(
+    project_id: uuid.UUID, body: LineIn, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    """Creative slides: add a line that is on no slide to a slide, or leave it out on purpose."""
+    return await EditorService(db, user, settings).line(project_id, body)
 
 
 @router.post("/editor/undo", response_model=EditorOut)

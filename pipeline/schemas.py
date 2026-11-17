@@ -75,6 +75,10 @@ class Figure(BaseModel):
     # A copy of the course logo (logo.py). The template places the logo itself, so it is not offered to
     # the model and is optional. Set for a run from run["logo_figures"], never stored in deck.json.
     logo: bool = False
+    # Creative slides (creative.py): the place for an AI picture on a new slide. It has no picture of
+    # its own (its file does not exist), so it is on the page only once an AI picture is chosen for it.
+    # Code places it, so it is not offered to the model and the figures check does not ask for it.
+    slot: bool = False
 
 
 class SlideIR(BaseModel):

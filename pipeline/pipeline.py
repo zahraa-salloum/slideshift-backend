@@ -19,7 +19,7 @@ from pathlib import Path
 import pymupdf
 from pydantic import ValidationError
 
-from . import config, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, prompts, replies
+from . import config, creative, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, prompts, replies
 from . import logo as logo_tools, tools as tool_defs
 from .checks import LayoutChecker, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
@@ -423,6 +423,8 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         if spec:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
+            # The place for an AI picture on a creative slide is placed by code, never by the model.
+            spec.figures += [figure.id for figure in slide.figures if figure.slot and figure.id not in spec.figures]
             html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None,
@@ -1052,6 +1054,8 @@ def auto_picture_prompt(run: dict, figure_id: str) -> str | None:
     with the old prompt."""
     from . import images
     knobs = run.get("knobs") or {}
+    if run.get("creative"):
+        return creative.picture_prompt(run, figure_id)
     record = next((r for r in run.get("picture_reads") or run.get("diagrams") or []
                    if r.get("figure") == figure_id and r.get("picture") in ("photo", "drawing")), None)
     if knobs.get("picture_mode") != "replace" or record is None:
@@ -1139,9 +1143,121 @@ def _make_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme: Theme) -
                     waiting_check(len(own), len(own), "page" if lesson_mode else "slide")]
 
 
+def creative_on(knobs: dict) -> bool:
+    """Creative slides: new slides planned from the deck's text (creative.py). Template mode only."""
+    return bool(knobs.get("creative")) and knobs["output_mode"] == "template"
+
+
+def _plan_creative(run: dict, deck: Deck, provider: dict) -> Deck:
+    """Creative slides: plan the new slides from the deck's text and save them as a deck of their
+    own. From here on the run is about the new deck: its slides are the ones written and checked."""
+    knobs = run["knobs"]
+    with _LOCK:
+        run["progress"]["message"] = "Planning the new slides"
+    plan_knobs = {**knobs, "max_tokens": max(int(knobs.get("max_tokens") or 0), creative.PLAN_MAX_TOKENS)}
+
+    def ask(system: str, user: str, context: dict) -> LLMResult:
+        return call_llm(provider, run["model"], system, user, [], plan_knobs, context)
+
+    planned, step = creative.plan(deck, run["slides"], knobs, ask)
+    lines = creative.source_lines(deck, run["slides"])
+    new = creative.derive(deck, planned, lines)
+    numbers = [slide.number for slide in new.slides]
+    logo_figures = logo_tools.find(new, numbers, knobs.get("logo", ""))
+    logo_tools.mark(new, logo_figures)
+    with _LOCK:
+        run.update(deck_id=new.id, slides=numbers, logo_figures=logo_figures,
+                   creative=creative.record(deck, planned, lines, step, int(knobs.get("creative_pictures") or 0)),
+                   slide_input={str(slide.number): slide_input(slide, knobs["input_mode"]) for slide in new.slides})
+        run["progress"]["total"] = knobs["repeats"] * len(numbers)
+        run["progress"]["message"] = f"Planned {len(numbers)} new slides"
+    _save(run)
+    return new
+
+
+def _make_creative_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme: Theme) -> None:
+    """Creative slides: the image model makes the picture of every new slide the plan gave one, at
+    most the number the lecturer allowed (the plan is cut to it). Each is kept as a version of the
+    slide's picture place (a figure_image edit marked "auto"). With approval off it is chosen and
+    the slides are built again; with approval on the slides have no picture until one is approved."""
+    from . import edits, images
+    knobs = run["knobs"]
+    wanted = [row for row in (run.get("creative") or {}).get("slides") or [] if row.get("slot")]
+    report = {"wanted": len(wanted), "made": 0, "failed": 0, "cost": 0.0, "reasons": [],
+              "allowed": int(knobs.get("creative_pictures") or 0)}
+    with _LOCK:
+        run["pictures"] = report
+    if not wanted:
+        return
+    try:
+        image_provider = config.get_provider(knobs["image_provider"])
+    except KeyError:
+        report.update(failed=len(wanted), reasons=[f"no image provider {knobs['image_provider']}"])
+        return
+    folder = _run_dir(run["id"]) / edits.IMAGES_DIR
+    folder.mkdir(exist_ok=True)
+    made: list[dict] = []
+    for position, row in enumerate(wanted, start=1):
+        if run["id"] in _CANCELLED:
+            raise InterruptedError
+        with _LOCK:
+            run["progress"]["message"] = f"Making AI picture {position} of {len(wanted)} (slide {row['number']})"
+        prompt = images.creative_prompt(row["title"], row["picture"], knobs["picture_theme"],
+                                        knobs["picture_theme_text"], theme.colors())
+        try:
+            result = images.generate(image_provider, knobs["image_model"], prompt, None)
+        except (LLMError, OSError) as error:
+            report["failed"] += 1
+            report["reasons"].append(f"slide {row['number']}: {error}"[:300])
+            continue
+        name = f"{row['slot']}_{uuid.uuid4().hex[:8]}.png"
+        (folder / name).write_bytes(result.png)
+        stamp = datetime.now().isoformat(timespec="seconds")
+        made.append({"action": "figure_image", "repeat": 1, "at": stamp, "figure": row["slot"], "image": name,
+                     "prompt": result.sent["prompt"], "provider": image_provider["id"],
+                     "model": result.sent["model"], "width": result.width, "height": result.height,
+                     "cost": result.cost, "latency": result.latency, "auto": True, "slot": True,
+                     "alt": row["title"]})
+        if not knobs["picture_approval"]:
+            made.append({"action": "figure", "repeat": 1, "at": stamp, "figure": row["slot"], "choice": "image",
+                         "image": name, "auto": True})
+        report["made"] += 1
+        report["cost"] = round(report["cost"] + (result.cost or 0.0), 6)
+    with _LOCK:
+        run["edits"] = list(run.get("edits") or []) + made
+    if not made:
+        return
+    if not knobs["picture_approval"]:
+        with _LOCK:
+            run["progress"]["message"] = "Putting the AI pictures on the slides"
+        edits._rebuild(run, 1)
+        return
+    waiting = {action["figure"] for action in made}
+    with _LOCK:
+        for entry in run["results"]:
+            if entry.get("repeat", 1) != 1 or not entry.get("has_html"):
+                continue
+            if {figure.id for figure in owners_of(slides, entry["slide"])} & waiting:
+                entry["checks"] = [check for check in entry["checks"] if check["name"] != AI_PICTURES] + [
+                    creative_waiting_check()]
+
+
+def creative_waiting_check() -> dict:
+    """The warning a creative slide gets while its AI picture waits for the lecturer."""
+    text = "The AI picture for this slide waits for your approval. Until then the slide has no picture."
+    return {"name": AI_PICTURES, "label": "AI picture", "status": "warn", "summary": text,
+            "findings": [{"kind": "ai_picture_waiting", "detail": text}]}
+
+
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
     knobs = run["knobs"]
     started = time.perf_counter()
+    try:
+        if creative_on(knobs):
+            deck = _plan_creative(run, deck, provider)
+    except Exception as error:  # noqa: BLE001 - a failed plan is a failed run, reported like any other
+        _finish(run, provider, started, "error", str(error) or type(error).__name__)
+        return
     slides = [slide for slide in deck.slides if slide.number in run["slides"]]
     size = knobs["slides_per_call"]
     batches = [slides[i:i + size] for i in range(0, len(slides), size)]
@@ -1203,11 +1319,17 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     _save(run)
         if replaces_pictures(knobs) and figures:
             _make_pictures(run, deck, slides, theme)
+        if creative_on(knobs):
+            _make_creative_pictures(run, deck, slides, theme)
         status, message = "done", ""
     except InterruptedError:
         status, message = "cancelled", "Stopped by the user."
     except Exception as error:  # noqa: BLE001 - report every failure to the UI instead of dying silently
         status, message = "error", str(error) or type(error).__name__
+    _finish(run, provider, started, status, message)
+
+
+def _finish(run: dict, provider: dict, started: float, status: str, message: str) -> None:
     with _LOCK:
         run["status"] = status
         run["error"] = message
@@ -1228,10 +1350,12 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
     figure_step = diagrams.summary(run.get("diagrams") or [])
     sorting = diagrams.summary(run.get("picture_reads") or [])
     # The figure reading calls are part of the run, so their tokens are part of its cost.
+    # Creative slides: the planning call is part of the run too.
+    planning = (run.get("creative") or {}).get("plan") or {}
     input_tokens = (sum(entry["input_tokens"] for entry in results) + figure_step["input_tokens"]
-                    + sorting["input_tokens"])
+                    + sorting["input_tokens"] + int(planning.get("input_tokens") or 0))
     output_tokens = (sum(entry["output_tokens"] for entry in results) + figure_step["output_tokens"]
-                     + sorting["output_tokens"])
+                     + sorting["output_tokens"] + int(planning.get("output_tokens") or 0))
     passed = sum(1 for entry in results if entry["status"] == "pass")
     money = cost_fields(provider, run["model"], input_tokens, output_tokens, passed)
     pictures = run.get("pictures")
@@ -1287,7 +1411,12 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
         "error_types": error_types,
         "input_tokens": input_tokens, "output_tokens": output_tokens,
         "calls": sum(entry["calls"] for entry in results)
-                 + sum(1 for record in run.get("diagrams") or [] if record["input_tokens"]),
+                 + sum(1 for record in run.get("diagrams") or [] if record["input_tokens"])
+                 + int(planning.get("calls") or 0),
+        # Creative slides: how the plan went, and how many lines of the deck are on a new slide.
+        "creative": ({"slides": len(results), "lines": len((run.get("creative") or {}).get("lines") or []),
+                      "placed": sum(1 for line in (run.get("creative") or {}).get("lines") or [] if line.get("new")),
+                      "fallback": bool(planning.get("fallback"))} if run.get("creative") else None),
         # The figure step (figure mode "rebuild"): figures rebuilt, kept, put back, and its own tokens.
         "diagrams": figure_step if run.get("diagrams") else None,
         # AI pictures: photos and drawings sent to the image model, made, failed, and what they cost.

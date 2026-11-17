@@ -574,7 +574,7 @@ def prompt_line(slide: SlideIR) -> str:
     """The figure ids the model may place. The cover's pictures (its logo, its title drawn as a picture)
     are not offered: offered as optional, the model still put the cut title pieces in a figure layout
     (CENG415 ch1 slide 1, rows 182 and 184), so the cover gets the title layout."""
-    offered = [figure for figure in slide.figures if not figure.cover and not figure.logo]
+    offered = [figure for figure in slide.figures if not figure.cover and not figure.logo and not figure.slot]
     if not offered:
         return ""
     line = "[figures] " + ", ".join(figure.id for figure in offered)
@@ -650,11 +650,12 @@ def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], ke
     findings: list[dict] = []
     used = Counter(figure_id for figure_id, _ in placed)
     on_page = set(_SHOWN.findall(html)) if html is not None else set(used)
-    # Optional: the scanned page, the cover's pictures, copies of the course logo, and a picture of text whose text is written out
-    # (the text check then asks for that text, ocr.py).
+    # Optional: the scanned page, the cover's pictures, copies of the course logo, the place for an AI
+    # picture on a creative slide, and a picture of text whose text is written out (the text check
+    # then asks for that text, ocr.py).
     written = {element.figure for slide in slides for element in slide.elements if element.figure}
     scans = {figure.id for slide in slides for figure in slide.figures
-             if figure.scan or figure.cover or figure.logo or figure.id in written}
+             if figure.scan or figure.cover or figure.logo or figure.slot or figure.id in written}
     for figure_id, number in owner.items():
         if figure_id not in on_page and figure_id not in scans:
             listed = " It is listed, but where it was put a figure can not be shown." if used[figure_id] else ""

@@ -50,6 +50,7 @@ from app.schemas.editor import (
     FigureCropIn,
     FigureNumbersIn,
     FigurePictureIn,
+    LineIn,
     PatchIn,
     PatchOut,
     PictureDraftOut,
@@ -57,7 +58,7 @@ from app.schemas.editor import (
     TextFitOut,
     TextIn,
 )
-from app.services import editor_figures
+from app.services import editor_creative, editor_figures
 from app.services.model_service import ModelService
 from app.services.pipeline_runner import failed_slides, result_state
 from app.services.usage_service import UsageService
@@ -92,6 +93,13 @@ def _waiting_check(waiting: int, total: int, noun: str) -> CheckOut:
     from pipeline.pipeline import waiting_check
 
     raw = waiting_check(waiting, total, noun)
+    return CheckOut(name=raw["name"], label=raw["label"], status="warn", summary=raw["summary"])
+
+
+def _slot_waiting_check() -> CheckOut:
+    from pipeline.pipeline import creative_waiting_check
+
+    raw = creative_waiting_check()
     return CheckOut(name=raw["name"], label=raw["label"], status="warn", summary=raw["summary"])
 
 
@@ -616,8 +624,11 @@ class EditorService:
 
     async def _out(self, project: Project, state: dict[str, Any]) -> EditorOut:
         deck = await self.db.get(Deck, project.deck_id) if project.deck_id else None
-        if project.mode is ProjectMode.SLIDES:
-            items = template_items(state, _deck_titles(deck))
+        if project.mode.makes_slides:
+            # Creative slides are new slides: the uploaded deck's titles are not theirs.
+            titles = {} if state.get("creative") else _deck_titles(deck)
+            items = template_items(state, titles)
+            editor_creative.add_sources(state, items)
             page_checks: list[CheckOut] = []
             screen_count = len(items)
         else:
@@ -654,6 +665,7 @@ class EditorService:
             }
         waiting = {f.id for f in figures if f.status == "waiting"}
         made = waiting | {f.id for f in figures if f.status == "ai_image"}
+        slots = {f.id for f in figures if f.slot}
         unverified = {f.id for f in figures if f.status == "unverified"}
         for item in items:
             item.figure_ids = owned.get(item.key, [])
@@ -667,7 +679,11 @@ class EditorService:
                 # AI pictures wait for the lecturer: the slide keeps the original and needs review.
                 noun = "screen" if project.mode is ProjectMode.LESSON else "slide"
                 total = len(made.intersection(item.figure_ids))
-                item.checks.append(_waiting_check(len(own_waiting), total, noun))
+                item.checks.append(
+                    _slot_waiting_check()
+                    if own_waiting <= slots
+                    else _waiting_check(len(own_waiting), total, noun)
+                )
                 if item.state == "pass":
                     item.state = "review"
             # A diagram whose labels and numbers could not be checked waits until the lecturer
@@ -692,6 +708,7 @@ class EditorService:
             figures=figures,
             ai_texts=texts,
             page_token=create_page_token(self.settings, self.user.id, project.id),
+            creative=editor_creative.creative_out(state),
         )
 
     async def _approved(self, project_id: uuid.UUID) -> set[str]:
@@ -706,9 +723,7 @@ class EditorService:
         live = [item for item in out.items if not item.deleted]
         project.failed_count = sum(1 for i in live if i.state == "fail")
         project.review_count = sum(1 for i in live if i.state == "review")
-        project.slide_count = (
-            len(live) if project.mode is ProjectMode.SLIDES else project.slide_count
-        )
+        project.slide_count = len(live) if project.mode.makes_slides else project.slide_count
         project.status = (
             ProjectStatus.FAILED
             if project.failed_count
@@ -721,9 +736,7 @@ class EditorService:
 
     async def edit(self, project_id: uuid.UUID, body: EditIn) -> EditorOut:
         project, _run, pid = await self._project_run(project_id)
-        if body.action == "delete_slide" and (
-            body.slide is None or project.mode is not ProjectMode.SLIDES
-        ):
+        if body.action == "delete_slide" and (body.slide is None or not project.mode.makes_slides):
             raise EditRejectedError("Name the slide to delete.")
         if body.action == "delete_section" and (
             body.section is None or project.mode is not ProjectMode.LESSON
@@ -737,14 +750,26 @@ class EditorService:
             state = await anyio.to_thread.run_sync(_edit, pid, action)
         return await self._after_change(project, state)
 
+    async def line(self, project_id: uuid.UUID, body: LineIn) -> EditorOut:
+        """Creative slides: add a line that is on no slide to a new slide, or leave it out."""
+        project, _run, pid = await self._project_run(project_id)
+        if project.mode is not ProjectMode.CREATIVE:
+            raise EditRejectedError("Only creative slides have lines on no slide.")
+        if body.action == "add_line" and body.slide is None:
+            raise EditRejectedError("Name the slide to add the line to.")
+        action: dict[str, Any] = {"action": body.action, "repeat": REPEAT, "line": body.line}
+        if body.slide is not None:
+            action["slide"] = body.slide
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(_edit, pid, action)
+        return await self._after_change(project, state)
+
     def _text_action(self, project: Project, body: TextIn) -> dict[str, Any]:
-        if project.mode is ProjectMode.SLIDES and body.slide is None:
+        if project.mode.makes_slides and body.slide is None:
             raise EditRejectedError("Name the slide whose text you change.")
         if project.mode is ProjectMode.LESSON and body.section is None:
             raise EditRejectedError("Name the screen whose text you change.")
-        where = (
-            {"slide": body.slide} if project.mode is ProjectMode.SLIDES else {"section": body.section}
-        )
+        where = {"slide": body.slide} if project.mode.makes_slides else {"section": body.section}
         return {"action": "text", "repeat": REPEAT, "fields": dict(body.fields), **where}
 
     async def save_text(self, project_id: uuid.UUID, body: TextIn) -> EditorOut:
@@ -774,17 +799,13 @@ class EditorService:
     async def patch(self, project_id: uuid.UUID, body: PatchIn) -> EditorOut:
         """Ask the model for a change to one slide or screen. Kept as a preview to accept."""
         project, run, pid = await self._project_run(project_id)
-        if project.mode is ProjectMode.SLIDES and body.slide is None:
+        if project.mode.makes_slides and body.slide is None:
             raise EditRejectedError("Name the slide to change.")
         if project.mode is ProjectMode.LESSON and body.section is None:
             raise EditRejectedError("Name the screen to change.")
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         request: dict[str, Any] = {"prompt": body.prompt, "repeat": REPEAT}
-        request |= (
-            {"slide": body.slide}
-            if project.mode is ProjectMode.SLIDES
-            else {"section": body.section}
-        )
+        request |= {"slide": body.slide} if project.mode.makes_slides else {"section": body.section}
         async with _LOCKS[pid]:
             state = await anyio.to_thread.run_sync(_patch, pid, request)
         self._record_patch_cost(run, state)
@@ -837,7 +858,7 @@ class EditorService:
             html = (folder / f"s0_r{REPEAT}.html").read_bytes()
             return html, "text/html; charset=utf-8", f"{safe}.html"
         if kind == "slide_pdf":
-            if project.mode is not ProjectMode.SLIDES or slide is None:
+            if not project.mode.makes_slides or slide is None:
                 raise EditRejectedError("Name the slide to download.")
             path = folder / f"s{slide}_r{REPEAT}.html"
             if not path.exists():
@@ -845,7 +866,7 @@ class EditorService:
             html_text = path.read_text(encoding="utf-8")
             data = await anyio.to_thread.run_sync(slide_pdf, html_text)
             return data, "application/pdf", f"{safe}_slide_{slide}.pdf"
-        if project.mode is not ProjectMode.SLIDES:
+        if not project.mode.makes_slides:
             raise EditRejectedError("An interactive lecture downloads as HTML.")
         data, media, _ = await anyio.to_thread.run_sync(export_deck, state, kind)
         return data, media, f"{safe}.{kind}"

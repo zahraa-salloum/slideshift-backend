@@ -71,9 +71,48 @@ def picture_knobs(
 def footer_text(data: ProjectCreate, course_code: str) -> str:
     """The left of a template slide's footer when the course asks for it: "CMPS 200 · Chapter 1"
     (the course code and the project title). Empty means the slide number alone, on the right."""
-    if data.mode is not ProjectMode.SLIDES or data.slides_ai.footer != "course" or not course_code:
+    footer = (
+        data.slides_ai.footer
+        if data.mode is ProjectMode.SLIDES
+        else data.creative_ai.footer
+        if data.mode is ProjectMode.CREATIVE
+        else "number"
+    )
+    if footer != "course" or not course_code:
         return ""
     return f"{course_code} · {data.title}".strip()[:120]
+
+
+def creative_knobs(
+    data: ProjectCreate, settings: Settings | None, image_model: str
+) -> dict[str, Any]:
+    """Creative slides: template slides planned from the deck's text (pipeline/creative.py). The
+    deck's figures are kept as pictures; the only new pictures are the AI pictures of the plan."""
+    ai = data.creative_ai
+    knobs: dict[str, Any] = {
+        "output_mode": "template",
+        "creative": True,
+        "creative_text": ai.text,
+        "creative_slides": ai.slide_count or 0,
+        "creative_pictures": ai.pictures,
+        "picture_theme": ai.theme,
+        "picture_theme_text": ai.theme_text,
+        "picture_approval": ai.approval,
+        "creative_own_pictures": ai.own_pictures,
+        "picture_mode": "keep",
+        "figure_mode": "keep",
+        "enhancement": "light",
+        "components": [*ai.layouts, "figure"],
+        "footer_text": footer_text(data, ""),
+        "slide_template": data.look.slides_look,
+        "slide_template_css": templates.slide_css(data.look.slides_look),
+    }
+    if settings is not None:
+        knobs |= {
+            "image_provider": settings.image_provider,
+            "image_model": image_model or settings.image_model,
+        }
+    return knobs
 
 
 def build_knobs(
@@ -85,6 +124,12 @@ def build_knobs(
 ) -> dict[str, Any]:
     """`logo` is the course logo's knobs (course_logo.knobs): the logo and its place on slides."""
     knobs = dict(FIXED_KNOBS) | (logo or {})
+    if data.mode is ProjectMode.CREATIVE:
+        return (
+            knobs
+            | creative_knobs(data, settings, image_model)
+            | {"footer_text": footer_text(data, course_code)}
+        )
     ai = data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
     if settings is not None:
         knobs |= picture_knobs(ai.pictures, settings, image_model or settings.image_model)

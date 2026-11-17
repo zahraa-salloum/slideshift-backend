@@ -24,14 +24,17 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from . import background, config, diagram_render, diagrams, figures as figure_tools, images, lesson, logo, pipeline, text_edits
+from . import background, config, creative, diagram_render, diagrams, figures as figure_tools, images, lesson, logo, pipeline, text_edits
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
 from .schemas import SlideIR, Theme
 
 ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check",
-           "figure_crop", "figure_background", "text")
+           "figure_crop", "figure_background", "text", "add_line", "leave_line")
+# Creative slides (creative.py): a line on no new slide is added to one (add_line) or left out on
+# purpose (leave_line). Leaving one out changes no page.
+LINE_ID = re.compile(r"^\d{1,4}\.\d{1,4}$")
 FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check", "figure_crop", "figure_background")      # they change a figure, not the plan or slide list
 FIGURE_CHOICES = ("original", "generated", "image")     # generated is the rebuilt diagram, image a new picture
 IMAGES_DIR = "images"                                   # new pictures, in the run folder
@@ -260,9 +263,17 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
         notes.append((action["figure"], f"Figure {action['figure']}: checked against the original by the lecturer."))
     made = {action["image"]: action for action in actions if action["action"] == "figure_image"}
     chosen = {action["figure"]: action for action in actions if action["action"] == "figure"}
+    slots = {image["figure"]: image for image in made.values() if image.get("slot")}
     for figure_id, action in chosen.items():
         choice = action["choice"]
         figure = updated.get(figure_id)
+        if figure is None and figure_id in slots:
+            # The place for an AI picture on a creative slide has no picture of its own. With
+            # "original" it stays empty; with "image" it gets the chosen picture.
+            if choice == "original":
+                notes.append((figure_id, f"Figure {figure_id}: no picture on the slide."))
+                continue
+            figure = {"alt": slots[figure_id].get("alt") or "", "width": 1, "height": 1}
         if choice == "image":
             image = made.get(action.get("image") or "")
             if not figure or not image or image["figure"] != figure_id or load_image is None:
@@ -447,6 +458,11 @@ def edited_template(entry: dict, actions: list[dict]) -> tuple[dict | None, list
                 raise EditError(str(error)) from None
             pairs += [(old, new) for _, old, new in done]
             changed += [text_edits.label(path, str(spec.get("layout") or "")) for path, _, _ in done]
+        elif action["action"] == "add_line" and spec:
+            try:
+                spec = creative.add_to_spec(spec, action["text"])
+            except ValueError as error:
+                raise EditError(str(error)) from None
     return spec, pairs, list(dict.fromkeys(changed))
 
 
@@ -532,9 +548,9 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
                     sources: dict, browser: LayoutChecker, figure_notes: list[tuple[str, str]]) -> None:
     deleted = set()
     for action in actions:
-        if action["action"] in FIGURE_ACTIONS:
+        if action["action"] in FIGURE_ACTIONS or action["action"] == "leave_line":
             continue
-        if action["action"] in ("patch", "text"):
+        if action["action"] in ("patch", "text", "add_line"):
             if all(entry["slide"] != action["slide"] for entry in entries) or action["slide"] in deleted:
                 raise EditError(f"Slide {action['slide']} is not in this run.")
             continue
@@ -561,6 +577,8 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         # The slide keeps its deck number, which its figures belong to. Only the footer uses `number`.
         # Text the lecturer wrote is the source now, so the checks read the slide with it.
         slide, number = text_edits.edited_slide(by_number[entry["slide"]], pairs), shown[entry["slide"]]
+        # Lines the lecturer added back to a creative slide are its source from now on.
+        slide = creative.with_added(slide, creative.added_lines(actions, entry["slide"]))
         outcome = pipeline.evaluate(json.dumps(original, ensure_ascii=False), slide, total, theme, knobs, browser,
                                     False, sources, shown=number)
         outcome = (pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources, number) or outcome)
@@ -573,6 +591,7 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         prompted = [f"Changed through a prompt: {action['prompt']}" for action in actions
                     if action["action"] == "patch" and action["slide"] == entry["slide"]]
         prompted += [f"Text changed by you: {', '.join(changed)}"] if changed else []
+        prompted += [f"Line added back by you: {text}" for text in creative.added_lines(actions, entry["slide"])]
         _store(run, entry, outcome, ([f"Shown as slide {shown[entry['slide']]} of {total} after "
                                       f"{len(deleted)} deleted slide(s)."] if deleted else []) + prompted + own)
 
@@ -635,6 +654,18 @@ def add(run_id: str, action: dict) -> dict:
         clean.update(figure=action["figure"][:40], values=values)     # checked by chart_values() when built
     elif clean["action"] == "text":
         clean.update(_text_action(run, action, clean["repeat"]))
+    elif clean["action"] in ("add_line", "leave_line"):
+        line = _open_line(run, action)
+        clean.update(line=line["id"])
+        if clean["action"] == "leave_line":
+            run["edits"] = list(run.get("edits") or []) + [clean]
+            _save(run)                      # leaving a line out changes no page
+            return run
+        number = int(action.get("slide") or 0)
+        if not any(e["slide"] == number and e["repeat"] == clean["repeat"] and not e.get("deleted")
+                   for e in run["results"]):
+            raise EditError(f"There is no slide {number} to add the line to.")
+        clean.update(slide=number, text=line["text"])
     elif clean["action"] == "figure_check":
         if not isinstance(action.get("figure"), str):
             raise EditError("Name the figure you checked.")
@@ -655,6 +686,19 @@ def add(run_id: str, action: dict) -> dict:
     _rebuild(run, clean["repeat"])          # an EditError is raised before anything is written
     _save(run)
     return run
+
+
+def _open_line(run: dict, action: dict) -> dict:
+    """The line of a creative run that add_line or leave_line is about: on no slide, not decided yet."""
+    if not run.get("creative"):
+        raise EditError("Only creative slides have lines on no slide.")
+    line_id = str(action.get("line") or "")
+    line = creative.line_text(run, line_id) if LINE_ID.match(line_id) else None
+    if line is None:
+        raise EditError(f"The deck has no line {line_id[:12]}.")
+    if line.get("new") or line_id in creative.resolved(run.get("edits") or []):
+        raise EditError("This line is already on a slide or was left out.")
+    return line
 
 
 def _text_target(run: dict, action: dict, repeat: int) -> tuple[dict, dict]:
@@ -736,20 +780,24 @@ def _new_image(run: dict, action: dict, clean: dict) -> dict:
     current, _ = figure_choices(sources, [a for a in run.get("edits") or []
                                           if a["repeat"] == clean["repeat"] and a["action"] == "figure_data"])
     figure = current.get(figure_id)
-    if not figure or not figure_id.isalnum():
+    slot = next((item for slide in slides for item in slide.figures if item.id == figure_id and item.slot), None)
+    if (not figure and slot is None) or not figure_id.isalnum():
         raise EditError(f"This run has no figure {figure_id}.")
-    if not can_have_image(figure):
+    if figure and not can_have_image(figure):
         raise EditError(f"Figure {figure_id} is a rebuilt chart, equation or plot. A new picture is offered for "
                         "pictures and flow diagrams only.")
     owner = next(slide for slide in slides for item in slide.figures if item.id == figure_id)
-    original = config.DECKS_DIR / deck.id / next(item.file for item in owner.figures if item.id == figure_id)
     try:
         provider = config.get_provider(str(action.get("provider") or ""))
     except KeyError as error:
         raise EditError(str(error.args[0])) from None
-    prompt = str(action.get("prompt") or "") or images.default_prompt(owner.title)
+    prompt = (str(action.get("prompt") or "") or (creative.picture_prompt(run, figure_id) if slot else "")
+              or images.default_prompt(owner.title))
+    # A creative slot has no original: its picture is made from the prompt alone.
+    original = None if slot else (config.DECKS_DIR / deck.id /
+                                  next(item.file for item in owner.figures if item.id == figure_id)).read_bytes()
     try:
-        result = images.generate(provider, str(action.get("model") or ""), prompt, original.read_bytes())
+        result = images.generate(provider, str(action.get("model") or ""), prompt, original)
     except LLMError as error:
         raise EditError(str(error)) from None
     name = f"{figure_id}_{uuid.uuid4().hex[:8]}.png"
@@ -758,7 +806,7 @@ def _new_image(run: dict, action: dict, clean: dict) -> dict:
     (folder / name).write_bytes(result.png)
     return {**clean, "figure": figure_id, "image": name, "prompt": result.sent["prompt"], "provider": provider["id"],
             "model": result.sent["model"], "width": result.width, "height": result.height, "cost": result.cost,
-            "latency": result.latency}
+            "latency": result.latency, **({"slot": True, "alt": owner.title} if slot else {})}
 
 
 def undo(run_id: str, repeat: int) -> dict:
@@ -769,7 +817,7 @@ def undo(run_id: str, repeat: int) -> dict:
     if last is None:
         raise EditError("There is no edit to undo.")
     run["edits"] = edits[:last] + edits[last + 1:]
-    if edits[last]["action"] != "figure_image":     # a picture that was never chosen changed no page
+    if edits[last]["action"] not in ("figure_image", "leave_line"):     # neither changed a page
         _rebuild(run, repeat)
     _save(run)
     return run

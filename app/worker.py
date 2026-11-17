@@ -180,6 +180,20 @@ class Worker:
             "message": str(progress.get("message", "")),
             "slides": slide_states(state),
         }
+        creative = state.get("creative")
+        if creative:
+            # Creative slides: the grid shows the new slides, known once the plan is made.
+            lines = creative.get("lines") or []
+            run.progress |= {
+                "numbers": [int(n) for n in state.get("slides") or []],
+                "creative": {
+                    "planned": len(creative.get("slides") or []),
+                    "lines": len(lines),
+                    "placed": sum(1 for line in lines if line.get("new")),
+                    "pictures": sum(1 for row in creative.get("slides") or [] if row.get("slot")),
+                    "allowed": int(creative.get("budget") or 0),
+                },
+            }
         cost = (state.get("summary") or {}).get("cost") or state.get("cost")
         if cost is not None:
             run.cost_usd = Decimal(str(cost)).quantize(Decimal("0.0001"))
