@@ -68,3 +68,28 @@ def test_crop_then_background_on_the_picture_on_the_page():
     # Put back: the last choice counts.
     back = actions + [{**actions[1], "remove": False}]
     assert "background" not in edits.figure_choices(sources, back)[0]["s2f1"]["record"]
+
+
+# ---------------------------------------------------------------- row 194
+def _logo_on_a_grid() -> np.ndarray:
+    """Like the LIU logo: a round badge with a white rim, on a light grey grid."""
+    image = np.full((200, 220, 3), 246, dtype=np.uint8)
+    image[::10, :] = image[:, ::10] = (160, 152, 152)                 # the grid lines
+    cv2.circle(image, (110, 100), 80, (255, 255, 255), -1)          # the white rim
+    cv2.circle(image, (110, 100), 68, (150, 60, 20), -1)            # the blue badge
+    cv2.putText(image, "LIU", (70, 115), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (30, 200, 220), 4)
+    return image
+
+
+def test_a_course_logo_on_a_pattern_is_cut_out_whole():
+    png, _, _ = background.remove(_png(_logo_on_a_grid()), logo=True)
+    alpha = _alpha(png)
+    assert alpha[3, 3] == 0 and alpha[100, 8] == 0 and alpha[30, 30] == 0     # grid and lines are gone
+    assert alpha[100, 110] == 255 and alpha[100, 35] == 255                   # the badge and its white rim stay
+    assert (alpha[::10, :] == 0).mean() > 0.5                                 # no grid left around it
+
+
+def test_a_slide_figure_on_a_pattern_keeps_the_flat_cut():
+    """The editor's figures do not use the logo cut: their edge may be the drawing itself."""
+    with pytest.raises(background.NotFlat):
+        background.remove(_png(_logo_on_a_grid()))

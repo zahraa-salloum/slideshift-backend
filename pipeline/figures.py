@@ -330,8 +330,13 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
     # A page number in the corner is neither a label nor the slide's text: it is cleared from the crop.
     bottom = page.rect.y1 - EDGE_SHARE * page.rect.height
     blocks = [block for block in blocks if not (re.fullmatch(r"\d{1,3}", block[1]) and block[0].y0 >= bottom)]
-    is_label = [_is_label(text, lines, title_words) and not _body_text("".join(_words(text)), elements)
-                for _, text, lines in blocks]
+    # Only the highest text with the title's words is the title. The "socket" label inside the diagram
+    # of CENG415 ch2 slide 14, titled "Socket", was taken for the title too, so the diagram seemed to
+    # cover the slide's text and was never cut out (run 8bafe4764f57, row 192).
+    titles = [rect.y0 for rect, text, _ in blocks if title_words and set(_words(text)) >= title_words]
+    is_label = [_is_label(text, lines, title_words if titles and rect.y0 == min(titles) else set())
+                and not _body_text("".join(_words(text)), elements)
+                for rect, text, lines in blocks]
     labels = [(rect, text) for (rect, text, _), label in zip(blocks, is_label) if label]
     others = [rect for (rect, _, _), label in zip(blocks, is_label)
               if not label and rect.width * rect.height < 0.9 * page_area]
@@ -430,6 +435,22 @@ def _use_up(labels: list[list[str | None]], letters: str) -> bool:
                     return True
                 if not letters.startswith(joined):
                     break
+    # Across labels that follow each other: the PDF may cut one text box in two, "HTTP request msg
+    # If-modified-since:" and "<date>" on CENG415 ch2 slide 36 (run 8bafe4764f57, row 192).
+    flat = [(words, at) for words in labels for at in range(len(words))]
+    for start in range(len(flat)):
+        joined = ""
+        for end in range(start, len(flat)):
+            words, at = flat[end]
+            if words[at] is None:
+                break
+            joined += words[at]       # type: ignore[operator]
+            if joined == letters:
+                for words, at in flat[start:end + 1]:
+                    words[at] = None
+                return True
+            if not letters.startswith(joined):
+                break
     return False
 
 
@@ -461,7 +482,17 @@ def take_all_labels(slide: SlideIR, diagrams: list[list[str]]) -> list[list[str]
         letters = sorted(("".join(_words(text)) for text in texts), key=len, reverse=True)
         if not all(letters):
             continue
+        whole = "".join(_words(" ".join(texts)))
         for at, labels in enumerate(remaining):
+            # The box as one run of words first: its lines one by one, "DNS servers" of "poly.edu / DNS
+            # servers" was found in the label "Root DNS Servers" and used it up, so the root and top level
+            # labels of CENG415 ch2 slide 56 stayed slide text the model was asked to write (row 192).
+            trial = [list(words) for words in labels]
+            if _use_up(trial, whole):
+                remaining[at] = trial
+                taken[at] += texts
+                gone.add(index)
+                break
             trial = [list(words) for words in labels]
             if all(_use_up(trial, part) for part in letters):
                 remaining[at] = trial
@@ -510,13 +541,35 @@ def loose_shapes(page: pymupdf.Page, areas: list[pymupdf.Rect]) -> int:
     return count
 
 
+def _hide_backgrounds(doc: pymupdf.Document) -> None:
+    """Take the slide master's background picture off every page in memory (the file on disk is not
+    changed), so a crop shows the figure on white. The grey grid of CENG415 ch2 showed in the left part
+    of the cut diagram of slide 56 (run 8bafe4764f57, row 195). A background is a picture covering
+    most of the page on more than REPEAT_SHARE of the pages, so a scanned page is never one."""
+    if doc.page_count < 3:
+        return
+    uses: Counter = Counter()
+    first: dict[int, pymupdf.Page] = {}
+    for page in doc:
+        page_area = page.rect.width * page.rect.height
+        for xref in {image[0] for image in page.get_images(full=True)}:
+            if any(rect.width * rect.height >= 0.5 * page_area for rect in page.get_image_rects(xref)):
+                uses[xref] += 1
+                first.setdefault(xref, page)
+    for xref, count in uses.items():
+        if count > REPEAT_SHARE * doc.page_count:
+            first[xref].delete_image(xref)
+
+
 def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
     """Crop every figure of every page and record it on its slide, with the number of drawn
     shapes (pages and slides in the same order). Pictures and drawn diagrams are both figures.
     A picture inside or touching a drawn diagram (an icon, a photo in it) is part of that diagram."""
     with pymupdf.open(pdf_path) as doc:
         repeated = repeated_drawings(doc)
-        for slide, page, areas in zip(slides, doc, find_areas(doc)):
+        found_areas = find_areas(doc)
+        _hide_backgrounds(doc)
+        for slide, page, areas in zip(slides, doc, found_areas):
             slide.shapes = count_shapes(page)
             drawn = drawn_areas(page, repeated, doc.page_count, slide.title, slide.elements)
             found: list[tuple[pymupdf.Rect, int, list[str] | None]] = []

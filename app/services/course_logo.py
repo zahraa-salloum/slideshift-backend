@@ -128,7 +128,7 @@ def set_background(course_id: uuid.UUID, remove: bool) -> CourseLogo:
         raise NotFoundError("This course has no logo.", code="no_logo")
     if remove:
         try:
-            png, _, _ = background.remove((folder / "original.png").read_bytes())
+            png, _, _ = background.remove((folder / "original.png").read_bytes(), logo=True)
         except background.NotFlat as exc:
             raise AppError(str(exc), code="logo_not_flat") from exc
         (folder / "cleared.png").write_bytes(png)

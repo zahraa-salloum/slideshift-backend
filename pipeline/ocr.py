@@ -189,8 +189,13 @@ def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
         # Beside the slide's own text, a picture's text is offered in place of the picture only when it
         # reads as sentences, read surely. A screenshot of a console (slide 40) came back as
         # "[i32.2@4.8.32]" and "3e hops", which must never replace the picture.
-        if not scan and not _reads_as_text(lines):
+        prose = _reads_as_text(lines)
+        if not scan and not prose:
             continue
+        # A page that is one screenshot of a console is no scanned page either: its text was written out
+        # in place of the picture, misread ("ESTABLISHEL", "Enuoi"), and ran off the slide (CENG415 ch2
+        # slide 71, run 8bafe4764f57, row 193). Its text stays attached to the picture, which must show.
+        console = scan and not prose
         number = len(slide.elements) + 1
         title_like = (scan and not slide.title and len(lines) <= 2
                       and rect.y0 <= page.rect.y0 + TITLE_BAND * page.rect.height)
@@ -205,8 +210,10 @@ def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
             slide.elements.append(SlideElement(id=f"s{slide.number}e{number}", kind="text",
                                                text="\n".join(paragraph.text for paragraph in found),
                                                paragraphs=found, from_picture=True,
-                                               figure="" if scan else figure.id))
-        if scan:
+                                               figure="" if scan and not console else figure.id))
+        if console:
+            figure.scan = False     # the picture shows the text, so it must be on the page
+        elif scan:
             figure.scan = True      # the text is written out, so showing the picture is optional
         added = True
     for index, element in enumerate(slide.elements, start=1):

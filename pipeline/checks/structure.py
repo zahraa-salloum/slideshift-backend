@@ -15,6 +15,7 @@ table lost    a slide with a table shown with no table, for example as lines of 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from html.parser import HTMLParser
 
 from .text_source import SKIP_TAGS, tokens, visible_segments
@@ -76,6 +77,12 @@ def list_items(html: str) -> list[tuple[list[str], int, bool]]:
     return [(tokens(" ".join(item["text"])), item["depth"], item["plain"]) for item in collector.items]
 
 
+def _held(wanted: Counter, present: Counter) -> float:
+    """The share of `wanted` words in `present`, each counted as often as it is wanted."""
+    total = sum(wanted.values())
+    return sum(min(count, present[word]) for word, count in wanted.items()) / total if total else 0.0
+
+
 def plain_lines(outline: list[dict]) -> list[bool]:
     """For each source paragraph: is it plain text that must not get a bullet?
 
@@ -107,12 +114,19 @@ def nest_items(items: list, outline: list[dict]) -> tuple[int, int, int]:
             parent = index
 
     def source_of(text: str) -> int | None:
-        words = set(tokens(text))
-        best, best_share = None, 0.0
+        # A tie on the source's share goes to a bullet, then to the source closest in length: a one
+        # word plain heading ("Bandwidth") is wholly inside "some apps ... minimum amount of
+        # bandwidth ...", and as the earlier line it took that bullet from its own source line, which
+        # then lost its bullet and left its heading (run 8bafe4764f57, slides 17 and 23, row 191). A
+        # bullet the PDF wrote as three lines ("Deter," and two plain lines) still goes to its bullet.
+        words = tokens(text)
+        found = set(words)
+        best, best_key = None, ()
         for index, source in enumerate(sources):
-            share = sum(1 for token in source if token in words) / len(source) if source else 0.0
-            if share >= MATCH and share > best_share:
-                best, best_share = index, share
+            share = sum(1 for token in source if token in found) / len(source) if source else 0.0
+            key = (share, bool(outline[index].get("bullet")), -abs(len(words) - len(source)))
+            if share >= MATCH and (not best_key or key > best_key):
+                best, best_key = index, key
         return best
 
     plain = plain_lines(outline)
@@ -195,12 +209,18 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
 
     # A main bullet shown as a heading, not a list item (ch01 slide 3 in two columns). Its sub-bullets
     # are then the items under that heading, so in the top list is where they belong.
+    # A list item that only uses the line's words in a longer sentence is not the line: "Nonpersistent
+    # HTTP" is the heading of a column and also inside the bullet "HTTP/1.0 uses nonpersistent HTTP"
+    # (run 8bafe4764f57, slide 23, row 191).
     listed = [set(words) for words, _, _ in items]
     shown = [set(tokens(text)) for text in segments]
     as_heading: set[int] = set()
     for index, (paragraph, source) in enumerate(zip(outline, sources)):
-        if source and not paragraph["sub"] and not any(all(t in words for t in source) for words in listed) \
-                and any(all(t in words for t in source) and len(words) <= len(source) + 2 for words in shown):
+        def close(words: set[str]) -> bool:
+            return all(t in words for t in source) and len(words) <= len(source) + 2
+
+        if source and not paragraph["sub"] and not any(close(words) for words in listed) \
+                and any(close(words) for words in shown):
             as_heading.add(index)
     parent = None
     parents: list[int | None] = []
@@ -229,7 +249,7 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
             findings.append({"kind": "flattened",
                              "detail": f'"{paragraph["text"][:120]}" is a sub-bullet in the source but is shown '
                                        "as a main bullet. Put it under its bullet."})
-        elif plain_line and best_depth and not best_plain and not joined:
+        elif plain_line and best_depth and not best_plain and not joined and index not in as_heading:
             findings.append({"kind": "extra_bullet",
                              "detail": f'"{paragraph["text"][:120]}" has no bullet in the source but is shown '
                                        'with one. Show it as plain text ("bullet": false).'})
@@ -249,8 +269,13 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
         # Next to each other in the source, and the item long enough to hold both: two similar bullets
         # (slide 5, "Network Security - measures to protect data ..." and "Internet Security - ...") each
         # in its own item are not merged, though one holds every word of the other.
+        # The item must also hold the words of both together, each word as often as the two use it:
+        # "else cache requests object from origin server, then returns object to client" shares
+        # "object", "cache" and "returns" with the bullet above it, "object in cache: cache returns
+        # object", but holds it only once (run 8bafe4764f57, slide 35, row 191).
         pairs = [(a, b) for a, b in zip(inside, inside[1:]) if b == a + 1 and starts[b]
-                 and len(words) >= 0.8 * (len(sources[a]) + len(sources[b]))]
+                 and len(words) >= 0.8 * (len(sources[a]) + len(sources[b]))
+                 and _held(Counter(sources[a]) + Counter(sources[b]), Counter(words)) >= MATCH]
         if pairs:
             first, second = outline[pairs[0][0]]["text"], outline[pairs[0][1]]["text"]
             findings.append({"kind": "merged",
