@@ -166,7 +166,9 @@ def format_slide(slide: SlideIR, include_notes: bool, text_visible: bool, image_
         if not slide.elements:
             lines.append("(No text could be extracted from this slide.)")
         for element in slide.elements:
-            lines.append(f"[{element.kind}]\n{_element_text(element)}")
+            # The text of a picture is labelled with it, so the model shows one or the other (ocr.py).
+            label = f"text of picture {element.figure}" if element.figure else element.kind
+            lines.append(f"[{label}]\n{_element_text(element)}")
         if include_notes and slide.notes:
             lines.append(f"[speaker notes]\n{slide.notes}")
         if slide.pictures and not (figures and slide.figures):
@@ -199,7 +201,8 @@ def slide_input(slide: SlideIR, mode: str) -> str:
         return mode
     if not slide.elements:
         return "image"
-    if slide.shapes >= SHAPES_FOR_IMAGE:
+    # Text read from a picture (ocr.py) can hold a misread word: the model also sees the slide.
+    if slide.shapes >= SHAPES_FOR_IMAGE or any(element.from_picture for element in slide.elements):
         return "both"
     return "text"
 
@@ -435,7 +438,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
     if html is None:
         outcome["checks"] = [_format_check(problems, fatal=True)]
         return outcome
-    checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
+    checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures) if spec else set()),
                                     theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide))
     outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures)
     outcome["screenshot"] = screenshot
@@ -483,7 +486,7 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None)
     timings = {"render": round(time.perf_counter() - started, 4)}
-    checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
+    checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide))
     return {**outcome, "html": html, "spec": spec.model_dump(), "screenshot": screenshot,
             "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "note": note,
@@ -508,7 +511,7 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None)
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
-        checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"]),
+        checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
                                         _tables(slide))
         best = {**outcome, "html": html, "scale": scale, "screenshot": screenshot,

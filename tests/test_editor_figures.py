@@ -179,6 +179,81 @@ async def test_choose_the_original_and_back(
     assert next(f for f in back.json()["figures"] if f["id"] == chart["id"])["status"] != "picture"
 
 
+async def test_crop_a_picture_and_take_it_back(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    """The lecturer keeps a part of the original picture or of a new one."""
+    result = await finished(client, auth, session_factory, settings, **LESSON)
+    pid = result["pid"]
+    plain = next(f for f in result["editor"]["figures"] if f["slide"] == 2)
+    url = f"/projects/{pid}/editor/figures/{plain['id']}/crop"
+    box = [0.1, 0.2, 0.6, 0.9]
+    cropped = await client.post(url, json={"version": "original", "box": box}, headers=auth)
+    assert cropped.status_code == 200, cropped.text
+    now = next(f for f in cropped.json()["figures"] if f["id"] == plain["id"])
+    assert now["crops"] == {"original": box}
+    assert cropped.json()["can_undo"] is True
+    # The whole picture takes the crop back.
+    back = await client.post(url, json={"version": "original", "box": [0, 0, 1, 1]}, headers=auth)
+    assert next(f for f in back.json()["figures"] if f["id"] == plain["id"])["crops"] == {}
+    # A new picture is cropped on its own, and the crop shows once it is chosen.
+    made = await client.post(
+        f"/projects/{pid}/editor/figures/{plain['id']}/picture",
+        json={"prompt": "Cards"},
+        headers=auth,
+    )
+    image = next(
+        v["key"]
+        for f in made.json()["figures"]
+        if f["id"] == plain["id"]
+        for v in f["versions"]
+        if v["key"].startswith("image:")
+    )
+    on_image = await client.post(url, json={"version": image, "box": box}, headers=auth)
+    assert next(f for f in on_image.json()["figures"] if f["id"] == plain["id"])["crops"] == {
+        image: box
+    }
+    # Too small, the wrong shape, or a diagram: refused with a reason.
+    for bad in (
+        {"version": "original", "box": [0.5, 0.5, 0.52, 0.9]},
+        {"version": "original", "box": [0, 0, 1]},
+        {"version": "diagram", "box": box},
+        {"version": "original", "box": [0.6, 0.1, 0.2, 0.9]},
+    ):
+        response = await client.post(url, json=bad, headers=auth)
+        assert response.status_code in (400, 422), bad
+
+
+async def test_remove_a_flat_background_and_put_it_back(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    result = await finished(client, auth, session_factory, settings, **LESSON)
+    pid = result["pid"]
+    chart, plain = (next(f for f in result["editor"]["figures"] if f["slide"] == n) for n in (1, 2))
+    url = f"/projects/{pid}/editor/figures/{chart['id']}/background"
+    removed = await client.post(url, json={"version": "original", "remove": True}, headers=auth)
+    assert removed.status_code == 200, removed.text
+    figure = next(f for f in removed.json()["figures"] if f["id"] == chart["id"])
+    assert figure["backgrounds"] == ["original"]
+    assert removed.json()["can_undo"] is True
+    back = await client.post(url, json={"version": "original", "remove": False}, headers=auth)
+    assert next(f for f in back.json()["figures"] if f["id"] == chart["id"])["backgrounds"] == []
+    # A picture that is one plain colour has no background to take away: refused with the reason.
+    refused = await client.post(
+        f"/projects/{pid}/editor/figures/{plain['id']}/background",
+        json={"version": "original", "remove": True},
+        headers=auth,
+    )
+    assert refused.json()["code"] == "edit_rejected"
+    assert "one colour" in refused.json()["detail"]
+
+
 async def test_edit_chart_numbers(
     client: httpx.AsyncClient,
     auth: dict[str, str],

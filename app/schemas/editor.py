@@ -58,6 +58,11 @@ class FigureOut(OutModel):
     # The course colours in words ("teal and blue"), for the "Slide colours" style of a new picture.
     # Never a colour code: the image model writes a code into the picture as text.
     colors: str = ""
+    # The crop kept of each picture of the figure, by version key ("original" or "image:<name>"), as
+    # [left, top, right, bottom] shares of that picture. A picture with no entry is not cropped.
+    crops: dict[str, list[float]] = Field(default_factory=dict)
+    # The versions whose flat background is removed (shown transparent on the page).
+    backgrounds: list[str] = Field(default_factory=list)
 
 
 class PictureDraftOut(OutModel):
@@ -182,6 +187,23 @@ class FigureChoiceIn(ApiModel):
 class FigureNumbersIn(ApiModel):
     # One list per series, one value per category. Empty means a gap in the chart.
     values: list[list[float | None]] = Field(min_length=1, max_length=6)
+
+
+CROP_VERSION = r"^(original|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png)$"
+
+
+class FigureCropIn(ApiModel):
+    """Keep a part of one picture of a figure. The whole picture, [0, 0, 1, 1], undoes a crop."""
+
+    version: str = Field(pattern=CROP_VERSION)
+    box: list[float] = Field(min_length=4, max_length=4)
+
+
+class FigureBackgroundIn(ApiModel):
+    """Remove the flat background of one picture of a figure, or put it back."""
+
+    version: str = Field(pattern=CROP_VERSION)
+    remove: bool
 
 
 class FigurePictureIn(ApiModel):

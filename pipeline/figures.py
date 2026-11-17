@@ -582,6 +582,11 @@ def prompt_line(slide: SlideIR) -> str:
     if scans:
         line += (f" ({', '.join(scans)} {'is' if len(scans) == 1 else 'are'} the scanned slide itself: "
                  "leave it out when you write its text)")
+    written = [figure.id for figure in offered if not figure.scan
+               and any(element.figure == figure.id for element in slide.elements)]
+    if written:
+        line += (f" ({', '.join(written)} {'is a picture' if len(written) == 1 else 'are pictures'} of text, "
+                 "written out below: show the picture or write its text, not both)")
     return line
 
 
@@ -645,7 +650,11 @@ def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], ke
     findings: list[dict] = []
     used = Counter(figure_id for figure_id, _ in placed)
     on_page = set(_SHOWN.findall(html)) if html is not None else set(used)
-    scans = {figure.id for slide in slides for figure in slide.figures if figure.scan or figure.cover}
+    # Optional: the scanned page, the cover's pictures, and a picture of text whose text is written out
+    # (the text check then asks for that text, ocr.py).
+    written = {element.figure for slide in slides for element in slide.elements if element.figure}
+    scans = {figure.id for slide in slides for figure in slide.figures
+             if figure.scan or figure.cover or figure.id in written}
     for figure_id, number in owner.items():
         if figure_id not in on_page and figure_id not in scans:
             listed = " It is listed, but where it was put a figure can not be shown." if used[figure_id] else ""

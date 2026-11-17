@@ -1069,8 +1069,9 @@ def _format_check(problems: list[str], fatal: bool) -> dict:
     }
 
 
-def source_texts(slides: list[SlideIR], include_notes: bool) -> list[str]:
-    return [text for slide in slides for text in slide.source_texts(include_notes)]
+def source_texts(slides: list[SlideIR], include_notes: bool, shown: set[str] | frozenset[str] = frozenset()) -> list[str]:
+    """The slides' text. The text of a picture placed in the plan is left out (SlideIR.source_texts)."""
+    return [text for slide in slides for text in slide.source_texts(include_notes, shown)]
 
 
 def title_texts(slides: list[SlideIR]) -> list[str]:
@@ -1116,7 +1117,8 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
         outcome["checks"] = [_format_check(problems, fatal=True)]
         return outcome
 
-    texts = source_texts(slides, knobs["include_notes"])
+    placed = {figure_id for section in plan.sections for figure_id in section.figures}
+    texts = source_texts(slides, knobs["include_notes"], placed)
     source = Source(texts, knobs["text_match"])
     as_slides = knobs["lesson_layout"] == "slides"
     keep = knobs["lesson_structure"] == "keep"
@@ -1187,7 +1189,7 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
     ui_words = [word.strip() for word in str(knobs["ui_text"]).split(",")] + [AI_IMAGE_LABEL]   # written by code on a new picture
     slide_of: dict[str, int] = {}
     for slide in slides:
-        for text in slide.source_texts(knobs["include_notes"]):
+        for text in slide.source_texts(knobs["include_notes"], placed):
             slide_of.setdefault(text, slide.number)
     text_checks = (_kept_text_checks(plan, slides, html, source, knobs, ui_words) if keep else
                    check_lesson_text(html, texts, knobs["text_match"], ui_words, MAX_HEADING_WORDS,

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pymupdf
 
-from . import config, figures
+from . import config, figures, ocr
 from .schemas import Deck, Paragraph, SlideElement, SlideIR, Theme
 
 RENDER_WIDTH = 1600
@@ -698,6 +698,7 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         timings[step] = round(timings.get(step, 0) + now - clock, 3)
         clock = now
 
+    ocr_notes: list[str] = []
     if kind == "pdf":
         with pymupdf.open(source) as doc:
             if doc.page_count > config.MAX_SLIDES:
@@ -708,6 +709,8 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         lap("render_images")
         figures.extract(source, slides, deck_dir)
         lap("figures")
+        ocr_notes = ocr.read_slides(source, slides)
+        lap("ocr")
     else:
         slides, left_out = _pptx_slides(source)
         if len(slides) > config.MAX_SLIDES:
@@ -725,6 +728,8 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
             lap("render_images")
             figures.extract(pdf_copy, slides, deck_dir)
             lap("figures")
+            ocr_notes = ocr.read_slides(pdf_copy, slides)
+            lap("ocr")
 
     for slide, image in zip(slides, images):
         slide.image = image
@@ -739,6 +744,7 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         warnings.append("Left out of the content, as the header and footer repeated on most slides: "
                         + (shown + (" and the page numbers" if numbers else "") if shown else "the page numbers") + ".")
 
+    warnings += ocr_notes
     empty = [slide.number for slide in slides if not slide.elements]
     if empty:
         shown = ", ".join(map(str, empty[:12])) + (" ..." if len(empty) > 12 else "")

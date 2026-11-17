@@ -19,7 +19,9 @@ from app.schemas.editor import (
     DownloadKind,
     EditIn,
     EditorOut,
+    FigureBackgroundIn,
     FigureChoiceIn,
+    FigureCropIn,
     FigureNumbersIn,
     FigurePictureIn,
     PatchIn,
@@ -271,6 +273,32 @@ async def figure_numbers(
     settings: SettingsDep,
 ) -> EditorOut:
     return await EditorService(db, user, settings).figure_numbers(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/crop", response_model=EditorOut)
+async def crop_figure(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigureCropIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """Keep a part of one picture of a figure. Rebuilt and checked again, no model call."""
+    return await EditorService(db, user, settings).crop_figure(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/background", response_model=EditorOut)
+async def figure_background(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigureBackgroundIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """Remove the flat background of one picture, or put it back. Rebuilt, no model call."""
+    return await EditorService(db, user, settings).figure_background(project_id, figure_id, body)
 
 
 @router.post("/editor/figures/{figure_id}/checked", response_model=EditorOut)

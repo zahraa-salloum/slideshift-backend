@@ -46,6 +46,11 @@ class SlideElement(BaseModel):
     text: str
     # Empty for tables and for decks uploaded before the structure was recorded.
     paragraphs: list[Paragraph] = Field(default_factory=list)
+    # Read from a picture (ocr.py), not from the deck's text.
+    from_picture: bool = False
+    # The text of this picture (a figure id) on a slide with text of its own: the slide shows the
+    # picture or this text, so the text is needed only when the picture is not on the page.
+    figure: str = ""
 
 
 class Figure(BaseModel):
@@ -84,10 +89,12 @@ class SlideIR(BaseModel):
     # decks uploaded before it was counted.
     loose_shapes: Optional[int] = None
 
-    def source_texts(self, include_notes: bool) -> list[str]:
+    def source_texts(self, include_notes: bool, shown: set[str] | frozenset[str] = frozenset()) -> list[str]:
+        """The slide's text. The text of a picture (SlideElement.figure) is left out when that picture
+        is in `shown`: the page shows it as the picture instead (ocr.py)."""
         texts: list[str] = []
         for element in self.elements:
-            if element.kind == "notes":
+            if element.kind == "notes" or (element.figure and element.figure in shown):
                 continue
             if element.paragraphs:
                 texts += [paragraph.text for paragraph in element.paragraphs]
@@ -109,7 +116,8 @@ def outline_of(elements: list[dict]) -> list[dict] | None:
     outline: list[dict] = []
     known = any(element.get("paragraphs") for element in elements)
     for element in elements:
-        if element.get("kind") in ("title", "notes"):
+        # Text read from a picture has no reliable bullet levels, so "Structure kept" does not judge it.
+        if element.get("kind") in ("title", "notes") or element.get("from_picture"):
             continue
         parent = None
         paragraphs = element.get("paragraphs") or []

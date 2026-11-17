@@ -24,17 +24,21 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from . import config, diagram_render, diagrams, figures as figure_tools, images, lesson, pipeline, text_edits
+from . import background, config, diagram_render, diagrams, figures as figure_tools, images, lesson, pipeline, text_edits
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
 from .schemas import SlideIR, Theme
 
-ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check", "text")
-FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check")      # they change a figure, not the plan or slide list
+ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check",
+           "figure_crop", "figure_background", "text")
+FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check", "figure_crop", "figure_background")      # they change a figure, not the plan or slide list
 FIGURE_CHOICES = ("original", "generated", "image")     # generated is the rebuilt diagram, image a new picture
 IMAGES_DIR = "images"                                   # new pictures, in the run folder
 IMAGE_NAME = re.compile(r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
+# A crop keeps a part of one picture of a figure: the original, or one new picture (figure_crop).
+CROP_VERSION = re.compile(r"^(original|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png)$")
+MIN_CROP = 0.05                                         # the least share of each side a crop keeps
 IMAGE_KINDS = ("flow",)         # rebuilt kinds that may also get a new picture; any picture may
 CHART_KINDS = ("line_chart", "bar_chart")
 MAX_VALUE = 1e12                # a typed number larger than this is a mistake, not a chart value
@@ -285,7 +289,132 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
             notes.append((figure_id, f"Figure {figure_id} shown as the original picture."))
         else:
             notes.append((figure_id, f"Figure {figure_id} shown as the rebuilt diagram."))
+    # Crops and removed backgrounds change the picture on the page, crop first. Each belongs to one
+    # version (the original or one new picture) and waits while another version is shown.
+    cut, cleared = crops(actions), backgrounds(actions)
+    for figure_id in sorted(set(cut) | set(cleared)):
+        figure = updated.get(figure_id)
+        if not figure or figure.get("diagram"):
+            continue
+        chosen_image = chosen.get(figure_id, {}).get("image") if figure.get("ai_image") else None
+        shown = f"image:{chosen_image}" if chosen_image else "original"
+        box, version = cut.get(figure_id, (FULL_BOX, ""))
+        crop = box if version == shown and box != FULL_BOX else None
+        clear = shown in cleared.get(figure_id, set())
+        if not crop and not clear:
+            continue
+        png = base64.b64decode(figure["src"].split(",", 1)[1])
+        try:
+            png, width, height = edited_png(png, crop, clear)
+        except background.NotFlat as error:
+            raise EditError(str(error)) from None
+        record = {**(figure.get("record") or {}), **({"cropped": crop} if crop else {}),
+                  **({"background": "removed"} if clear else {})}
+        updated[figure_id] = {**figure, "src": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
+                              "width": width, "height": height, "record": record}
+        if crop:
+            notes.append((figure_id, f"Figure {figure_id} cropped by the lecturer."))
+        if clear:
+            notes.append((figure_id, f"Figure {figure_id}: background removed by the lecturer."))
     return updated, notes
+
+
+def edited_png(png: bytes, crop: list[float] | None, clear: bool) -> tuple[bytes, int, int]:
+    """The picture with its flat background removed (when `clear`), then cropped (when `crop` is a box).
+
+    The background comes off first, from the whole picture, where its edge really is background. Cropped
+    first, a crop tight around a drawing left an edge that was mostly drawing, and removing the
+    background was refused (CENG415 ch1 slide 15, row 188). The crop keeps the transparency."""
+    width = height = 0
+    if clear:
+        png, width, height = background.remove(png)
+    if crop:
+        png, width, height = crop_png(png, crop)
+    if not width:
+        import pymupdf
+        pixmap = pymupdf.Pixmap(png)
+        width, height = pixmap.width, pixmap.height
+    return png, width, height
+
+
+def backgrounds(actions: list[dict]) -> dict[str, set[str]]:
+    """{figure id: the versions whose background is removed}, from the lecturer's last choice for each."""
+    found: dict[str, set[str]] = {}
+    for action in actions:
+        if action["action"] == "figure_background":
+            versions = found.setdefault(action["figure"], set())
+            if action["remove"]:
+                versions.add(action["version"])
+            else:
+                versions.discard(action["version"])
+    return found
+
+
+FULL_BOX = [0.0, 0.0, 1.0, 1.0]
+
+
+def crops(actions: list[dict]) -> dict[str, tuple[list[float], str]]:
+    """{figure id: (box, version)}: the last crop of each figure. A crop of the whole picture takes it back."""
+    found: dict[str, tuple[list[float], str]] = {}
+    for action in actions:
+        if action["action"] == "figure_crop":
+            found[action["figure"]] = (list(action["box"]), action["version"])
+    return found
+
+
+def crop_png(png: bytes, box: list[float]) -> tuple[bytes, int, int]:
+    """The part `box` ([left, top, right, bottom] as shares of the picture) of a PNG, its own pixels
+    cut out unchanged: same resolution, and a transparent background stays transparent."""
+    import cv2
+    import numpy as np
+
+    image = cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+    if image is None:
+        raise EditError("The picture could not be read.")
+    height, width = image.shape[:2]
+    left, right = round(box[0] * width), round(box[2] * width)
+    top, bottom = round(box[1] * height), round(box[3] * height)
+    part = image[top:max(bottom, top + 1), left:max(right, left + 1)]
+    ok, encoded = cv2.imencode(".png", part)
+    if not ok:
+        raise EditError("The picture could not be written.")
+    return encoded.tobytes(), part.shape[1], part.shape[0]
+
+
+def _check_flat(run: dict, action: dict) -> None:
+    """Refuse to remove the background of a picture that has no flat one (a photo), with the reason."""
+    deck, slides, _, _ = _context(run)
+    figure_id, version = action["figure"], action["version"]
+    owner = next((item for slide in slides for item in slide.figures if item.id == figure_id), None)
+    if owner is None:
+        raise EditError(f"This run has no figure {figure_id}.")
+    if version == "original":
+        path = config.DECKS_DIR / deck.id / owner.file
+    else:
+        name = version[len("image:"):]
+        if not name.startswith(f"{figure_id}_"):
+            raise EditError("This picture is not a version of that figure.")
+        path = pipeline._run_dir(run["id"]) / IMAGES_DIR / name
+    if not path.exists():
+        raise EditError("That picture was not found.")
+    box, cropped = crops([a for a in run.get("edits") or [] if a["repeat"] == action["repeat"]]).get(
+        figure_id, (FULL_BOX, ""))
+    try:
+        edited_png(path.read_bytes(), box if cropped == version and box != FULL_BOX else None, True)
+    except background.NotFlat as error:
+        raise EditError(str(error)) from None
+
+
+def _crop_box(value) -> list[float]:
+    """A crop box from the editor: four numbers from 0 to 1, left < right and top < bottom, keeping at
+    least MIN_CROP of each side. Anything else is refused before the run is touched."""
+    if not isinstance(value, list) or len(value) != 4 or any(
+            isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in value):
+        raise EditError("Give the crop as four numbers: left, top, right and bottom.")
+    box = [round(min(1.0, max(0.0, float(v))), 4) for v in value]
+    if box[2] - box[0] < MIN_CROP or box[3] - box[1] < MIN_CROP:
+        raise EditError("The crop is too small. Keep at least a twentieth of the picture each way.")
+    return box
 
 
 # ----------------------------------------------------------- template mode
@@ -509,6 +638,16 @@ def add(run_id: str, action: dict) -> dict:
         if not isinstance(action.get("figure"), str):
             raise EditError("Name the figure you checked.")
         clean["figure"] = action["figure"][:40]
+    elif clean["action"] == "figure_crop":
+        if not isinstance(action.get("figure"), str) or not CROP_VERSION.match(str(action.get("version") or "")):
+            raise EditError("Name the figure and the picture to crop: the original or one new picture.")
+        clean.update(figure=action["figure"][:40], version=action["version"], box=_crop_box(action.get("box")))
+    elif clean["action"] == "figure_background":
+        if not isinstance(action.get("figure"), str) or not CROP_VERSION.match(str(action.get("version") or ""))                 or not isinstance(action.get("remove"), bool):
+            raise EditError("Name the figure, the picture, and whether its background is removed.")
+        clean.update(figure=action["figure"][:40], version=action["version"], remove=action["remove"])
+        if clean["remove"]:
+            _check_flat(run, clean)          # refused here with its reason, before anything is written
     else:
         clean["slide"] = int(action.get("slide") or 0)
     run["edits"] = list(run.get("edits") or []) + [clean]

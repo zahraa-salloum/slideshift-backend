@@ -1,0 +1,214 @@
+"""Text in pictures (OCR), read at upload with RapidOCR (local, no model call, no cost).
+
+A slide can hold its text as a picture: a scanned page, or a screenshot of a question (CENG415 ch1
+slide 23). Before, such a slide reached the model only as its picture, and the text checks had
+nothing to compare with (row 167). Now each picture figure that is mostly text is read:
+
+* on a slide with no text of its own, the picture's text becomes the slide's text (marked
+  `from_picture`), so the model writes it and the checks compare against it. The pictures that hold
+  it become optional, like a scanned page;
+* on a slide with text, the picture's text is attached to the picture (`SlideElement.figure`): the
+  model may show the picture or write its text, and the checks only ask for the text when the
+  picture is not on the page.
+
+Lines read with low confidence are left out of the slide's text, so a misread word never becomes a
+"lost text" failure. The deck notes say which slides were read from pictures, so the lecturer checks
+them. Reading a page takes a few seconds, so a time budget stops a deck of scans from making the
+upload wait for minutes; the slides left over are read by the AI from their picture, as before.
+"""
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import pymupdf
+
+from .schemas import Paragraph, SlideElement, SlideIR
+
+OCR_ZOOM = 3.0          # points to pixels: small slide text needs this to be read with its spaces
+MIN_CONFIDENCE = 0.85   # a line read with less is not used: "soy *al) siasn ..." came back at 0.67
+TEXT_SHARE = 0.2        # a picture with at least this share of its area in text lines is a text picture
+MIN_SIDE_PX = 24        # smaller pictures are icons
+BUDGET_SECONDS = 90.0   # the most a deck's upload spends reading pictures
+TITLE_BAND = 0.2        # a one or two line picture in this top share of a page with no title is its title
+_BULLET = re.compile(r"^[•·▪◦‣●○■□❖➢►\-–*]\s*")
+_ITEM = re.compile(r"^([a-zA-Z]|\d{1,2})[.)]\s")       # "a. When ...", "2) ...": a list item starts here
+_engine = None
+
+
+@dataclass
+class Line:
+    text: str
+    box: pymupdf.Rect        # in page points
+    confidence: float
+
+
+def _get_engine():
+    global _engine
+    if _engine is None:
+        from rapidocr_onnxruntime import RapidOCR
+        _engine = RapidOCR()
+    return _engine
+
+
+def _image(page: pymupdf.Page, rect: pymupdf.Rect):
+    import numpy as np
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(OCR_ZOOM, OCR_ZOOM), clip=rect, alpha=False)
+    return np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, pixmap.n)
+
+
+def text_share(page: pymupdf.Page, rect: pymupdf.Rect) -> float:
+    """The share of `rect` covered by text lines, from the fast detection step alone."""
+    found, _ = _get_engine()(_image(page, rect), use_det=True, use_cls=False, use_rec=False)
+    if not found:
+        return 0.0
+    area = rect.width * rect.height * OCR_ZOOM * OCR_ZOOM
+    covered = 0.0
+    for box in found:
+        xs, ys = [point[0] for point in box], [point[1] for point in box]
+        covered += (max(xs) - min(xs)) * (max(ys) - min(ys))
+    return min(1.0, covered / area) if area else 0.0
+
+
+def read(page: pymupdf.Page, rect: pymupdf.Rect) -> list[Line]:
+    """The text lines in `rect`, in reading order, with their boxes in page points."""
+    # No angle classifier: slide text is upright, and the classifier turned good lines upside down
+    # ("soy *al) siasn buyoms-iayoed ...") on CENG415 ch1 slide 23.
+    found, _ = _get_engine()(_image(page, rect), use_cls=False)
+    lines = []
+    for box, text, confidence in found or []:
+        xs, ys = [point[0] for point in box], [point[1] for point in box]
+        lines.append(Line(text=" ".join(str(text).split()), confidence=float(confidence),
+                          box=pymupdf.Rect(rect.x0 + min(xs) / OCR_ZOOM, rect.y0 + min(ys) / OCR_ZOOM,
+                                           rect.x0 + max(xs) / OCR_ZOOM, rect.y0 + max(ys) / OCR_ZOOM)))
+    return _reading_order([line for line in lines if line.text])
+
+
+def _reading_order(lines: list[Line]) -> list[Line]:
+    """Pieces of one visual line (same height) joined left to right, the lines top to bottom."""
+    rows: list[list[Line]] = []
+    for line in sorted(lines, key=lambda item: (item.box.y0 + item.box.y1) / 2):
+        middle = (line.box.y0 + line.box.y1) / 2
+        row = rows[-1] if rows else None
+        if row and abs(middle - (row[0].box.y0 + row[0].box.y1) / 2) < 0.5 * row[0].box.height:
+            row.append(line)
+        else:
+            rows.append([line])
+    joined = []
+    for row in rows:
+        row.sort(key=lambda item: item.box.x0)
+        box = pymupdf.Rect(row[0].box)
+        for item in row[1:]:
+            box |= item.box
+        joined.append(Line(text=" ".join(item.text for item in row), box=box,
+                           confidence=min(item.confidence for item in row)))
+    return joined
+
+
+def paragraphs(lines: list[Line]) -> list[Paragraph]:
+    """Lines as paragraphs: a bullet mark makes a bullet, and a line that goes on from the one
+    above (same indent, starts in lower case, the one above not ending a sentence) joins it."""
+    found: list[Paragraph] = []
+    lefts: list[float] = []
+    for line in lines:
+        bullet = bool(_BULLET.match(line.text))
+        text = _BULLET.sub("", line.text).strip()
+        # A fragment (a label inside a pictured diagram, "users", "N DS.", or the wrapped end of a
+        # line, "Mbps.") is no text the slide must show, and would fail "No lost text" for nothing.
+        if len(re.findall(r"[A-Za-z]{2,}", text)) < 2:
+            continue
+        previous = found[-1] if found else None
+        if (previous and not bullet and not _ITEM.match(text) and text[:1].islower()
+                and previous.text[-1:] not in ".:?!"
+                and abs(line.box.x0 - lefts[-1]) < 2 * line.box.height):
+            previous.text += " " + text
+            continue
+        found.append(Paragraph(text=text, bullet=bullet))
+        lefts.append(line.box.x0)
+    return found
+
+
+def read_slides(pdf_path: Path, slides: list[SlideIR]) -> list[str]:
+    """Read the text pictures of every slide (pages and slides in the same order). Returns notes
+    for the deck's warnings."""
+    started = time.perf_counter()
+    read_from: list[int] = []
+    skipped: list[int] = []
+    with pymupdf.open(pdf_path) as doc:
+        for slide, page in zip(slides, doc):
+            candidates = [figure for figure in slide.figures if not figure.drawn and not figure.cover
+                          and figure.box and min(figure.width, figure.height) >= MIN_SIDE_PX]
+            if not candidates:
+                continue
+            if time.perf_counter() - started > BUDGET_SECONDS:
+                if not slide.elements:
+                    skipped.append(slide.number)
+                continue
+            if _read_slide(slide, page, candidates):
+                read_from.append(slide.number)
+    notes = []
+    if read_from:
+        notes.append(f"Text read from pictures on slide{'s' if len(read_from) > 1 else ''} "
+                     f"{_numbers(read_from)}. Check it in the editor after the run.")
+    if skipped:
+        notes.append(f"Slide{'s' if len(skipped) > 1 else ''} {_numbers(skipped)} were not read from their "
+                     "pictures, to keep the upload short. The AI reads them from the slide picture.")
+    return notes
+
+
+PROSE_WORDS = 0.7         # share of a picture's words that must be real words (letters only)
+PROSE_CONFIDENCE = 0.95   # and the least mean confidence, for its text to stand in for it
+
+
+def _reads_as_text(lines: list[Line]) -> bool:
+    words = [word for line in lines for word in line.text.split()]
+    if len(words) < 6:
+        return False
+    real = sum(1 for word in words if re.fullmatch(r"[A-Za-z][a-z]*[.,:;?!)]?", word.strip("(\"'")))
+    confidence = sum(line.confidence for line in lines) / len(lines)
+    return real / len(words) >= PROSE_WORDS and confidence >= PROSE_CONFIDENCE
+
+
+def _numbers(numbers: list[int]) -> str:
+    return ", ".join(map(str, numbers[:12])) + (" ..." if len(numbers) > 12 else "")
+
+
+def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
+    """Read the slide's text pictures into its text. True when any text was added."""
+    scan = not slide.elements
+    added = False
+    for figure in sorted(candidates, key=lambda item: (item.box[1], item.box[0])):
+        rect = pymupdf.Rect(figure.box)
+        if text_share(page, rect) < TEXT_SHARE:
+            continue
+        lines = [line for line in read(page, rect) if line.confidence >= MIN_CONFIDENCE]
+        if not lines:
+            continue
+        # Beside the slide's own text, a picture's text is offered in place of the picture only when it
+        # reads as sentences, read surely. A screenshot of a console (slide 40) came back as
+        # "[i32.2@4.8.32]" and "3e hops", which must never replace the picture.
+        if not scan and not _reads_as_text(lines):
+            continue
+        number = len(slide.elements) + 1
+        title_like = (scan and not slide.title and len(lines) <= 2
+                      and rect.y0 <= page.rect.y0 + TITLE_BAND * page.rect.height)
+        if title_like:
+            slide.title = " ".join(line.text for line in lines)
+            slide.elements.insert(0, SlideElement(id=f"s{slide.number}e{number}", kind="title", text=slide.title,
+                                                  from_picture=True))
+        else:
+            found = paragraphs(lines)
+            if not found:
+                continue
+            slide.elements.append(SlideElement(id=f"s{slide.number}e{number}", kind="text",
+                                               text="\n".join(paragraph.text for paragraph in found),
+                                               paragraphs=found, from_picture=True,
+                                               figure="" if scan else figure.id))
+        if scan:
+            figure.scan = True      # the text is written out, so showing the picture is optional
+        added = True
+    for index, element in enumerate(slide.elements, start=1):
+        element.id = f"s{slide.number}e{index}"
+    return added

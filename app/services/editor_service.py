@@ -45,7 +45,9 @@ from app.schemas.editor import (
     EditIn,
     EditorItem,
     EditorOut,
+    FigureBackgroundIn,
     FigureChoiceIn,
+    FigureCropIn,
     FigureNumbersIn,
     FigurePictureIn,
     PatchIn,
@@ -884,6 +886,32 @@ class EditorService:
         return await self._figure_edit(
             project_id, {"action": "figure_data", "figure": figure_id, "values": body.values}
         )
+
+    async def crop_figure(
+        self, project_id: uuid.UUID, figure_id: str, body: FigureCropIn
+    ) -> EditorOut:
+        """Keep a part of the original picture or of a new one. The server cuts its own stored
+        picture; the box only says which part. Rebuilt and checked again, no model call."""
+        action = {
+            "action": "figure_crop",
+            "figure": figure_id,
+            "version": body.version,
+            "box": body.box,
+        }
+        return await self._figure_edit(project_id, action)
+
+    async def figure_background(
+        self, project_id: uuid.UUID, figure_id: str, body: FigureBackgroundIn
+    ) -> EditorOut:
+        """Remove the flat background of a picture, or put it back. A picture with no flat
+        background (a photo) is refused with the reason. Rebuilt and checked, no model call."""
+        action = {
+            "action": "figure_background",
+            "figure": figure_id,
+            "version": body.version,
+            "remove": body.remove,
+        }
+        return await self._figure_edit(project_id, action)
 
     async def check_figure(self, project_id: uuid.UUID, figure_id: str) -> EditorOut:
         """The lecturer compared a diagram that could not be checked with the original: it is right."""

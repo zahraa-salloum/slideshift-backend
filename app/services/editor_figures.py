@@ -74,6 +74,15 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
         if action.get("action") == "figure":
             chosen[str(action["figure"])] = action
     colors = _color_words(state)
+    cleared = edits.backgrounds(actions)
+    crops: dict[str, dict[str, list[float]]] = {}
+    for action in actions:
+        if action.get("action") == "figure_crop":
+            kept = crops.setdefault(str(action["figure"]), {})
+            if list(action["box"]) == edits.FULL_BOX:
+                kept.pop(str(action["version"]), None)
+            else:
+                kept[str(action["version"])] = [float(v) for v in action["box"]]
     # AI pictures made by the run itself ("auto") wait until the lecturer chooses a version.
     auto = {str(a["figure"]) for a in actions if a.get("action") == "figure_image" and a.get("auto")}
     sorted_as = {
@@ -166,6 +175,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     prompt=_prompt(state, figure.id, made_images),
                     too_tall=too_tall,
                     colors=colors,
+                    crops=crops.get(figure.id, {}),
+                    backgrounds=sorted(cleared.get(figure.id, set())),
                 )
             )
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}
@@ -222,7 +233,7 @@ def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[by
         raise NotFoundError("Figure not found.", code="figure_not_found")
     if version == "original":
         path = Path(str(config.DECKS_DIR)) / context["deck_id"] / owner.file
-        return path.read_bytes(), "image/png"
+        return _without_background(state, figure_id, version, path.read_bytes()), "image/png"
     if version == "diagram":
         diagram = (context["sources"].get(figure_id) or {}).get("diagram")
         if not diagram:
@@ -235,8 +246,22 @@ def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[by
         path = Path(pipeline._run_dir(state["id"])) / edits.IMAGES_DIR / name
         if not path.exists():
             raise NotFoundError("Picture not found.", code="figure_not_found")
-        return path.read_bytes(), "image/png"
+        return _without_background(state, figure_id, version, path.read_bytes()), "image/png"
     raise NotFoundError("Figure version not found.", code="figure_not_found")
+
+
+def _without_background(state: dict[str, Any], figure_id: str, version: str, png: bytes) -> bytes:
+    """The picture as the editor previews it: with its background removed when the lecturer removed
+    it. The crop is not applied, so the crop box is still drawn on the whole picture."""
+    from pipeline import background, edits
+
+    if version not in edits.backgrounds(_actions(state)).get(figure_id, set()):
+        return png
+    try:
+        cleared: bytes = background.remove(png)[0]
+    except background.NotFlat:
+        return png
+    return cleared
 
 
 # ------------------------------------------------------------------ AI text
