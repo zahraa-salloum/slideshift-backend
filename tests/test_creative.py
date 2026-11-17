@@ -206,3 +206,22 @@ async def test_too_many_pictures_are_refused(
     deck = (await upload(client, auth, make_pdf(TITLES))).json()
     body = wizard_body(course["id"], deck["id"], mode="creative", creative_ai={"pictures": 21})
     assert (await client.post("/projects", json=body, headers=auth)).status_code == 422
+
+
+async def test_the_ai_picture_of_a_creative_slide_can_be_approved(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    """Row 197: the slot id "s1a1" did not match the figure id rule ("s1f1"), so Approve, No picture
+    and Try again were all refused with "Some fields are missing or invalid"."""
+    pid, _ = await creative_project(client, auth, session_factory, settings)
+    slot = next(f for f in (await view(client, auth, pid))["figures"] if f["slot"])
+    made = next(v["key"] for v in slot["versions"] if v["key"].startswith("image:"))
+    response = await client.post(f"/projects/{pid}/editor/figures/{slot['id']}/choice", headers=auth,
+                                 json={"version": "image", "image": made[len("image:"):]})
+    assert response.status_code == 200, response.text
+    approved = next(f for f in response.json()["figures"] if f["id"] == slot["id"])
+    assert approved["status"] != "waiting"
+    assert next(v for v in approved["versions"] if v["key"] == made)["on_page"]

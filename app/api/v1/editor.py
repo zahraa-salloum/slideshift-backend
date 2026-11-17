@@ -282,7 +282,9 @@ async def screen_picture(
 
 # ----------------------------------------------------------------- figures
 
-FIGURE_ID = r"^s\d{1,3}f\d{1,3}$"
+# A figure of the slide ("s3f1"), or the AI picture slot of a creative slide ("s3a1",
+# pipeline/creative.py). Without "a", approving a creative picture was refused as invalid (row 197).
+FIGURE_ID = r"^s\d{1,3}[fa]\d{1,3}$"
 FIGURE_VERSION = re.compile(r"^(original|diagram|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png)$")
 FigureId = Annotated[str, Path(pattern=FIGURE_ID)]
 TextId = Annotated[str, Path(pattern=r"^[a-f0-9]{16}$")]
