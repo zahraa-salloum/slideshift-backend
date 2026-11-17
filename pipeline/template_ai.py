@@ -16,6 +16,7 @@ It never saves or publishes anything: the admin gets a draft to look at, change 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from . import knobs as knob_defs
 from . import config, pipeline, replies, template_check, templates
 from .llm import LLMError
 
+log = logging.getLogger("slideshift.template_ai")
 RULES = (Path(__file__).with_name("template_rules.md")).read_text(encoding="utf-8")
 EXAMPLE = {"slides": "horizon", "lesson": "studio"}
 KIND_WORD = {"slides": "SLIDE", "lesson": "LESSON"}
@@ -69,21 +71,58 @@ Put the whole CSS in the "css" string (newlines as \\n). No comments that are no
 HTML, no JavaScript. Before you answer, check the CSS against every hard rule and the colour rule."""
 
 
+# Each backslash with what follows it, read left to right so an escaped backslash stays one pair.
+_ESCAPE = re.compile(r"\\(u[0-9a-fA-F]{4}|.)", re.DOTALL)
+_JSON_ESCAPES = set('"/bfnrt') | {"\\"}
+
+
+def _css_escapes(text: str) -> str:
+    """A backslash that does not start a JSON escape, doubled: CSS escapes such as a backslash and
+    2014 (a dash) or 25CF (a dot), written into the JSON string as they are in CSS (row 190)."""
+    def fix(match: re.Match) -> str:
+        rest = match.group(1)
+        return match.group(0) if rest[0] in _JSON_ESCAPES or len(rest) == 5 else "\\\\" + rest
+    return _ESCAPE.sub(fix, text)
+
+
+def read_reply(text: str) -> dict:
+    """The JSON object of a reply. CSS lives in a JSON string, and the model writes CSS's own
+    backslashes and real line breaks into it, which strict JSON refuses (row 190): those are read
+    as the CSS meant them. Raises ValueError when there is still no object."""
+    start = text.find("{")
+    if start < 0:
+        raise ValueError("no JSON object")
+    try:
+        data, _ = replies.read_object(text)
+    except ValueError:
+        data, _ = json.JSONDecoder(strict=False).raw_decode(_css_escapes(text), start)
+    if not isinstance(data, dict):
+        raise ValueError("not a JSON object")
+    return data
+
+
 def _call(system: str, user: str, temperature: float, provider_id: str, model: str,
-          context: dict) -> tuple[dict, dict]:
-    """One model call that must answer a JSON object. Returns (object, usage)."""
+          context: dict, total: dict | None = None) -> tuple[dict, dict]:
+    """One model call that must answer a JSON object. Returns (object, usage of the last call).
+    A reply that can not be read is asked for once more (row 190); the first call is still added
+    to `total`, since it was paid for."""
     provider = config.get_provider(provider_id)
     run_knobs = knob_defs.validate({"temperature": temperature, "max_tokens": 8192})
-    result = pipeline.call_llm(provider, model, system, user, [], run_knobs, context)
-    usage = {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
-             "cost": pipeline.cost_fields(provider, model, result.input_tokens, result.output_tokens, 0)["cost"]}
-    try:
-        data, _ = replies.read_object(result.text)
-    except ValueError as error:
-        raise LLMError("The model's reply was not the JSON asked for.") from error
-    if not isinstance(data, dict):
-        raise LLMError("The model's reply was not the JSON asked for.")
-    return data, usage
+    for attempt in (1, 2):
+        result = pipeline.call_llm(provider, model, system, user, [], run_knobs, context)
+        usage = {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
+                 "cost": pipeline.cost_fields(provider, model, result.input_tokens, result.output_tokens, 0)["cost"]}
+        try:
+            return read_reply(result.text), usage
+        except ValueError:
+            cut = " It was cut off." if result.truncated else ""
+            # The start of the reply, so the next failure can be read in the server log.
+            log.warning("template reply %s not JSON%s: %r", attempt, cut, result.text[:300])
+            if attempt == 2:
+                raise LLMError(f"The model's reply was not the JSON asked for.{cut}") from None
+            if total is not None:
+                _add(total, usage)
+    raise AssertionError("unreachable")
 
 
 def _add(total: dict, usage: dict) -> None:
@@ -109,7 +148,7 @@ def write_idea(kind: str, provider_id: str, model: str, total: dict) -> dict:
     system = IDEA_SYSTEM.format(rules=RULES, kind_word=KIND_WORD[kind], sample=SAMPLE[kind],
                                 phone=" It must look good on a 390 px phone." if kind == "lesson" else "")
     user = f"The {kind} templates there are already:\n{existing}\n\nPropose one new {KIND_WORD[kind]} template."
-    data, usage = _call(system, user, 0.9, provider_id, model, {"mode": "template_idea", "kind": kind})
+    data, usage = _call(system, user, 0.9, provider_id, model, {"mode": "template_idea", "kind": kind}, total)
     _add(total, usage)
     idea = " ".join(str(data.get("idea") or "").split())[:MAX_IDEA]
     if not idea:
@@ -129,7 +168,7 @@ def write_css(kind: str, name: str, idea: str, provider_id: str, model: str, tot
                  "fix every one, and keep the rest of the look:\n- " + "\n- ".join(problems[:15])
                  + "\n\nYour last CSS:\n```css\n" + previous + "\n```")
     data, usage = _call(system, user, 0.3, provider_id, model,
-                        {"mode": "template_css", "kind": kind, "repair": bool(problems)})
+                        {"mode": "template_css", "kind": kind, "repair": bool(problems)}, total)
     _add(total, usage)
     css = str(data.get("css") or "").strip()
     if not css:

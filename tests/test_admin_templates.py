@@ -203,7 +203,7 @@ def test_a_generated_template_breaking_a_rule_is_repaired_once(monkeypatch) -> N
     )
     seen: list[str] = []
 
-    def fake_call(system, user, temperature, provider_id, model, context):  # type: ignore[no-untyped-def]
+    def fake_call(system, user, temperature, provider_id, model, context, total=None):  # type: ignore[no-untyped-def]
         seen.append(user)
         import json
 
