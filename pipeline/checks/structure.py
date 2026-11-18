@@ -199,7 +199,11 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
                                    "bullets layout, which can show the slide's figures too."})
 
     for text in segments:
-        mark = bool(_MARK.match(text))
+        # A mark the source line has itself is its text: the footnote "* MSS = maximum segment size ..."
+        # explains the star of "CongWin = 1 MSS*" (CENG415 ch3 slide 72, row 204).
+        mark = bool(_MARK.match(text)) and not any(
+            paragraph["text"].lstrip().startswith(text[0]) and tokens(paragraph["text"])[:4] == tokens(text)[:4]
+            for paragraph in outline)
         if not mark and text.startswith("o "):
             rest = tokens(text[2:])
             mark = any(source[:len(rest)] == rest and source[:1] != ["o"] for source in sources if rest)

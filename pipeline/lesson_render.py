@@ -68,6 +68,7 @@ button{font:inherit;color:inherit;text-align:left;cursor:pointer}
 .slides .fig img{max-height:56vh}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;align-items:center}
 .slides .figs .fig img{max-height:46vh}
+.slides .inner[style*="--fig-max"] .fig img{max-height:var(--fig-max)}
 .figs>.diagram[data-kind="equation"]{grid-column:1/-1}
 .points>li{position:relative;padding-left:26px;margin-top:10px}
 .points>li:first-child{margin-top:0}
@@ -529,6 +530,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   layout: str = "scroll", keep_slides: list[int] | None = None,
                   figures: dict[str, dict] | None = None, slide_titles: dict[int, str] | None = None,
                   fit: dict[int, float] | None = None, alone: set[int] | None = None,
+                  figure_caps: dict[int, int] | None = None,
                   title_screen: bool = True, template: str = "classic",
                   template_css: str | None = None, logo: str = "") -> str:
     """Build the page. `covers(text)` says whether a text comes from the slides.
@@ -616,9 +618,14 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
     if not title_screen and screens and screens[0][1].startswith(hero):
         rest = screens[0][1][len(hero):]           # a section with no heading may share the title screen
         screens = ([(screens[0][0], rest)] if rest else []) + screens[1:]
-    fit = fit or {}
-    body = "".join(f'<div class="screen"{attributes}><div class="inner"'
-                   + (f' style="zoom:{fit[index]}"' if index in fit else "") + f'>{inner}</div></div>'
+    fit, caps = fit or {}, figure_caps or {}
+
+    def style(index: int) -> str:
+        rules = ([f"zoom:{fit[index]}"] if index in fit else []) + (
+            [f"--fig-max:{caps[index]}px"] if index in caps else [])
+        return f' style="{";".join(rules)}"' if rules else ""
+
+    body = "".join(f'<div class="screen"{attributes}><div class="inner"{style(index)}>{inner}</div></div>'
                    for index, (attributes, inner) in enumerate(screens))
     diagram_css, diagram_script = page_assets(body)
     classes = " ".join(name for name, on in (("slides", layout == "slides"), ("kept", bool(keep_slides))) if on)

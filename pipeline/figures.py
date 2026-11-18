@@ -233,7 +233,10 @@ def _is_label(text: str, lines: list[str], title_words: set[str]) -> bool:
     """A short text that can sit in a diagram: not a bullet, not the title, not a paragraph.
     Bullets are recognised by their mark, which PowerPoint fonts often draw as a private use
     character (U+F076, U+F0A7)."""
-    if text[0] in _BULLET_MARKS or any(0xE000 <= ord(char) <= 0xF8FF or char in "•▪❖➢►" for char in text):
+    # "* = "any"" explains the star of the labels "SP: *" beside it: a mark before words is a bullet,
+    # a star before "=" is not (CENG415 ch3 slide 14, row 202).
+    starred = re.match(r"\*\s*=", text)
+    if (text[0] in _BULLET_MARKS and not starred) or any(0xE000 <= ord(char) <= 0xF8FF or char in "•▪❖➢►" for char in text):
         return False
     words = _words(text)
     if not words or (title_words and set(words) >= title_words):
@@ -348,13 +351,25 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
         for group in groups:
             if (pymupdf.Rect(group[0]) + (-DRAWN_GAP, -DRAWN_GAP, DRAWN_GAP, DRAWN_GAP)).intersects(rect):
                 group[0] = group[0] | rect
-    joined = _group([group[0] for group in groups], 0)
-    counts = [sum(count for rect, count in groups if _is_inside(rect, area)) for area, _ in joined]
-    found = []
-    for (area, _), count in zip(joined, counts):
-        def crosses(box: pymupdf.Rect) -> bool:
-            return any((other & box).get_area() > 0.3 * other.get_area() for other in others)
+    def crosses(box: pymupdf.Rect) -> bool:
+        return any((other & box).get_area() > 0.3 * other.get_area() for other in others)
 
+    def count_in(area: pymupdf.Rect) -> int:
+        return sum(count for rect, count in groups if _is_inside(rect, area))
+
+    candidates = []
+    for area, _ in _group([group[0] for group in groups], 0):
+        parts = [group[0] for group in groups if _is_inside(group[0], area)]
+        # A legend between two diagrams joins them, and the joined box may take in the slide's text: the
+        # stacks of hosts and the frames of text above them on CENG415 ch3 slide 8 met at "= process =
+        # socket" (row 202). The parts that hold the slide's text are then left out, and the rest joined.
+        clear = [part for part in parts if not crosses(part)]
+        if crosses(area) and 0 < len(clear) < len(parts):
+            candidates += [(joined, count_in(joined)) for joined, _ in _group(clear, 0)]
+        else:
+            candidates.append((area, count_in(area)))
+    found = []
+    for area, count in candidates:
         share = area.width * area.height / page_area
         if crosses(area) or share > SMALL_DIAGRAM:
             area = _below_heading(area, others)

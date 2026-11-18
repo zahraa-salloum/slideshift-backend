@@ -61,3 +61,20 @@ def test_a_squeezed_picture_fails_the_layout_check_and_asks_for_auto_fit(monkeyp
     assert check["status"] == "fail"
     assert [finding["kind"] for finding in check["findings"]] == ["small_figure"]
     assert has_overflow(check)
+
+
+def test_a_picture_thin_by_nature_is_not_called_squeezed():
+    """Row 201: CENG415 ch3 slides 8 and 39 failed as squeezed for a 1400 x 45 strip of text and a
+    759 x 95 banner, both shown at their own shape."""
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 759, 95), 0)
+    pixmap.clear_with(90)
+    src = "data:image/png;base64," + base64.b64encode(pixmap.tobytes("png")).decode("ascii")
+    figure = {"s39f1": {"src": src, "alt": "", "width": 759, "height": 95}}
+    spec = SlideSpec.model_validate({"layout": "bullets", "title": "Selective repeat", "items": STEPS,
+                                     "figures": ["s39f1"]})
+    html = render_slide(spec, Theme(), 39, 83, 1.0, 14, figure)
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+        data, _, _ = browser.measure(html, 14)
+    assert data["tiny"] == []

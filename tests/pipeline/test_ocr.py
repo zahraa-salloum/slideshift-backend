@@ -75,3 +75,17 @@ def test_a_picture_of_text_beside_slide_text_is_shown_or_written(tmp_path):
     assert "network core" not in " ".join(slide.source_texts(False, {"s7f1"}))     # the picture is shown
     assert "network core" in " ".join(slide.source_texts(False))                    # its text is written
     assert figures.check_figures([], [slide], html="<p>Store and forward</p>")["status"] == "pass"
+
+
+def test_a_picture_of_text_the_slide_already_has_is_no_figure(tmp_path):
+    """Row 203: CENG415 ch3 slide 8 had "Extending the host to host delivery service ..." as a text box and,
+    over it, as a picture. The picture was kept as a figure and the line showed twice."""
+    slide = _picture_of_text(tmp_path / "twice.pdf", with_slide_text=True)
+    text = ("The network core moves packets from the source to the destination one hop at a time. "
+            "Each router stores the whole packet and then forwards it on the next link. "
+            "A packet waits in the queue of the router when the link is busy with others. "
+            "When the queue is full, the packet arriving next is dropped and lost for good.")
+    slide.elements.append(SlideElement(id="s7e2", kind="text", text=text, paragraphs=[Paragraph(text=text)]))
+    ocr.read_slides(tmp_path / "twice.pdf", [slide])
+    assert slide.figures == []
+    assert not any(element.from_picture for element in slide.elements)

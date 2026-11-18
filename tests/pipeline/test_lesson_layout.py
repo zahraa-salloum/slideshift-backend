@@ -460,3 +460,40 @@ def test_a_figure_a_little_too_big_stays_and_the_screen_is_fitted(browser, just_
     outcome = lesson_outcome(reply, slides, figures, browser)
     assert len(screens_of(outcome["html"])) == 2 and "zoom:" in outcome["html"]
     assert next(c for c in outcome["checks"] if c["name"] == "layout")["status"] == "pass"
+
+
+def points_with_figure(points: int) -> tuple:
+    """A card of points and, in the same section, a tall picture under it (CENG415 ch3, run 92d86b69dbb5)."""
+    from pipeline.schemas import Figure
+    lines = [f"{LONG_POINT} number {n}" for n in range(1, points + 1)]
+    slides = [slide(1, "Trends", *lines).model_copy(
+        update={"figures": [Figure(id="s1f1", file="a.png", width=800, height=700)]})]
+    figures = {"s1f1": {"src": picture(800, 700), "alt": "chart", "width": 800, "height": 700}}
+    return plan(section(1, "Trends", *lines) | {"figures": ["s1f1"]}), slides, figures
+
+
+def test_the_picture_of_a_screen_too_tall_for_the_zoom_shrinks_first(browser, monkeypatch):
+    """Row 205: 10 screens of the interactive CENG415 ch3 lecture held points and a 403 px picture under
+    them, up to 30% too tall, beyond what the zoom fits. They failed though a smaller picture fits."""
+    def layout_of(outcome: dict) -> dict:
+        return next(check for check in outcome["checks"] if check["name"] == "layout")
+
+    for count in range(1, 12):
+        reply, slides, figures = points_with_figure(count)
+        with monkeypatch.context() as old:
+            old.setattr(lesson, "_figure_caps", lambda sizes, min_font: {})
+            if layout_of(lesson_outcome(reply, slides, figures, browser))["status"] == "pass":
+                continue                                    # fits with the zoom alone: not the case here
+        outcome = lesson_outcome(reply, slides, figures, browser)
+        layout = layout_of(outcome)
+        assert layout["status"] == "pass", (count, layout["findings"])
+        assert "--fig-max:" in outcome["html"]
+        assert any("pictures were made at most" in finding["detail"] for finding in layout["findings"])
+        return
+    raise AssertionError("no screen was too tall for the zoom")
+
+
+def test_a_screen_far_too_tall_keeps_its_picture_and_fails():
+    assert lesson._figure_caps([(1203, 720, 16, 80, [], [48], [403])], 14) == {}
+    assert lesson._figure_caps([(937, 720, 18, 80, [], [33], [403])], 14)[0] >= lesson.MIN_FIGURE_PX
+    assert lesson._figure_caps([(700, 720, 16, 80, [], [1], [403])], 14) == {}           # fits already

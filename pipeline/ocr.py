@@ -171,6 +171,21 @@ def _reads_as_text(lines: list[Line]) -> bool:
     return real / len(words) >= PROSE_WORDS and confidence >= PROSE_CONFIDENCE
 
 
+SAME_TEXT = 0.9           # share of a picture's words found in one text box of the slide
+
+
+def _already_text(lines: list[Line], slide: SlideIR) -> bool:
+    """Whether one text box of the slide already holds the words of the picture."""
+    words = re.findall(r"[^\W_]+", " ".join(line.text for line in lines).lower())
+    for element in slide.elements:
+        if element.from_picture or element.kind not in ("text", "title"):
+            continue
+        own = set(re.findall(r"[^\W_]+", element.text.lower()))
+        if words and sum(word in own for word in words) >= SAME_TEXT * len(words):
+            return True
+    return False
+
+
 def _numbers(numbers: list[int]) -> str:
     return ", ".join(map(str, numbers[:12])) + (" ..." if len(numbers) > 12 else "")
 
@@ -191,6 +206,12 @@ def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
         # "[i32.2@4.8.32]" and "3e hops", which must never replace the picture.
         prose = _reads_as_text(lines)
         if not scan and not prose:
+            continue
+        # A picture of a line the slide already has as text is no figure: "Extending the host to host
+        # delivery service ..." on CENG415 ch3 slide 8 was a picture over its own text box, and showed
+        # twice (row 203).
+        if not scan and _already_text(lines, slide):
+            slide.figures = [kept for kept in slide.figures if kept is not figure]
             continue
         # A page that is one screenshot of a console is no scanned page either: its text was written out
         # in place of the picture, misread ("ESTABLISHEL", "Enuoi"), and ran off the slide (CENG415 ch2

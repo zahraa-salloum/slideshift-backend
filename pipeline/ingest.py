@@ -403,6 +403,11 @@ def _build_pdf_slide(part: dict, number: int) -> SlideIR:
     return SlideIR(number=number, title=title_text, elements=elements, pictures=part["pictures"])
 
 
+def _page_count(pdf_path: Path) -> int:
+    with pymupdf.open(pdf_path) as doc:
+        return doc.page_count
+
+
 def _render_pdf_pages(pdf_path: Path, out_dir: Path) -> list[str]:
     names = []
     with pymupdf.open(pdf_path) as doc:
@@ -576,8 +581,41 @@ def _distinct(texts: list[str]) -> list[str]:
     return list(seen.values())
 
 
+_HIDDEN = re.compile(rb'(<p:sld\b[^>]*?)\s+show="(?:0|false)"')
+
+
+def _shown_copy(pptx_path: Path, out_dir: Path) -> Path:
+    """A copy of the deck with every slide shown. LibreOffice and PowerPoint leave hidden slides out of
+    the PDF, so page 19 would hold slide 20 and every later slide would get another slide's picture,
+    figures and screen text. Returns the deck itself when no slide is hidden."""
+    try:
+        with zipfile.ZipFile(pptx_path) as archive:
+            names = [name for name in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)]
+            if not any(_HIDDEN.search(archive.read(name)[:4000]) for name in names):
+                return pptx_path
+            copy = out_dir / ("shown_" + pptx_path.stem + ".pptx")
+            with zipfile.ZipFile(copy, "w", zipfile.ZIP_DEFLATED) as out:
+                for item in archive.infolist():
+                    data = archive.read(item)
+                    if item.filename in names:
+                        data = _HIDDEN.sub(lambda match: match.group(1), data, count=1)
+                    out.writestr(item, data)
+            return copy
+    except (zipfile.BadZipFile, OSError):
+        return pptx_path
+
+
 def _pptx_to_pdf(pptx_path: Path, pdf_path: Path) -> str:
     """Convert with LibreOffice or PowerPoint. Returns '' on success or a reason."""
+    shown = _shown_copy(pptx_path, pdf_path.parent)
+    try:
+        return _convert(shown, pdf_path)
+    finally:
+        if shown != pptx_path:
+            shown.unlink(missing_ok=True)
+
+
+def _convert(pptx_path: Path, pdf_path: Path) -> str:
     soffice = shutil.which("soffice") or next((p for p in _SOFFICE_PATHS if Path(p).exists()), None)
     if soffice:
         try:
@@ -723,6 +761,12 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
             images = []
             warnings.append(f"No slide images: {problem}. Text was still read. "
                             "Export the deck to PDF in PowerPoint and upload that to get images.")
+        elif (pages := _page_count(pdf_copy)) != len(slides):
+            # Pictures of the wrong slides are worse than none: keep the text only.
+            images = []
+            warnings.append(f"No slide images: the deck has {len(slides)} slides but the PDF made from it has "
+                            f"{pages} pages. Text was still read. Export the deck to PDF in PowerPoint, with "
+                            "hidden slides included, and upload that to get images.")
         else:
             images = _render_pdf_pages(pdf_copy, deck_dir)
             lap("render_images")

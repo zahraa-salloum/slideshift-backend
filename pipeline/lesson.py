@@ -157,10 +157,16 @@ SCREEN_PROBE = """() => Array.from(document.querySelectorAll('.screen')).map(s =
     if (px && (!smallest || px < smallest)) smallest = px; });
   const joined = Array.from(s.querySelectorAll('[data-joined]')).map(x => +x.dataset.joined);
   const sections = [...new Set(Array.from(s.querySelectorAll('[data-section]')).map(x => +x.dataset.section))];
+  /* The pictures, one height per row: a figure alone is a row, figures side by side share one. */
+  const rows = [];
+  s.querySelectorAll('.fig > img').forEach(img => { if (!img.closest('.figs')) rows.push(img.offsetHeight); });
+  s.querySelectorAll('.figs').forEach(row => rows.push(Math.max(0, ...Array.from(row.querySelectorAll('.fig > img'),
+                                                                                      img => img.offsetHeight))));
   const size = [s.scrollHeight, s.clientHeight, smallest, inner ? s.scrollHeight - inner.offsetHeight : 0, joined,
-                sections];
+                sections, rows];
   if (!shown) s.classList.remove('active'); return size; })"""
 MAX_FIT = 1.15        # a screen up to 15% too tall is shrunk to fit by code, a taller one stays a failure
+MIN_FIGURE_PX = 200   # a picture on a screen that is too tall may shrink down to this height first
 
 # Used only when the previous reply gave no usable plan, so there is nothing to patch.
 REPAIR_LESSON = """Your previous lesson plan failed these automatic checks:
@@ -814,6 +820,26 @@ def _fit_screens(sizes: list | None, min_font_px: int) -> dict[int, float]:
     return fit
 
 
+def _figure_caps(sizes: list | None, min_font_px: int) -> dict[int, int]:
+    """Screens too tall with a picture on them, and the height their pictures shrink to: {screen index:
+    px}. A screen of CENG415 ch3 (run 92d86b69dbb5) held a card of points and a 403 px figure under
+    it, 937 px in all, too tall for the zoom (row 205). The picture shrinks, down to MIN_FIGURE_PX,
+    as far as the screen needs; the zoom then fits what is still a little too tall. A screen the zoom
+    could still not fit is left alone, as shrinking its picture would not help."""
+    caps = {}
+    for index, size in enumerate(sizes or []):
+        content, screen = size[0], size[1]
+        rows = [height for height in (size[6] if len(size) > 6 else []) if height > MIN_FIGURE_PX]
+        if not rows or content <= screen + 4:
+            continue
+        for cap in range(max(rows) - 4, MIN_FIGURE_PX - 1, -4):
+            left = content - sum(height - cap for height in rows if height > cap)
+            if left <= screen or cap - 4 < MIN_FIGURE_PX and _fit_screens([[left, *size[1:4]]], min_font_px):
+                caps[index] = cap
+                break
+    return caps
+
+
 def _tall_screens(sizes: list | None) -> list[str]:
     """Screens of a slides page whose content is taller than the screen, measured on a desktop."""
     tall = []
@@ -1128,10 +1154,11 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
     # figure gets its own screen.
     alone: set[int] | None = set() if as_slides and not keep and browser is not None and browser.available else None
 
-    def build(fit: dict[int, float] | None = None) -> str:
+    def build(fit: dict[int, float] | None = None, caps: dict[int, int] | None = None) -> str:
         return render_lesson(plan, theme, source.covers, knobs["ai_explanations"], layout=knobs["lesson_layout"],
                              keep_slides=[slide.number for slide in slides] if keep else None, figures=figures,
                              slide_titles={slide.number: slide.title for slide in slides}, fit=fit, alone=alone,
+                             figure_caps=caps,
                              template=knobs.get("lesson_template", "classic"),
                              template_css=knobs.get("lesson_template_css") or None, logo=knobs.get("logo", ""))
 
@@ -1174,16 +1201,28 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
         outcome["html"] = html
         per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
     fitted: list[str] = []
-    fit = _fit_screens(screen_sizes, knobs["min_font_px"]) if as_slides and not keep and knobs["auto_fit"] else {}
+    auto = as_slides and not keep and knobs["auto_fit"]
+    # Only where the zoom alone can not fit the screen: a screen a little too tall is zoomed, as before.
+    zoomed = _fit_screens(screen_sizes, knobs["min_font_px"]) if auto else {}
+    caps = {index: cap for index, cap in _figure_caps(screen_sizes, knobs["min_font_px"]).items() if index not in zoomed} if auto else {}
+    if caps:
+        # Automatic fit, no model call: the pictures of a screen too tall shrink first.
+        html = build(caps=caps)
+        outcome["html"] = html
+        tall_before = {index: screen_sizes[index][0] for index in caps}
+        per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
+        fitted = [f"Screen {index + 1} was {tall_before[index]} px tall, so its pictures were made at most {cap} "
+                  "px tall (automatic fit, no model call)." for index, cap in caps.items()]
+    fit = _fit_screens(screen_sizes, knobs["min_font_px"]) if auto else {}
     if fit:
         # Automatic fit, no model call: a screen a little too tall gets its content shrunk.
-        html = build(fit)
+        html = build(fit, caps)
         outcome["html"] = html
         tall_before = {index: screen_sizes[index][0] for index in fit}
         per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
         outcome["scale"] = min(fit.values())
-        fitted = [f"Screen {index + 1} was {tall_before[index]} px tall, so its text was scaled to {zoom:.0%} "
-                  "to fit (automatic fit, no model call)." for index, zoom in fit.items()]
+        fitted += [f"Screen {index + 1} was {tall_before[index]} px tall, so its text was scaled to {zoom:.0%} "
+                   "to fit (automatic fit, no model call)." for index, zoom in fit.items()]
 
     measured = time.perf_counter()
     timings["browser"] = round(measured - rendered, 4)
