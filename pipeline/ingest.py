@@ -441,10 +441,35 @@ def _pptx_bullet(shape, paragraph) -> bool:
 HIDDEN_SHARE = 0.6     # a text box this much under a picture on top of it does not show
 
 
-def _box(shape) -> tuple | None:
+def _box(shape, move: tuple = (1, 0, 1, 0)) -> tuple | None:
+    """The shape's box on the slide. `move` (x scale, x shift, y scale, y shift) takes a shape inside
+    a group from the group's own coordinates to the slide's (see _group_move)."""
     if None in (shape.left, shape.top, shape.width, shape.height):
         return None
-    return (shape.left, shape.top, shape.left + shape.width, shape.top + shape.height)
+    sx, ox, sy, oy = move
+    return (ox + sx * shape.left, oy + sy * shape.top, ox + sx * (shape.left + shape.width),
+            oy + sy * (shape.top + shape.height))
+
+
+def _group_move(group, move: tuple) -> tuple:
+    """The move for the shapes of `group`: they are placed in the group's own coordinates (chOff,
+    chExt), which the group maps onto its box (off, ext). Read as slide places, every text box of the
+    group on CENG415 ch3 slide 60 was at the top left corner (row 207)."""
+    found = group._element.xpath("./p:grpSpPr/a:xfrm")
+    if not found:
+        return move
+    xfrm = found[0]
+    parts = {name: xfrm.find(f"{{http://schemas.openxmlformats.org/drawingml/2006/main}}{name}")
+             for name in ("off", "ext", "chOff", "chExt")}
+    if any(part is None for part in parts.values()):
+        return move
+    off_x, off_y = int(parts["off"].get("x")), int(parts["off"].get("y"))
+    ext_x, ext_y = int(parts["ext"].get("cx")), int(parts["ext"].get("cy"))
+    ch_x, ch_y = int(parts["chOff"].get("x")), int(parts["chOff"].get("y"))
+    ch_cx, ch_cy = int(parts["chExt"].get("cx")) or 1, int(parts["chExt"].get("cy")) or 1
+    gx, gy = ext_x / ch_cx, ext_y / ch_cy           # child units to group units
+    sx, ox, sy, oy = move                           # group units to slide units
+    return (sx * gx, ox + sx * (off_x - ch_x * gx), sy * gy, oy + sy * (off_y - ch_y * gy))
 
 
 def _covers(shape) -> bool:
@@ -492,6 +517,7 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
     footer_kinds = (PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.HEADER)
     presentation = Presentation(str(path))
     height = presentation.slide_height or 1
+    width = presentation.slide_width or 1
     slides = []
     edges: list[dict[str, str]] = []            # per slide, {element id: running_key} of the text at the edge
     left_out: list[str] = []
@@ -503,16 +529,16 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
         pictures = 0
         stack: list[tuple[str, tuple | None]] = []      # (element id or "picture", box), bottom to top
 
-        def walk(shapes):
+        def walk(shapes, move: tuple = (1, 0, 1, 0)):
             nonlocal pictures
             for shape in shapes:
                 if shape.shape_type == 6:  # group
-                    walk(shape.shapes)
+                    walk(shape.shapes, _group_move(shape, move))
                     continue
                 if shape.shape_type == 13:  # picture
                     pictures += 1
                 if _covers(shape):
-                    stack.append(("cover", _box(shape)))
+                    stack.append(("cover", _box(shape, move)))
                 if getattr(shape, "has_table", False) and shape.has_table:
                     rows = [" | ".join(_clean(cell.text) for cell in row.cells) for row in shape.table.rows]
                     elements.append(SlideElement(id=f"s{number}e{len(elements) + 1}", kind="table",
@@ -544,7 +570,11 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
                 # whole content area, far bigger than its text (slide 49: two bullets on top, a
                 # screenshot under the rest of the box), so it would look covered when it is not.
                 if not shape.is_placeholder:
-                    stack.append((element.id, _box(shape)))
+                    box = _box(shape, move)
+                    stack.append((element.id, box))
+                    if box:
+                        element.place = [round(box[0] / width, 4), round(box[1] / height, 4),
+                                         round(box[2] / width, 4), round(box[3] / height, 4)]
                 if not is_title and shape.top is not None and _at_edge(shape.top, height):
                     edge[element.id] = running_key(element.text)
 

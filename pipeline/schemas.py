@@ -51,6 +51,9 @@ class SlideElement(BaseModel):
     # The text of this picture (a figure id) on a slide with text of its own: the slide shows the
     # picture or this text, so the text is needed only when the picture is not on the page.
     figure: str = ""
+    # Where a loose text box of a PPTX sits, as shares of the slide (left, top, right, bottom). A text
+    # box PowerPoint draws as shapes in the PDF (rotated, row 207) is found in a diagram by it.
+    place: list[float] | None = None
 
 
 class Figure(BaseModel):

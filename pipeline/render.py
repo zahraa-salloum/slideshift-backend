@@ -239,14 +239,18 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
 
     if spec.layout == "two_column":
         columns = []
-        for column in (spec.left, spec.right):
+        # A column with no heading and no items is left out: on CENG415 ch3 slide 17 the right one
+        # was drawn as an empty card beside the left (row 208).
+        filled = [column for column in (spec.left, spec.right) if column and (column.heading or column.items)]
+        for column in filled or [spec.left, spec.right]:
             heading = f"<h2>{escape(column.heading)}</h2>" if column and column.heading else ""
             columns.append(f'<div class="col">{heading}{_list(column.items if column else [])}</div>')
         # A line that belongs to neither column (a formula, a link) goes under both. With no place for
         # it, the model dropped "dnodal = dproc + dqueue + dtrans + dprop" from CENG415 ch1 slides 35
         # and 36 in every run (row 174).
         under = f'<p class="caption under">{_lines(spec.text)}</p>' if spec.text else ""
-        return f'<div class="cols">{"".join(columns)}</div>{under}', ""
+        one = ' style="grid-template-columns:1fr"' if len(columns) == 1 else ""
+        return f'<div class="cols"{one}>{"".join(columns)}</div>{under}', ""
 
     caption = f'<p class="caption">{_lines(spec.text)}</p>' if spec.text else ""
     if spec.layout == "table":

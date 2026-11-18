@@ -243,8 +243,16 @@ def _is_label(text: str, lines: list[str], title_words: set[str]) -> bool:
         return False
     # A link counts as one word: "Get http://www.awl.com/kurose-ross" is a two word label (slide 11).
     lines = [_LINK.sub("link", line) for line in lines]
-    return len(_words(_LINK.sub("link", text))) <= LABEL_WORDS and all(len(_words(line)) <= LABEL_LINE_WORDS
-                                                                       for line in lines)
+    return _label_words(_LINK.sub("link", text)) <= LABEL_WORDS and all(_label_words(line) <= LABEL_LINE_WORDS
+                                                                        for line in lines)
+
+
+def _label_words(text: str) -> int:
+    """The words of a label, as a reader counts them: a name of code is one word ("make_pkt"), and a
+    letter or digit alone is a symbol ("t = L / R"), not a word. Counted as letters split at every
+    "_", "sndpkt = make_pkt(0, data, checksum)" on the state diagram of CENG415 ch3 slide 28 had 6
+    words and the diagram was refused (row 207)."""
+    return sum(1 for word in re.findall(r"\w+", text) if len(word) > 1)
 
 
 def label_box(element: SlideElement) -> bool:
@@ -576,6 +584,27 @@ def _hide_backgrounds(doc: pymupdf.Document) -> None:
             first[xref].delete_image(xref)
 
 
+def unseen_labels(slide: SlideIR, page: pymupdf.Page, area: pymupdf.Rect) -> list[str]:
+    """The text boxes of the slide that sit inside the drawn diagram `area` but are not text in the
+    PDF: PowerPoint draws rotated text as shapes. They are in the crop, so they are its labels. The
+    arrows "Seq=92, 8 bytes data" and "ACK=100" of CENG415 ch3 slide 60 stayed slide text, and the
+    slide lost them when it showed the diagram (row 207)."""
+    # Only the text inside the diagram: "FIN" and "ACK" beside the arrows of slide 50 are also words
+    # of its bullets.
+    shown = "".join(_words(page.get_text(clip=area)))
+    found = []
+    for element in slide.elements:
+        if not element.place or not label_box(element):
+            continue
+        left, top, right, bottom = element.place
+        middle = pymupdf.Point(page.rect.x0 + (left + right) / 2 * page.rect.width,
+                               page.rect.y0 + (top + bottom) / 2 * page.rect.height)
+        letters = "".join(_words(element.text))
+        if letters and middle in area and letters not in shown:
+            found += [paragraph.text for paragraph in element.paragraphs] or [element.text]
+    return found
+
+
 def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
     """Crop every figure of every page and record it on its slide, with the number of drawn
     shapes (pages and slides in the same order). Pictures and drawn diagrams are both figures.
@@ -587,6 +616,7 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
         for slide, page, areas in zip(slides, doc, found_areas):
             slide.shapes = count_shapes(page)
             drawn = drawn_areas(page, repeated, doc.page_count, slide.title, slide.elements)
+            drawn = [(rect, labels + unseen_labels(slide, page, rect), strays) for rect, labels, strays in drawn]
             found: list[tuple[pymupdf.Rect, int, list[str] | None]] = []
             _clear_text(page, [stray for _, _, strays in drawn for stray in strays])
             for rect, labels, _ in drawn:
