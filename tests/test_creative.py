@@ -225,3 +225,11 @@ async def test_the_ai_picture_of_a_creative_slide_can_be_approved(
     approved = next(f for f in response.json()["figures"] if f["id"] == slot["id"])
     assert approved["status"] != "waiting"
     assert next(v for v in approved["versions"] if v["key"] == made)["on_page"]
+
+
+def test_a_creative_deck_aims_for_at_least_80_percent_of_the_slides() -> None:
+    """The wizard's "How many slides" choice was removed (17 November 2026): the target is always set."""
+    from app.services.run_settings import creative_slide_target
+
+    assert creative_slide_target(67) == 54
+    assert creative_slide_target(2) == 3 and creative_slide_target(400) == 200

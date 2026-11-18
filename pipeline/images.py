@@ -74,6 +74,16 @@ def color_name(hex_color: str) -> str:
     return f"dark {name}" if light < 0.25 else f"light {name}" if light > 0.8 else name
 
 
+# Asked for when the lecturer has the background of AI pictures removed (background.py takes it off).
+PLAIN_BACKGROUND = (" Put the subject on a plain, flat, pure white background with nothing else behind it: "
+                    "no scenery, no shadow on the ground, no frame.")
+
+
+def plain_background(prompt: str, on: bool) -> str:
+    """`prompt` asking for a plain white background when `on`, said once."""
+    return prompt + PLAIN_BACKGROUND if on and PLAIN_BACKGROUND not in prompt else prompt
+
+
 def picture_prompt(title: str, style: str, colors: dict[str, str], picture: str) -> str:
     """The prompt for a new picture made by the AI pictures step. Never anything the lecturer typed,
     and never a colour code or anything else the model could copy into the picture as text."""

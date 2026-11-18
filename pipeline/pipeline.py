@@ -1102,7 +1102,9 @@ def _make_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme: Theme) -
         with _LOCK:
             run["progress"]["message"] = f"Making AI picture {position} of {len(wanted)} ({record['figure']})"
         slide, figure = owners[record["figure"]]
-        prompt = images.picture_prompt(slide.title, knobs["picture_style"], theme.colors(), record["picture"])
+        prompt = images.plain_background(
+            images.picture_prompt(slide.title, knobs["picture_style"], theme.colors(), record["picture"]),
+            bool(knobs.get("picture_remove_background")))
         try:
             result = images.generate(image_provider, knobs["image_model"], prompt,
                                      (config.DECKS_DIR / deck.id / figure.file).read_bytes())
@@ -1117,6 +1119,7 @@ def _make_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme: Theme) -
                      "prompt": result.sent["prompt"], "provider": image_provider["id"],
                      "model": result.sent["model"], "width": result.width, "height": result.height,
                      "cost": result.cost, "latency": result.latency, "auto": True})
+        made += _auto_background(run, made[-1], report)
         if not knobs["picture_approval"]:
             made.append({"action": "figure", "repeat": 1, "at": stamp, "figure": figure.id, "choice": "image",
                          "image": name, "auto": True})
@@ -1202,8 +1205,10 @@ def _make_creative_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme:
             raise InterruptedError
         with _LOCK:
             run["progress"]["message"] = f"Making AI picture {position} of {len(wanted)} (slide {row['number']})"
-        prompt = images.creative_prompt(row["title"], row["picture"], knobs["picture_theme"],
-                                        knobs["picture_theme_text"], theme.colors())
+        prompt = images.plain_background(
+            images.creative_prompt(row["title"], row["picture"], knobs["picture_theme"],
+                                   knobs["picture_theme_text"], theme.colors()),
+            bool(knobs.get("picture_remove_background")))
         try:
             result = images.generate(image_provider, knobs["image_model"], prompt, None)
         except (LLMError, OSError) as error:
@@ -1218,6 +1223,7 @@ def _make_creative_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme:
                      "model": result.sent["model"], "width": result.width, "height": result.height,
                      "cost": result.cost, "latency": result.latency, "auto": True, "slot": True,
                      "alt": row["title"]})
+        made += _auto_background(run, made[-1], report)
         if not knobs["picture_approval"]:
             made.append({"action": "figure", "repeat": 1, "at": stamp, "figure": row["slot"], "choice": "image",
                          "image": name, "auto": True})
@@ -1240,6 +1246,16 @@ def _make_creative_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme:
             if {figure.id for figure in owners_of(slides, entry["slide"])} & waiting:
                 entry["checks"] = [check for check in entry["checks"] if check["name"] != AI_PICTURES] + [
                     creative_waiting_check()]
+
+
+def _auto_background(run: dict, made: dict, report: dict) -> list[dict]:
+    """edits.auto_background, with a note in the run's picture report when a picture kept its background."""
+    from . import edits
+
+    found = edits.auto_background(run, made)
+    if run["knobs"].get("picture_remove_background") and not found:
+        report["reasons"].append(f"{made['figure']}: the background was not plain, so it was kept")
+    return found
 
 
 def creative_waiting_check() -> dict:

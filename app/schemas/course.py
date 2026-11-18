@@ -51,6 +51,9 @@ class PictureSettings(ApiModel):
     style: Literal["match", "flat", "photo"] = "match"
     # The new pictures wait in the editor, and the page keeps the original until approved.
     approval: bool = True
+    # Each new picture is asked for on white, and its background is removed (the picture as made is
+    # kept, so the editor can restore it).
+    remove_background: bool = False
 
 
 # The footer of every template slide. The slide number is always on the right; "course" adds
@@ -92,6 +95,8 @@ class CreativeSettings(ApiModel):
     theme_text: Annotated[str, BeforeValidator(_theme_text)] = ""
     # The new pictures wait in the editor, and the slide has no picture until approved.
     approval: bool = True
+    # As PictureSettings.remove_background.
+    remove_background: bool = False
     # The deck's own photos, charts and diagrams: kept with their text, or left out.
     own_pictures: Literal["keep", "drop"] = "keep"
 

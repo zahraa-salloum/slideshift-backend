@@ -138,10 +138,22 @@ HEADING_PX, LINE_PX = 110, 40
 FIGURE_GAP = 24
 
 
+LINE_CHARS = 95             # about the characters of one line of text across the slide
+MIN_BELOW = 220             # less room than this under the text, and wide figures go beside it
+
+
+def _room_left(spec: SlideSpec) -> int:
+    """About the height left under the heading and text. Each item counts its wrapped lines: counted
+    as one line each, seven long steps left a 16:9 picture 0 px tall (creative slide 17, row 199)."""
+    texts = [item.text for item in spec.items] + [sub for item in spec.items for sub in item.sub]
+    texts += spec.text.splitlines()
+    lines = sum(max(1, -(-len(text) // LINE_CHARS)) for text in texts)
+    return FIGURE_ROOM - (HEADING_PX if spec.title else 0) - LINE_PX * lines
+
+
 def figure_room(spec: SlideSpec) -> int:
     """About the height left for the figures under the heading and text, only to choose their grid."""
-    lines = len(spec.items) + sum(len(item.sub) for item in spec.items) + len(spec.text.splitlines())
-    return max(200, FIGURE_ROOM - (HEADING_PX if spec.title else 0) - LINE_PX * lines)
+    return max(200, _room_left(spec))
 
 
 def figure_grid(shown: list[dict], height: int = FIGURE_ROOM - HEADING_PX) -> tuple[int, int]:
@@ -198,7 +210,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "") -> tu
     content, script = _content(spec)
     pictures = figure_html(spec.figures, on_fixed_slides(figures)) if spec.layout != "quiz" else ""
     shown = [figures[figure_id] for figure_id in spec.figures if figure_id in figures]
-    if pictures and (spec.layout == "figure" or all(f["width"] >= WIDE * f["height"] for f in shown)):
+    wide = all(f["width"] >= WIDE * f["height"] for f in shown) and _room_left(spec) >= MIN_BELOW
+    if pictures and (spec.layout == "figure" or wide):
         # Wide figures go under the content and take the rest of the slide.
         columns, rows = figure_grid(shown, figure_room(spec))
         grid = f"grid-template-columns:repeat({columns},minmax(0,1fr));grid-template-rows:repeat({rows},minmax(0,1fr))"

@@ -123,7 +123,7 @@ def test_the_rules_follow_the_settings():
     assert "Use every line" in most and "at most 2" in most and "Choose the number of slides yourself" in most
     main = creative.system_prompt(knobs(creative_text="main", creative_slides=12, creative_pictures=0,
                                         creative_own_pictures="drop"), 5)
-    assert "main points" in main and "about 12 new slides" in main
+    assert "main points" in main and "at least 12 new slides" in main
     assert 'Leave "picture" empty' in main and 'Leave "figures" empty' in main
 
 

@@ -129,7 +129,8 @@ def deck_text(deck: Deck, numbers: list[int], lines: list[dict], figures: dict[s
 # ------------------------------------------------------------------ the plan
 def system_prompt(knobs: dict, slides: int) -> str:
     wanted = knobs.get("creative_slides") or 0
-    count_rule = (f"Plan about {wanted} new slides." if wanted else
+    # The wizard's target is a floor: 80% of the chosen slides or more (run_settings.creative_slide_target).
+    count_rule = (f"Plan at least {wanted} new slides, more if the text needs them." if wanted else
                   "Choose the number of slides yourself: about one slide per idea. Start with a title slide.")
     budget = knobs.get("creative_pictures") or 0
     return (PLAN_SYSTEM.replace("{text_rule}", TEXT_RULES[knobs.get("creative_text") or "most"])

@@ -16,7 +16,7 @@ from ..diagram_render import SLIDE_PRINT
 
 MEASURE_JS = r"""
 ([W, H, MIN_FONT]) => {
-  const out = {overflow: [], overlaps: [], clipped: [], small: [], colors: [], page: null, scrolls: []};
+  const out = {overflow: [], overlaps: [], clipped: [], small: [], colors: [], page: null, scrolls: [], tiny: []};
   const MEDIA = new Set(['IMG', 'SVG', 'CANVAS', 'VIDEO', 'TABLE', 'IFRAME']);
   const describe = el => {
     let name = el.tagName.toLowerCase();
@@ -131,6 +131,16 @@ MEASURE_JS = r"""
     }
     items.push({el: el, svg: svgChild, l: rect.left, t: rect.top, r: rect.right, b: rect.bottom,
                 area: rect.width * rect.height});
+  }
+
+  // A slide's picture squeezed by the text around it (CENG415 ch1 creative slide 17, row 199).
+  for (const img of Array.from(document.querySelectorAll('.fig[data-figure] > img'))) {
+    const box = img.getBoundingClientRect();
+    // Squeezed to nothing counts too; a picture hidden on purpose (display none) does not.
+    if (img.getClientRects().length && (box.height < 90 || box.width < 120)) {
+      out.tiny.push(img.parentElement.getAttribute('data-figure') + ' is ' + Math.round(box.width) + ' x '
+                    + Math.round(box.height) + ' px');
+    }
   }
 
   for (let i = 0; i < items.length && out.overlaps.length < 25; i++) {
@@ -343,6 +353,8 @@ def check_layout(data: dict | None, blocked: list[str], reason: str = "") -> dic
     findings += [{"kind": "clipped", "detail": f"Content is cut off or scrolls inside {item}"}
                  for item in (data["clipped"] + data.get("scrolls", []))[:10]]
     findings += [{"kind": "small_text", "detail": f"Text too small: {item}"} for item in data["small"][:10]]
+    findings += [{"kind": "small_figure", "detail": f"A picture has almost no room: {item}"}
+                 for item in data.get("tiny", [])[:10]]
     findings += [{"kind": "external", "detail": f"Tried to load an external file: {url}"} for url in blocked[:10]]
 
     counts: dict[str, int] = {}
@@ -364,6 +376,7 @@ def has_overflow(check: dict) -> bool:
     """Whether the content is too big for the slide, so auto fit should shrink it. Text that runs into
     the footer is reported as an overlap with it, not as overflow, so auto fit stopped at 90% and the
     dense slides 21 and 26 of CENG415 ch1 kept their last lines over the course footer (row 172)."""
-    return any(finding["kind"] in ("overflow", "clipped")
+    # A squeezed picture gets its room back when the text around it shrinks (row 199).
+    return any(finding["kind"] in ("overflow", "clipped", "small_figure")
                or (finding["kind"] == "overlap" and any(part in finding["detail"] for part in _FOOTER))
                for finding in check.get("findings", []))

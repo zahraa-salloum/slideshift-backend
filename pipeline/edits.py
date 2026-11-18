@@ -392,6 +392,22 @@ def crop_png(png: bytes, box: list[float]) -> tuple[bytes, int, int]:
     return encoded.tobytes(), part.shape[1], part.shape[0]
 
 
+def auto_background(run: dict, made: dict) -> list[dict]:
+    """With "Remove the background of AI pictures" on: the edit that removes the background of the new
+    picture `made` (a figure_image action), the same one the editor's Remove background writes, so the
+    picture as made stays and Restore background brings it back. None when the setting is off or the
+    picture has no flat background (the image model did not draw it on white)."""
+    if not run["knobs"].get("picture_remove_background"):
+        return []
+    path = pipeline._run_dir(run["id"]) / IMAGES_DIR / made["image"]
+    try:
+        background.remove(path.read_bytes())
+    except (background.NotFlat, OSError):
+        return []
+    return [{"action": "figure_background", "repeat": made["repeat"], "at": made.get("at", ""),
+             "figure": made["figure"], "version": f"image:{made['image']}", "remove": True, "auto": True}]
+
+
 def _check_flat(run: dict, action: dict) -> None:
     """Refuse to remove the background of a picture that has no flat one (a photo), with the reason."""
     deck, slides, _, _ = _context(run)
@@ -643,7 +659,8 @@ def add(run_id: str, action: dict) -> dict:
                 raise EditError("Name the new picture to show.")
             clean["image"] = action["image"]
     elif clean["action"] == "figure_image":
-        run["edits"] = list(run.get("edits") or []) + [_new_image(run, action, clean)]
+        made = _new_image(run, action, clean)
+        run["edits"] = list(run.get("edits") or []) + [made] + auto_background(run, made)
         _save(run)                          # a new picture changes no page until it is chosen
         return run
     elif clean["action"] == "figure_data":
@@ -796,8 +813,10 @@ def _new_image(run: dict, action: dict, clean: dict) -> dict:
     # A creative slot has no original: its picture is made from the prompt alone.
     original = None if slot else (config.DECKS_DIR / deck.id /
                                   next(item.file for item in owner.figures if item.id == figure_id)).read_bytes()
+    clear = bool(run["knobs"].get("picture_remove_background"))
     try:
-        result = images.generate(provider, str(action.get("model") or ""), prompt, original)
+        result = images.generate(provider, str(action.get("model") or ""), images.plain_background(prompt, clear),
+                                 original)
     except LLMError as error:
         raise EditError(str(error)) from None
     name = f"{figure_id}_{uuid.uuid4().hex[:8]}.png"

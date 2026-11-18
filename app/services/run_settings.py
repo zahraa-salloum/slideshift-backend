@@ -63,6 +63,7 @@ def picture_knobs(
         "picture_kinds": list(pictures.kinds),
         "picture_style": pictures.style,
         "picture_approval": pictures.approval,
+        "picture_remove_background": pictures.remove_background,
         "image_provider": settings.image_provider,
         "image_model": image_model,
     }
@@ -83,6 +84,14 @@ def footer_text(data: ProjectCreate, course_code: str) -> str:
     return f"{course_code} · {data.title}".strip()[:120]
 
 
+def creative_slide_target(selected: int) -> int:
+    """The fewest new slides a creative deck aims for: 80% of the slides chosen (3 to 200), and the
+    plan may go over it. The
+    lecturer no longer chooses it: the wizard's "How many slides" choice was removed on 17 November
+    2026, and the count is always this target."""
+    return max(3, min(200, round(selected * 0.8)))
+
+
 def creative_knobs(
     data: ProjectCreate, settings: Settings | None, image_model: str
 ) -> dict[str, Any]:
@@ -92,12 +101,16 @@ def creative_knobs(
     knobs: dict[str, Any] = {
         "output_mode": "template",
         "creative": True,
-        "creative_text": ai.text,
-        "creative_slides": ai.slide_count or 0,
+        # Always every point of the deck: the wizard's "Your text" choice was removed on 17 November
+        # 2026. A "main" saved in course defaults before is no longer used.
+        "creative_text": "most",
+        # Always a target. A count saved in course defaults before is no longer used.
+        "creative_slides": creative_slide_target(len(data.slides)),
         "creative_pictures": ai.pictures,
         "picture_theme": ai.theme,
         "picture_theme_text": ai.theme_text,
         "picture_approval": ai.approval,
+        "picture_remove_background": ai.remove_background,
         "creative_own_pictures": ai.own_pictures,
         "picture_mode": "keep",
         "figure_mode": "keep",

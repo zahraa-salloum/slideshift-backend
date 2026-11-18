@@ -403,6 +403,17 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "picture_remove_background", "group": "Figures", "label": "Remove the background of AI pictures",
+        "type": "bool", "default": False,
+        "help": "Every AI picture (replaced pictures and creative slides) is asked for on a plain white "
+                "background, which code then removes. The picture as made is kept: the editor can restore it.",
+        "expect": [
+            ["on", "Pictures sit on the slide with no box around them. A picture whose background is not flat "
+                   "keeps it, and the run notes say so."],
+            ["off", "Pictures keep the background the image model drew."],
+        ],
+    },
+    {
         "key": "image_provider", "group": "Figures", "label": "Image provider",
         "type": "text", "default": "mock",
         "help": "The provider (from providers.json) whose image model makes the AI pictures.",
@@ -439,7 +450,7 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "creative_slides", "group": "Creative slides", "label": "Number of new slides",
         "type": "int", "min": 0, "max": 200, "step": 1, "default": 0,
-        "help": "0: the planning call decides, about one slide per idea. Otherwise it aims for this number.",
+        "help": "0: the planning call decides, about one slide per idea. Otherwise it plans at least this many, more if the text needs them. The product always sets 80% of the chosen slides (run_settings).",
         "expect": [["0", "About one slide per idea."]],
     },
     {
