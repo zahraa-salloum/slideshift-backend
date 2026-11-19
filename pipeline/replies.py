@@ -35,6 +35,81 @@ def read_object(text: str) -> tuple[object, str]:
     return data, text[end:].strip()
 
 
+ITEM_DROPPED = "A broken item of a list was left out by code so the rest could be read"   # "item_dropped"
+MAX_DROPPED = 3         # more broken items than this and the reply is too damaged to trust
+
+
+def read_object_saving(text: str) -> tuple[object, str, list[str]]:
+    """read_object(), and when the JSON breaks inside one item of a list (a question, a point), that
+    item is left out and the rest read. The notes name each item left out.
+
+    Gemini wrote a line with no key inside one quiz question of CENG415 ch3 part 4 (run 13084a642622),
+    so the reply could not be read and slides 61 to 80 had no plan; the repair repeated the line
+    (row 213). The item is found by its lines: the reply is laid out one item per line, and the item
+    ends at the next line with its closing brace at the same indent. Raises as read_object() when
+    nothing can be saved."""
+    notes: list[str] = []
+    while True:
+        try:
+            data, rest = read_object(text)
+            return data, rest, notes
+        except json.JSONDecodeError as error:
+            saved = None if len(notes) >= MAX_DROPPED else _without_item(text, error.pos)
+            if saved is None:
+                raise
+            text, item = saved
+            notes.append(f'{ITEM_DROPPED}: "{item[:80]}"')
+
+
+def _without_item(text: str, pos: int) -> tuple[str, str] | None:
+    """`text` without the list item that holds `pos`, and the start of that item. None when `pos`
+    is not inside an item of a list laid out one item per line."""
+    stack: list[tuple[str, int]] = []
+    in_string = escaped = False
+    for index, char in enumerate(text[:pos]):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "[{":
+            stack.append((char, index))
+        elif char in "]}" and stack:
+            stack.pop()
+    # The innermost object that is an item of a list.
+    start = next((stack[i][1] for i in range(len(stack) - 1, 0, -1)
+                  if stack[i][0] == "{" and stack[i - 1][0] == "["), None)
+    if start is None:
+        return None
+    lines = text.split("\n")
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line) + 1)
+    first = next(i for i in range(len(lines)) if offsets[i + 1] > start)
+    if lines[first].strip() != "{":
+        return None
+    indent = lines[first][: len(lines[first]) - len(lines[first].lstrip())]
+    broken = next(i for i in range(len(lines)) if offsets[i + 1] > pos)
+    last = next((i for i in range(broken, len(lines)) if lines[i] in (indent + "}", indent + "},")), None)
+    if last is None:
+        return None
+    item = " ".join(line.strip() for line in lines[first + 1:last])
+    kept = lines[:first] + lines[last + 1:]
+    if not lines[last].endswith(","):
+        # The last item of its list: the item before it loses its comma.
+        before = first - 1
+        while before >= 0 and not kept[before].strip():
+            before -= 1
+        if before >= 0 and kept[before].rstrip().endswith(","):
+            kept[before] = kept[before].rstrip()[:-1]
+    return "\n".join(kept), item
+
+
 def extra_note(rest: str) -> list[str]:
     """The warning for the text after the object, or nothing when there is none."""
     return [f'{EXTRA_TEXT}: "{rest[:60]}"'] if rest else []

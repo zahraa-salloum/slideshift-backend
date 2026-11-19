@@ -262,3 +262,19 @@ async def test_end_to_end_with_the_real_pipeline_and_the_mock_model(
     assert set(run.progress["slides"]) == {"1", "2"}
     assert run.summary["slides"] == 2
     assert project.status in (ProjectStatus.READY, ProjectStatus.NEEDS_REVIEW, ProjectStatus.FAILED)
+
+
+def test_a_lecture_passes_its_parts_to_the_processing_page(fast: Settings) -> None:
+    """Row 211: a lecture is one result, so its done/total stayed 0 of 1 while it was planned."""
+    from app.schemas.run import LessonProgress
+
+    run = Run(progress={})
+    lecture = state("running", [])
+    lecture["progress"]["lesson"] = {"parts": 5, "done": 2, "part": 3, "stage": "repair"}
+    Worker(None, fast, FakeRunner([])).copy_progress(run, lecture)  # type: ignore[arg-type]
+    assert LessonProgress(**run.progress["lesson"]).model_dump() == {
+        "parts": 5,
+        "done": 2,
+        "part": 3,
+        "stage": "repair",
+    }

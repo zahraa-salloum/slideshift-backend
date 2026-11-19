@@ -180,6 +180,15 @@ class Worker:
             "message": str(progress.get("message", "")),
             "slides": slide_states(state),
         }
+        lesson = progress.get("lesson")
+        if isinstance(lesson, dict):
+            # A lecture: its parts, for the processing page's steps (row 211).
+            run.progress["lesson"] = {
+                "parts": int(lesson.get("parts", 1)),
+                "done": int(lesson.get("done", 0)),
+                "part": int(lesson.get("part", 1)),
+                "stage": str(lesson.get("stage", "plan")),
+            }
         creative = state.get("creative")
         if creative:
             # Creative slides: the grid shows the new slides, known once the plan is made.

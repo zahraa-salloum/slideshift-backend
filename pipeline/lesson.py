@@ -483,12 +483,12 @@ def parse_plan(reply: str, allowed: list[str]) -> tuple[LessonPlan | None, list[
         previous = text
         text = _FENCE.sub("", text).strip()
     try:
-        data, rest = replies.read_object(text)
+        data, rest, saved = replies.read_object_saving(text)
     except json.JSONDecodeError as error:
         return None, [f"The JSON is not valid: {error.msg} at character {error.pos}."]
     except ValueError:
         return None, ["The reply does not contain a JSON object."]
-    notes = _name_components(data)
+    notes = saved + _name_components(data)
     notes += _move_points(data)
     try:
         plan = LessonPlan.model_validate(data)
@@ -728,12 +728,12 @@ def apply_patch(previous: dict, reply: str, allowed: list[int] | None = None) ->
         before = text
         text = _FENCE.sub("", text).strip()
     try:
-        data, rest = replies.read_object(text)
+        data, rest, saved = replies.read_object_saving(text)
     except json.JSONDecodeError as error:
         return None, [f"The JSON is not valid: {error.msg} at character {error.pos}."]
     except ValueError:
         return None, ["The reply does not contain a JSON object."]
-    notes = replies.extra_note(rest)
+    notes = saved + replies.extra_note(rest)
     if not isinstance(data, dict):
         return None, [f"{replies.BAD_PATCH}: the reply is not a JSON object."]
     if isinstance(data.get("sections"), list) and not any(key in data for key in PATCH_KEYS[:3]):

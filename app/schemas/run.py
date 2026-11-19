@@ -27,6 +27,16 @@ class CreativeProgress(OutModel):
     allowed: int
 
 
+class LessonProgress(OutModel):
+    """A lecture, planned part by part: how many parts, how many are done, the one in hand, and
+    whether it is being planned, repaired, or the parts are being joined and checked as one page."""
+
+    parts: int
+    done: int
+    part: int
+    stage: Literal["plan", "repair", "join", "done"]
+
+
 class RunOut(OutModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -46,6 +56,7 @@ class RunOut(OutModel):
     # AI pictures are made at the end of this run (the processing page shows the step).
     ai_pictures: bool = False
     creative: CreativeProgress | None = None
+    lesson: LessonProgress | None = None
 
     @field_serializer("cost_usd")
     def _money(self, value: Decimal) -> str:

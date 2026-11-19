@@ -425,3 +425,25 @@ def test_a_whole_plan_from_a_repair_keeps_the_sections_that_passed():
     assert any("Section 1 passed its checks" in note for note in notes)
     shorter = plan(section(1), section(2))
     assert lesson.apply_patch(spec, shorter, [2])[0] is None
+
+
+def test_a_lecture_reports_its_parts_and_joins_the_right_count(tmp_path, monkeypatch):
+    """Row 211: the processing page showed 0% while the parts of a lecture were planned one by one,
+    and the join said "Joining 0 parts" for 5 parts (the list of parts was empty by then)."""
+    monkeypatch.setattr(config, "RUNS_DIR", tmp_path)
+    (tmp_path / "r1").mkdir(exist_ok=True)
+    seen: list[dict] = []
+    run = {"id": "r1", "knobs": knobs(lesson_part_size=2), "model": "test",
+           "progress": {"done": 0, "total": 1, "message": ""}, "results": []}
+    replies = [plan(section(1), section(2)), plan(section(3), section(4))]
+
+    def fake_call(provider, model, system, user, images, knob_values, context):
+        seen.append(dict(run["progress"]["lesson"]))
+        return LLMResult(text=replies[len(seen) - 1], output_tokens=10, input_tokens=len(user))
+
+    monkeypatch.setattr(pipeline, "call_llm", fake_call)
+    pipeline._process_lesson(run, DECK, {}, THEME, SLIDES, 1, None, {})
+    assert [(s["part"], s["done"], s["parts"], s["stage"]) for s in seen] == [(1, 0, 2, "plan"), (2, 1, 2, "plan")]
+    assert run["progress"]["lesson"] == {"parts": 2, "done": 2, "part": 2, "stage": "done"}
+    join = run["results"][0]["attempts"][-1]
+    assert join["note"].startswith("2 parts joined")

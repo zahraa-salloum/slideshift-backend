@@ -6,7 +6,8 @@ format check. A browser problem is tagged on the layout check. summarise() count
 from __future__ import annotations
 
 from .replies import (BAD_PATCH, COLUMN_RESTORED, COMPONENT_NAMED, EXTRA_TEXT, FIGURE_DROPPED, FIGURE_PLACED,
-                      FULL_PLAN, LEAD_DROPPED, MISSING_FIELDS, NO_MARKER, POINTS_MOVED, WRONG_MARKER)
+                      FULL_PLAN, ITEM_DROPPED, LEAD_DROPPED, MISSING_FIELDS, NO_MARKER, POINTS_MOVED,
+                      WRONG_MARKER)
 
 LABELS = {
     # The model call failed, so there is no reply.
@@ -23,6 +24,7 @@ LABELS = {
     "bad_schema": "Reply does not fit the plan or spec",
     "bad_html": "Reply is not a complete HTML page",
     "extra_text": "Extra text after the JSON (ignored, the plan was used)",
+    "item_dropped": "Broken item of a list left out by code, the rest of the reply used",
     "points_moved": "Points written as text, turned into a list by code",
     "component_named": "Section had no component name, filled in by code",
     "figure_dropped": "Figure id not on the slides, left out by code",
@@ -53,6 +55,7 @@ _REPLY_STARTS = (
     ("The reply does not contain HTML", "bad_html"),
     ("The HTML document has no closing", "bad_html"),
     (EXTRA_TEXT, "extra_text"),
+    (ITEM_DROPPED, "item_dropped"),
     (POINTS_MOVED, "points_moved"),
     (COMPONENT_NAMED, "component_named"),
     (FIGURE_DROPPED, "figure_dropped"),

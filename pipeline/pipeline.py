@@ -794,6 +794,7 @@ def _plan_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: li
     with _LOCK:
         run["progress"]["message"] = ("Planning the lesson" + where
                                       + (f", repeat {repeat}" if knobs["repeats"] > 1 else ""))
+        _lesson_progress(run, stage="plan")
     slides_text, images = slides_block(deck, slides, knobs)
     system = prompts.fill(system_text(knobs, "system_lesson"), lesson.prompt_values(knobs))
     context = {"slides": [slide.model_dump() for slide in slides], "theme": theme.colors(), "mode": "lesson",
@@ -813,6 +814,7 @@ def _plan_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: li
         attempt_number = knobs["repair_loops"] - loops
         with _LOCK:
             run["progress"]["message"] = f"Repairing the lesson{where} (attempt {attempt_number})"
+            _lesson_progress(run, stage="repair")
         # With a usable plan the model returns only its changes. Without one there is nothing to patch.
         previous = best["spec"]
         repair_text, shown, repair_images, record = _repair_input(deck, slides, knobs, best, slides_text, images)
@@ -868,6 +870,13 @@ def _cut_off(best: dict | None, attempts: list[dict]) -> bool:
     return bool(attempts) and not (best and best.get("spec")) and all(a.get("truncated") for a in attempts)
 
 
+def _lesson_progress(run: dict, **values: object) -> None:
+    """Where a lecture run is, for the processing page: {"parts", "done", "part", "stage"}. A lecture
+    is one result, so the run's own done/total stayed at 0 of 1 while its parts were planned one by
+    one, and the page showed 0% until the end (row 211). Call it holding _LOCK."""
+    run["progress"].setdefault("lesson", {"parts": 1, "done": 0, "part": 1, "stage": "plan"}).update(values)
+
+
 def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR], repeat: int,
                     browser: LayoutChecker, figures: dict[str, dict]) -> None:
     """Lesson mode: plan, render, check and repair the selected slides as one lesson. With Slides per
@@ -875,8 +884,12 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
     one page and the whole page is checked again."""
     knobs = run["knobs"]
     parts = lesson.split_parts(slides, knobs["lesson_part_size"], knobs["lesson_part_split"])
+    with _LOCK:
+        _lesson_progress(run, parts=len(parts), done=0, part=1, stage="plan")
     if len(parts) == 1:
         best, attempts, error = _plan_lesson(run, deck, provider, theme, slides, repeat, browser, figures)
+        with _LOCK:
+            _lesson_progress(run, done=1, stage="done")
         _store_result(run, LESSON_SLIDE, repeat, best, attempts, error=error)
         return
     attempts: list[dict] = []
@@ -888,6 +901,8 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
             raise InterruptedError
         part_slides = parts.pop(0)
         number += 1
+        with _LOCK:
+            _lesson_progress(run, parts=number + len(parts), done=number - 1, part=number)
         best, part_attempts, error = _plan_lesson(run, deck, provider, theme, part_slides, repeat, browser,
                                                   figures, (number, number + len(parts)))
         if error:
@@ -908,13 +923,17 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
             continue
         specs.append(best["spec"] if best else None)
         records.append(_part_record(number, part_slides, best, part_attempts, error))
+    # The parts list is empty by now: the count is the plans made (it once said "Joining 0 parts").
     with _LOCK:
-        run["progress"]["message"] = f"Joining {len(parts)} parts into one lesson"
+        run["progress"]["message"] = f"Joining {len(specs)} parts into one lesson"
+        _lesson_progress(run, parts=number, done=number, stage="join")
     joined = lesson.join_plans(specs)
     final = lesson.evaluate(json.dumps(joined, ensure_ascii=False) if joined else "", slides, theme, knobs,
                             browser, False, figures)
+    with _LOCK:
+        _lesson_progress(run, stage="done")
     attempts.append(_attempt_record("join", final, None,
-                                    note=f"{len(parts)} parts joined into one page and checked again as a whole."))
+                                    note=f"{len(specs)} parts joined into one page and checked again as a whole."))
     _store_result(run, LESSON_SLIDE, repeat, final, attempts, parts=records)
 
 
