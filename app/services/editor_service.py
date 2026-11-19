@@ -60,7 +60,7 @@ from app.schemas.editor import (
 )
 from app.services import editor_creative, editor_figures
 from app.services.model_service import ModelService
-from app.services.pipeline_runner import failed_slides, result_state
+from app.services.pipeline_runner import lesson_trace, result_state
 from app.services.usage_service import UsageService
 
 _LOCKS: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -324,6 +324,34 @@ def _reviewed_check(missing: dict[int, list[str]]) -> CheckOut:
     )
 
 
+def _section_checks(trace: Any, position: int) -> list[CheckOut]:
+    """The failed checks of one section of a lecture, with what was found in it, so a screen
+    says why it failed. A check failed page wide is listed on every screen."""
+    by_label: dict[str, list[str]] = {}
+    for label, detail in trace.found.get(position, []):
+        by_label.setdefault(label, []).append(detail)
+    checks = [
+        CheckOut(
+            name="section_" + label.lower().replace(" ", "_")[:40],
+            label=label,
+            status="fail",
+            summary=" ".join(details[:6])
+            + (f" And {len(details) - 6} more." if len(details) > 6 else ""),
+        )
+        for label, details in by_label.items()
+    ]
+    checks += [
+        CheckOut(
+            name="page_wide",
+            label=label,
+            status="fail",
+            summary="This check failed for the whole page, so every screen shows it.",
+        )
+        for label in trace.page
+    ]
+    return checks
+
+
 def _changed_check(missing: dict[int, list[str]], recall: dict[str, float]) -> CheckOut:
     """Why a screen needs review when words of its slides are not on the page."""
     parts = []
@@ -428,7 +456,7 @@ def lesson_items(
     page_state = result_state(entry)
     lost: dict[str, Any] = next((c for c in checks if c.get("name") == "lost_text"), {})
     recall: dict[str, float] = lost.get("slide_recall") or {}
-    failed = failed_slides(checks) if entry.get("status") == "fail" else set()
+    trace = lesson_trace(entry) if page_state == "fail" else None
     sections = (entry.get("spec") or {}).get("sections", [])
     as_slides = state.get("knobs", {}).get("lesson_layout") == "slides"
     shown, screen_count = lesson_screens(_lesson_page(state)) if as_slides else ({}, 0)
@@ -446,13 +474,14 @@ def lesson_items(
     items: list[EditorItem] = []
     for position, section in enumerate(sections, start=1):
         slides = [int(n) for n in section.get("source_slides") or []]
-        # The lesson is checked as one page. When it failed only because text of some slides
-        # went missing, just the screens of those slides fail (run df73a62a5a23 lost two words
-        # of slide 70, and all 72 screens were marked failed). A failure that can not be traced
-        # to a slide still marks every screen. A screen needs review when words of its own
-        # slides went missing.
+        # The lesson is checked as one page, but each screen fails only for what was found in
+        # its own section or slides (lesson_trace): one added sentence once failed all 80 screens
+        # (row 209). A failure that names no place still marks every screen. A screen needs
+        # review when words of its own slides went missing.
         state_of: Any = "pass"
-        if page_state == "fail" and (failed is None or failed.intersection(slides)):
+        if trace is not None and (
+            trace.page or position in trace.sections or trace.slides.intersection(slides)
+        ):
             state_of = "fail"
         elif any(recall.get(str(n), 1.0) < 0.999 for n in slides):
             state_of = "review"
@@ -461,6 +490,8 @@ def lesson_items(
         key = str(section.get("id", f"s{position}"))
         # Run 1643edfd195f: screen 4 needed review with nothing saying why (slide 3 was reworded).
         item_checks = [_changed_check(own_changes, recall)] if own_changes else []
+        if trace is not None:
+            item_checks = _section_checks(trace, position) + item_checks
         if own_changes and reviewed_hash(key, own_changes) in reviewed:
             # The lecturer compared it and marked it reviewed: the changed words no longer
             # make the screen need review.
@@ -487,7 +518,42 @@ def lesson_items(
                 ),
             )
         )
-    return items, _checks(checks), screen_count or len(items)
+    page_checks = _checks(checks)
+    if trace is not None:
+        page_checks = _traced_page_checks(page_checks, trace, items)
+    return items, page_checks, screen_count or len(items)
+
+
+def _traced_page_checks(
+    page_checks: list[CheckOut], trace: Any, items: list[EditorItem]
+) -> list[CheckOut]:
+    """The page checks of a lecture, as every screen lists them under its own. A check that failed
+    only on some screens is a warning naming them, and those screens list it as failed: a screen
+    that passed must not show it failed (row 209). A check that failed page wide stays failed."""
+    where: dict[str, set[int]] = {}
+    for position, found in trace.found.items():
+        for label, _ in found:
+            where.setdefault(label, set()).add(position)
+    number = {position: item.number for position, item in enumerate(items, start=1)}
+    out = []
+    for check in page_checks:
+        if check.status != "fail" or check.label in trace.page:
+            out.append(check)
+            continue
+        screens = sorted({number.get(p, p) for p in where.get(check.label, set())})
+        shown = ", ".join(str(n) for n in screens[:12]) + (" …" if len(screens) > 12 else "")
+        out.append(
+            check.model_copy(
+                update={
+                    "status": "warn",
+                    "summary": f"Failed only on screen{'s' if len(screens) != 1 else ''} {shown}, "
+                    "which list what was found. " + check.summary
+                    if screens
+                    else check.summary,
+                }
+            )
+        )
+    return out
 
 
 # ------------------------------------------------------------ pipeline calls

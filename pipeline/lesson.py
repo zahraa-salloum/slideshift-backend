@@ -197,6 +197,13 @@ Fix only the sections the findings are about. Return one JSON object that holds 
 {"replace": {"3": {...section 3 corrected, written in full...}}, "insert_after": {"5": [{...a new section...}]}, "remove": [7]}
 Every key is optional. The numbers are the section numbers above. "insert_after" with "0" puts sections before section 1. Text missing from the page goes into the section made from its slide, or into a new section. Add "title" or "subtitle" only to change them. Write every new or replaced section in full, in the same format as in the plan. A section you do not name stays exactly as it is. Do not return the whole plan."""
 PATCH_KEYS = ("replace", "insert_after", "remove", "title", "subtitle")
+# A repair may change only the sections that failed (repair_scope, row 210).
+ONLY_FAILED = ("Only these sections failed: {sections}. Replace or remove only those sections. Every other section "
+               "passed its checks and stays exactly as it is. You may add new sections anywhere.")
+def passed_kept(numbers: list[int]) -> str:
+    one = len(numbers) == 1
+    return (f"Section{'' if one else 's'} {', '.join(map(str, numbers))} passed {'its' if one else 'their'} checks, "
+            f"so the repair's changes to {'it' if one else 'them'} were not used.")
 MAX_PREVIOUS_CHARS = 20000     # the previous plan shown in a repair, cut at a section boundary
 
 # Lesson repair input "focused": only the failing sections in full and only their slides.
@@ -551,26 +558,54 @@ def numbered_plan(spec: dict) -> str:
 
 _SECTION_REF = re.compile(r"\bsections?\s+(\d+(?:\s*(?:,|and)\s*\d+)*)", re.IGNORECASE)
 _SLIDE_REF = re.compile(r"\bslides?\s+(\d+(?:\s*(?:,|and)\s*\d+)*)", re.IGNORECASE)
+_FIGURE_REF = re.compile(r"\bs(\d+)[fa]\d+\b")      # a figure id names its slide: s7f1 is on slide 7
+NOT_FAILURES = ("note", "title")     # a note, or a slide title replaced by a heading, fails nothing
 
 
 def _refs(pattern: re.Pattern, text: str) -> set[int]:
     return {int(number) for match in pattern.finditer(text) for number in re.findall(r"\d+", match.group(1))}
 
 
-def focus(spec: dict, checks: list[dict], numbers: list[int]) -> tuple[list[int], list[int]]:
-    """What a repair is about: (failing section numbers, slide numbers), from the findings of the
-    failed checks. A section counts when a finding names it ("Section 3: ...", "in section 3") or when
-    it comes from a slide a finding names ("from slide 4 is missing"). The slides are the ones named
-    and the ones those sections come from, among `numbers`, the slides of this lesson."""
-    sections = spec.get("sections") or []
+def _named(checks: list[dict]) -> tuple[set[int], set[int], bool]:
+    """The sections and slides the failed checks name, and whether one of them names no place."""
     named_sections: set[int] = set()
     named_slides: set[int] = set()
+    unplaced = False
     for check in checks:
         if check["status"] != "fail":
             continue
-        for finding in check["findings"]:
-            named_sections |= _refs(_SECTION_REF, finding["detail"])
-            named_slides |= _refs(_SLIDE_REF, finding["detail"])
+        # The text checks list every section and slide they failed, past the findings they show.
+        where = check.get("where") or {}
+        named_sections |= {int(n) for n in where.get("sections") or []}
+        named_slides |= {int(n) for n in where.get("slides") or []}
+        findings = [f for f in check["findings"] if f.get("kind") not in NOT_FAILURES]
+        unplaced |= not findings and not where
+        for finding in findings:
+            sections = _refs(_SECTION_REF, finding["detail"])
+            slides = _refs(_SLIDE_REF, finding["detail"]) | _refs(_FIGURE_REF, finding["detail"])
+            unplaced |= not sections and not slides
+            named_sections |= sections
+            named_slides |= slides
+    return named_sections, named_slides, unplaced
+
+
+def repair_scope(spec: dict, checks: list[dict], numbers: list[int]) -> list[int] | None:
+    """The sections a repair may change or remove: the failing ones (focus). None when a failed
+    check names no place (a wrong colour, a reply that could not be read): then the whole lesson is
+    open to the repair. A repair once rewrote sections that had passed while fixing others (row 210)."""
+    if _named(checks)[2]:
+        return None
+    return focus(spec, checks, numbers)[0]
+
+
+def focus(spec: dict, checks: list[dict], numbers: list[int]) -> tuple[list[int], list[int]]:
+    """What a repair is about: (failing section numbers, slide numbers), from the findings of the
+    failed checks. A section counts when a finding names it ("Section 3: ...", "in section 3") or when
+    it comes from a slide a finding names ("from slide 4 is missing", or a figure id such as s4f1).
+    The slides are the ones named and the ones those sections come from, among `numbers`, the slides
+    of this lesson."""
+    sections = spec.get("sections") or []
+    named_sections, named_slides, _ = _named(checks)
     named_slides &= set(numbers)
     failing = {number for number in named_sections if 1 <= number <= len(sections)}
     failing |= {position for position, section in enumerate(sections, start=1)
@@ -678,11 +713,14 @@ def _positions(value: object, name: str, lowest: int, count: int, problems: list
     return numbers
 
 
-def apply_patch(previous: dict, reply: str) -> tuple[dict | None, list[str]]:
+def apply_patch(previous: dict, reply: str, allowed: list[int] | None = None) -> tuple[dict | None, list[str]]:
     """The plan after a repair. With a plan, the list holds warnings, without one, the problems.
 
     `previous` is the plan the repair was asked to fix (the outcome's "spec"). A reply that is a
     whole plan instead of changes is used as it is, with a warning, since it is still a plan.
+    `allowed` lists the sections the repair may replace or remove (repair_scope): a change to any
+    other section, which passed its checks, is left out with a note. New sections may go anywhere,
+    so text missing from the page can come back. None allows every section.
     """
     text = (reply or "").strip()
     before = None
@@ -699,6 +737,8 @@ def apply_patch(previous: dict, reply: str) -> tuple[dict | None, list[str]]:
     if not isinstance(data, dict):
         return None, [f"{replies.BAD_PATCH}: the reply is not a JSON object."]
     if isinstance(data.get("sections"), list) and not any(key in data for key in PATCH_KEYS[:3]):
+        if allowed is not None:
+            return _only_allowed(previous, data, allowed, [replies.FULL_PLAN] + notes)
         return data, [replies.FULL_PLAN] + notes
     if not any(key in data for key in PATCH_KEYS):
         return None, [f"{replies.BAD_PATCH}: the reply has none of the keys {', '.join(PATCH_KEYS)}."]
@@ -726,6 +766,12 @@ def apply_patch(previous: dict, reply: str) -> tuple[dict | None, list[str]]:
         problems.append(f"{replies.BAD_PATCH}: every new or replaced section must be a JSON object.")
     if problems:
         return None, problems
+    if allowed is not None:
+        kept = sorted((set(replaced) | removed) - set(allowed))
+        if kept:
+            notes = notes + [passed_kept(kept)]
+            replaced = {number: section for number, section in replaced.items() if number in allowed}
+            removed = {number for number in removed if number in allowed}
 
     sections = list(added.get(0, []))
     for position, section in enumerate(old, start=1):
@@ -739,11 +785,32 @@ def apply_patch(previous: dict, reply: str) -> tuple[dict | None, list[str]]:
     return merged, notes
 
 
+def _only_allowed(previous: dict, plan: dict, allowed: list[int], notes: list[str]) -> tuple[dict | None, list[str]]:
+    """A whole plan returned by a repair that may change only `allowed`: its sections at those places
+    are used, every other section stays as it was. With a different number of sections the places
+    can not be matched, so the plan is not used."""
+    old = list(previous.get("sections") or [])
+    new = plan.get("sections") or []
+    if len(new) != len(old):
+        return None, [f"{replies.BAD_PATCH}: the reply is a whole plan with {len(new)} sections for {len(old)}, "
+                      "so the failed sections in it can not be found. Return only the changes."]
+    sections = [{**new[position - 1], **({"id": section["id"]} if section.get("id") else {})}
+                if position in allowed and isinstance(new[position - 1], dict) else section
+                for position, section in enumerate(old, start=1)]
+    changed = [position for position, (a, b) in enumerate(zip(old, new), start=1) if a != b and position not in allowed]
+    if changed:
+        notes = notes + [passed_kept(changed)]
+    return {**previous, "title": plan.get("title", previous.get("title", "")),
+            "subtitle": plan.get("subtitle", previous.get("subtitle", "")), "sections": sections}, notes
+
+
 def evaluate_patch(previous: dict, reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict,
-                   browser: LayoutChecker | None, truncated: bool, figures: dict[str, dict] | None = None) -> dict:
+                   browser: LayoutChecker | None, truncated: bool, figures: dict[str, dict] | None = None,
+                   allowed: list[int] | None = None) -> dict:
     """A repair reply: apply its changes to `previous`, then build and check the whole page as evaluate()
-    does. The outcome keeps what the model wrote as "raw" and the merged plan as "spec"."""
-    merged, notes = apply_patch(previous, reply or "")
+    does. The outcome keeps what the model wrote as "raw" and the merged plan as "spec". `allowed`
+    lists the sections the repair may change (apply_patch)."""
+    merged, notes = apply_patch(previous, reply or "", allowed)
     if merged is None:
         problems = notes if (reply or "").strip() else ["The model returned nothing for this lesson."]
         if truncated:
@@ -931,6 +998,8 @@ def _kept_text_checks(plan: "LessonPlan", slides: list[SlideIR], html: str, sour
                                  {slide.number: slide.title for slide in slides})
     added: list[dict] = []
     lost: list[dict] = []
+    added_on: set[int] = set()
+    lost_on: set[int] = set()
     words = kept = 0.0
     for slide in slides:
         texts = slide.source_texts(knobs["include_notes"])
@@ -940,6 +1009,10 @@ def _kept_text_checks(plan: "LessonPlan", slides: list[SlideIR], html: str, sour
             added.append({**finding, "detail": f"Slide {slide.number}: {finding['detail']}"})
         for finding in slide_lost["findings"]:
             lost.append({**finding, "detail": f"Slide {slide.number}: {finding['detail']}"})
+        if slide_added["status"] == "fail":
+            added_on.add(slide.number)
+        if any(finding["kind"] != "title" for finding in slide_lost["findings"]):
+            lost_on.add(slide.number)
         weight = sum(len(text.split()) for text in texts)
         words += weight
         kept += weight * slide_lost.get("recall", 1.0)
@@ -951,11 +1024,12 @@ def _kept_text_checks(plan: "LessonPlan", slides: list[SlideIR], html: str, sour
         {"name": "added_text", "label": "No unapproved added text", "status": "fail" if added else "pass",
          "summary": f"{len(added)} piece(s) of text that do not come from their own slide" if added
                     else "All content text comes from its own slide",
-         "findings": added[:25]},
+         "findings": added[:25], "where": {"slides": sorted(added_on)}},
         {"name": "lost_text", "label": "No lost text", "status": "fail" if really_lost else "pass",
          "summary": (f"{len(really_lost)} source block(s) missing from their own slide. " if really_lost else "")
                     + f"About {recall:.0%} of source words kept, slide by slide",
-         "findings": lost[:25], "recall": round(recall, 4), "closeness": whole_page[1]["closeness"]},
+         "findings": lost[:25], "recall": round(recall, 4), "closeness": whole_page[1]["closeness"],
+         "where": {"slides": sorted(lost_on)}},
         whole_page[2],
     ]
 

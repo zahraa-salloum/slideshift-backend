@@ -165,6 +165,7 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
     content: list[str] = []         # source text only, for the closeness score
     ai_blocks = 0
 
+    added_in: set[int] = set()      # every section with added text, past the findings shown
     collector = _collect(html)
     for (text, role), section in zip(collector.segments, collector.sections):
         at = f"Section {section}: " if section else ""
@@ -177,6 +178,8 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
             content.append(text)
         changed = [number for number in dict.fromkeys(numbers(text)) if number not in source.numbers]
         if not role and changed:
+            if section:
+                added_in.add(int(section))
             added.append({"kind": "changed_number",
                           "detail": f'{at}"{text[:160]}" has the number(s) {", ".join(changed[:5])}, '
                                     "which are not on the slides."})
@@ -191,6 +194,8 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
         coverage = source.coverage(text)
         if role == "heading":
             if len(words) > max_heading_words:
+                if section:
+                    added_in.add(int(section))
                 added.append({"kind": "added_text",
                               "detail": f'{at}The heading "{text[:140]}" has {len(words)} words. Headings are '
                                         f"labels, so they must stay under {max_heading_words}."})
@@ -200,6 +205,8 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
             if coverage >= strictness:
                 continue
             if len(words) > MAX_LABEL_WORDS:
+                if section:
+                    added_in.add(int(section))
                 added.append({"kind": "added_text",
                               "detail": f'{at}The card title "{text[:140]}" is not from the slides and has '
                                         f"{len(words)} words. A title the model writes must stay at "
@@ -212,12 +219,15 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
             ai_blocks += 1
             written.append({"kind": "ai", "detail": f'New text, labelled AI added: "{text[:180]}"'})
         else:
+            if section:
+                added_in.add(int(section))
             added.append({"kind": "added_text",
                           "detail": f'{at}"{text[:160]}" is not in the source slides '
                                     f"({coverage:.0%} of its words match) and is not in a place where "
                                     "AI written text is allowed."})
 
     lost: list[dict] = []
+    lost_from: set[int] = set()     # every slide with lost text, past the findings shown
     retitled: list[dict] = []
     total = kept = 0
     per_slide: dict[int, list[int]] = {}           # slide number: [words kept, words]
@@ -239,6 +249,8 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
                                            "the model wrote. Check that nothing important was in it."})
                 continue
             where = f"slide {slide_of[original]}" if original in slide_of else "the slides"
+            if original in slide_of:
+                lost_from.add(slide_of[original])
             lost.append({"kind": "lost_text",
                          "detail": f'"{original[:160]}" from {where} is missing or changed '
                                    f"({present / len(words):.0%} of its words survive)."})
@@ -252,6 +264,8 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
         for number in numbers(original):
             if number not in shown:
                 missing.setdefault(number, f"slide {slide_of[original]}" if original in slide_of else "the slides")
+                if original in slide_of:
+                    lost_from.add(slide_of[original])
     lost += [{"kind": "lost_number", "detail": f"The number {number} from {where} is missing or changed."}
              for number, where in missing.items()]
     score = closeness([text for text in source_texts if text not in titles], content)
@@ -265,6 +279,9 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
             "summary": f"{len(added)} piece(s) of text that are neither from the slides nor allowed AI text"
                        if added else "All content text comes from the slides",
             "findings": added[:25],
+            # Every section the check failed, also past the findings shown, so each section of
+            # the lecture can pass or fail on its own (app pipeline_runner.lesson_trace).
+            "where": {"sections": sorted(added_in)},
         },
         {
             "name": "lost_text", "label": "No lost text",
@@ -275,6 +292,7 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
                        + f". {describe(score)}",
             "findings": (lost + retitled)[:25], "recall": round(recall, 4), "closeness": score,
             "slide_recall": {number: round(k / n, 4) for number, (k, n) in per_slide.items()},
+            "where": {"slides": sorted(lost_from)},
         },
         {
             "name": "ai_text", "label": "AI written text",

@@ -816,7 +816,13 @@ def _plan_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: li
         # With a usable plan the model returns only its changes. Without one there is nothing to patch.
         previous = best["spec"]
         repair_text, shown, repair_images, record = _repair_input(deck, slides, knobs, best, slides_text, images)
-        values = {"findings": _findings_text(best["checks"]), "slides": repair_text, "previous": shown,
+        # Only the failed sections may change: the others passed and stay as they are (row 210).
+        allowed = lesson.repair_scope(previous, best["checks"], [s.number for s in slides]) if previous else None
+        findings = _findings_text(best["checks"])
+        if allowed:
+            findings += "\n\n" + lesson.ONLY_FAILED.format(sections=", ".join(map(str, allowed)))
+            record["repair_sections"] = allowed
+        values = {"findings": findings, "slides": repair_text, "previous": shown,
                   "rules": _lesson_rules(deck, slides, knobs, part, False)}
         try:
             repaired = _ask(provider, run["model"], system,
@@ -828,7 +834,7 @@ def _plan_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: li
             attempts.append(_failed_call(error))
             break
         candidate = (lesson.evaluate_patch(previous, repaired.text, slides, theme, knobs, browser,
-                                           repaired.truncated, figures) if previous else
+                                           repaired.truncated, figures, allowed) if previous else
                      lesson.evaluate(repaired.text, slides, theme, knobs, browser, repaired.truncated, figures))
         attempts.append({**_attempt_record("repair", candidate, repaired), **record})
         if not worse(candidate["checks"], best["checks"]):

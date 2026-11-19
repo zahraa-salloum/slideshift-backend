@@ -312,7 +312,7 @@ KNOBS: list[dict[str, Any]] = [
     },
     {
         "key": "lesson_repair_input", "group": "Lesson page", "label": "What a lesson repair sees",
-        "type": "select", "default": "full",
+        "type": "select", "default": "focused",
         "options": [["full", "All slides and the whole plan"], ["focused", "Only the failing sections and their slides"]],
         "help": "Lesson mode only. What is sent to the model when a lesson fails its checks. Either way the model returns only the sections it changes.",
         "expect": [

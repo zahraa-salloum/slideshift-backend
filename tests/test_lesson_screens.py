@@ -1,7 +1,7 @@
 """How the lecture editor numbers its screens, and which screens and slides a failed page marks."""
 
 from app.services.editor_service import lesson_screens
-from app.services.pipeline_runner import failed_slides, slide_states, unverified_slides
+from app.services.pipeline_runner import lesson_trace, slide_states, unverified_slides
 
 
 def page(*screens: str) -> str:
@@ -33,24 +33,6 @@ def test_an_empty_page_has_no_screens() -> None:
 
 def lost(*details: str) -> dict:
     return {"name": "lost_text", "status": "fail", "findings": [{"detail": d} for d in details]}
-
-
-def test_lost_text_of_one_slide_fails_only_that_slide() -> None:
-    checks = [
-        lost('"Have considered:" from slide 70 is missing or changed (0% of its words survive).'),
-        {"name": "ai_text", "status": "warn", "findings": []},
-    ]
-    assert failed_slides(checks) == {70}
-
-
-def test_a_failure_that_names_no_slide_fails_every_screen() -> None:
-    assert (
-        failed_slides(
-            [lost('"x" from the slides is missing or changed (0% of its words survive).')]
-        )
-        is None
-    )
-    assert failed_slides([{"name": "layout", "status": "fail", "findings": []}]) is None
 
 
 def lecture(status: str, checks: list[dict]) -> dict:
@@ -88,7 +70,13 @@ def test_ai_written_text_puts_its_slide_in_review() -> None:
 
 
 def test_a_lecture_that_failed_for_another_reason_fails_every_slide() -> None:
-    checks = [{"name": "layout", "status": "fail", "findings": []}]
+    checks = [
+        {
+            "name": "colors",
+            "status": "fail",
+            "findings": [{"detail": "#ff0000 is not a theme colour"}],
+        }
+    ]
     assert set(slide_states(lecture("fail", checks)).values()) == {"fail"}
     assert set(slide_states(lecture("error", [])).values()) == {"fail"}
 
@@ -258,3 +246,112 @@ def test_each_screen_of_a_lecture_gets_its_picture(tmp_path, monkeypatch) -> Non
     later = (run / "s0_r1.html").stat().st_mtime_ns + 10**9
     os.utime(run / "s0_r1.html", ns=(later, later))  # an edit rebuilds the page
     assert screen_picture("r1", 2).stat().st_mtime_ns != made
+
+
+def found(name: str, *details: str, **extra: object) -> dict:
+    return {
+        "name": name,
+        "label": name,
+        "status": "fail",
+        "findings": [{"detail": d} for d in details],
+        **extra,
+    }
+
+
+def test_lost_text_of_one_slide_fails_only_that_slide() -> None:
+    trace = lesson_trace(
+        lecture(
+            "fail",
+            [
+                lost('"Have considered:" from slide 2 is missing or changed.'),
+                {"name": "ai_text", "status": "warn", "findings": []},
+            ],
+        )["results"][0]
+    )
+    assert (trace.sections, trace.slides, trace.page) == ({2}, {2}, [])
+
+
+def test_each_section_fails_only_for_what_was_found_in_it() -> None:
+    """Row 209: one added sentence (section 26) or one tall screen (section 35) failed all the 80
+    screens of the CENG415 ch3 lecture. Every finding that names its section or slide now fails
+    only that section and the slides behind it."""
+    checks = [
+        found("added_text", 'Section 1: "It takes the sender 30 ms" is not in the source slides.'),
+        found(
+            "layout",
+            "Screen 4 (section 3) is 754 px tall but a screen shows 720 px.",
+            "Screen 2 was 886 px tall, so its pictures were made at most 235 px tall.",
+        ),
+        found("figures", "Figure s2f1 from slide 2 is not on the page."),
+    ]
+    checks[1]["findings"][1]["kind"] = "note"  # a note fails nothing
+    trace = lesson_trace(lecture("fail", checks)["results"][0])
+    assert trace.page == []
+    assert trace.sections == {1, 2, 3}
+    assert trace.slides == {1, 2, 3}
+    assert [label for label, _ in trace.found[3]] == ["layout"]
+    one = lecture("fail", checks[:1])
+    assert slide_states(one) == {"1": "fail", "2": "pass", "3": "pass"}
+
+
+def test_an_element_in_a_section_and_the_full_lists_of_the_text_checks_are_traced() -> None:
+    # The layout check names the section of an element; the text checks list every section and
+    # slide they failed, past the 25 findings they show.
+    checks = [
+        found(
+            "layout",
+            'On a phone (390 px wide): p "Seq=92" in section 2  overlaps  div.fig in section 2',
+        ),
+        found("lost_text", '"x" from slide 1 is missing or changed.', where={"slides": [1, 3]}),
+    ]
+    trace = lesson_trace(lecture("fail", checks)["results"][0])
+    assert trace.sections == {1, 2, 3}
+    assert trace.page == []
+    assert trace.found[3] == [("lost_text", "")]  # the check's summary says why
+
+
+def test_a_replaced_slide_title_fails_nothing_on_its_own() -> None:
+    checks = [found("lost_text", '"x" from slide 2 is missing or changed.')]
+    checks[0]["findings"].append({"kind": "title", "detail": 'The slide title "One" was replaced.'})
+    assert lesson_trace(lecture("fail", checks)["results"][0]).page == []
+
+
+def test_a_page_check_shows_failed_only_on_its_screens() -> None:
+    from types import SimpleNamespace
+
+    from app.schemas.editor import CheckOut
+    from app.services.editor_service import _traced_page_checks
+
+    checks = [
+        found("added_text", 'Section 2: "x" is not in the source slides.'),
+        found("colors", "#ff0000 is not a theme colour"),
+    ]
+    trace = lesson_trace(lecture("fail", checks)["results"][0])
+    page = [
+        CheckOut(name="added_text", label="added_text", status="fail", summary="1 piece"),
+        CheckOut(name="colors", label="colors", status="fail", summary="1 colour"),
+    ]
+    items = [SimpleNamespace(number=n) for n in (2, 3, 4)]
+    out = _traced_page_checks(page, trace, items)  # type: ignore[arg-type]
+    assert out[0].status == "warn"
+    assert out[0].summary.startswith("Failed only on screen 3,")
+    assert out[1].status == "fail"  # failed page wide: every screen shows it
+
+
+def test_the_text_checks_list_every_section_and_slide_they_failed() -> None:
+    """Row 209: the text checks show 25 findings. A lecture with more had sections that failed
+    with nothing saying so, so the checks also list every section and slide they failed."""
+    from pipeline.checks.lesson_text import check_lesson_text
+
+    html = "".join(
+        f'<section class="sec" data-section="{n}"><p>made up sentence number {n} here</p></section>'
+        for n in range(1, 31)
+    )
+    sources = [f"slide text {n} about packets and windows" for n in range(1, 31)]
+    added, lost_check, _ = check_lesson_text(
+        html, sources, 0.8, [], 10, None, {text: n for n, text in enumerate(sources, start=1)}
+    )
+    assert len(added["findings"]) == 25
+    assert added["where"]["sections"] == list(range(1, 31))
+    assert len(lost_check["findings"]) == 25
+    assert lost_check["where"]["slides"] == list(range(1, 31))

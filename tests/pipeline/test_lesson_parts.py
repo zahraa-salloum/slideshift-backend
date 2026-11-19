@@ -228,7 +228,8 @@ def test_a_focused_repair_sends_only_the_failing_section_and_its_slide(tmp_path,
 def test_a_full_repair_still_sends_every_slide(tmp_path, monkeypatch):
     first = plan(section(1), INVENTED, section(3), section(4))
     fix = json.dumps({"replace": {"2": section(2)}})
-    result, sent = run_lesson(tmp_path, monkeypatch, [first, fix], repair_loops=1)
+    result, sent = run_lesson(tmp_path, monkeypatch, [first, fix], repair_loops=1,
+                              lesson_repair_input="full")
     assert all(f"Body text of slide number {n} here" in sent[1] for n in range(1, 5))
     assert result["attempts"][1]["repair_input"] == "full" and result["attempts"][1]["hidden_sections"] == []
 
@@ -251,7 +252,8 @@ def test_a_full_repair_records_a_failing_section_past_the_cut(tmp_path, monkeypa
     assert lesson.shown_sections(json.loads(plan(*sections))) < 7
     fix = json.dumps({"replace": {"7": section(2)}})
     slides = SLIDES[:2]
-    result, sent = run_lesson(tmp_path, monkeypatch, [plan(*sections), fix], slides=slides, repair_loops=1)
+    result, sent = run_lesson(tmp_path, monkeypatch, [plan(*sections), fix], slides=slides, repair_loops=1,
+                              lesson_repair_input="full")
     assert "are not shown" in sent[1]
     assert result["attempts"][1]["hidden_sections"] == [7]
     run = {"results": [result], "status": "done", "model": "test"}
@@ -383,3 +385,43 @@ def test_the_quizzes_of_the_parts_become_one_quiz_at_the_end():
 def test_a_lesson_with_no_quiz_gets_none_when_joined():
     joined = lesson.join_plans([{"title": "One", "sections": [section(1)]}, {"title": "Two", "sections": [section(2)]}])
     assert [s["component"] for s in joined["sections"]] == ["text", "text"]
+
+
+# ------------------------------------------- a repair changes only what failed (row 210)
+def test_a_repair_changes_only_the_failed_sections(tmp_path, monkeypatch):
+    """Row 210: the repair was asked to fix only the failed sections, but nothing held it to that, so
+    it could rewrite or remove sections that had passed. Now only failed sections may change."""
+    first = plan(section(1), INVENTED, section(3), section(4))
+    rewrite = section(3, "Body text of slide number 3 here, said again by the model.")
+    fix = json.dumps({"replace": {"2": section(2), "3": rewrite}, "remove": [4]})
+    result, sent = run_lesson(tmp_path, monkeypatch, [first, fix], repair_loops=1)
+    assert "Only these sections failed: 2." in sent[1]
+    sections = result["spec"]["sections"]
+    assert [s["text"] for s in sections] == [section(n)["text"] for n in (1, 2, 3, 4)]
+    repair = result["attempts"][1]
+    assert repair["repair_sections"] == [2] and repair["repair_input"] == "focused"
+    notes = [f["detail"] for f in result["checks"][0]["findings"]]
+    assert any("Sections 3, 4 passed their checks" in note for note in notes)
+
+
+def test_a_new_section_may_go_anywhere_and_a_page_wide_failure_opens_every_section():
+    spec = json.loads(plan(section(1), section(2), section(3)))
+    merged, _ = lesson.apply_patch(spec, json.dumps({"insert_after": {"3": [section(4)]}}), [1])
+    assert len(merged["sections"]) == 4
+    colors = [{"name": "colors", "status": "fail", "findings": [{"detail": "#FF0000 is not in the theme."}]}]
+    assert lesson.repair_scope(spec, colors, [1, 2, 3]) is None
+    traced = [{"name": "layout", "status": "fail", "findings": [
+        {"kind": "tall_screen", "detail": "Screen 3 (section 2) is 754 px tall."},
+        {"kind": "note", "detail": "Screen 2 was 886 px tall, so its pictures were made smaller."}]},
+        {"name": "figures", "status": "fail", "findings": [{"detail": "s3f1: original picture used."}]}]
+    assert lesson.repair_scope(spec, traced, [1, 2, 3]) == [2, 3]
+
+
+def test_a_whole_plan_from_a_repair_keeps_the_sections_that_passed():
+    spec = json.loads(plan(section(1), INVENTED, section(3)))
+    whole = plan(section(1, "Body text of slide number 1 here, reworded."), section(2), section(3))
+    merged, notes = lesson.apply_patch(spec, whole, [2])
+    assert [s["text"] for s in merged["sections"]] == [section(n)["text"] for n in (1, 2, 3)]
+    assert any("Section 1 passed its checks" in note for note in notes)
+    shorter = plan(section(1), section(2))
+    assert lesson.apply_patch(spec, shorter, [2])[0] is None

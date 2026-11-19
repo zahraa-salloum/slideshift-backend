@@ -5,10 +5,14 @@ change in the lab's run format touches one file.
 """
 
 import re
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-_FROM_SLIDE = re.compile(r"\bfrom slide (\d+)\b")
 _FIGURE_SLIDE = re.compile(r"^s(\d+)f\d+\b")
+# Where a finding of a lecture page is: a section of the plan, or a slide of the deck.
+_IN_SECTION = re.compile(r"^Section (\d+):|\bin section (\d+)\b")
+_SECTION_LIST = re.compile(r"\(sections? ([\d, ]+)\)")
+_ON_SLIDE = re.compile(r"\bfrom slide (\d+)\b|^Slide (\d+)\b|^(?:Figure )?s(\d+)[fa]\d+\b")
 
 
 class PipelineRunner(Protocol):
@@ -59,24 +63,71 @@ def result_state(result: dict[str, Any]) -> str:
     return "pass"
 
 
-def failed_slides(checks: list[dict[str, Any]]) -> set[int] | None:
-    """The slides whose text went missing, when that is the only reason a lecture page failed.
+@dataclass
+class LessonTrace:
+    """Where the failures of a lecture page are. A lecture is checked as one page, but almost
+    every finding names its section ("Section 26: ...", "Screen 36 (section 35)", "... in section
+    12") or its slide ("from slide 10", "Slide 8 has ..."), so each section passes or fails on its
+    own. Before, only lost text was traced, and one added sentence failed all 80 screens (row 209).
+    `page` holds the checks that failed with a finding that names no place (colours, a reply
+    that could not be read): those still fail the whole lecture."""
 
-    None when a failed check can not be traced to a slide (colours, layout, an error): then the
-    whole lecture counts as failed."""
-    slides: set[int] = set()
-    for check in checks:
+    sections: set[int] = field(default_factory=set)  # positions in the plan, from 1
+    slides: set[int] = field(default_factory=set)
+    page: list[str] = field(default_factory=list)  # labels of the checks failed page wide
+    # section position: [(check label, finding)], shown on that section in the editor
+    found: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
+
+
+def lesson_trace(result: dict[str, Any]) -> LessonTrace:
+    trace = LessonTrace()
+    sections = (result.get("spec") or {}).get("sections") or []
+    slides_of = {
+        position: {int(n) for n in section.get("source_slides") or []}
+        for position, section in enumerate(sections, start=1)
+    }
+    if result.get("status") == "error":
+        trace.page.append("Error")
+        return trace
+    for check in result.get("checks") or []:
         if check.get("status") != "fail":
             continue
-        found = {
-            int(n)
-            for finding in check.get("findings") or []
-            for n in _FROM_SLIDE.findall(str(finding.get("detail", "")))
-        }
-        if check.get("name") != "lost_text" or not found:
-            return None
-        slides |= found
-    return slides
+        label = str(check.get("label") or check.get("name") or "")
+        # The text checks list every section and slide they failed, past the findings they show.
+        where = check.get("where") or {}
+        placed = {int(n) for n in where.get("sections") or []}
+        on = {int(n) for n in where.get("slides") or []}
+        # A note, or a slide title the model replaced with its own heading, fails nothing itself.
+        findings = [
+            f for f in check.get("findings") or [] if f.get("kind") not in ("note", "title")
+        ]
+        unplaced = not findings and not placed and not on
+        for finding in findings:
+            detail = str(finding.get("detail", ""))
+            here = {int(a or b) for a, b in _IN_SECTION.findall(detail)}
+            for listed in _SECTION_LIST.findall(detail):
+                here |= {int(n) for n in re.findall(r"\d+", listed)}
+            slides = {int(next(g for g in groups if g)) for groups in _ON_SLIDE.findall(detail)}
+            if not here and not slides:
+                unplaced = True
+                continue
+            placed |= here
+            on |= slides
+            for position in here | {p for p, own in slides_of.items() if own & slides}:
+                trace.found.setdefault(position, []).append((label, detail))
+        # A section the check failed past the findings it shows still says which check failed.
+        for position in placed | {p for p, own in slides_of.items() if own & on}:
+            if not any(found == label for found, _ in trace.found.get(position, [])):
+                trace.found.setdefault(position, []).append((label, str(check.get("summary", ""))))
+        if unplaced:
+            trace.page.append(label)
+        trace.sections |= placed
+        trace.slides |= on
+    # A failed slide fails the sections made from it, and a failed section the slides behind it.
+    trace.sections |= {p for p, own in slides_of.items() if own & trace.slides}
+    for position in trace.sections:
+        trace.slides |= slides_of.get(position, set())
+    return trace
 
 
 def unverified_slides(checks: list[dict[str, Any]]) -> set[int]:
@@ -96,16 +147,16 @@ def lesson_slide_state(result: dict[str, Any], number: int, ai_text_slides: set[
 
     The lecture is checked as one page, so a failed page once marked every slide failed while
     the editor showed most screens passed (run 63fe375f6d40: words of slides 27 and 33 changed).
-    A failure traced to slides fails only those. A slide needs review when words of it went
-    missing, a screen made from it holds AI written text, or it has a rebuilt diagram that
-    could not be checked. A failure that names no slide, or
-    an error, still fails every slide."""
+    A failure traced to a section or a slide fails only the slides behind it (lesson_trace). A
+    slide needs review when words of it went missing, a screen made from it holds AI written
+    text, or it has a rebuilt diagram that could not be checked. A failure that names no
+    place, or an error, still fails every slide."""
     checks = result.get("checks") or []
     if result.get("status") == "error":
         return "fail"
     if result.get("status") == "fail":
-        failed = failed_slides(checks)
-        if failed is None or number in failed:
+        trace = lesson_trace(result)
+        if trace.page or number in trace.slides:
             return "fail"
     lost = next((c for c in checks if c.get("name") == "lost_text"), {})
     if (lost.get("slide_recall") or {}).get(str(number), 1.0) < 0.999 or number in ai_text_slides:
