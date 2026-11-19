@@ -114,6 +114,8 @@ class CourseDefaults(ApiModel):
     # Not used any more: a lecture is always slides. Kept so saved courses still read.
     lesson_page_style: PageStyle = "slides"
     keep_slide_structure: bool = False
+    # Not used any more: the course setting "Let the AI add quiz questions" was removed, and a quiz
+    # is the Quiz layout ticked in the wizard. Kept so saved courses still read.
     include_quiz: bool = False
     figure_mode: FigureMode = "keep"
     # Figures of an interactive lecture. None (courses saved before it existed) means figure_mode.

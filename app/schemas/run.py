@@ -8,7 +8,8 @@ from pydantic import field_serializer
 from app.models.enums import RunStatus
 from app.schemas.common import OutModel
 
-SlideState = Literal["waiting", "working", "pass", "review", "fail"]
+# planned: a slide of a lecture part already planned, checked when the parts are joined.
+SlideState = Literal["waiting", "working", "planned", "pass", "review", "fail"]
 
 
 class RunSlide(OutModel):
@@ -35,6 +36,9 @@ class LessonProgress(OutModel):
     done: int
     part: int
     stage: Literal["plan", "repair", "join", "done"]
+    # The slides of the part in hand (0 before the first part).
+    first: int = 0
+    last: int = 0
 
 
 class RunOut(OutModel):

@@ -218,8 +218,6 @@ class WizardService:
                     "slides_change_level": data.slides_ai.change_level,
                     "lesson_page_style": data.lesson_ai.page_style,
                     "keep_slide_structure": data.lesson_ai.structure == "keep",
-                    "include_quiz": "quiz" in data.lesson_ai.components
-                    or "quiz" in data.slides_ai.layouts,
                     **(
                         {
                             "figure_mode": data.slides_ai.figure_mode,

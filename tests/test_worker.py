@@ -277,4 +277,23 @@ def test_a_lecture_passes_its_parts_to_the_processing_page(fast: Settings) -> No
         "done": 2,
         "part": 3,
         "stage": "repair",
+        "first": 0,
+        "last": 0,
     }
+
+
+def test_the_grid_of_a_lecture_follows_its_parts() -> None:
+    """Row 214: a lecture's grid showed slides 1 to 5 in progress the whole time, whatever part it
+    was on. Slides of finished parts are planned, the part in hand in progress, the rest wait."""
+    from app.services.run_service import slide_states as grid
+
+    lesson = {"parts": 3, "done": 1, "part": 2, "stage": "repair", "first": 3, "last": 4}
+    run = Run(
+        status=RunStatus.RUNNING,
+        request={"slides": [1, 2, 3, 4, 5, 6], "knobs": {"output_mode": "lesson"}},
+        progress={"slides": {}, "lesson": lesson},
+    )
+    states = [slide.state for slide in grid(run)]
+    assert states == ["planned", "planned", "working", "working", "waiting", "waiting"]
+    run.progress = {"slides": {}, "lesson": {**lesson, "stage": "join"}}
+    assert {slide.state for slide in grid(run)} == {"planned"}

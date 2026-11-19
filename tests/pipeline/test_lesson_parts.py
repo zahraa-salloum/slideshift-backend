@@ -444,6 +444,6 @@ def test_a_lecture_reports_its_parts_and_joins_the_right_count(tmp_path, monkeyp
     monkeypatch.setattr(pipeline, "call_llm", fake_call)
     pipeline._process_lesson(run, DECK, {}, THEME, SLIDES, 1, None, {})
     assert [(s["part"], s["done"], s["parts"], s["stage"]) for s in seen] == [(1, 0, 2, "plan"), (2, 1, 2, "plan")]
-    assert run["progress"]["lesson"] == {"parts": 2, "done": 2, "part": 2, "stage": "done"}
+    assert run["progress"]["lesson"] == {"parts": 2, "done": 2, "part": 2, "stage": "done", "first": 3, "last": 4}
     join = run["results"][0]["attempts"][-1]
     assert join["note"].startswith("2 parts joined")

@@ -530,7 +530,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   layout: str = "scroll", keep_slides: list[int] | None = None,
                   figures: dict[str, dict] | None = None, slide_titles: dict[int, str] | None = None,
                   fit: dict[int, float] | None = None, alone: set[int] | None = None,
-                  figure_caps: dict[int, int] | None = None,
+                  figure_caps: dict[int, int] | None = None, apart: set[int] | None = None,
                   title_screen: bool = True, template: str = "classic",
                   template_css: str | None = None, logo: str = "") -> str:
     """Build the page. `covers(text)` says whether a text comes from the slides.
@@ -605,6 +605,13 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
             parts = split_quiz(section) if section.component == "quiz" else split_table(section)
             if layout != "slides":
                 parts = [section]
+            elif apart and index in apart and section.figures and section.component != "figure":
+                # Its screen was too tall even with the pictures shrunk and the text zoomed: the
+                # figures go to the next screen, under the same heading and number (row 216).
+                parts = [section.model_copy(update={"figures": []}),
+                         section.model_copy(update={"component": "figure", "items": [], "groups": [],
+                                                    "headers": [], "rows": [], "questions": [], "text": "",
+                                                    "note": "", "attribution": ""})]
             quiz = (len(screens), len(section.questions)) if len(parts) > 1 and section.component == "quiz" else None
             attributes, body = screens[-1]
             first = (_section_html(parts[0], count, covers, allow_ai, figures, quiz=quiz) if carried

@@ -46,6 +46,18 @@ def slide_states(run: Run, known: dict[str, str] | None = None) -> list[RunSlide
     per_call = int(run.request.get("knobs", {}).get("slides_per_call", 5))
     working = 0
     out: list[RunSlide] = []
+    lesson = (run.progress or {}).get("lesson") or {}
+    if run.status is RunStatus.RUNNING and lesson.get("first") and not known:
+        # A lecture is planned part by part and checked as one page at the end. The grid once
+        # showed slides 1 to 5 in progress the whole time (row 214): now the slides of finished
+        # parts are planned, the part in hand is in progress, and the rest wait.
+        joining = lesson.get("stage") in ("join", "done")
+        first, last = int(lesson["first"]), int(lesson["last"])
+        for number in numbers:
+            planned = joining or number < first
+            state = "planned" if planned else "working" if number <= last else "waiting"
+            out.append(RunSlide(number=number, state=state))
+        return out
     for number in numbers:
         state: Any = known.get(str(number))
         if state is None:

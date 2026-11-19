@@ -188,6 +188,8 @@ class Worker:
                 "done": int(lesson.get("done", 0)),
                 "part": int(lesson.get("part", 1)),
                 "stage": str(lesson.get("stage", "plan")),
+                "first": int(lesson.get("first", 0)),
+                "last": int(lesson.get("last", 0)),
             }
         creative = state.get("creative")
         if creative:

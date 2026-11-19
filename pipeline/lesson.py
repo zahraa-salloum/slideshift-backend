@@ -475,6 +475,31 @@ def _name_components(data: object) -> list[str]:
     return [f"{replies.COMPONENT_NAMED} in section(s) {', '.join(named)}."] if named else []
 
 
+def _untitled_cards(data: object, allowed: list[str]) -> list[str]:
+    """Code fixes one common mistake: a "cards" section with a card that has no title. The whole plan
+    of a 20 slide part was refused for one such card (CENG415 ch3 part 4, run 209f3d6c01c5, row 215).
+    The section becomes key points, which need no titles; a card's title leads its point, so every
+    word stays on the page."""
+    sections = data.get("sections") if isinstance(data, dict) else None
+    if "key_points" not in allowed:
+        return []
+    changed = []
+    for position, section in enumerate(sections if isinstance(sections, list) else [], start=1):
+        items = section.get("items") if isinstance(section, dict) else None
+        if section.get("component") != "cards" or not isinstance(items, list) or not items:
+            continue
+        if all(isinstance(item, dict) and str(item.get("title") or "").strip() for item in items):
+            continue
+        section["component"] = "key_points"
+        for item in items:
+            if isinstance(item, dict) and str(item.get("title") or "").strip():
+                title, text = str(item["title"]).strip(), str(item.get("text") or "").strip()
+                item["text"] = f"{title}: {text}" if text else title
+                item["title"] = ""
+        changed.append(str(position))
+    return [f"{replies.CARDS_TO_POINTS} in section(s) {', '.join(changed)}."] if changed else []
+
+
 def parse_plan(reply: str, allowed: list[str]) -> tuple[LessonPlan | None, list[str]]:
     """The lesson plan in a reply. With a plan, the list holds warnings, without one, the problems."""
     text = (reply or "").strip()
@@ -490,6 +515,7 @@ def parse_plan(reply: str, allowed: list[str]) -> tuple[LessonPlan | None, list[
         return None, ["The reply does not contain a JSON object."]
     notes = saved + _name_components(data)
     notes += _move_points(data)
+    notes += _untitled_cards(data, allowed)
     try:
         plan = LessonPlan.model_validate(data)
     except ValidationError as error:
@@ -907,6 +933,24 @@ def _figure_caps(sizes: list | None, min_font_px: int) -> dict[int, int]:
     return caps
 
 
+def _figures_apart(plan: "LessonPlan", sizes: list | None, min_font_px: int) -> set[int]:
+    """The sections (index in the plan) whose figures go to a screen of their own: on a screen that
+    is too tall, that neither the zoom nor shrinking its pictures can fit, and that holds them with
+    other content. A figure section already has its own screen."""
+    zoomed = _fit_screens(sizes, min_font_px)
+    capped = _figure_caps(sizes, min_font_px)
+    apart = set()
+    for index, size in enumerate(sizes or []):
+        if size[0] <= size[1] + 4 or index in zoomed or index in capped:
+            continue
+        for number in (size[5] if len(size) > 5 else []):
+            if 1 <= number <= len(plan.sections):
+                section = plan.sections[number - 1]
+                if section.figures and section.component != "figure":
+                    apart.add(number - 1)
+    return apart
+
+
 def _tall_screens(sizes: list | None) -> list[str]:
     """Screens of a slides page whose content is taller than the screen, measured on a desktop."""
     tall = []
@@ -1228,11 +1272,13 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
     # figure gets its own screen.
     alone: set[int] | None = set() if as_slides and not keep and browser is not None and browser.available else None
 
+    apart: set[int] = set()        # sections whose figures go to a screen of their own (row 216)
+
     def build(fit: dict[int, float] | None = None, caps: dict[int, int] | None = None) -> str:
         return render_lesson(plan, theme, source.covers, knobs["ai_explanations"], layout=knobs["lesson_layout"],
                              keep_slides=[slide.number for slide in slides] if keep else None, figures=figures,
                              slide_titles={slide.number: slide.title for slide in slides}, fit=fit, alone=alone,
-                             figure_caps=caps,
+                             figure_caps=caps, apart=apart,
                              template=knobs.get("lesson_template", "classic"),
                              template_css=knobs.get("lesson_template_css") or None, logo=knobs.get("logo", ""))
 
@@ -1276,6 +1322,15 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
         per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
     fitted: list[str] = []
     auto = as_slides and not keep and knobs["auto_fit"]
+    if auto:
+        # A screen with figures that neither shrinking its pictures nor the zoom can fit: its figures
+        # go to the next screen. Rebuilt diagrams and tall pictures under a list stayed too tall
+        # (CENG415 ch3, run 209f3d6c01c5: 7 tall screens, 6 of them with a figure).
+        apart |= _figures_apart(plan, screen_sizes, knobs["min_font_px"])
+        if apart:
+            html = build()
+            outcome["html"] = html
+            per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
     # Only where the zoom alone can not fit the screen: a screen a little too tall is zoomed, as before.
     zoomed = _fit_screens(screen_sizes, knobs["min_font_px"]) if auto else {}
     caps = {index: cap for index, cap in _figure_caps(screen_sizes, knobs["min_font_px"]).items() if index not in zoomed} if auto else {}

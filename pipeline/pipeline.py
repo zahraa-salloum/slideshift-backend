@@ -871,7 +871,8 @@ def _cut_off(best: dict | None, attempts: list[dict]) -> bool:
 
 
 def _lesson_progress(run: dict, **values: object) -> None:
-    """Where a lecture run is, for the processing page: {"parts", "done", "part", "stage"}. A lecture
+    """Where a lecture run is, for the processing page: {"parts", "done", "part", "stage", and "first"
+    and "last", the slides of the part in hand}. A lecture
     is one result, so the run's own done/total stayed at 0 of 1 while its parts were planned one by
     one, and the page showed 0% until the end (row 211). Call it holding _LOCK."""
     run["progress"].setdefault("lesson", {"parts": 1, "done": 0, "part": 1, "stage": "plan"}).update(values)
@@ -885,7 +886,8 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
     knobs = run["knobs"]
     parts = lesson.split_parts(slides, knobs["lesson_part_size"], knobs["lesson_part_split"])
     with _LOCK:
-        _lesson_progress(run, parts=len(parts), done=0, part=1, stage="plan")
+        _lesson_progress(run, parts=len(parts), done=0, part=1, stage="plan",
+                         first=parts[0][0].number, last=parts[0][-1].number)
     if len(parts) == 1:
         best, attempts, error = _plan_lesson(run, deck, provider, theme, slides, repeat, browser, figures)
         with _LOCK:
@@ -902,7 +904,8 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
         part_slides = parts.pop(0)
         number += 1
         with _LOCK:
-            _lesson_progress(run, parts=number + len(parts), done=number - 1, part=number)
+            _lesson_progress(run, parts=number + len(parts), done=number - 1, part=number,
+                             first=part_slides[0].number, last=part_slides[-1].number)
         best, part_attempts, error = _plan_lesson(run, deck, provider, theme, part_slides, repeat, browser,
                                                   figures, (number, number + len(parts)))
         if error:

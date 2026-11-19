@@ -5,7 +5,7 @@ format check. A browser problem is tagged on the layout check. summarise() count
 """
 from __future__ import annotations
 
-from .replies import (BAD_PATCH, COLUMN_RESTORED, COMPONENT_NAMED, EXTRA_TEXT, FIGURE_DROPPED, FIGURE_PLACED,
+from .replies import (BAD_PATCH, CARDS_TO_POINTS, COLUMN_RESTORED, COMPONENT_NAMED, EXTRA_TEXT, FIGURE_DROPPED, FIGURE_PLACED,
                       FULL_PLAN, ITEM_DROPPED, LEAD_DROPPED, MISSING_FIELDS, NO_MARKER, POINTS_MOVED,
                       WRONG_MARKER)
 
@@ -27,6 +27,7 @@ LABELS = {
     "item_dropped": "Broken item of a list left out by code, the rest of the reply used",
     "points_moved": "Points written as text, turned into a list by code",
     "component_named": "Section had no component name, filled in by code",
+    "cards_to_points": "Cards with no title, shown as key points by code",
     "figure_dropped": "Figure id not on the slides, left out by code",
     "figure_placed": "Figure left out of the plan, placed with its slide by code",
     "lead_dropped": "Lead in line not on the slides, left out by code",
@@ -58,6 +59,7 @@ _REPLY_STARTS = (
     (ITEM_DROPPED, "item_dropped"),
     (POINTS_MOVED, "points_moved"),
     (COMPONENT_NAMED, "component_named"),
+    (CARDS_TO_POINTS, "cards_to_points"),
     (FIGURE_DROPPED, "figure_dropped"),
     (FIGURE_PLACED, "figure_placed"),
     (LEAD_DROPPED, "lead_dropped"),

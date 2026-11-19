@@ -482,6 +482,7 @@ def test_the_picture_of_a_screen_too_tall_for_the_zoom_shrinks_first(browser, mo
         reply, slides, figures = points_with_figure(count)
         with monkeypatch.context() as old:
             old.setattr(lesson, "_figure_caps", lambda sizes, min_font: {})
+            old.setattr(lesson, "_figures_apart", lambda plan, sizes, min_font: set())
             if layout_of(lesson_outcome(reply, slides, figures, browser))["status"] == "pass":
                 continue                                    # fits with the zoom alone: not the case here
         outcome = lesson_outcome(reply, slides, figures, browser)
@@ -497,3 +498,26 @@ def test_a_screen_far_too_tall_keeps_its_picture_and_fails():
     assert lesson._figure_caps([(1203, 720, 16, 80, [], [48], [403])], 14) == {}
     assert lesson._figure_caps([(937, 720, 18, 80, [], [33], [403])], 14)[0] >= lesson.MIN_FIGURE_PX
     assert lesson._figure_caps([(700, 720, 16, 80, [], [1], [403])], 14) == {}           # fits already
+
+
+def test_a_figure_that_can_not_fit_with_its_points_gets_the_next_screen(browser, monkeypatch):
+    """Row 216: in CENG415 ch3 (run 209f3d6c01c5) 6 of 7 tall screens held a figure under points that
+    neither shrinking the picture nor the zoom could fit. The figure now goes to the next screen,
+    under the same heading and section number."""
+    def layout_of(outcome: dict) -> dict:
+        return next(check for check in outcome["checks"] if check["name"] == "layout")
+
+    for count in range(3, 16):
+        reply, slides, figures = points_with_figure(count)
+        with monkeypatch.context() as old:
+            old.setattr(lesson, "_figures_apart", lambda plan, sizes, min_font: set())
+            if layout_of(lesson_outcome(reply, slides, figures, browser))["status"] == "pass":
+                continue                                    # shrinking alone was enough here
+        outcome = lesson_outcome(reply, slides, figures, browser)
+        assert layout_of(outcome)["status"] == "pass", (count, layout_of(outcome)["findings"])
+        screens = screens_of(outcome["html"])
+        text, picture = screens[-2], screens[-1]
+        assert 'data-component="key_points"' in text and "<figure" not in text
+        assert 'data-component="figure"' in picture and 'data-section="1"' in picture
+        return
+    raise AssertionError("no screen was too tall for shrinking and the zoom")
