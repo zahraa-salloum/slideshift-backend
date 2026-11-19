@@ -9,7 +9,8 @@ lint(css, kind)   the rules that can be read from the CSS text (docs: slideshift
 check(css, kind)  lint, then the full example in that template (every slide layout, or a lecture with
                   every component) in three palettes, one of them dark, at 1280 by 720 for slides and
                   390, 768 and 1280 wide for a lecture. Each page goes through the same layout and
-                  colour checks as a real run, and every word of the example must still be visible.
+                  colour checks as a real run, every word of the example must still be visible, and
+                  readable on the colour it sits on.
 
 A template that passes looks like nothing the rules forbid, in any course's colours.
 """
@@ -90,6 +91,63 @@ def lint(css: str, kind: str) -> list[str]:
 
 
 _VISIBLE_JS = "() => document.body.innerText"
+MIN_CONTRAST = 3.0
+# Every element holding words, against the colour it really sits on (its own and its parents'
+# backgrounds, see-through ones blended): white words on a light box are "visible" to innerText,
+# so a generated hero on --primary-soft that kept the hero's --background text passed (row 235).
+# Words over a gradient or a picture are skipped: one colour cannot say how they read.
+_CONTRAST_JS = r"""(minimum) => {
+  const parse = (c) => {
+    let m = c.match(/^rgba?\(([^)]+)\)/);
+    if (m) { const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+             return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+    m = c.match(/^color\(srgb ([^)]+)\)/);
+    if (m) { const p = m[1].split(/[\s\/]+/).filter(Boolean).map(Number);
+             return [p[0] * 255, p[1] * 255, p[2] * 255, p.length > 3 ? p[3] : 1]; }
+    return null;
+  };
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+                       return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+  // What is painted under the middle of the element: itself, then whatever is behind it, which
+  // is not always a parent (the course line on a title slide sits over the cover).
+  const backOf = (el) => {
+    el.scrollIntoView({block: 'center', inline: 'center'});
+    const r = el.getBoundingClientRect();
+    const x = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1);
+    const y = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
+    const stack = document.elementsFromPoint(x, y);
+    const start = stack.indexOf(el);
+    const layers = [];
+    for (const e of start < 0 ? [el, ...stack] : stack.slice(start)) {
+      const s = getComputedStyle(e);
+      if (s.backgroundImage !== 'none') return null;
+      const c = parse(s.backgroundColor);
+      if (c && c[3] > 0) { layers.push(c); if (c[3] >= 1) break; }
+    }
+    let back = [255, 255, 255, 1];
+    for (let i = layers.length - 1; i >= 0; i--) back = over(layers[i], back);
+    return back;
+  };
+  const found = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const words = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').trim();
+    if (!words || !el.getClientRects().length) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === 'hidden') continue;
+    const back = backOf(el), front = parse(s.color);
+    if (!back || !front) continue;
+    const [a, b] = [lum(over(front, back)), lum(back)].sort((x, y) => y - x);
+    const ratio = (a + 0.05) / (b + 0.05);
+    if (ratio < minimum) found.push(`"${words.slice(0, 40)}" (contrast ${ratio.toFixed(1)})`);
+  }
+  return found;
+}"""
+
+
+def _hard_to_read(browser, where: str) -> list[str]:
+    low = browser._page.evaluate(_CONTRAST_JS, MIN_CONTRAST)
+    return [f"{where}: words are hard to read on their background: {low[0]}"] if low else []
 
 
 def _missing_words(base: str, shown: str) -> list[str]:
@@ -127,6 +185,7 @@ def check(css: str, kind: str) -> dict:
                     if data is None:
                         continue
                     problems += _page_problems(data, after["html"], theme, where)
+                    problems += _hard_to_read(browser, where)
                     browser.measure(before["html"], MIN_FONT_PX)
                     base_text = browser._page.evaluate(_VISIBLE_JS)
                     browser.measure(after["html"], MIN_FONT_PX)
@@ -144,6 +203,7 @@ def check(css: str, kind: str) -> dict:
                     if data is None:
                         continue
                     problems += _page_problems(data, html, theme, where)
+                    problems += _hard_to_read(browser, where)
                     shown = browser._page.evaluate(_VISIBLE_JS)
                     browser.measure(base, MIN_FONT_PX, width=width, free_height=True, mark="checking")
                     lost = _missing_words(browser._page.evaluate(_VISIBLE_JS), shown)

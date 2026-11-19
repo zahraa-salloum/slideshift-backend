@@ -45,6 +45,10 @@ Lesson templates also have `var(--surface)` (main 4%), `var(--primary-line)` (ma
   The lecturer's course colours replace the variables, so the template must look good with ANY palette,
   including a dark one (light text on a dark background). Text sits on `--background` or `--primary-soft`
   with `--text`, or on `--primary` with `--background`.
+- **Change a background, change its text colour too.** The lecture's hero and the slide cover are built as
+  `--primary` with `--background` text. Give `.hero` or `.cover` a light background (`--primary-soft`,
+  `--background`, `--surface`) and you must also set `color:var(--text)` on it and on its `h1`, `p` and
+  course line, or the title turns white on white.
 
 ## Hard rules (a template that breaks one is refused)
 
@@ -155,5 +159,5 @@ the bottom). Buttons keep their words (Previous, Next).
 
 The full example (every slide layout, or all 13 components) is rendered in three palettes, one of them dark,
 at 1280 x 720 for slides and at 390, 768 and 1280 wide for lessons. It must have: no off palette colour,
-no overflow past the slide, no overlapping text, no clipped boxes, no text under 14 px, and every word of the
-example still on the page.
+no overflow past the slide, no overlapping text, no clipped boxes, no text under 14 px, every word of the
+example still on the page, and every word readable on the colour behind it (a contrast of at least 3).

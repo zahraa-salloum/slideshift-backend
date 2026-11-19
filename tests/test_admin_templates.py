@@ -3,6 +3,7 @@
 from typing import Any
 
 import httpx
+import pytest
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -308,3 +309,23 @@ async def test_a_template_card_shows_the_palette_saved_with_it(
     assert renamed.json()["colors"] is None  # not sent: unchanged
     listed = (await client.get("/templates?kind=slides", headers=auth)).json()
     assert next(t for t in listed if t["id"] == "ribbon")["colors"] is None
+
+
+def test_white_words_on_a_light_hero_fail_the_check_and_the_rules_say_so() -> None:
+    """Row 235: a generated lesson hero on --primary-soft kept the hero's --background text, so the
+    title was white on white, and the check passed it because the words were still in the page."""
+    from pipeline import template_ai, template_check
+    from pipeline.checks import LayoutChecker
+
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+    assert template_check.check("", "lesson")["passed"]
+    assert template_check.check("", "slides")["passed"]  # the course line over the cover reads fine
+    bad = template_check.check(".hero{background:var(--primary-soft)}", "lesson")
+    assert not bad["passed"]
+    assert any("hard to read" in p and "How a web page reaches you" in p for p in bad["problems"])
+    fixed = template_check.check(
+        ".hero{background:var(--primary-soft);color:var(--text)}.hero h1{color:var(--text)}", "lesson")
+    assert fixed["passed"], fixed["problems"]
+    assert "change its text colour too" in template_ai.instructions_md()
