@@ -793,8 +793,8 @@ class EditorService:
             ai_texts=texts,
             page_token=create_page_token(self.settings, self.user.id, project.id),
             creative=editor_creative.creative_out(state),
-            thank_you=bool(state.get("knobs", {}).get("thank_you"))
-            and state.get("knobs", {}).get("output_mode") == "template",
+            # A deck's closing slide, or a lecture's last screen (row 237: the lecture had it too).
+            thank_you=bool(state.get("knobs", {}).get("thank_you")),
         )
 
     async def _approved(self, project_id: uuid.UUID) -> set[str]:
@@ -1205,8 +1205,24 @@ class EditorService:
 
 
 def thank_you_page(state: dict[str, Any]) -> str | None:
-    """The closing Thank you slide of a template run, after the slides it has now."""
+    """The closing Thank you slide of a template run, after the slides it has now, or the last
+    screen of a lecture on its own, in the lecture's style (row 237)."""
     from pipeline import export
+
+    knobs = state.get("knobs") or {}
+    if knobs.get("output_mode") == "lesson":
+        if not knobs.get("thank_you"):
+            return None
+        from pipeline.lesson import LessonPlan
+        from pipeline.lesson_render import render_lesson
+        from pipeline.schemas import Theme
+
+        lecture: str = render_lesson(
+            LessonPlan.model_validate({"title": "", "sections": []}), Theme(**state["theme"]),
+            lambda _text: True, False, layout=knobs.get("lesson_layout", "scroll"), thanks=True,
+            title_screen=False, template=knobs.get("lesson_template", "classic"),
+            template_css=knobs.get("lesson_template_css") or None, font_name=knobs.get("font", ""))
+        return lecture
 
     shown = sum(
         1

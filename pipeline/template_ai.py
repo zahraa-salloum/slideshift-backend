@@ -25,7 +25,40 @@ from . import config, pipeline, replies, template_check, templates
 from .llm import LLMError
 
 log = logging.getLogger("slideshift.template_ai")
-RULES = (Path(__file__).with_name("template_rules.md")).read_text(encoding="utf-8")
+_LIGHT_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+_LIGHT_TEXT = re.compile(r"(?<![-\w])color\s*:\s*var\(--background\)")
+
+
+def light_text_selectors(kind: str) -> list[str]:
+    """The built-in look's elements with light (--background) text, because it puts them on
+    --primary: give one another background and its words vanish unless the template sets its text
+    colour too, which generated templates kept missing (row 236). Read from the built-in CSS, so the
+    list cannot go stale. The picture badge sits on --text, so it is not one of them."""
+    from . import lesson_render, render
+    css = render.CSS if kind == "slides" else lesson_render.CSS
+    found: list[str] = []
+    for selectors, body in _LIGHT_RULE.findall(re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
+        if _LIGHT_TEXT.search(body) and "background:var(--text)" not in body:
+            found += [" ".join(sel.split()) for sel in selectors.split(",") if sel.strip()]
+    return list(dict.fromkeys(found))
+
+
+def _light_text_section() -> str:
+    def listed(kind: str) -> str:
+        return ", ".join(f"`{sel}`" for sel in light_text_selectors(kind))
+    return (
+        "\n\n## Text that is light in the built-in look\n\n"
+        "These elements have `--background` text because the built-in look puts them on `--primary`. "
+        "If you give one of them any other background (`--background`, `--surface`, `--primary-soft`, "
+        "`--accent`, `--accent-soft`, a gradient), set `color:var(--text)` on it in the same rule, "
+        "or its words disappear:\n\n"
+        f"- Slides: {listed('slides')}\n- Lessons: {listed('lesson')}\n\n"
+        "Text on `--accent` is always `var(--text)`, never `var(--background)`: in many course palettes "
+        "the second colour is light. Only text on `--primary` uses `var(--background)`.\n"
+    )
+
+
+RULES = (Path(__file__).with_name("template_rules.md")).read_text(encoding="utf-8") + _light_text_section()
 EXAMPLE = {"slides": "horizon", "lesson": "studio"}
 KIND_WORD = {"slides": "SLIDE", "lesson": "LESSON"}
 MAX_IDEA = 1200
@@ -191,6 +224,19 @@ def write_css(kind: str, name: str, idea: str, provider_id: str, model: str, tot
     return written
 
 
+def _readable(written: dict, check: dict, kind: str) -> tuple[dict, dict]:
+    """Words the model left too faint on their background get the palette colour that reads best
+    there, set by code with no model call, and kept when the check then finds fewer problems. The
+    model kept missing elements whose built-in text is light (row 236)."""
+    if check["passed"] or not check.get("fixes"):
+        return written, check
+    css = template_check.readable_css(written["css"], check["fixes"])
+    again = template_check.check(css, kind)
+    if len(again["problems"]) < len(check["problems"]):
+        return {**written, "css": css}, again
+    return written, check
+
+
 def generate(kind: str, provider_id: str, model: str, idea: str = "", name: str = "",
              full_check: bool = True) -> dict:
     """A new template draft: {"name", "key", "idea", "description", "css", "check", "calls",
@@ -215,10 +261,12 @@ def generate(kind: str, provider_id: str, model: str, idea: str = "", name: str 
     check = None
     if full_check:
         check = template_check.check(written["css"], kind)
+        written, check = _readable(written, check, kind)
         if not check["passed"]:                    # one repair of what the full check found
             fixed = write_css(kind, made["name"], made["idea"], provider_id, model, total,
                               written["css"], check["problems"])
             again = template_check.check(fixed["css"], kind)
+            fixed, again = _readable(fixed, again, kind)
             if len(again["problems"]) <= len(check["problems"]):
                 written = {**fixed, "description": fixed["description"] or written["description"]}
                 check = again

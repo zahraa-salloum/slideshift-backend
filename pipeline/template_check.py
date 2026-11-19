@@ -96,7 +96,7 @@ MIN_CONTRAST = 3.0
 # backgrounds, see-through ones blended): white words on a light box are "visible" to innerText,
 # so a generated hero on --primary-soft that kept the hero's --background text passed (row 235).
 # Words over a gradient or a picture are skipped: one colour cannot say how they read.
-_CONTRAST_JS = r"""(minimum) => {
+_CONTRAST_JS = r"""([minimum, roles]) => {
   const parse = (c) => {
     let m = c.match(/^rgba?\(([^)]+)\)/);
     if (m) { const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
@@ -129,6 +129,7 @@ _CONTRAST_JS = r"""(minimum) => {
     for (let i = layers.length - 1; i >= 0; i--) back = over(layers[i], back);
     return back;
   };
+  const contrast = (x, y) => { const [a, b] = [lum(x), lum(y)].sort((p, q) => q - p); return (a + 0.05) / (b + 0.05); };
   const found = [];
   for (const el of document.querySelectorAll('body *')) {
     const words = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').trim();
@@ -137,17 +138,85 @@ _CONTRAST_JS = r"""(minimum) => {
     if (s.visibility === 'hidden') continue;
     const back = backOf(el), front = parse(s.color);
     if (!back || !front) continue;
-    const [a, b] = [lum(over(front, back)), lum(back)].sort((x, y) => y - x);
-    const ratio = (a + 0.05) / (b + 0.05);
-    if (ratio < minimum) found.push(`"${words.slice(0, 40)}" (contrast ${ratio.toFixed(1)})`);
+    const ratio = contrast(over(front, back), back);
+    if (ratio >= minimum) continue;
+    // The rule to fix it in: its classes, or its tag inside the nearest element with a class.
+    const own = (e) => e.classList.length ? '.' + [...e.classList].map((c) => CSS.escape(c)).join('.') : '';
+    let selector = own(el);
+    if (!selector) {
+      let up = el.parentElement;
+      while (up && up !== document.body && !own(up)) up = up.parentElement;
+      selector = (up && up !== document.body ? own(up) + ' ' : '') + el.tagName.toLowerCase();
+    }
+    // How each colour of the palette would read there, for the fix (row 236).
+    const would = {};
+    for (const [role, hex] of Object.entries(roles)) {
+      const n = parseInt(hex.slice(1), 16);
+      would[role] = contrast([(n >> 16) & 255, (n >> 8) & 255, n & 255, 1], back);
+    }
+    found.push({words: words.slice(0, 40), selector, ratio, would});
   }
   return found;
 }"""
 
 
-def _hard_to_read(browser, where: str) -> list[str]:
-    low = browser._page.evaluate(_CONTRAST_JS, MIN_CONTRAST)
-    return [f"{where}: words are hard to read on their background: {low[0]}"] if low else []
+FIX_ROLES = ("text", "background", "primary")
+
+
+class _Unreadable:
+    """Words too faint on their background, gathered over every page and palette, so the admin
+    reads one line per element, not one per width and palette (row 236), and the generator can fix
+    the text colour of each element by itself."""
+
+    def __init__(self) -> None:
+        self.found: dict[tuple[str, str], dict] = {}
+
+    def add(self, browser, theme: Theme, palette: str, label: str) -> None:
+        colors = theme.colors()
+        roles = {role: colors[role] for role in FIX_ROLES}
+        for item in browser._page.evaluate(_CONTRAST_JS, [MIN_CONTRAST, roles]):
+            seen = self.found.setdefault((label, item["selector"]),
+                                         {"words": [], "palettes": [], "ratio": 99.0, "would": {}})
+            if item["words"] not in seen["words"]:
+                seen["words"].append(item["words"])
+            if palette not in seen["palettes"]:
+                seen["palettes"].append(palette)
+            seen["ratio"] = min(seen["ratio"], item["ratio"])
+            for role, ratio in item["would"].items():
+                seen["would"][role] = min(seen["would"].get(role, 99.0), ratio)
+
+    def problems(self) -> list[str]:
+        out = []
+        for (label, selector), seen in self.found.items():
+            palettes = " and ".join(seen["palettes"]) if len(seen["palettes"]) < 3 else "all three"
+            words = ", ".join(f'"{w}"' for w in seen["words"][:3]) + (
+                f" and {len(seen['words']) - 3} more" if len(seen["words"]) > 3 else "")
+            out.append(f'{label}: {words} ({selector}) is hard to read on its background, contrast '
+                       f'{seen["ratio"]:.1f}, in {palettes} colours. Set its color to a variable that '
+                       "stands out from that background.")
+        return out
+
+    def fixes(self) -> dict[str, str]:
+        """{selector: role}: the palette colour that reads best on each element in every palette."""
+        best: dict[str, dict[str, float]] = {}
+        for (_, selector), seen in self.found.items():
+            for role, ratio in seen["would"].items():
+                best.setdefault(selector, {})[role] = min(best.get(selector, {}).get(role, 99.0), ratio)
+        out = {}
+        for selector, ratios in best.items():
+            role = max(ratios, key=lambda r: ratios[r])
+            if ratios[role] >= MIN_CONTRAST:
+                out[selector] = role
+        return out
+
+
+def readable_css(css: str, fixes: dict[str, str]) -> str:
+    """The CSS with the text colour of each faint element set, after everything the model wrote
+    (three :root raise it above the rules it is fixing, such as ".sec>h2 .n", with no !important)."""
+    if not fixes:
+        return css
+    lines = "\n".join(f"html:root:root:root body {selector}{{color:var(--{role})}}" for selector, role in fixes.items())
+    return f"{css.rstrip()}\n/* Readable text colours, set by SlideShift's check */\n{lines}\n"
 
 
 def _missing_words(base: str, shown: str) -> list[str]:
@@ -168,9 +237,10 @@ def _page_problems(data: dict, html: str, theme: Theme, where: str) -> list[str]
 
 
 def check(css: str, kind: str) -> dict:
-    """{"passed": bool, "problems": [...], "pages": n}. Raises RuntimeError with no browser."""
+    """{"passed": bool, "problems": [...], "pages": n, "fixes": {selector: role}}. Raises RuntimeError with no browser."""
     problems = lint(css, kind)
     pages = 0
+    unreadable = _Unreadable()
     with LayoutChecker() as browser:
         if not browser.available:
             raise RuntimeError(browser.reason or "No browser is available to check the template")
@@ -185,7 +255,7 @@ def check(css: str, kind: str) -> dict:
                     if data is None:
                         continue
                     problems += _page_problems(data, after["html"], theme, where)
-                    problems += _hard_to_read(browser, where)
+                    unreadable.add(browser, theme, name, f"{after['label']} slide")
                     browser.measure(before["html"], MIN_FONT_PX)
                     base_text = browser._page.evaluate(_VISIBLE_JS)
                     browser.measure(after["html"], MIN_FONT_PX)
@@ -203,11 +273,11 @@ def check(css: str, kind: str) -> dict:
                     if data is None:
                         continue
                     problems += _page_problems(data, html, theme, where)
-                    problems += _hard_to_read(browser, where)
+                    unreadable.add(browser, theme, name, "Lecture")
                     shown = browser._page.evaluate(_VISIBLE_JS)
                     browser.measure(base, MIN_FONT_PX, width=width, free_height=True, mark="checking")
                     lost = _missing_words(browser._page.evaluate(_VISIBLE_JS), shown)
                     if lost:
                         problems.append(f"{where}: words are no longer visible: {', '.join(lost[:5])}")
-    unique = list(dict.fromkeys(problems))
-    return {"passed": not unique, "problems": unique[:40], "pages": pages}
+    unique = list(dict.fromkeys(problems + unreadable.problems()))
+    return {"passed": not unique, "problems": unique[:40], "pages": pages, "fixes": unreadable.fixes()}

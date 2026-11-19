@@ -329,3 +329,29 @@ def test_white_words_on_a_light_hero_fail_the_check_and_the_rules_say_so() -> No
         ".hero{background:var(--primary-soft);color:var(--text)}.hero h1{color:var(--text)}", "lesson")
     assert fixed["passed"], fixed["problems"]
     assert "change its text colour too" in template_ai.instructions_md()
+
+
+def test_the_generator_sets_readable_text_colours_itself_and_names_light_text_up_front() -> None:
+    """Row 236: generated templates kept giving a light background to an element whose built-in
+    text is light (the flip card back, a table header, the cover's course line) or white text to an
+    --accent badge. The rules now list those elements, the check names each one once with its
+    selector, and the generator sets their text colour itself, with no model call."""
+    from pipeline import template_ai, template_check
+    from pipeline.checks import LayoutChecker
+
+    assert ".foot-course.cover-pageno" in template_ai.light_text_selectors("slides")
+    assert {".hero", ".back", "th"} <= set(template_ai.light_text_selectors("lesson"))
+    assert "`.back`" in template_ai.RULES and "`.foot-course.cover-pageno`" in template_ai.instructions_md()
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+    css = (".back{background:var(--background)}\nth{background:var(--primary-soft)}\n"
+           ".sec>h2 .n{background:var(--accent);color:var(--background)}")
+    first = template_check.check(css, "lesson")
+    assert not first["passed"]
+    assert len(first["problems"]) == 3                      # one line per element, not per width
+    assert any("(.n)" in p and "and 10 more" in p for p in first["problems"])
+    written, check = template_ai._readable({"css": css, "description": ""}, first, "lesson")
+    assert check["passed"], check["problems"]
+    assert "html:root:root:root body .n{color:var(--text)}" in written["css"]
+    assert template_check.lint(written["css"], "lesson") == []

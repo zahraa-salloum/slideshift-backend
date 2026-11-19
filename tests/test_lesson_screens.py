@@ -355,3 +355,15 @@ def test_the_text_checks_list_every_section_and_slide_they_failed() -> None:
     assert added["where"]["sections"] == list(range(1, 31))
     assert len(lost_check["findings"]) == 25
     assert lost_check["where"]["slides"] == list(range(1, 31))
+
+
+def test_a_lecture_of_a_course_that_ends_with_thank_you_shows_that_screen_alone() -> None:
+    # Row 237: the editor lists the Thank you screen last, in lectures as in decks.
+    from app.services.editor_service import thank_you_page
+
+    theme = {"primary": "#cf0a0a", "accent": "#dc5f00", "background": "#eeeeee", "text": "#000000"}
+    knobs = {"output_mode": "lesson", "thank_you": True, "lesson_layout": "slides"}
+    html = thank_you_page({"knobs": knobs, "theme": theme, "results": []})
+    assert html is not None
+    assert html.count('class="screen"') == 1 and "data-thanks" in html and "Thank you" in html
+    assert thank_you_page({"knobs": {**knobs, "thank_you": False}, "theme": theme}) is None
