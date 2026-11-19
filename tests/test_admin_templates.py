@@ -224,3 +224,28 @@ def test_layout_properties_named_content_are_not_added_words() -> None:
     css = ".cols{justify-content:flex-start;align-content:center;place-content:center}"
     assert lint(css, "slides") == []
     assert lint('.x::before{content:"Hi"}', "slides")  # the real content property still counts
+
+
+def test_a_new_template_from_an_idea_gets_its_name_from_the_model(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Row 223: Generate again on a new template, with the idea already written, came back as
+    "New template" / new-template. The model now names it with its CSS, in the same call."""
+    from pipeline import template_ai
+
+    seen: list[str] = []
+    reply = {"css": ".content>h1{color:var(--primary)}", "description": "Arcade cabinet.",
+             "name": "Arcade Cabinet", "id": "arcade-cabinet"}
+
+    def fake_call(system, user, temperature, provider_id, model, context, total=None):  # type: ignore[no-untyped-def]
+        seen.append(user)
+        return dict(reply), {"input_tokens": 10, "output_tokens": 5, "cost": None}
+
+    monkeypatch.setattr(template_ai, "_call", fake_call)
+    made = template_ai.generate(
+        "lesson", "mock", "mock", idea="An 80s arcade cabinet", full_check=False
+    )
+    assert (made["name"], made["key"], made["calls"]) == ("Arcade Cabinet", "arcade-cabinet", 1)
+    assert template_ai.NAME_IT in seen[0]
+    kept = template_ai.generate("lesson", "mock", "mock", idea="An 80s arcade cabinet", name="Neon",
+                                full_check=False)
+    assert kept["name"] == "Neon"
+    assert template_ai.NAME_IT not in seen[1]

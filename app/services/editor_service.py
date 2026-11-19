@@ -793,6 +793,8 @@ class EditorService:
             ai_texts=texts,
             page_token=create_page_token(self.settings, self.user.id, project.id),
             creative=editor_creative.creative_out(state),
+            thank_you=bool(state.get("knobs", {}).get("thank_you"))
+            and state.get("knobs", {}).get("output_mode") == "template",
         )
 
     async def _approved(self, project_id: uuid.UUID) -> set[str]:
@@ -1198,3 +1200,16 @@ class EditorService:
             await self.db.delete(existing)
         await self.db.flush()
         return await self._after_change(project, state)
+
+
+def thank_you_page(state: dict[str, Any]) -> str | None:
+    """The closing Thank you slide of a template run, after the slides it has now."""
+    from pipeline import export
+
+    shown = sum(
+        1
+        for e in state.get("results", [])
+        if e.get("repeat", 1) == REPEAT and e.get("has_html") and not e.get("deleted")
+    )
+    page: str | None = export.thank_you_page(state, shown)
+    return page

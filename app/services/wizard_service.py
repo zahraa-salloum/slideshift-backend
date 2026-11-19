@@ -10,6 +10,7 @@ up. The usage limit is checked before queueing, and again by the worker before i
 import math
 import uuid
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -171,10 +172,13 @@ class WizardService:
         return course, deck
 
     @staticmethod
-    def _logo(course: Course) -> dict[str, str]:
-        """The course logo as it is now, kept with the run, and where it goes on slides."""
-        place = CourseDefaults.model_validate(course.defaults).slides_logo
-        return course_logo.knobs(course.id, place)
+    def _logo(course: Course) -> dict[str, Any]:
+        """The course logo as it is now, kept with the run, and where it goes on slides, and
+        whether the course ends its decks and lectures with a Thank you (row 222)."""
+        defaults = CourseDefaults.model_validate(course.defaults)
+        return course_logo.knobs(course.id, defaults.slides_logo) | {
+            "thank_you": defaults.thank_you_slide
+        }
 
     @staticmethod
     def _fill(project: Project, data: ProjectCreate) -> None:
@@ -210,35 +214,41 @@ class WizardService:
 
         if data.save_as_course_default:
             defaults = CourseDefaults.model_validate(course.defaults)
-            defaults = defaults.model_copy(
-                update={
+            # Only the choices of this project's mode: saving from a slides project once reset
+            # the lecture's slide structure, and a lecture the slides' change level (row 217).
+            look = {"font": data.look.font}
+            if data.mode is ProjectMode.SLIDES:
+                own = {
                     "slides_look": data.look.slides_look,
-                    "lesson_template": data.look.lesson_template,
-                    "font": data.look.font,
                     "slides_change_level": data.slides_ai.change_level,
-                    "lesson_page_style": data.lesson_ai.page_style,
-                    "keep_slide_structure": data.lesson_ai.structure == "keep",
-                    **(
-                        {
-                            "figure_mode": data.slides_ai.figure_mode,
-                            "slides_pictures": data.slides_ai.pictures,
-                            "slides_footer": data.slides_ai.footer,
-                        }
-                        if data.mode is ProjectMode.SLIDES
-                        else {
-                            "creative": CreativeSettings.model_validate(
-                                data.creative_ai.model_dump(exclude={"layouts", "footer"})
-                            ),
-                            "slides_footer": data.creative_ai.footer,
-                        }
-                        if data.mode is ProjectMode.CREATIVE
-                        else {
-                            "lesson_figure_mode": data.lesson_ai.figure_mode,
-                            "lesson_pictures": data.lesson_ai.pictures,
-                        }
-                    ),
+                    "slides_layouts": data.slides_ai.layouts,
+                    "figure_mode": data.slides_ai.figure_mode,
+                    "slides_pictures": data.slides_ai.pictures,
+                    "slides_footer": data.slides_ai.footer,
                 }
-            )
+            elif data.mode is ProjectMode.CREATIVE:
+                own = {
+                    "slides_look": data.look.slides_look,
+                    "creative": CreativeSettings.model_validate(
+                        data.creative_ai.model_dump(exclude={"layouts", "footer"})
+                    ),
+                    "creative_layouts": data.creative_ai.layouts,
+                    "slides_footer": data.creative_ai.footer,
+                }
+            else:
+                lesson = data.lesson_ai
+                own = {
+                    "lesson_template": data.look.lesson_template,
+                    "keep_slide_structure": lesson.structure == "keep",
+                    "lesson_components": lesson.components,
+                    "lesson_ai_explanations": lesson.ai_explanations,
+                    "lesson_figure_mode": lesson.figure_mode,
+                    "lesson_diagram_kinds": lesson.diagram_kinds,
+                    "lesson_unverified": lesson.unverified,
+                    "lesson_show_original": lesson.show_original_button,
+                    "lesson_pictures": lesson.pictures,
+                }
+            defaults = defaults.model_copy(update=look | own)
             course.defaults = defaults.model_dump()
             course.colors = list(data.look.colors)
 

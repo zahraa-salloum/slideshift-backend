@@ -69,6 +69,7 @@ button{font:inherit;color:inherit;text-align:left;cursor:pointer}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;align-items:center}
 .slides .figs .fig img{max-height:46vh}
 .slides .inner[style*="--fig-max"] .fig img{max-height:var(--fig-max)}
+.sec.thanks{text-align:center;padding:48px 0}.sec.thanks h2{display:block;font-size:2.4rem}
 .figs>.diagram[data-kind="equation"]{grid-column:1/-1}
 .points>li{position:relative;padding-left:26px;margin-top:10px}
 .points>li:first-child{margin-top:0}
@@ -531,6 +532,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   figures: dict[str, dict] | None = None, slide_titles: dict[int, str] | None = None,
                   fit: dict[int, float] | None = None, alone: set[int] | None = None,
                   figure_caps: dict[int, int] | None = None, apart: set[int] | None = None,
+                  thanks: bool = False,
                   title_screen: bool = True, template: str = "classic",
                   template_css: str | None = None, logo: str = "") -> str:
     """Build the page. `covers(text)` says whether a text comes from the slides.
@@ -625,6 +627,10 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
     if not title_screen and screens and screens[0][1].startswith(hero):
         rest = screens[0][1][len(hero):]           # a section with no heading may share the title screen
         screens = ([(screens[0][0], rest)] if rest else []) + screens[1:]
+    if thanks:
+        # The course ends its lectures with a Thank you (knob thank_you, row 222): written by code,
+        # so the text checks leave it out (data-role="ui").
+        screens.append((' data-thanks=""', '<section class="sec thanks"><h2 data-role="ui">Thank you</h2></section>'))
     fit, caps = fit or {}, figure_caps or {}
 
     def style(index: int) -> str:

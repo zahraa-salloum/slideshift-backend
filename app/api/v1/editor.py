@@ -47,7 +47,9 @@ PAGE_HEADERS = {
     "X-Frame-Options": "SAMEORIGIN",
     "Cache-Control": "private, no-store",
 }
-PAGE_NAME = re.compile(r"^(lesson|slide-\d{1,3}|screen-s\d{1,3}|patch-before|patch-after)$")
+PAGE_NAME = re.compile(
+    r"^(lesson|slide-\d{1,3}|screen-s\d{1,3}|patch-before|patch-after|thank-you)$"
+)
 
 
 @router.get("/editor", response_model=EditorOut)
@@ -178,6 +180,12 @@ async def page(
     _, run = await _owned_run(project_id, token, db, settings)
     pid = str(run.pipeline_run_id)
     folder = editor_service.run_folder(pid)
+    if name == "thank-you":
+        state = await anyio.to_thread.run_sync(editor_service._get_run, pid)
+        closing = await anyio.to_thread.run_sync(editor_service.thank_you_page, state)
+        if closing is None:
+            raise NotFoundError("Not found.")
+        return Response(closing, media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
     if name.startswith("screen-"):
         state = await anyio.to_thread.run_sync(editor_service._get_run, pid)
         html = await anyio.to_thread.run_sync(editor_service.screen_page, state, name[7:])

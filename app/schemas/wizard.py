@@ -14,54 +14,25 @@ from pydantic import Field, model_validator
 from app.models.enums import ProjectMode
 from app.schemas.common import ApiModel, HexColor, Text200
 from app.schemas.course import (
+    DEFAULT_COMPONENTS,
+    DEFAULT_DIAGRAMS,
+    DEFAULT_LAYOUTS,
     CreativeSettings,
+    DiagramKind,
     Font,
+    LessonComponent,
     LessonTemplate,
     PageStyle,
     PictureSettings,
+    SlideLayout,
     SlidesFooter,
     SlidesLook,
+    Unverified,
 )
 
 ChangeLevel = Literal["faithful", "light", "rich"]
 FigureMode = Literal["keep", "rebuild"]
 ColorSource = Literal["slides", "course", "palette", "custom"]
-
-# Layouts in Slides mode and components in an Interactive lecture, named as in the pipeline.
-SlideLayout = Literal["title", "bullets", "steps", "two_column", "table", "callout", "quiz"]
-LessonComponent = Literal[
-    "text",
-    "key_points",
-    "reveal",
-    "cards",
-    "flip_cards",
-    "tabs",
-    "steps",
-    "compare",
-    "table",
-    "quote",
-    "callout",
-    "figure",
-    "quiz",
-]
-DiagramKind = Literal["bar_chart", "line_chart", "equation", "flow", "function_plot"]
-
-DEFAULT_LAYOUTS: list[SlideLayout] = ["title", "bullets", "steps", "two_column", "table", "callout"]
-DEFAULT_COMPONENTS: list[LessonComponent] = [
-    "text",
-    "key_points",
-    "reveal",
-    "cards",
-    "flip_cards",
-    "tabs",
-    "steps",
-    "compare",
-    "table",
-    "quote",
-    "callout",
-    "figure",
-]
-DEFAULT_DIAGRAMS: list[DiagramKind] = ["bar_chart", "line_chart", "equation", "flow"]
 
 
 class LookSettings(ApiModel):
@@ -92,7 +63,7 @@ class LessonAiSettings(ApiModel):
     figure_mode: FigureMode = "keep"
     diagram_kinds: list[DiagramKind] = Field(default_factory=lambda: list(DEFAULT_DIAGRAMS))
     # What happens to a rebuilt picture whose labels can not be checked against the slide.
-    unverified: Literal["keep_original", "show_with_warning"] = "keep_original"
+    unverified: Unverified = "keep_original"
     show_original_button: bool = True
     pictures: PictureSettings = Field(default_factory=PictureSettings)
 

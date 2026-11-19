@@ -630,6 +630,15 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "thank_you", "group": "Template slides", "label": "Thank you at the end",
+        "type": "bool", "default": False,
+        "help": "Set by the app from the course defaults. A closing \"Thank you\" slide drawn by code after the last slide (template mode: in the cover style, in the download and preview), or a last \"Thank you\" screen of a lecture. No model call, and the checks leave it out.",
+        "expect": [
+            ["off", "The deck ends with its last slide."],
+            ["on", "One more slide or screen: Thank you."],
+        ],
+    },
+    {
         "key": "logo_place", "group": "Template slides", "label": "Logo place",
         "type": "select", "default": "cover_footer",
         "options": [["cover_footer", "Cover and footer"], ["cover", "Cover only"], ["footer", "Footer of every slide"],

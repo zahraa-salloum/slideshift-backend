@@ -320,6 +320,67 @@ async def test_save_as_course_default(
     assert knobs["footer_text"] == "CMPS 200 · Introduction to Algorithms"
 
 
+async def test_a_lecture_saved_as_course_default_keeps_the_slides_settings(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+) -> None:
+    """Row 217: saving defaults from a lecture once reset the slides' change level (and a slides
+    project the lecture's slide structure). Only the project's own mode is saved, with every choice
+    of its wizard."""
+    course = await create_course(client, auth)
+    defaults = {**course["defaults"], "slides_change_level": "rich", "slides_layouts": ["title"]}
+    put = await client.patch(f"/courses/{course['id']}", json={"defaults": defaults}, headers=auth)
+    assert put.status_code == 200, put.text
+    deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
+    body = wizard_body(
+        course["id"],
+        deck["id"],
+        mode="lesson",
+        save_as_course_default=True,
+        lesson_ai={
+            "structure": "keep",
+            "components": ["text", "quiz"],
+            "ai_explanations": True,
+            "figure_mode": "rebuild",
+            "diagram_kinds": ["flow"],
+            "unverified": "show_with_warning",
+            "show_original_button": False,
+        },
+    )
+    assert (await client.post("/projects", json=body, headers=auth)).status_code == 201
+    saved = (await client.get(f"/courses/{course['id']}", headers=auth)).json()["defaults"]
+    assert saved["slides_change_level"] == "rich"
+    assert saved["slides_layouts"] == ["title"]
+    assert saved["keep_slide_structure"] is True
+    assert saved["lesson_components"] == ["text", "quiz"]
+    assert saved["lesson_ai_explanations"] is True
+    assert saved["lesson_diagram_kinds"] == ["flow"]
+    assert saved["lesson_unverified"] == "show_with_warning"
+    assert saved["lesson_show_original"] is False
+
+
+async def test_a_course_that_ends_with_thank_you_tells_the_run(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Row 222: the course setting reaches every run of the course, in all three modes."""
+    course = await create_course(client, auth)
+    defaults = {**course["defaults"], "thank_you_slide": True}
+    put = await client.patch(f"/courses/{course['id']}", json={"defaults": defaults}, headers=auth)
+    assert put.status_code == 200, put.text
+    deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
+    for mode in ("slides", "lesson"):
+        created = await client.post(
+            "/projects", json=wizard_body(course["id"], deck["id"], mode=mode), headers=auth
+        )
+        assert created.status_code == 201, created.text
+        async with session_factory() as db:
+            run = await db.get(Run, uuid.UUID(created.json()["run_id"]))
+            assert run is not None
+            assert run.request["knobs"]["thank_you"] is True
+
+
 async def test_estimate(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
     slides = await client.post(
         "/projects/estimate", json={"mode": "slides", "slide_count": 67}, headers=auth

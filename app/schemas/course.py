@@ -64,6 +64,43 @@ SlidesFooter = Literal["number", "course"]
 SlidesLogo = Literal["cover_footer", "cover", "footer", "none"]
 
 
+# Layouts in Slides mode and components in an Interactive lecture, named as in the pipeline.
+SlideLayout = Literal["title", "bullets", "steps", "two_column", "table", "callout", "quiz"]
+LessonComponent = Literal[
+    "text",
+    "key_points",
+    "reveal",
+    "cards",
+    "flip_cards",
+    "tabs",
+    "steps",
+    "compare",
+    "table",
+    "quote",
+    "callout",
+    "figure",
+    "quiz",
+]
+DiagramKind = Literal["bar_chart", "line_chart", "equation", "flow", "function_plot"]
+
+DEFAULT_LAYOUTS: list[SlideLayout] = ["title", "bullets", "steps", "two_column", "table", "callout"]
+DEFAULT_COMPONENTS: list[LessonComponent] = [
+    "text",
+    "key_points",
+    "reveal",
+    "cards",
+    "flip_cards",
+    "tabs",
+    "steps",
+    "compare",
+    "table",
+    "quote",
+    "callout",
+    "figure",
+]
+DEFAULT_DIAGRAMS: list[DiagramKind] = ["bar_chart", "line_chart", "equation", "flow"]
+Unverified = Literal["keep_original", "show_with_warning"]
+
 CreativeTheme = Literal["match", "photo", "flat", "watercolour", "line"]
 
 
@@ -124,6 +161,24 @@ class CourseDefaults(ApiModel):
     lesson_pictures: PictureSettings = Field(default_factory=PictureSettings)
     creative: CreativeSettings = Field(default_factory=CreativeSettings)
     font: Font = "Inter"
+    # The rest of what each wizard asks, so a course can set every choice of its three modes and a
+    # new project starts from them (row 217). Courses saved before have the wizard's defaults.
+    slides_layouts: list[SlideLayout] = Field(
+        default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1
+    )
+    lesson_components: list[LessonComponent] = Field(
+        default_factory=lambda: list(DEFAULT_COMPONENTS), min_length=1
+    )
+    # A closing "Thank you" slide (slides, creative slides) or screen (lecture), drawn by code
+    # (row 222).
+    thank_you_slide: bool = False
+    lesson_ai_explanations: bool = False
+    lesson_diagram_kinds: list[DiagramKind] = Field(default_factory=lambda: list(DEFAULT_DIAGRAMS))
+    lesson_unverified: Unverified = "keep_original"
+    lesson_show_original: bool = True
+    creative_layouts: list[SlideLayout] = Field(
+        default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1
+    )
 
 
 class CourseCreate(ApiModel):

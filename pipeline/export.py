@@ -25,7 +25,28 @@ def deck_pages(run: dict, repeat: int) -> list[str]:
     pages = [path.read_text(encoding="utf-8") for path in pages if path.exists()]
     if not pages:
         raise ValueError("This run has no slides to download.")
-    return pages
+    closing = thank_you_page(run, len(pages))
+    return pages + ([closing] if closing else [])
+
+
+THANK_YOU = "Thank you"
+
+
+def thank_you_page(run: dict, count: int) -> str | None:
+    """The closing slide of a course that ends its decks with a Thank you (knob thank_you, row 222):
+    drawn by code in the cover style of the run's template, colours and logo, after `count` slides.
+    None when the course does not ask for one."""
+    knobs = run["knobs"]
+    if not knobs.get("thank_you"):
+        return None
+    from .render import render_slide
+    from .schemas import SlideSpec, Theme
+
+    spec = SlideSpec(layout="title", title=THANK_YOU)
+    return render_slide(spec, Theme(**run["theme"]), count + 1, count + 1, 1.0, knobs["min_font_px"], {},
+                        footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
+                        template_css=knobs.get("slide_template_css") or None, logo=knobs.get("logo", ""),
+                        logo_place=knobs.get("logo_place", "none"))
 
 
 def deck_pdf(pages: list[str], browser: LayoutChecker) -> bytes:

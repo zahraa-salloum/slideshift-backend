@@ -133,7 +133,7 @@ def build_knobs(
     settings: Settings | None = None,
     image_model: str = "",
     course_code: str = "",
-    logo: dict[str, str] | None = None,
+    logo: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`logo` is the course logo's knobs (course_logo.knobs): the logo and its place on slides."""
     knobs = dict(FIXED_KNOBS) | (logo or {})
@@ -186,7 +186,7 @@ def build_request(
     model: str,
     image_model: str = "",
     course_code: str = "",
-    logo: dict[str, str] | None = None,
+    logo: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The pipeline RunRequest, stored with the run so the worker needs nothing else."""
     return {

@@ -157,24 +157,38 @@ def write_idea(kind: str, provider_id: str, model: str, total: dict) -> dict:
     return {"name": name, "key": _key(str(data.get("id") or ""), name, kind), "idea": idea}
 
 
+NAME_IT = ('It has no name yet: also put in the JSON a "name" (two or three words a lecturer reads) and an '
+           '"id" (the name in lowercase words joined by -).')
+
+
 def write_css(kind: str, name: str, idea: str, provider_id: str, model: str, total: dict,
               previous: str = "", problems: list[str] | None = None) -> dict:
+    """The CSS of a template, with its description. With no `name`, the model names it too
+    ("name" and "key" in the result)."""
     example = templates.catalog(kind)
     example_t = next(t for t in example if t.id == EXAMPLE[kind])
     system = CSS_SYSTEM.format(rules=RULES, example_name=example_t.name, kind=kind, example_css=example_t.css.strip())
-    user = f"Design one new {KIND_WORD[kind]} template called \"{name}\".\nIdea: {idea}"
+    named = f" called \"{name}\"" if name else ""
+    user = f"Design one new {KIND_WORD[kind]} template{named}.\nIdea: {idea}"
+    if not name:
+        user += "\n" + NAME_IT
     if problems:
         user += ("\n\nYour last CSS broke these rules or failed these checks. Change only what is needed to "
                  "fix every one, and keep the rest of the look:\n- " + "\n- ".join(problems[:15])
                  + "\n\nYour last CSS:\n```css\n" + previous + "\n```")
     data, usage = _call(system, user, 0.3, provider_id, model,
-                        {"mode": "template_css", "kind": kind, "repair": bool(problems)}, total)
+                        {"mode": "template_css", "kind": kind, "repair": bool(problems), "name_it": not name},
+                        total)
     _add(total, usage)
     css = str(data.get("css") or "").strip()
     if not css:
         raise LLMError("The model did not write any CSS.")
-    return {"css": css[:template_check.MAX_CSS],
-            "description": " ".join(str(data.get("description") or "").split())[:240]}
+    written = {"css": css[:template_check.MAX_CSS],
+               "description": " ".join(str(data.get("description") or "").split())[:240]}
+    given = " ".join(str(data.get("name") or "").split())[:60]
+    if not name and given:
+        written |= {"name": given, "key": _key(str(data.get("id") or ""), given, kind)}
+    return written
 
 
 def generate(kind: str, provider_id: str, model: str, idea: str = "", name: str = "",
@@ -183,11 +197,17 @@ def generate(kind: str, provider_id: str, model: str, idea: str = "", name: str 
     "input_tokens", "output_tokens", "cost"}. Raises LLMError when the model fails."""
     total = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost": None}
     if idea.strip():
-        name = " ".join((name or "New template").split())[:60]
-        made = {"name": name, "key": _key("", name, kind), "idea": " ".join(idea.split())[:MAX_IDEA]}
+        # A new template from an idea already there (Generate again, or the admin's own idea) has no
+        # name yet: the model names it with its CSS. It was "New template" / new-template (row 223).
+        name = " ".join(name.split())[:60]
+        made = {"name": name, "key": _key("", name, kind) if name else "",
+                "idea": " ".join(idea.split())[:MAX_IDEA]}
     else:
         made = write_idea(kind, provider_id, model, total)
     written = write_css(kind, made["name"], made["idea"], provider_id, model, total)
+    if not made["name"]:
+        named = written.pop("name", "") or "New template"
+        made |= {"name": named, "key": written.pop("key", "") or _key("", named, kind)}
     problems = template_check.lint(written["css"], kind)
     if problems:                                   # one repair of the rules read from the text
         fixed = write_css(kind, made["name"], made["idea"], provider_id, model, total, written["css"], problems)
@@ -217,4 +237,6 @@ def mock_reply(context: dict) -> str:
            if kind == "slides" else
            ".card{border:2px dashed var(--line);background:transparent}\n"
            ".points>li::before{width:10px;height:2px;border-radius:0}")
-    return json.dumps({"description": "A calm look made by the offline model.", "css": css})
+    named = ({"name": "Mock Ribbon" if kind == "slides" else "Mock Notebook",
+              "id": "mock-ribbon" if kind == "slides" else "mock-notebook"} if context.get("name_it") else {})
+    return json.dumps({"description": "A calm look made by the offline model.", "css": css, **named})

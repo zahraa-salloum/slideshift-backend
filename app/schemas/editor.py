@@ -185,6 +185,9 @@ class EditorOut(OutModel):
     ai_texts: list[AiTextOut] = Field(default_factory=list)
     page_token: str
     creative: CreativeOut | None = None
+    # Slides of a course that ends its decks with a Thank you: drawn by code after the last slide,
+    # in the preview and the downloads (page "thank-you", row 222).
+    thank_you: bool = False
 
 
 class LineIn(ApiModel):
