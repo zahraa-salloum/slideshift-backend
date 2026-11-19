@@ -367,3 +367,15 @@ def test_a_lecture_of_a_course_that_ends_with_thank_you_shows_that_screen_alone(
     assert html is not None
     assert html.count('class="screen"') == 1 and "data-thanks" in html and "Thank you" in html
     assert thank_you_page({"knobs": {**knobs, "thank_you": False}, "theme": theme}) is None
+
+
+def test_words_a_pdf_broke_over_two_lines_are_joined_before_the_text_checks() -> None:
+    # Row 237: slide 23 lost "par- ticular" and "consid- ering" though the model wrote them right.
+    from pipeline.schemas import SlideIR, mend_broken_words
+
+    assert mend_broken_words("for a par- ticular computer, consid- ering two") == (
+        "for a particular computer, considering two")
+    assert mend_broken_words("high- and low-level, pre- or post") == "high- and low-level, pre- or post"
+    slide = SlideIR.model_validate({"number": 1, "title": "", "elements": [
+        {"id": "e1", "kind": "text", "text": "a par- ticular one", "paragraphs": []}]})
+    assert slide.source_texts(False) == ["a particular one"]

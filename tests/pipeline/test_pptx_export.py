@@ -111,3 +111,19 @@ def test_a_slide_with_no_title_has_no_empty_title_box(browser):
     slide = _deck(browser, [html]).slides[0]
     assert not any(shape.is_placeholder for shape in slide.shapes)
     assert _texts(slide) == ["Only a line"]
+
+
+def test_a_title_pill_is_drawn_under_its_title_not_over_it(browser):
+    # Row 239 (CENG415 Chapter 2, ember template): an inline-block title with its own background
+    # was read as words of the content area, so its pill was drawn over it and the title vanished.
+    css = (".content > h1 { display: inline-block; background: var(--primary); color: var(--background);"
+           " padding: 12px 28px; border-radius: 50px; }")
+    page = render_slide(SlideSpec.model_validate({"layout": "bullets", "title": "Application layer",
+                                                  "items": ["We will cover", "2.1 Principles"]}),
+                        THEME, 2, 76, template_css=css)
+    slide = _deck(browser, [page]).slides[0]
+    shapes = list(slide.shapes)
+    title = slide.shapes.title
+    assert title is not None and title.text_frame.text == "Application layer"
+    pill = next(i for i, shape in enumerate(shapes) if shape.name.startswith("Rounded Rectangle"))
+    assert pill < shapes.index(title)

@@ -40,7 +40,17 @@ READ_JS = r"""
   let pictures = 0;
   const style = el => getComputedStyle(el);
   const hidden = s => s.display === 'none' || s.visibility === 'hidden' || px(s.opacity) < 0.02;
-  const inline = el => el.tagName !== 'IMG' && style(el).display.startsWith('inline');
+  // An inline-block heading or pill with its own background or border is a box of its own, not
+  // words of its parent: read as the parent's text, a template's title pill was drawn over its
+  // own words in PowerPoint (row 239, ember template).
+  const drawsBox = s => (!/rgba?\(.*,\s*0\)$/.test(s.backgroundColor) && s.backgroundColor !== 'transparent')
+    || ['Top', 'Right', 'Bottom', 'Left'].some(side => px(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none');
+  const inline = el => {
+    if (el.tagName === 'IMG') return false;
+    const s = style(el);
+    if (!s.display.startsWith('inline')) return false;
+    return s.display === 'inline' || !(/^H[1-6]$/.test(el.tagName) || drawsBox(s));
+  };
   const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
   const off = b => b[2] < 1 || b[3] < 1 || b[0] >= W || b[1] >= H || b[0] + b[2] <= 0 || b[1] + b[3] <= 0;
   const content = (el, s) => {

@@ -197,3 +197,26 @@ def test_show_original_sits_beside_an_equation_and_below_it_on_a_phone(browser):
         assert len(places) == 3
         for place in places:
             assert place["beside" if beside else "below"], (width, place)
+
+
+def test_an_equation_beside_a_picture_on_a_bullets_slide_is_shown(browser):
+    # Row 237 (run f7ea723fb1a9, slide 18): the second of two figures, an equation, was 0 px wide.
+    # The slide centres a figure's content, and an equation sizes itself from its box.
+    if not browser.available:
+        pytest.skip(browser.reason)
+    from pipeline.render import render_slide
+    from pipeline.schemas import SlideSpec
+
+    picture = {**PICTURE, "src": "data:image/png;base64,"
+               + __import__("base64").b64encode(_png(600, 82)).decode()}
+    equation = diagram_render.render(
+        diagrams.Equations(kind="equation", equations=[r"\text{CPU time} = \frac{a}{b}"]), "s18f2")
+    spec = SlideSpec(layout="bullets", title="Instruction Performance",
+                     items=[{"text": "The term CPI", "sub": [], "bullet": True}], figures=["s18f1", "s18f2"])
+    html = render_slide(spec, THEME, 18, 25, figures={
+        "s18f1": picture, "s18f2": {**picture, "diagram": equation}})
+    page = browser._page
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.set_content(html, wait_until="load")
+    width = page.evaluate("document.querySelector('[data-figure=s18f2] .dg-eqs').getBoundingClientRect().width")
+    assert width > 300

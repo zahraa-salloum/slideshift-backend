@@ -114,11 +114,23 @@ class SlideIR(BaseModel):
                 texts.append(element.text)
         if include_notes and self.notes:
             texts.append(self.notes)
-        return [text for text in texts if text.strip()]
+        return [mend_broken_words(text) for text in texts if text.strip()]
 
     def outline(self) -> list[dict] | None:
         """Body paragraphs as {"text", "sub", "bullet"} dicts. None when the deck has no structure recorded."""
         return outline_of([element.model_dump() for element in self.elements])
+
+
+# A word a PDF broke at the end of a line: "par- ticular", "consid- ering" (row 237). Not "high- and low-level".
+_BROKEN_WORD = re.compile(r"\b([A-Za-z]{2,})- ([a-z]{2,})\b")
+_APART = {"and", "or", "nor", "to", "than"}
+
+
+def mend_broken_words(text: str) -> str:
+    """The slide text with words broken over two lines joined again, so the text checks do not count
+    the model's "particular" as a lost "par- ticular"."""
+    return _BROKEN_WORD.sub(
+        lambda m: m.group(0) if m.group(2) in _APART else m.group(1) + m.group(2), text)
 
 
 def outline_of(elements: list[dict]) -> list[dict] | None:
