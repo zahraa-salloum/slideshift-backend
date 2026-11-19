@@ -249,3 +249,34 @@ def test_a_new_template_from_an_idea_gets_its_name_from_the_model(monkeypatch) -
                                 full_check=False)
     assert kept["name"] == "Neon"
     assert template_ai.NAME_IT not in seen[1]
+
+
+def test_an_empty_decoration_may_be_hidden_wherever_it_is() -> None:
+    """Row 224: ".hero .rule", the line under a lecture's title, was refused as hidden words, so
+    the template could not be published."""
+    from pipeline.template_check import lint
+
+    assert lint(".hero .rule{display:none}\n.slides.js .bar{display:none}", "lesson") == []
+    assert lint(".content > .rule,.strip{display:none}", "slides") == []
+    assert lint(".hero h1{display:none}", "lesson")  # a title holds words
+    assert lint(".rule-text{display:none}", "lesson")
+
+
+async def test_the_instructions_for_any_ai_chat_are_a_markdown_file(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Row 225: the rules, worked examples and an example prompt for each kind, to download."""
+    assert (await client.get("/admin/templates/instructions", headers=auth)).status_code == 403
+    admin = await _admin(client, session_factory)
+    got = await client.get("/admin/templates/instructions", headers=admin)
+    assert got.status_code == 200
+    assert got.headers["content-type"].startswith("text/markdown")
+    assert "slideshift-template-instructions.md" in got.headers["content-disposition"]
+    text = got.text
+    assert text.startswith("# Make a SlideShift template with any AI chat")
+    assert "### A slide template" in text
+    assert "### A lesson template" in text
+    assert "### Colours: the most important rule" in text
+    assert "<!--" not in text

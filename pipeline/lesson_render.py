@@ -18,6 +18,7 @@ from typing import Callable
 
 from .diagram_render import page_assets
 from .figures import figure_html, on_fixed_slides
+from .fonts import font_css
 from .logo import hero_html as hero_logo
 from .schemas import Theme
 from .templates import lesson_css
@@ -534,7 +535,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   figure_caps: dict[int, int] | None = None, apart: set[int] | None = None,
                   thanks: bool = False,
                   title_screen: bool = True, template: str = "classic",
-                  template_css: str | None = None, logo: str = "") -> str:
+                  template_css: str | None = None, logo: str = "", font_name: str = "") -> str:
     """Build the page. `covers(text)` says whether a text comes from the slides.
 
     layout       "scroll" is one long page. "slides" shows one screen at a time, moved with
@@ -648,7 +649,8 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
         f'<html lang="en"{class_attribute}><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(plan.title or 'Lesson')}</title>"
-        f"<style>:root{{{theme_variables(theme)}}}{CSS}{template_css if template_css is not None else lesson_css(template)}{diagram_css}</style></head>"
+        f"<style>:root{{{theme_variables(theme)}}}{CSS}{template_css if template_css is not None else lesson_css(template)}{diagram_css}"
+        f"{font_css(font_name)}</style></head>"
         f'<body><main class="wrap">{body}</main>{NAV if layout == "slides" else ""}'
         f"<script>{SCRIPT}{diagram_script}</script></body></html>"
     )

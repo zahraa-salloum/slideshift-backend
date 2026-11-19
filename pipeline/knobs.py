@@ -630,6 +630,17 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "font", "group": "Template slides", "label": "Font",
+        "type": "select", "default": "",
+        "options": [["", "The template's own"], ["Inter", "Inter"], ["Plus Jakarta Sans", "Plus Jakarta Sans"],
+                    ["Source Serif 4", "Source Serif 4"]],
+        "help": "Set by the app from the project's look. The font of every slide, lecture page and download, built into the page (fonts.py), so it shows offline too.",
+        "expect": [
+            ["empty", "The system font, as before."],
+            ["a font", "Every text in that font: about 50 KB more per page."],
+        ],
+    },
+    {
         "key": "thank_you", "group": "Template slides", "label": "Thank you at the end",
         "type": "bool", "default": False,
         "help": "Set by the app from the course defaults. A closing \"Thank you\" slide drawn by code after the last slide (template mode: in the cover style, in the download and preview), or a last \"Thank you\" screen of a lecture. No model call, and the checks leave it out.",

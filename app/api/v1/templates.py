@@ -12,7 +12,7 @@ from app.api.deps import CurrentUser, DbDep
 from app.core.errors import NotFoundError
 from app.models import Course
 from app.schemas.common import HexColor
-from app.schemas.course import DEFAULT_COURSE_COLORS
+from app.schemas.course import DEFAULT_COURSE_COLORS, Font
 from app.schemas.template import ExamplePage, TemplateExampleOut, TemplateKind, TemplateOut
 
 router = APIRouter(prefix="/templates", tags=["templates"])
@@ -63,9 +63,11 @@ async def template_example(
     user: CurrentUser,
     db: DbDep,
     colors: Annotated[list[HexColor] | None, Query(max_length=4)] = None,
+    font: Font | None = None,
 ) -> TemplateExampleOut:
     """Example pages in this template: every slide layout, or a lecture with every component.
-    `colors` are main, second, text and background, as in the wizard; SlideShift's by default."""
+    `colors` are main, second, text and background, as in the wizard; SlideShift's by default.
+    `font` is the chosen font, built into the pages (row 226); the system font without it."""
     from pipeline import template_examples, templates
     from pipeline.schemas import Theme
 
@@ -76,10 +78,14 @@ async def template_example(
     )
     theme = Theme(primary=main, accent=second, text=text, background=background)
     if kind == "slides":
-        made = await anyio.to_thread.run_sync(template_examples.example_slides, template_id, theme)
+        made = await anyio.to_thread.run_sync(
+            template_examples.example_slides, template_id, theme, None, font or ""
+        )
         pages = [ExamplePage(key=p["layout"], label=p["label"], html=p["html"]) for p in made]
     else:
-        html = await anyio.to_thread.run_sync(template_examples.example_lesson, template_id, theme)
+        html = await anyio.to_thread.run_sync(
+            template_examples.example_lesson, template_id, theme, "slides", None, font or ""
+        )
         pages = [ExamplePage(key="lesson", label="Example lecture", html=html)]
     template = next(t for t in templates.catalog(kind) if t.id == template_id)
     return TemplateExampleOut(

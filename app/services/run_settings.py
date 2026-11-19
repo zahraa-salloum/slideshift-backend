@@ -136,7 +136,9 @@ def build_knobs(
     logo: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`logo` is the course logo's knobs (course_logo.knobs): the logo and its place on slides."""
-    knobs = dict(FIXED_KNOBS) | (logo or {})
+    # The font of the look, for every mode: it was saved but never sent, so pages kept the system
+    # font (rows 156 and 226).
+    knobs = dict(FIXED_KNOBS) | (logo or {}) | {"font": data.look.font}
     if data.mode is ProjectMode.CREATIVE:
         return (
             knobs

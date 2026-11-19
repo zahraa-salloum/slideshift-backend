@@ -116,3 +116,20 @@ async def test_the_example_lecture_is_its_own_sandboxed_page(client: httpx.Async
     assert 'class="slides"' in page.text  # one screen at a time, moved by its own script
     assert "--primary:#8B1A3A" in page.text
     assert (await client.get("/templates/lesson/nope/page")).status_code == 404
+
+
+async def test_an_example_is_shown_in_the_chosen_font(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    """Row 226: the wizard's example follows the font chosen next to it."""
+    slides = await client.get("/templates/slides/horizon/example?font=Inter", headers=auth)
+    assert '"Inter",sans-serif' in slides.json()["pages"][0]["html"]
+    lesson = await client.get(
+        "/templates/lesson/classic/example?font=Source%20Serif%204", headers=auth
+    )
+    assert '"Source Serif 4",serif' in lesson.json()["pages"][0]["html"]
+    plain = await client.get("/templates/slides/horizon/example", headers=auth)
+    assert "@font-face" not in plain.json()["pages"][0]["html"]
+    assert (
+        await client.get("/templates/slides/horizon/example?font=Comic", headers=auth)
+    ).status_code == 422

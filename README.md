@@ -154,7 +154,7 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 
 ## Next
 
-* **Font:** the font choice is stored with the project, but the renderers do not apply it yet (FAILURE_MATRIX row 156). Templates are built (`pipeline/templates.py`, admin custom templates).
+* **Font:** the font of the look (Inter, Plus Jakarta Sans, Source Serif 4) is built into every slide and lecture page (pipeline/fonts.py, FAILURE_MATRIX row 226). Templates are built (`pipeline/templates.py`, admin custom templates).
 * **Mailer:** development prints mail to the console (`app/services/mailer.py`). Production needs a real SMTP or API mailer.
 * **Prompt changes in the worker:** edits and prompt changes run inside the API process. Moving prompt changes to the worker would keep long model calls off the API.
 * **Removing AI text:** lecturers can edit text (`pipeline/text_edits.py`) and approve or revoke AI text, but there is no action that removes an AI text outright.

@@ -5,7 +5,7 @@ only be published when its check passed for exactly the CSS saved (template_serv
 
 import uuid
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 
 from app.api.deps import AdminUser, DbDep, SettingsDep
 from app.schemas.template import (
@@ -26,6 +26,22 @@ router = APIRouter(prefix="/admin/templates", tags=["admin"])
 async def list_templates(admin: AdminUser, db: DbDep) -> list[AdminTemplateOut]:
     """Built in templates (read only) and every admin template, drafts included."""
     return await TemplateService(db, admin).list_all()
+
+
+@router.get("/instructions")
+async def instructions(admin: AdminUser) -> Response:
+    """The template rules as a Markdown file, with two example prompts, to make a template with any
+    AI chat and paste it into the editor (row 225)."""
+    from pipeline import template_ai
+
+    return Response(
+        template_ai.instructions_md(),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="slideshift-template-instructions.md"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.post("", response_model=AdminTemplateOut, status_code=status.HTTP_201_CREATED)

@@ -379,6 +379,8 @@ async def test_a_course_that_ends_with_thank_you_tells_the_run(
             run = await db.get(Run, uuid.UUID(created.json()["run_id"]))
             assert run is not None
             assert run.request["knobs"]["thank_you"] is True
+            # Row 226: the font of the look reaches the run in every mode.
+            assert run.request["knobs"]["font"] == "Inter"
 
 
 async def test_estimate(client: httpx.AsyncClient, auth: dict[str, str]) -> None:

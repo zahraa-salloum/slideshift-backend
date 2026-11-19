@@ -240,3 +240,41 @@ def mock_reply(context: dict) -> str:
     named = ({"name": "Mock Ribbon" if kind == "slides" else "Mock Notebook",
               "id": "mock-ribbon" if kind == "slides" else "mock-notebook"} if context.get("name_it") else {})
     return json.dumps({"description": "A calm look made by the offline model.", "css": css, **named})
+
+
+def instructions_md() -> str:
+    """The rules for making a template with any AI chat, as one Markdown file the admin downloads
+    from the template editor (row 225): how to use it, the same rules and worked examples the
+    generator sends the model, and an example prompt for a slide and for a lesson template."""
+    examples = []
+    for kind in ("slides", "lesson"):
+        template = next(t for t in templates.catalog(kind) if t.id == EXAMPLE[kind])
+        word = "slide" if kind == "slides" else "lesson"
+        examples.append(f"### The built in {template.name} {word} template\n\n```css\n{template.css.strip()}\n```")
+    prompts = []
+    for kind in ("slides", "lesson"):
+        word = KIND_WORD[kind]
+        prompts.append(
+            f"### A {word.lower()} template\n\n"
+            f"> Using the SlideShift template rules above, write the CSS of one new {word} template. "
+            f"Idea: {SAMPLE[kind]}\n> Reply with a name of two or three words, one sentence a lecturer "
+            "reads in the template list, and the whole CSS in one css code block. Check the CSS against "
+            "every hard rule and the colour rule before you answer.")
+    return "\n\n".join([
+        "# Make a SlideShift template with any AI chat",
+        "Use this file with any AI chatbot to write a slide or lesson template for SlideShift.\n\n"
+        "1. Give the chat this whole file (attach it, or paste it in).\n"
+        "2. Ask for a template with one of the example prompts at the end, or with your own idea.\n"
+        "3. In SlideShift, open Admin, Templates, New template. Choose Slides or Lesson, then paste the "
+        "CSS, and type the name and the description.\n"
+        "4. Save the draft and press Check. Publish once the check passes: only then can lecturers "
+        "choose it.",
+        "## The rules",
+        # Without the rules file's own title and its note for developers, its headings one level down.
+        re.sub(r"^(#+) ", r"#\1 ", re.sub(r"<!--.*?-->", "", RULES, flags=re.DOTALL).strip().removeprefix(
+            "# SlideShift template rules").strip(), flags=re.M),
+        "## Worked examples",
+        *examples,
+        "## Example prompts",
+        *prompts,
+    ]) + "\n"

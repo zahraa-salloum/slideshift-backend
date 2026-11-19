@@ -7,12 +7,12 @@ below, so the model has no way to change either.
 from __future__ import annotations
 
 import re
-
 from html import escape
 
 from .config import SLIDE_HEIGHT, SLIDE_WIDTH
 from .diagram_render import SLIDE_PRINT, page_assets
 from .figures import figure_html, on_fixed_slides
+from .fonts import font_css
 from .logo import slide_parts as logo_parts
 from .schemas import Item, SlideSpec, Theme
 from .templates import slide_css
@@ -294,7 +294,7 @@ def theme_variables(theme: Theme) -> str:
 def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
                  footer: str = "", template: str = "classic", template_css: str | None = None,
-                 logo: str = "", logo_place: str = "none") -> str:
+                 logo: str = "", logo_place: str = "none", font_name: str = "") -> str:
     """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
     `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
     slide number is always on the right. `template` is the slide template (knob slide_template,
@@ -311,6 +311,8 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     inner, script = _body(spec, figures or {}, cover_logo)
     diagram_css, diagram_script = page_assets(inner)
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")
+    # The course or project font (knob font), built into the page: last, so it is the one used.
+    css += font_css(font_name)
     script += diagram_script
     page_class = "pageno cover-pageno" if spec.layout == "title" else "pageno"
     course_class = "foot-course cover-pageno" if spec.layout == "title" else "foot-course"

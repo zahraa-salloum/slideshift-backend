@@ -37,7 +37,9 @@ _RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 _WRAPPER = re.compile(r"@(media|supports)[^{]*\{", re.I)
 _HIDE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])", re.I)
 _SHAPE = re.compile(r"::?(before|after|marker)\s*$", re.I)
-_NO_WORDS = re.compile(r"^(\.strip|\.rule|\.content\s*>\s*\.rule|\.bar|\.slides\.js \.bar)$")
+# .strip, .rule and .bar are empty decorations wherever they are: ".hero .rule", the line under a
+# lecture's title, was refused, and Publish stayed off with no reason the admin could see (row 224).
+_NO_WORDS = re.compile(r"^(?:.*[\s>+~])?(\.strip|\.rule|\.bar)$")
 _CONTENT_OK = re.compile(r"""^(""|''|none|normal|counter\([^)]*\)|"(\\[0-9a-fA-F]{2,6}\s?)+"|'(\\[0-9a-fA-F]{2,6}\s?)+')$""")
 NAMED = ("white", "black", "red", "blue", "green", "gray", "grey", "yellow", "orange", "purple", "pink",
          "navy", "teal", "silver", "gold", "maroon", "olive", "lime", "aqua", "fuchsia", "brown")

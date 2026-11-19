@@ -1280,7 +1280,8 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
                              slide_titles={slide.number: slide.title for slide in slides}, fit=fit, alone=alone,
                              figure_caps=caps, apart=apart, thanks=bool(knobs.get("thank_you")),
                              template=knobs.get("lesson_template", "classic"),
-                             template_css=knobs.get("lesson_template_css") or None, logo=knobs.get("logo", ""))
+                             template_css=knobs.get("lesson_template_css") or None, logo=knobs.get("logo", ""),
+                             font_name=knobs.get("font", ""))
 
     html = build()
     outcome["html"] = html
