@@ -6,7 +6,8 @@ font, as data URIs, about 50 KB. A weight in between, such as 600 for headings, 
 the bold.
 
 The files are from the Fontsource packages (SIL Open Font License, see the LICENSE files here):
-Inter, Plus Jakarta Sans and Source Serif 4. The choice was saved with every project but never
+Inter, Plus Jakarta Sans, Source Serif 4, Atkinson Hyperlegible, Source Sans 3, Lexend,
+Merriweather, Nunito and IBM Plex Sans. The choice was saved with every project but never
 reached the pages, which used the system font (FAILURE_MATRIX rows 156 and 226).
 """
 from __future__ import annotations
@@ -21,6 +22,13 @@ FONTS = {
     "Inter": ("inter", "sans-serif"),
     "Plus Jakarta Sans": ("plus-jakarta-sans", "sans-serif"),
     "Source Serif 4": ("source-serif-4", "serif"),
+    # Added on the lecturer's request (row 227).
+    "Atkinson Hyperlegible": ("atkinson-hyperlegible", "sans-serif"),
+    "Source Sans 3": ("source-sans-3", "sans-serif"),
+    "Lexend": ("lexend", "sans-serif"),
+    "Merriweather": ("merriweather", "serif"),
+    "Nunito": ("nunito", "sans-serif"),
+    "IBM Plex Sans": ("ibm-plex-sans", "sans-serif"),
 }
 WEIGHTS = (400, 700)
 

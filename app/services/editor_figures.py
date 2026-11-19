@@ -115,6 +115,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 on_page = f"image:{choice.get('image')}"
             elif choice["choice"] == "generated":
                 on_page = "diagram"
+            elif choice["choice"] == "none" and not figure.slot:
+                on_page = "none"
             else:
                 on_page = "original"
 
@@ -134,6 +136,12 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 key = f"image:{made['image']}"
                 label = "AI picture" if len(made_images) == 1 else f"AI {index}"
                 versions.append(FigureVersion(key=key, label=label, on_page=on_page == key))
+            if not figure.slot:
+                # Leave the figure off the slide or screen (row 228). A creative picture place has
+                # "No picture" as its original already.
+                versions.append(
+                    FigureVersion(key="none", label="No picture", on_page=on_page == "none")
+                )
 
             if on_page.startswith("image:"):
                 status = "ai_image"

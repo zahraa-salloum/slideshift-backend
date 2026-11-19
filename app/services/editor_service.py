@@ -968,8 +968,10 @@ class EditorService:
     async def choose_figure(
         self, project_id: uuid.UUID, figure_id: str, body: FigureChoiceIn
     ) -> EditorOut:
-        """Show the original picture, the rebuilt diagram, or one of the new pictures."""
-        choice = {"original": "original", "diagram": "generated", "image": "image"}[body.version]
+        """Show the original picture, the rebuilt diagram, one of the new pictures, or none."""
+        choice = {"original": "original", "diagram": "generated", "image": "image", "none": "none"}[
+            body.version
+        ]
         if body.version == "diagram":
             _project, _run, pid = await self._project_run(project_id)
             state = await anyio.to_thread.run_sync(_get_run, pid)

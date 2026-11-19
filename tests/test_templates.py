@@ -133,3 +133,26 @@ async def test_an_example_is_shown_in_the_chosen_font(
     assert (
         await client.get("/templates/slides/horizon/example?font=Comic", headers=auth)
     ).status_code == 422
+
+
+async def test_a_lecturer_marks_templates_with_the_heart(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    """Row 230: favourite templates, listed on their own page and marked in the lists."""
+    assert (await client.put("/templates/slides/horizon/favorite", headers=auth)).status_code == 204
+    assert (await client.put("/templates/slides/horizon/favorite", headers=auth)).status_code == 204
+    assert (await client.put("/templates/lesson/studio/favorite", headers=auth)).status_code == 204
+    missing = await client.put("/templates/slides/nothing/favorite", headers=auth)
+    assert missing.status_code == 404
+    favorites = (await client.get("/templates/favorites", headers=auth)).json()
+    assert [(t["kind"], t["id"]) for t in favorites] == [
+        ("slides", "horizon"),
+        ("lesson", "studio"),
+    ]
+    listed = (await client.get("/templates?kind=slides", headers=auth)).json()
+    assert {t["id"]: t["favorite"] for t in listed}["horizon"] is True
+    assert {t["id"]: t["favorite"] for t in listed}["classic"] is False
+    removed = await client.delete("/templates/slides/horizon/favorite", headers=auth)
+    assert removed.status_code == 204
+    favorites = (await client.get("/templates/favorites", headers=auth)).json()
+    assert [t["id"] for t in favorites] == ["studio"]

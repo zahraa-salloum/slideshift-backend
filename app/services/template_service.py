@@ -65,6 +65,7 @@ async def refresh(db: AsyncSession) -> None:
                     row.description,
                     row.published_css or "",
                     custom=True,
+                    colors=tuple(row.colors or ()),
                 )
                 for row in rows
             ]
@@ -99,6 +100,7 @@ class TemplateService:
             name=row.name,
             description=row.description,
             css=row.css,
+            colors=list(row.colors) if row.colors else None,
             built_in=False,
             published=row.published_css is not None,
             changed_since_publish=row.published_css is not None and row.published_css != row.css,
@@ -196,6 +198,7 @@ class TemplateService:
             name=data.name,
             description=data.description,
             css=data.css,
+            colors=list(data.colors) if data.colors else None,
             created_by=self.admin.id,
         )
         self.db.add(row)
@@ -210,6 +213,8 @@ class TemplateService:
             row.description = data.description
         if data.css is not None:
             row.css = data.css  # the draft; lecturers keep the published CSS until it is published
+        if "colors" in data.model_fields_set:
+            row.colors = list(data.colors) if data.colors else None
         await self.db.flush()
         if row.published_css is not None:
             await refresh(self.db)  # a new name or description shows at once

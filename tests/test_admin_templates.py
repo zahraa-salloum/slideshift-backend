@@ -280,3 +280,31 @@ async def test_the_instructions_for_any_ai_chat_are_a_markdown_file(
     assert "### A lesson template" in text
     assert "### Colours: the most important rule" in text
     assert "<!--" not in text
+
+
+async def test_a_template_card_shows_the_palette_saved_with_it(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Row 232: the admin saves a palette with a template; its card in the lists shows it."""
+    admin = await _admin(client, session_factory)
+    palette = ["#840132", "#bdbe5e", "#1f1f1f", "#ffffff"]
+    made = await _make(client, admin, colors=palette)
+    assert made["colors"] == palette
+    checked = (await client.post(f"/admin/templates/{made['id']}/check", headers=admin)).json()
+    assert checked["check"]["passed"] is True, checked["check"]["problems"]
+    published = await client.post(f"/admin/templates/{made['id']}/publish", headers=admin)
+    assert published.status_code == 200, published.text
+    listed = (await client.get("/templates?kind=slides", headers=auth)).json()
+    assert next(t for t in listed if t["id"] == "ribbon")["colors"] == palette
+    cleared = await client.patch(
+        f"/admin/templates/{made['id']}", json={"colors": None}, headers=admin
+    )
+    assert cleared.json()["colors"] is None
+    renamed = await client.patch(
+        f"/admin/templates/{made['id']}", json={"name": "Ribbon two"}, headers=admin
+    )
+    assert renamed.json()["colors"] is None  # not sent: unchanged
+    listed = (await client.get("/templates?kind=slides", headers=auth)).json()
+    assert next(t for t in listed if t["id"] == "ribbon")["colors"] is None

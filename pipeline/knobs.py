@@ -633,7 +633,9 @@ KNOBS: list[dict[str, Any]] = [
         "key": "font", "group": "Template slides", "label": "Font",
         "type": "select", "default": "",
         "options": [["", "The template's own"], ["Inter", "Inter"], ["Plus Jakarta Sans", "Plus Jakarta Sans"],
-                    ["Source Serif 4", "Source Serif 4"]],
+                    ["Source Serif 4", "Source Serif 4"], ["Atkinson Hyperlegible", "Atkinson Hyperlegible"],
+                    ["Source Sans 3", "Source Sans 3"], ["Lexend", "Lexend"], ["Merriweather", "Merriweather"],
+                    ["Nunito", "Nunito"], ["IBM Plex Sans", "IBM Plex Sans"]],
         "help": "Set by the app from the project's look. The font of every slide, lecture page and download, built into the page (fonts.py), so it shows offline too.",
         "expect": [
             ["empty", "The system font, as before."],

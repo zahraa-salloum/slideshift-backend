@@ -151,7 +151,7 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
   background:var(--background)}
 .opt:hover:not(:disabled){border-color:var(--primary)}
 .opt:disabled{cursor:default}
-.opt.right{background:var(--primary);border-color:var(--primary);color:var(--background);font-weight:600}
+.opt.right{background:var(--primary-soft);border-color:var(--primary);color:var(--text);font-weight:600}
 .opt.right::after{content:"  \\2713"}
 .opt.wrong{background:var(--accent-soft);border-color:var(--accent);text-decoration:line-through}
 .why{margin-top:8px;color:var(--muted);font-size:.96rem}
@@ -263,6 +263,11 @@ Object.keys(quizzes).forEach(function(k){
 })();
 """
 
+
+# After the template: the right answer of a quiz is in the text colour on a soft tint, with its tick,
+# whatever the template does to it. A template that softened the fill kept white text on it, which
+# could not be read (row 229).
+READABLE_ANSWER = "html body .opt.opt.right.right{background:var(--primary-soft);color:var(--text)}"
 
 def _rgb(hex_color: str) -> tuple[int, int, int]:
     return tuple(int(hex_color[i:i + 2], 16) for i in (1, 3, 5))  # type: ignore[return-value]
@@ -650,7 +655,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(plan.title or 'Lesson')}</title>"
         f"<style>:root{{{theme_variables(theme)}}}{CSS}{template_css if template_css is not None else lesson_css(template)}{diagram_css}"
-        f"{font_css(font_name)}</style></head>"
+        f"{READABLE_ANSWER}{font_css(font_name)}</style></head>"
         f'<body><main class="wrap">{body}</main>{NAV if layout == "slides" else ""}'
         f"<script>{SCRIPT}{diagram_script}</script></body></html>"
     )

@@ -30,6 +30,8 @@ class Template:
     description: str
     css: str = ""
     custom: bool = False     # made by an admin (stored in the app's database), not built in
+    # The palette the admin saved for its card in the template lists (row 232), or none.
+    colors: tuple[str, ...] = ()
 
 
 # --------------------------------------------------------------------------- slide templates

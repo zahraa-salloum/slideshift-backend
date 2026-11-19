@@ -80,7 +80,7 @@ def test_with_approval_the_picture_waits_and_the_slide_keeps_the_original(tmp_pa
 
     figure = editor_figures.figure_state(run)[0][0]
     assert (figure.status, figure.kind) == ("waiting", "photo")
-    assert [v.label for v in figure.versions] == ["Original", "AI picture"]
+    assert [v.label for v in figure.versions] == ["Original", "AI picture", "No picture"]
     assert figure.versions[0].on_page
     assert "no writing at all" in figure.prompt     # Try again opens the editor with this prompt
 

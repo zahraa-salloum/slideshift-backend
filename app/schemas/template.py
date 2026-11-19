@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 
 from app.schemas.common import ApiModel, HexColor, OutModel
 
@@ -16,6 +16,10 @@ class TemplateOut(OutModel):
     description: str
     # The lecturer's courses that start new projects with this template, by course code.
     default_in: list[str]
+    # The lecturer marked it with the heart (row 230).
+    favorite: bool = False
+    # The palette its card shows, saved by the admin (row 232). None: SlideShift's colours.
+    colors: list[str] | None = None
 
 
 class ExamplePage(OutModel):
@@ -37,12 +41,17 @@ TemplateKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,39}$
 TemplateCss = Annotated[str, StringConstraints(max_length=40_000)]
 
 
+CardColors = Annotated[list[HexColor], Field(min_length=4, max_length=4)]
+
+
 class AdminTemplateIn(ApiModel):
     kind: TemplateKind
     key: TemplateKey
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] = ""
     css: TemplateCss = ""
+    # main, second, text, background: the card in the template lists shows these (row 232).
+    colors: CardColors | None = None
 
 
 class AdminTemplateUpdate(ApiModel):
@@ -55,6 +64,8 @@ class AdminTemplateUpdate(ApiModel):
         None
     )
     css: TemplateCss | None = None
+    # Sent as null, the card goes back to SlideShift's colours; not sent, it stays as it is.
+    colors: CardColors | None = None
 
 
 class TemplateCheck(OutModel):
@@ -78,6 +89,7 @@ class AdminTemplateOut(OutModel):
     changed_since_publish: bool
     check: TemplateCheck | None
     default_in: list[str]
+    colors: list[str] | None = None
 
 
 class AdminPreviewIn(ApiModel):

@@ -1368,7 +1368,7 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
     text_checks[1] = _table_columns(plan, slides, text_checks[1])
     figure_check = figure_tools.check_figures(
         [(figure_id, section.source_slides) for section in plan.sections for figure_id in section.figures],
-        slides, keep, html)
+        slides, keep, html, {figure_id for figure_id, figure in (figures or {}).items() if figure.get("hidden")})
     outcome["checks"] = [
         _format_check(problems, fatal=False),
         check_colors(html, theme.colors(), knobs["color_tolerance"], knobs["allow_neutrals"], computed=computed),

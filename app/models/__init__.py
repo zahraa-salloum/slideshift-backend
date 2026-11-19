@@ -16,6 +16,7 @@ from app.models.enums import (
 )
 from app.models.project import Project, UsageEvent
 from app.models.run import Run
+from app.models.template_favorite import TemplateFavorite
 from app.models.user import PasswordResetToken, RefreshToken, User, UserPhoto
 
 __all__ = [
@@ -33,6 +34,7 @@ __all__ = [
     "RefreshToken",
     "Role",
     "Run",
+    "TemplateFavorite",
     "RunStatus",
     "ThemePreference",
     "UsageEvent",

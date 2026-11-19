@@ -6,11 +6,11 @@ from typing import Annotated
 
 import anyio
 from fastapi import APIRouter, Query, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.api.deps import CurrentUser, DbDep
 from app.core.errors import NotFoundError
-from app.models import Course
+from app.models import Course, TemplateFavorite
 from app.schemas.common import HexColor
 from app.schemas.course import DEFAULT_COURSE_COLORS, Font
 from app.schemas.template import ExamplePage, TemplateExampleOut, TemplateKind, TemplateOut
@@ -34,13 +34,27 @@ async def _default_in(db: DbDep, owner_id: object, kind: str) -> dict[str, list[
     return used
 
 
-def _out(template: object, used: dict[str, list[str]]) -> TemplateOut:
+async def _favorites(db: DbDep, owner_id: uuid.UUID) -> set[tuple[str, str]]:
+    """(kind, template id) of every template the lecturer marked with the heart."""
+    rows = await db.execute(
+        select(TemplateFavorite.kind, TemplateFavorite.template_id).where(
+            TemplateFavorite.owner_id == owner_id
+        )
+    )
+    return {(kind, template_id) for kind, template_id in rows.all()}
+
+
+def _out(
+    template: object, used: dict[str, list[str]], favorites: set[tuple[str, str]] | None = None
+) -> TemplateOut:
     return TemplateOut(
         id=template.id,  # type: ignore[attr-defined]
         kind=template.kind,  # type: ignore[attr-defined]
         name=template.name,  # type: ignore[attr-defined]
         description=template.description,  # type: ignore[attr-defined]
         default_in=sorted(used.get(template.id, [])),  # type: ignore[attr-defined]
+        favorite=(template.kind, template.id) in (favorites or set()),  # type: ignore[attr-defined]
+        colors=list(template.colors) or None,  # type: ignore[attr-defined]
     )
 
 
@@ -53,7 +67,54 @@ async def list_templates(
 
     await refresh(db)  # an admin may have published or withdrawn one in another process
     used = await _default_in(db, user.id, kind)
-    return [_out(template, used) for template in templates.catalog(kind)]
+    favorites = await _favorites(db, user.id)
+    return [_out(template, used, favorites) for template in templates.catalog(kind)]
+
+
+@router.get("/favorites", response_model=list[TemplateOut])
+async def favorite_templates(user: CurrentUser, db: DbDep) -> list[TemplateOut]:
+    """The slide and lesson templates the lecturer marked with the heart, slides first. One that is
+    no longer offered (an admin template withdrawn) is left out (row 230)."""
+    from app.services.template_service import refresh
+    from pipeline import templates
+
+    await refresh(db)
+    favorites = await _favorites(db, user.id)
+    out = []
+    for kind in ("slides", "lesson"):
+        used = await _default_in(db, user.id, kind)
+        out += [
+            _out(template, used, favorites)
+            for template in templates.catalog(kind)
+            if (kind, template.id) in favorites
+        ]
+    return out
+
+
+@router.put("/{kind}/{template_id}/favorite", status_code=204)
+async def add_favorite(kind: TemplateKind, template_id: str, user: CurrentUser, db: DbDep) -> None:
+    """Mark a template with the heart. Marking it again changes nothing."""
+    from pipeline import templates
+
+    if not templates.known(kind, template_id):
+        raise NotFoundError("This template does not exist.", code="template_not_found")
+    if (kind, template_id) not in await _favorites(db, user.id):
+        db.add(TemplateFavorite(owner_id=user.id, kind=kind, template_id=template_id))
+        await db.flush()
+
+
+@router.delete("/{kind}/{template_id}/favorite", status_code=204)
+async def remove_favorite(
+    kind: TemplateKind, template_id: str, user: CurrentUser, db: DbDep
+) -> None:
+    await db.execute(
+        delete(TemplateFavorite).where(
+            TemplateFavorite.owner_id == user.id,
+            TemplateFavorite.kind == kind,
+            TemplateFavorite.template_id == template_id,
+        )
+    )
+    await db.flush()
 
 
 @router.get("/{kind}/{template_id}/example", response_model=TemplateExampleOut)

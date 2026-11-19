@@ -455,8 +455,9 @@ def _figure_checks(spec: SlideSpec | None, slide: SlideIR, html: str,
     or nothing when the slide has no figures to check."""
     if spec is None:
         return [figure_tools.skipped("Raw HTML mode can not place figures")] if slide.figures else []
+    removed = {figure_id for figure_id, figure in (figures or {}).items() if figure.get("hidden")}
     check = figure_tools.check_figures([(figure_id, [slide.number]) for figure_id in spec.figures], [slide],
-                                       html=html)
+                                       html=html, removed=removed)
     rebuilt = diagrams.page_check(html, figures)
     return [found for found in (check, rebuilt) if found]
 

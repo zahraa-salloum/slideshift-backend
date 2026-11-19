@@ -34,7 +34,17 @@ LessonTemplate = Annotated[str, BeforeValidator(_template("lesson"))]
 PageStyle = Literal["scroll", "slides"]
 FigureMode = Literal["keep", "rebuild"]
 ChangeLevel = Literal["faithful", "light", "rich"]
-Font = Literal["Inter", "Plus Jakarta Sans", "Source Serif 4"]
+Font = Literal[
+    "Inter",
+    "Plus Jakarta Sans",
+    "Source Serif 4",
+    "Atkinson Hyperlegible",
+    "Source Sans 3",
+    "Lexend",
+    "Merriweather",
+    "Nunito",
+    "IBM Plex Sans",
+]
 
 
 PictureKind = Literal["photo", "drawing"]

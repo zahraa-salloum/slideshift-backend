@@ -720,6 +720,8 @@ def figure_html(ids: list[str], known: dict[str, dict]) -> str:
     parts = []
     for figure_id in dict.fromkeys(ids):
         figure = known.get(figure_id)
+        if figure and figure.get("hidden"):
+            continue                       # the lecturer chose no picture (row 228)
         if figure and figure.get("diagram"):
             parts.append(figure["diagram"])
         elif figure:
@@ -733,7 +735,7 @@ def figure_html(ids: list[str], known: dict[str, dict]) -> str:
 
 
 def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], keep: bool = False,
-                  html: str | None = None) -> dict | None:
+                  html: str | None = None, removed: set[str] | None = None) -> dict | None:
     """Every figure of the slides must be placed exactly once, and only figures of these slides.
 
     `placed` is (figure id, slide numbers of the section or slide it was put in), as the model
@@ -754,6 +756,7 @@ def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], ke
     written = {element.figure for slide in slides for element in slide.elements if element.figure}
     scans = {figure.id for slide in slides for figure in slide.figures
              if figure.scan or figure.cover or figure.logo or figure.slot or figure.id in written}
+    scans |= removed or set()      # the lecturer chose no picture for these (row 228)
     for figure_id, number in owner.items():
         if figure_id not in on_page and figure_id not in scans:
             listed = " It is listed, but where it was put a figure can not be shown." if used[figure_id] else ""

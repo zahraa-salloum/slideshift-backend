@@ -22,6 +22,9 @@ class CustomTemplate(IdMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(String(240), default="")
     css: Mapped[str] = mapped_column(Text, default="")
     published_css: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # main, second, text, background: the palette its card shows in the template lists (row 232).
+    # None: the card shows SlideShift's colours.
+    colors: Mapped[list[str] | None] = mapped_column(JSONVariant, nullable=True)
     # The last check: {"css_hash", "passed", "problems": [...], "checked_at"}.
     check: Mapped[dict[str, Any] | None] = mapped_column(JSONVariant, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(

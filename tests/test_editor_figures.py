@@ -93,7 +93,7 @@ async def test_figures_list_their_versions(
     assert set(figures) == {1, 2}
     chart = figures[1]
     assert chart["kind"] == "bar_chart"
-    assert [v["key"] for v in chart["versions"]] == ["original", "diagram"]
+    assert [v["key"] for v in chart["versions"]] == ["original", "diagram", "none"]
     assert next(v for v in chart["versions"] if v["on_page"])["key"] == "diagram"
     assert chart["status"] in ("verified", "unverified")
     assert chart["chart"]["series"][0]["values"]
@@ -435,3 +435,26 @@ async def test_others_can_not_approve_or_change_figures(
             headers=other,
         )
     ).status_code == 404
+
+
+async def test_no_picture_leaves_a_figure_off_and_the_page_passes(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    """Row 228: the version "No picture" takes the figure off the page; Original puts it back."""
+    result = await finished(client, auth, session_factory, settings, **LESSON)
+    pid = result["pid"]
+    plain = next(f for f in result["editor"]["figures"] if f["slide"] == 2)
+    assert [v["key"] for v in plain["versions"]][-1] == "none"
+    url = f"/projects/{pid}/editor/figures/{plain['id']}/choice"
+    off = await client.post(url, json={"version": "none"}, headers=auth)
+    assert off.status_code == 200, off.text
+    figure = next(f for f in off.json()["figures"] if f["id"] == plain["id"])
+    assert next(v for v in figure["versions"] if v["key"] == "none")["on_page"] is True
+    figures_check = next(c for c in off.json()["page_checks"] if c["name"] == "figures")
+    assert figures_check["status"] != "fail", figures_check
+    back = await client.post(url, json={"version": "original"}, headers=auth)
+    figure = next(f for f in back.json()["figures"] if f["id"] == plain["id"])
+    assert next(v for v in figure["versions"] if v["key"] == "original")["on_page"] is True

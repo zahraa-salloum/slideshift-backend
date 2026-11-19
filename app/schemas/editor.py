@@ -233,7 +233,8 @@ DownloadKind = Literal["pdf", "pptx", "html", "slide_pdf"]
 
 
 class FigureChoiceIn(ApiModel):
-    version: Literal["original", "diagram", "image"]
+    # none: no picture, the figure is left off the slide or screen (row 228).
+    version: Literal["original", "diagram", "image", "none"]
     image: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
 
 

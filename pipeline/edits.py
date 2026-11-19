@@ -36,7 +36,8 @@ ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_im
 # purpose (leave_line). Leaving one out changes no page.
 LINE_ID = re.compile(r"^\d{1,4}\.\d{1,4}$")
 FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check", "figure_crop", "figure_background")      # they change a figure, not the plan or slide list
-FIGURE_CHOICES = ("original", "generated", "image")     # generated is the rebuilt diagram, image a new picture
+# generated is the rebuilt diagram, image a new picture, none no picture at all (row 228)
+FIGURE_CHOICES = ("original", "generated", "image", "none")
 IMAGES_DIR = "images"                                   # new pictures, in the run folder
 IMAGE_NAME = re.compile(r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
 # A crop keeps a part of one picture of a figure: the original, or one new picture (figure_crop).
@@ -267,10 +268,15 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
     for figure_id, action in chosen.items():
         choice = action["choice"]
         figure = updated.get(figure_id)
+        if choice == "none" and figure is not None:
+            # No picture: the figure is left off the page, and the figures check does not ask for it.
+            updated[figure_id] = {**figure, "hidden": True}
+            notes.append((figure_id, f"Figure {figure_id}: no picture, left off by the lecturer."))
+            continue
         if figure is None and figure_id in slots:
             # The place for an AI picture on a creative slide has no picture of its own. With
-            # "original" it stays empty; with "image" it gets the chosen picture.
-            if choice == "original":
+            # "original" or "none" it stays empty; with "image" it gets the chosen picture.
+            if choice in ("original", "none"):
                 notes.append((figure_id, f"Figure {figure_id}: no picture on the slide."))
                 continue
             figure = {"alt": slots[figure_id].get("alt") or "", "width": 1, "height": 1}
