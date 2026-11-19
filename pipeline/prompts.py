@@ -34,7 +34,7 @@ ITEMS_NOTE = ('In every "items" list an item is a plain string, or {"text": "the
               '{"text": "a plain line", "bullet": false} when the source line has no bullet.')
 
 COMPONENT_DOCS = {
-    "title": '{"layout": "title", "title": "...", "subtitle": "..."}',
+    "title": '{"layout": "title", "title": "...", "subtitle": "..."}  (for the cover or a section divider: a title and a few short lines. A slide with bullets or a paragraph uses a content layout)',
     "bullets": '{"layout": "bullets", "title": "...", "items": ["...", "..."]}',
     "steps": '{"layout": "steps", "title": "...", "items": ["first step", "second step"]}  (two or more items, revealed one at a time with a Next button)',
     "two_column": '{"layout": "two_column", "title": "...", "left": {"heading": "...", "items": ["..."]}, "right": {"heading": "...", "items": ["..."]}, "text": "optional line under both columns, such as a formula or a link from the slide"}',

@@ -538,3 +538,19 @@ def test_knob_validation():
     assert "unknown" not in values
     with pytest.raises(ValueError):
         knob_defs.validate({"output_mode": "magic"})
+
+
+def test_a_content_slide_drawn_as_a_cover_fails_and_a_real_cover_passes():
+    # Row 241 (run f7ea723fb1a9, slide 21): "Example 2" and its question became a cover mid-deck.
+    question = ("Suppose we have two implementation of the same instructions of the same instruction set "
+                "architecture. Computer A has a clock cycle time of 250 ps and a CPI of 2.0 for some program.")
+    cover = render_slide(SlideSpec(layout="title", title="Example 2", subtitle=question), THEME, 21, 25)
+    result = check_structure(cover, [{"text": question, "sub": False, "bullet": True}])
+    assert result["status"] == "fail"
+    assert [f["kind"] for f in result["findings"]] == ["cover_misused"]
+
+    lines = ["Chapter 1", "Inside the Computer, Abstractions, High and Low Level", "Lecture 1-2", "Dr. Zaher Merhi"]
+    first = render_slide(SlideSpec(layout="title", title="CENG:400 Computer Organization and Design",
+                                   subtitle="\n".join(lines)), THEME, 1, 25)
+    outline = [{"text": line, "sub": False, "bullet": False} for line in lines]
+    assert check_structure(first, outline)["status"] == "pass"

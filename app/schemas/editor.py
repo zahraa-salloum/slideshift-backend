@@ -20,7 +20,7 @@ class CheckOut(OutModel):
 
 # waiting: AI pictures made by the run wait for the lecturer, and the page still shows the original.
 FigureStatus = Literal[
-    "picture", "verified", "unverified", "checked", "edited", "ai_image", "waiting"
+    "picture", "verified", "unverified", "checked", "edited", "ai_image", "waiting", "fallback"
 ]
 
 

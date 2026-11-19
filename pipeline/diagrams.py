@@ -532,7 +532,7 @@ def page_check(html: str, figures: dict[str, dict] | None) -> dict | None:
                                            "labels and numbers could not be checked. Compare it with the original."})
         elif record["status"] == "image":
             chosen_images += 1
-        elif record["status"] == "fallback":
+        elif record["status"] == "fallback" and not record.get("seen"):   # looked at by the lecturer (row 242)
             findings.append({"kind": "diagram_fallback",
                              "detail": f"{record['figure']}: original picture used, because {record['reason']}."})
         elif record["status"] == "rebuilt":

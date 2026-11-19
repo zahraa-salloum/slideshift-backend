@@ -77,8 +77,6 @@ ol.own>li::before{content:none}
 .figs{flex:1;min-height:0;display:grid;gap:24px;margin-top:18px}
 .figs .fig{min-height:0;min-width:0;height:100%%;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .figs .fig img{max-height:100%%;min-height:0}
-/* An equation sizes itself from its box: centred to its content it had none and vanished (row 237, run f7ea723fb1a9 slide 18). */
-.figs .fig>.dg-eqs{align-self:stretch;flex:0 1 auto}
 .pageno{position:absolute;right:28px;bottom:16px;font-size:%(foot)dpx;color:var(--text)}
 .cover-pageno{color:var(--background)}
 .foot-course{position:absolute;left:28px;bottom:16px;max-width:60%%;font-size:%(foot)dpx;color:var(--text)}
@@ -95,7 +93,10 @@ OWN_NUMBER = re.compile(r"^\s*\d{1,2}[.)]\s")    # an item that starts with its 
 # prints: its series names as a legend, with no buttons, sliders or hover values, and printed as it
 # looks on screen (SLIDE_PRINT).
 STATIC_DIAGRAMS = ("body .dg-tools,body .dg-params input,body .dg-tip,body .dg-tip.on{display:none}"
-                   "body .dg-key{pointer-events:none}" + SLIDE_PRINT)
+                   "body .dg-key{pointer-events:none}"
+                   # An equation sizes itself from its box: centred to its content in a slide's figure
+                   # it had none and vanished (row 238, run f7ea723fb1a9 slide 18).
+                   ".figs .fig>.dg-eqs{align-self:stretch;flex:0 1 auto}" + SLIDE_PRINT)
 
 
 def min_scale(min_font_px: int) -> float:

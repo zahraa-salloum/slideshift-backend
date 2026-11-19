@@ -256,6 +256,12 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
         if action["action"] != "figure_check":
             continue
         figure = updated.get(action["figure"])
+        if figure and not figure.get("diagram") and (figure.get("record") or {}).get("status") == "fallback":
+            # A diagram that could not be made: the original is shown, and the lecturer has looked at it
+            # (row 242), so the diagrams check no longer warns about it.
+            updated[action["figure"]] = {**figure, "record": {**figure["record"], "seen": True}}
+            notes.append((action["figure"], f"Figure {action['figure']}: original picture looked at by the lecturer."))
+            continue
         if not figure or not figure.get("diagram") or not figure.get("record"):
             raise EditError(f"Figure {action['figure']} was not rebuilt as a diagram, so there is nothing to check.")
         if figure["record"].get("labels") != "unverified":

@@ -174,6 +174,11 @@ def nest_items(items: list, outline: list[dict]) -> tuple[int, int, int]:
     return moved, unbulleted, bulleted
 
 
+# The most a cover may hold under its title: lines like "Chapter 1", "Lecture 1-2", the lecturer's name.
+COVER_LINE_WORDS = 20
+COVER_WORDS = 40
+
+
 def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> dict:
     """`outline` is SlideIR.outline(): the source paragraphs as {"text", "sub", "bullet"} dicts.
     `tables` is how many tables the source slide has."""
@@ -190,6 +195,16 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
                                    "Use the table layout."})
     segments = [text for text, _ in visible_segments(html)]
     sources = [tokens(paragraph["text"]) for paragraph in outline]
+    # Run f7ea723fb1a9, slide 21 (row 241): "Example 2" and its question became a second cover in the
+    # middle of the deck. The title layout is for a cover or a section divider: a title and a few short
+    # lines, never a bullet or a paragraph.
+    if 'class="cover' in html and (
+            any(paragraph.get("bullet") for paragraph in outline)
+            or any(len(words) > COVER_LINE_WORDS for words in sources)
+            or sum(len(words) for words in sources) > COVER_WORDS):
+        findings.append({"kind": "cover_misused",
+                         "detail": "The title layout is only for a cover or a section divider, but this slide "
+                                   "has body text. Use bullets, callout or another content layout."})
     items = list_items(html)
     # Run 27ac8a2e6150, slide 17: a bullet and its two sub-bullets became one caption under a figure.
     # With no list on the page, the checks below had nothing to compare and the slide passed.

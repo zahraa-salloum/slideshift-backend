@@ -158,6 +158,10 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     if labels == "verified"
                     else "unverified"
                 )
+            elif record.get("status") == "fallback" and not record.get("seen"):
+                # The diagram could not be made, so the original is shown: the lecturer looks at it
+                # once, and Looks right ends the warning (row 242).
+                status = "fallback"
             else:
                 status = "picture"
 

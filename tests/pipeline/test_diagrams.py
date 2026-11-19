@@ -749,3 +749,19 @@ def test_a_chart_beside_its_text_fits_a_slides_screen_like_its_picture_would(bro
                           browser, False, sources)
     layout = next(check for check in out["checks"] if check["name"] == "layout")
     assert layout["status"] == "pass", layout["findings"]
+
+
+def test_a_fallback_picture_the_lecturer_looked_at_no_longer_warns(deck_dir):
+    # Row 242 (run f7ea723fb1a9, slides 17 and 18): the equation could not be drawn, so the original was
+    # shown and the slide stayed in review, with no way to say it was looked at.
+    from pipeline import edits
+
+    slides = slides_of(deck_dir)
+    sources = figures.sources(deck_dir, slides)
+    diagrams.rebuild(slides, sources, MOCK, "m", knobs(), deck_dir,
+                     fake_call('{"kind": "equation", "equations": ["\\color{red}{x}"]}'))
+    html = figures.figure_html(["s1f1"], sources)
+    assert diagrams.page_check(html, sources)["status"] == "warn"
+    seen, _ = edits.figure_choices(sources, [{"action": "figure_check", "figure": "s1f1"}])
+    check = diagrams.page_check(figures.figure_html(["s1f1"], seen), seen)
+    assert check["status"] == "pass" and not check["findings"]
