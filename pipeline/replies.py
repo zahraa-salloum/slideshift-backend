@@ -16,6 +16,7 @@ CARDS_TO_POINTS = "Cards with no title were shown as key points by code"     # a
 FIGURE_DROPPED = "Figure ids that are not figures of these slides were left out by code"   # "figure_dropped"
 FIGURE_PLACED = "Figures the plan left out were placed by code with their slide"     # "figure_placed"
 LEAD_DROPPED = "A lead in line that is not on the slides was left out by code"     # "lead_dropped"
+PICTURE_TEXT_DROPPED = "List items copying the text of a picture the page shows were left out by code"  # "picture_text_dropped"
 COLUMN_RESTORED = "A rank column the plan left out was put back from the slide by code"  # "column_restored"
 FULL_PLAN = "The repair returned the whole plan instead of only its changes, so the whole plan was used"  # "full_plan"
 BAD_PATCH = "The repair changes can not be applied"                          # and this as "bad_patch"

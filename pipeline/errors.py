@@ -6,7 +6,7 @@ format check. A browser problem is tagged on the layout check. summarise() count
 from __future__ import annotations
 
 from .replies import (BAD_PATCH, CARDS_TO_POINTS, COLUMN_RESTORED, COMPONENT_NAMED, EXTRA_TEXT, FIGURE_DROPPED, FIGURE_PLACED,
-                      FULL_PLAN, ITEM_DROPPED, LEAD_DROPPED, MISSING_FIELDS, NO_MARKER, POINTS_MOVED,
+                      FULL_PLAN, ITEM_DROPPED, LEAD_DROPPED, MISSING_FIELDS, PICTURE_TEXT_DROPPED, NO_MARKER, POINTS_MOVED,
                       WRONG_MARKER)
 
 LABELS = {
@@ -31,6 +31,7 @@ LABELS = {
     "figure_dropped": "Figure id not on the slides, left out by code",
     "figure_placed": "Figure left out of the plan, placed with its slide by code",
     "lead_dropped": "Lead in line not on the slides, left out by code",
+    "picture_text_dropped": "List items copying a shown picture's text, left out by code",
     "column_restored": "Rank column left out of a table, put back by code",
     "missing_fields": "Section without source slides or reason",
     # A lesson repair returns only the sections it changes (lesson.apply_patch).
@@ -63,6 +64,7 @@ _REPLY_STARTS = (
     (FIGURE_DROPPED, "figure_dropped"),
     (FIGURE_PLACED, "figure_placed"),
     (LEAD_DROPPED, "lead_dropped"),
+    (PICTURE_TEXT_DROPPED, "picture_text_dropped"),
     (COLUMN_RESTORED, "column_restored"),
     (MISSING_FIELDS, "missing_fields"),
     (FULL_PLAN, "full_plan"),

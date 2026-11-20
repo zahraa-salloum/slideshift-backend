@@ -1117,6 +1117,40 @@ def _drop_made_up_leads(plan: "LessonPlan", slides: list[SlideIR], knobs: dict) 
     return notes
 
 
+def _drop_picture_text(plan: "LessonPlan", slides: list[SlideIR], knobs: dict) -> list[str]:
+    """Leave out list items that only copy the text read from a picture the plan shows. The model
+    wrote a scanned page's text as steps ("CPU clock cycles = (CPI,x C)", "CPl", "_10") and showed the
+    same picture as a rebuilt equation on the next screen (run ac4e52ca9f69, slide 24). The picture
+    shows that text, so the page says it once and without reading errors. An item that is also on
+    the slide as real text stays. A section left with no items shows its figures, or its line."""
+    shown = {figure_id for section in plan.sections for figure_id in section.figures}
+    picture = [element.text for slide in slides for element in slide.elements
+               if element.figure and element.figure in shown and element.text.strip()]
+    if not picture:
+        return []
+    from_picture = Source(picture, knobs["text_match"])
+    own = Source(source_texts(slides, knobs["include_notes"], shown), knobs["text_match"])
+    dropped = 0
+    kept_sections = []
+    for section in plan.sections:
+        keep = [item for item in section.items
+                if not (from_picture.covers(text := " ".join([item.text, *item.sub]).strip())
+                        and not own.covers(text))]
+        if len(keep) != len(section.items):
+            dropped += len(section.items) - len(keep)
+            section.items = keep
+            if not keep:
+                if section.figures:
+                    section.component = "figure"
+                elif section.text.strip():
+                    section.component = "text"
+                else:
+                    continue
+        kept_sections.append(section)
+    plan.sections = kept_sections
+    return [f"{replies.PICTURE_TEXT_DROPPED}: {dropped} item(s)."] if dropped else []
+
+
 def _restore_rank_columns(plan: "LessonPlan", slides: list[SlideIR]) -> list[str]:
     """Put back a first column with an empty header (a rank) that a table section left out. The model
     dropped it on slides 16 and 17 in four runs, also after the repair was told a column was missing.
@@ -1252,6 +1286,7 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
                          if not (section.component == "figure" and not section.figures and not section.text.strip())]
         problems = problems + figure_tools.dropped_note(dropped) + _place_left_out_figures(plan, slides)
         problems = problems + _drop_made_up_leads(plan, slides, knobs) + _restore_rank_columns(plan, slides)
+        problems = problems + _drop_picture_text(plan, slides, knobs)
         problems = problems + _missing_plan_fields(plan)
         ids = with_ids([{"id": section.id} for section in plan.sections])
         for section, given in zip(plan.sections, ids):
