@@ -728,7 +728,9 @@ def figure_html(ids: list[str], known: dict[str, dict]) -> str:
             # A new picture from an image model (edits.py) says so on the page, since nothing checked it.
             label = (f'<figcaption class="ai-image" data-role="ui">{AI_IMAGE_LABEL}</figcaption>'
                      if figure.get("ai_image") else "")
-            parts.append(f'<figure class="fig" data-figure="{escape(figure_id)}">'
+            # Small and medium are the lecturer's sizes (figure_size, row 248); large is the default.
+            size = f' data-size="{figure["size"]}"' if figure.get("size") in ("small", "medium") else ""
+            parts.append(f'<figure class="fig" data-figure="{escape(figure_id)}"{size}>'
                          f'<img src="{escape(figure["src"])}" alt="{escape(figure["alt"])}" '
                          f'width="{int(figure["width"])}" height="{int(figure["height"])}">{label}</figure>')
     return "".join(parts)

@@ -46,6 +46,7 @@ from app.schemas.editor import (
     EditorItem,
     EditorOut,
     FigureBackgroundIn,
+    FigureLookIn,
     FigureChoiceIn,
     FigureCropIn,
     FigureNumbersIn,
@@ -747,6 +748,12 @@ class EditorService:
                 str(e.get("slide")): list((e.get("spec") or {}).get("figures") or [])
                 for e in entries
             }
+        # A picture place the lecturer added shows on its slide before a picture is chosen (row 248).
+        for place in state.get("picture_places") or []:
+            key = str(place.get("section") or place["slide"])
+            figure_ids = owned.setdefault(key, [])
+            if place["figure"] not in figure_ids:
+                figure_ids.append(place["figure"])
         waiting = {f.id for f in figures if f.status == "waiting"}
         made = waiting | {f.id for f in figures if f.status == "ai_image"}
         slots = {f.id for f in figures if f.slot}
@@ -1022,6 +1029,16 @@ class EditorService:
         }
         return await self._figure_edit(project_id, action)
 
+    async def figure_look(
+        self, project_id: uuid.UUID, figure_id: str, body: FigureLookIn
+    ) -> EditorOut:
+        """Small, medium or large, or right, left or below (row 248). Rebuilt, no model call."""
+        if body.size is not None:
+            action = {"action": "figure_size", "figure": figure_id, "size": body.size}
+        else:
+            action = {"action": "figure_place", "figure": figure_id, "place": body.place}
+        return await self._figure_edit(project_id, action)
+
     async def check_figure(self, project_id: uuid.UUID, figure_id: str) -> EditorOut:
         """The lecturer compared a diagram that could not be checked with the original: it is right."""
         return await self._figure_edit(project_id, {"action": "figure_check", "figure": figure_id})
@@ -1050,6 +1067,7 @@ class EditorService:
             "repeat": REPEAT,
             "figure": figure_id,
             "prompt": prompt,
+            "section": body.section,
             "provider": self.settings.image_provider,
             "model": await ModelService(self.db, self.settings).image_model(),
         }

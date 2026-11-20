@@ -28,17 +28,25 @@ from . import background, config, creative, diagram_render, diagrams, figures as
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
-from .schemas import SlideIR, Theme
+from .schemas import NO_FIGURE_LAYOUTS, Figure, SlideIR, Theme
 
 ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check",
-           "figure_crop", "figure_background", "text", "add_line", "leave_line")
+           "figure_crop", "figure_background", "figure_size", "figure_place", "text", "add_line", "leave_line")
 # Creative slides (creative.py): a line on no new slide is added to one (add_line) or left out on
 # purpose (leave_line). Leaving one out changes no page.
 LINE_ID = re.compile(r"^\d{1,4}\.\d{1,4}$")
-FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check", "figure_crop", "figure_background")      # they change a figure, not the plan or slide list
+FIGURE_ACTIONS = ("figure", "figure_data", "figure_image", "figure_check", "figure_crop", "figure_background",
+                  "figure_size", "figure_place")      # they change a figure, not the plan or slide list
 # generated is the rebuilt diagram, image a new picture, none no picture at all (row 228)
 FIGURE_CHOICES = ("original", "generated", "image", "none")
+# The size of a picture on the page (row 248): large is the size it has always had.
+FIGURE_SIZES = ("small", "medium", "large")
+# Where a slide's figures go (render.PLACES); auto lets code choose again.
+FIGURE_PLACES = ("auto", "right", "left", "below")
 IMAGES_DIR = "images"                                   # new pictures, in the run folder
+# A picture place the lecturer adds to a slide that has none (row 248): s{slide}a1, like a creative slot.
+NEW_PLACE = re.compile(r"^s(\d{1,3})a(\d{1,3})$")
+TOO_CROWDED = "This slide is too crowded for a picture"
 IMAGE_NAME = re.compile(r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
 # A crop keeps a part of one picture of a figure: the original, or one new picture (figure_crop).
 CROP_VERSION = re.compile(r"^(original|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png)$")
@@ -270,6 +278,13 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
         notes.append((action["figure"], f"Figure {action['figure']}: checked against the original by the lecturer."))
     made = {action["image"]: action for action in actions if action["action"] == "figure_image"}
     chosen = {action["figure"]: action for action in actions if action["action"] == "figure"}
+    # Size and place: the last of each counts, whichever picture is shown (row 248).
+    looks: dict[str, dict] = {}
+    for action in actions:
+        if action["action"] == "figure_size":
+            looks.setdefault(action["figure"], {})["size"] = action["size"]
+        elif action["action"] == "figure_place":
+            looks.setdefault(action["figure"], {})["place"] = action["place"]
     slots = {image["figure"]: image for image in made.values() if image.get("slot")}
     for figure_id, action in chosen.items():
         choice = action["choice"]
@@ -339,6 +354,15 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
             notes.append((figure_id, f"Figure {figure_id} cropped by the lecturer."))
         if clear:
             notes.append((figure_id, f"Figure {figure_id}: background removed by the lecturer."))
+    for figure_id, look in looks.items():
+        figure = updated.get(figure_id)
+        if figure is None:
+            continue
+        look = {key: value for key, value in look.items() if value not in ("large", "auto")}
+        updated[figure_id] = {**{k: v for k, v in figure.items() if k not in ("size", "place")}, **look}
+        if look:
+            notes.append((figure_id, f"Figure {figure_id}: " + ", ".join(
+                f"{key} {value}" for key, value in look.items()) + ", chosen by the lecturer."))
     return updated, notes
 
 
@@ -500,10 +524,124 @@ def image_loader(run: dict) -> Callable[[str], bytes]:
 
 
 # --------------------------------------------------------------- the edits
+def with_places(run: dict, slides: list[SlideIR]) -> list[SlideIR]:
+    """The slides with the picture places the lecturer added (run["picture_places"], row 248). Each is
+    an AI picture place like a creative slot: empty until a picture made for it is chosen."""
+    for place in run.get("picture_places") or []:
+        slide = next((slide for slide in slides if slide.number == place["slide"]), None)
+        if slide is not None and all(figure.id != place["figure"] for figure in slide.figures):
+            slide.figures.append(_place_figure(place["figure"]))
+    return slides
+
+
+def _place_figure(figure_id: str) -> Figure:
+    return Figure(id=figure_id, file=f"ai/{figure_id}.png", width=creative.SLOT_SIZE[0],
+                  height=creative.SLOT_SIZE[1], slot=True)
+
+
+def _placeholder() -> str:
+    """A plain picture of the slot's size, standing in for the picture while the room is checked."""
+    import io
+
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.new("RGB", creative.SLOT_SIZE, (200, 200, 200)).save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def _places_in(spec: dict, run: dict) -> dict:
+    """A lecture plan with the picture places the lecturer added put in their sections (row 248)."""
+    places = [place for place in run.get("picture_places") or [] if place.get("section")]
+    if not places:
+        return spec
+    sections = []
+    for section in spec.get("sections") or []:
+        added = [p["figure"] for p in places if p["section"] == section.get("id")
+                 and p["figure"] not in (section.get("figures") or [])]
+        sections.append({**section, "figures": list(section.get("figures") or []) + added} if added else section)
+    return {**spec, "sections": sections}
+
+
+def _lesson_place(run: dict, number: int, figure_id: str, repeat: int, section_id: str) -> None:
+    """add_place for a lecture: the screen (section) gets the picture. A page whose layout check
+    passed must still pass with a plain picture there."""
+    entry = next((e for e in run["results"] if e["repeat"] == repeat), None)
+    original = (entry or {}).get("original", entry or {}).get("spec") if entry else None
+    if not original:
+        raise EditError("This lecture has no plan to add a picture to.")
+    every = [action for action in run.get("edits") or [] if action["repeat"] == repeat]
+    deck, slides, theme, sources = _context(run)
+    actions = [action for action in every if action["action"] != "figure_image"]
+    spec, kept, _ = lesson_state(original, slides, actions, run["knobs"]["text_match"])
+    section = next((s for s in spec.get("sections") or [] if s.get("id") == section_id), None)
+    if section is None or number not in (section.get("source_slides") or []):
+        raise EditError(f"There is no screen {section_id} made from slide {number} to add a picture to.")
+    if section.get("component") == "quiz":
+        raise EditError("A quiz screen shows no picture.")
+    current, _ = figure_choices(sources, every, run["knobs"]["show_original"], image_loader(run))
+    owner = next(slide for slide in kept if slide.number == number)
+    owner.figures.append(_place_figure(figure_id))
+    current[figure_id] = {"src": _placeholder(), "alt": owner.title,
+                          "width": creative.SLOT_SIZE[0], "height": creative.SLOT_SIZE[1]}
+    spec = _places_in(spec, run)
+    section = next(s for s in spec["sections"] if s.get("id") == section_id)
+    section["figures"] = list(section.get("figures") or []) + [figure_id]
+    before = next((c for c in entry.get("checks") or [] if c["name"] == "layout"), {})
+    with LayoutChecker() as browser:
+        outcome = lesson.evaluate(json.dumps(spec, ensure_ascii=False), kept, theme, run["knobs"], browser,
+                                  False, current)
+    layout = next((check for check in outcome["checks"] if check["name"] == "layout"), None)
+    if not outcome.get("html") or (layout and layout["status"] == "fail" and before.get("status") != "fail"):
+        why = (layout or {}).get("summary") or ""
+        raise EditError(f"{TOO_CROWDED.replace('slide', 'screen')}: "
+                        f"{why[0].lower() + why[1:] if why else 'it does not fit'}.")
+    run["picture_places"] = list(run.get("picture_places") or []) + [
+        {"slide": number, "figure": figure_id, "section": section_id}]
+
+
+def add_place(run: dict, number: int, figure_id: str, repeat: int, section_id: str = "") -> None:
+    """Gives slide `number` a place for a new AI picture, when a picture fits (row 248). The slide is
+    built with a plain picture in that place and the layout check must pass: nothing overflows and
+    the text stays at its least size or more. Otherwise the image model is never asked. On a lecture
+    the place is on one screen, `section_id`."""
+    if run["knobs"]["output_mode"] == "lesson":
+        if not lesson.SECTION_ID.match(section_id or ""):
+            raise EditError("Name the screen to add the picture to.")
+        _lesson_place(run, number, figure_id, repeat, section_id)
+        return
+    if run["knobs"]["output_mode"] != "template":
+        raise EditError("Raw HTML mode has no plan to add a picture to.")
+    entry = next((e for e in run["results"] if e["slide"] == number and e["repeat"] == repeat
+                  and not e.get("deleted")), None)
+    if entry is None or not entry.get("spec"):
+        raise EditError(f"There is no slide {number} to add a picture to.")
+    if entry["spec"].get("layout") in NO_FIGURE_LAYOUTS:
+        raise EditError("This slide is a cover or a quiz, which shows no picture. To add one, ask for "
+                        "another layout in Change this slide.")
+    deck, slides, theme, sources = _context(run)
+    every = [action for action in run.get("edits") or [] if action["repeat"] == repeat]
+    current, _ = figure_choices(sources, every, run["knobs"]["show_original"], image_loader(run))
+    slide = next(slide for slide in slides if slide.number == number)
+    slide.figures.append(_place_figure(figure_id))
+    current[figure_id] = {"src": _placeholder(), "alt": slide.title,
+                          "width": creative.SLOT_SIZE[0], "height": creative.SLOT_SIZE[1]}
+    deleted = {a["slide"] for a in every if a["action"] == "delete_slide"}
+    shown, total = template_numbers(run["slides"], deleted)
+    with LayoutChecker() as browser:
+        outcome = pipeline.evaluate(json.dumps(entry["spec"], ensure_ascii=False), slide, total, theme,
+                                    run["knobs"], browser, False, current, shown=shown[number])
+    layout = next((check for check in outcome["checks"] if check["name"] == "layout"), None)
+    if not outcome.get("html") or (layout and layout["status"] == "fail"):
+        why = (layout or {}).get("summary") or ""
+        raise EditError(f"{TOO_CROWDED}: {why[0].lower() + why[1:] if why else 'it does not fit'}. "
+                        "Shorten its text or split it first.")
+    run["picture_places"] = list(run.get("picture_places") or []) + [{"slide": number, "figure": figure_id}]
+
+
 def _context(run: dict) -> tuple:
     deck = pipeline.load_deck(run["deck_id"])
     logo.mark(deck, run.get("logo_figures") or [])
-    slides = [slide for slide in deck.slides if slide.number in run["slides"]]
+    slides = with_places(run, [slide for slide in deck.slides if slide.number in run["slides"]])
     sources = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
     if run.get("diagrams"):
         sources = diagrams.restore(sources, run["diagrams"], run["knobs"])
@@ -562,6 +700,7 @@ def _apply_lesson(run: dict, entry: dict, actions: list[dict], slides: list[Slid
         raise EditError("This result has no plan to edit, since the model reply could not be read.")
     knobs = run["knobs"]
     spec, kept, notes = lesson_state(original, slides, actions, knobs["text_match"])
+    spec = _places_in(spec, run)
     _snapshot(run, entry)
     outcome = lesson.evaluate(json.dumps(spec, ensure_ascii=False), kept, theme, knobs, browser, False, sources)
     changed = list(dict.fromkeys(f"{action['section']} {text_edits.label(path).lower()}"
@@ -699,6 +838,11 @@ def add(run_id: str, action: dict) -> dict:
                    for e in run["results"]):
             raise EditError(f"There is no slide {number} to add the line to.")
         clean.update(slide=number, text=line["text"])
+    elif clean["action"] in ("figure_size", "figure_place"):
+        key, allowed = (("size", FIGURE_SIZES) if clean["action"] == "figure_size" else ("place", FIGURE_PLACES))
+        if not isinstance(action.get("figure"), str) or action.get(key) not in allowed:
+            raise EditError(f"Name the figure and its {key}: {', '.join(allowed)}.")
+        clean.update(figure=action["figure"][:40], **{key: action[key]})
     elif clean["action"] == "figure_check":
         if not isinstance(action.get("figure"), str):
             raise EditError("Name the figure you checked.")
@@ -814,6 +958,12 @@ def _new_image(run: dict, action: dict, clean: dict) -> dict:
                                           if a["repeat"] == clean["repeat"] and a["action"] == "figure_data"])
     figure = current.get(figure_id)
     slot = next((item for slide in slides for item in slide.figures if item.id == figure_id and item.slot), None)
+    place = NEW_PLACE.match(figure_id)
+    if not figure and slot is None and place:
+        # A slide with no picture place gets one first, when a picture fits (row 248).
+        add_place(run, int(place.group(1)), figure_id, clean["repeat"], str(action.get("section") or ""))
+        deck, slides, _, sources = _context(run)
+        slot = next(item for slide in slides for item in slide.figures if item.id == figure_id)
     if (not figure and slot is None) or not figure_id.isalnum():
         raise EditError(f"This run has no figure {figure_id}.")
     if figure and not can_have_image(figure):

@@ -75,6 +75,11 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
             chosen[str(action["figure"])] = action
     colors = _color_words(state)
     cleared = edits.backgrounds(actions)
+    looks: dict[str, dict[str, str]] = {}
+    for action in actions:
+        if action.get("action") in ("figure_size", "figure_place"):
+            key = "size" if action["action"] == "figure_size" else "place"
+            looks.setdefault(str(action["figure"]), {})[key] = str(action[key])
     crops: dict[str, dict[str, list[float]]] = {}
     for action in actions:
         if action.get("action") == "figure_crop":
@@ -196,6 +201,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     crops=crops.get(figure.id, {}),
                     backgrounds=sorted(cleared.get(figure.id, set())),
                     slot=figure.slot,
+                    size=looks.get(figure.id, {}).get("size", "large"),
+                    place=looks.get(figure.id, {}).get("place", "auto"),
                 )
             )
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}

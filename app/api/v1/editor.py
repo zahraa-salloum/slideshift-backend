@@ -20,6 +20,7 @@ from app.schemas.editor import (
     EditIn,
     EditorOut,
     FigureBackgroundIn,
+    FigureLookIn,
     FigureChoiceIn,
     FigureCropIn,
     FigureNumbersIn,
@@ -347,6 +348,19 @@ async def figure_background(
 ) -> EditorOut:
     """Remove the flat background of one picture, or put it back. Rebuilt, no model call."""
     return await EditorService(db, user, settings).figure_background(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/look", response_model=EditorOut)
+async def figure_look(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigureLookIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """The size of one picture, or where the slide's pictures go. Rebuilt, no model call."""
+    return await EditorService(db, user, settings).figure_look(project_id, figure_id, body)
 
 
 @router.post("/editor/figures/{figure_id}/checked", response_model=EditorOut)

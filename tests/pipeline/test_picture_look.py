@@ -1,0 +1,93 @@
+"""Row 248: pictures on slides vary in place, have a size the lecturer chooses, and any slide with
+room can get a new AI picture.
+
+1. Every picture sat on the right of its slide, slide after slide.
+2. A picture could be cropped but not made smaller.
+3. Only creative slides planned with a picture could get an AI picture; other slides could not.
+"""
+import pytest
+
+from pipeline import config, edits, pipeline
+from pipeline.render import picture_place
+from pipeline.schemas import SlideSpec
+
+from .test_edits import finished_run, page
+
+TALL = {"src": "data:image/png;base64,", "alt": "", "width": 300, "height": 400}
+
+
+def test_code_puts_pictures_right_and_left_in_turn_and_wide_ones_below():
+    spec = SlideSpec(layout="bullets", title="Topic", items=["One point"], figures=["s1f1"])
+    assert picture_place(spec, {"s1f1": TALL}, 3) == "right"
+    assert picture_place(spec, {"s1f1": TALL}, 4) == "left"
+    wide = {**TALL, "width": 1200, "height": 300}
+    assert picture_place(spec, {"s1f1": wide}, 4) == "below"
+    assert picture_place(spec, {"s1f1": {**TALL, "place": "below"}}, 3) == "below"
+    figure = spec.model_copy(update={"layout": "figure"})
+    assert picture_place(figure, {"s1f1": {**TALL, "place": "left"}}, 3) == "below"
+
+
+def test_the_lecturer_sizes_and_places_a_picture(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, mode="template", figure="picture")
+    edits.add(run_id, {"action": "figure_size", "figure": "s2f1", "size": "small", "repeat": 1})
+    run = edits.add(run_id, {"action": "figure_place", "figure": "s2f1", "place": "left", "repeat": 1})
+    html = page(run_id, 2)
+    assert 'data-figure="s2f1" data-size="small"' in html and 'class="withfig left"' in html
+    notes = next(r for r in run["results"] if r["slide"] == 2)["edit_notes"]
+    assert "Figure s2f1: size small, place left, chosen by the lecturer." in notes
+    # Large and auto are the defaults again.
+    edits.add(run_id, {"action": "figure_size", "figure": "s2f1", "size": "large", "repeat": 1})
+    assert 'data-figure="s2f1">' in page(run_id, 2)
+    with pytest.raises(edits.EditError, match="small, medium, large"):
+        edits.add(run_id, {"action": "figure_size", "figure": "s2f1", "size": "huge", "repeat": 1})
+
+
+NEW = {"action": "figure_image", "figure": "s3a1", "repeat": 1, "provider": "mock", "model": "mock-image",
+       "prompt": "A server room"}
+
+
+def test_a_slide_with_room_gets_a_new_ai_picture_place(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    run = edits.add(run_id, NEW)
+    assert run["picture_places"] == [{"slide": 3, "figure": "s3a1"}]
+    made = run["edits"][-1]
+    assert made["slot"] is True and made["figure"] == "s3a1"
+    assert 'data-figure="s3a1"' not in page(run_id, 3)          # nothing on the page until chosen
+    edits.add(run_id, {"action": "figure", "figure": "s3a1", "choice": "image", "image": made["image"], "repeat": 1})
+    assert 'data-figure="s3a1"' in page(run_id, 3)
+
+
+def test_a_crowded_slide_is_refused_before_the_image_model_is_asked(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    crowded = {"html": "<div></div>", "checks": [{"name": "layout", "status": "fail",
+                                                  "summary": "Text overflows the slide", "findings": []}]}
+    monkeypatch.setattr(pipeline, "evaluate", lambda *args, **kwargs: crowded)
+    monkeypatch.setattr(edits.images, "generate", lambda *a, **k: pytest.fail("the image model was asked"))
+    with pytest.raises(edits.EditError, match="too crowded for a picture: text overflows the slide"):
+        edits.add(run_id, NEW)
+    assert not pipeline.get_run(run_id).get("picture_places")
+
+
+def test_a_cover_gets_no_new_picture_place(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    run = pipeline.get_run(run_id)
+    run["results"][2]["spec"]["layout"] = "title"
+    pipeline._save(run)
+    with pytest.raises(edits.EditError, match="cover or a quiz"):
+        edits.add(run_id, NEW)
+    assert (config.RUNS_DIR / run_id).exists()
+
+
+def test_a_lecture_screen_with_room_gets_a_new_ai_picture(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, mode="lesson")
+    section = pipeline.get_run(run_id)["results"][0]["spec"]["sections"][1]["id"]
+    with pytest.raises(edits.EditError, match="Name the screen"):
+        edits.add(run_id, {**NEW, "figure": "s2a1"})
+    run = edits.add(run_id, {**NEW, "figure": "s2a1", "section": section})
+    assert run["picture_places"] == [{"slide": 2, "figure": "s2a1", "section": section}]
+    made = run["edits"][-1]
+    run = edits.add(run_id, {"action": "figure", "figure": "s2a1", "choice": "image", "image": made["image"],
+                             "repeat": 1})
+    assert 'data-figure="s2a1"' in page(run_id)
+    shown = next(s for s in run["results"][0]["spec"]["sections"] if s["id"] == section)
+    assert "s2a1" in shown["figures"]

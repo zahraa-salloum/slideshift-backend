@@ -65,3 +65,15 @@ def test_a_title_and_table_slide_has_an_empty_outline_not_an_old_upload():
     assert outline_of(elements) == []
     old_upload = [{"kind": "title", "text": "Goals"}, {"kind": "text", "text": "Learn the basics"}]
     assert outline_of(old_upload) is None
+
+
+def test_slides_define_the_colour_tints_templates_use():
+    """Row 250: the vanguard cover coloured its subtitle with --muted, which slides did not define, so the
+    subtitle took the background colour and could not be seen."""
+    from pipeline.render import render_slide
+    from pipeline.schemas import SlideSpec
+    from pipeline.template_check import lint
+    html = render_slide(SlideSpec(layout="title", title="CENG:400", subtitle="Chapter 1"), THEME, 1, 2)
+    assert "--muted:" in html and "--surface:" in html
+    assert any("--made-up" in p for p in lint(".cover .subtitle{color:var(--made-up)}", "slides"))
+    assert not [p for p in lint(".cover .subtitle{color:var(--muted)}", "slides") if "variable" in p]

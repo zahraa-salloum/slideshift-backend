@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.models.enums import ProjectMode
 from app.schemas.common import ApiModel, OutModel
@@ -65,6 +65,9 @@ class FigureOut(OutModel):
     backgrounds: list[str] = Field(default_factory=list)
     # Creative slides: the place for an AI picture on a new slide. Its "original" is no picture.
     slot: bool = False
+    # The lecturer's size and place (row 248): large and auto unless they chose others.
+    size: Literal["small", "medium", "large"] = "large"
+    place: Literal["auto", "right", "left", "below"] = "auto"
 
 
 class SourceLine(OutModel):
@@ -260,6 +263,21 @@ class FigureBackgroundIn(ApiModel):
     remove: bool
 
 
+class FigureLookIn(ApiModel):
+    """The size of a picture on the page, or where the slide's pictures go (row 248). One of them."""
+
+    size: Literal["small", "medium", "large"] | None = None
+    place: Literal["auto", "right", "left", "below"] | None = None
+
+    @model_validator(mode="after")
+    def _one(self) -> "FigureLookIn":
+        if (self.size is None) == (self.place is None):
+            raise ValueError("Give the size or the place.")
+        return self
+
+
 class FigurePictureIn(ApiModel):
     # Empty asks again with the prompt of the figure's last new picture ("Try again").
     prompt: str = Field(default="", max_length=1000)
+    # A new picture place on a lecture belongs to one screen (row 248). Empty on slides.
+    section: str = Field(default="", pattern=r"^(s\d{1,4})?$")

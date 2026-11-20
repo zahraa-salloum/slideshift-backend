@@ -48,6 +48,11 @@ _NAMED = re.compile(r":\s*[^;{}]*\b(" + "|".join(NAMED) + r")\b", re.I)
 _WORDS = re.compile(r"[\w']+")
 
 
+# The variables both renderers define (render._variables, lesson_render), and --fig-max.
+RENDER_VARIABLES = {"primary", "accent", "background", "text", "surface", "primary-soft", "primary-line",
+                    "accent-soft", "line", "muted", "fig-max"}
+
+
 def lint(css: str, kind: str) -> list[str]:
     """The rule breaks that can be read from the CSS, as sentences for the admin."""
     problems: list[str] = []
@@ -83,6 +88,13 @@ def lint(css: str, kind: str) -> list[str]:
                    if s.strip() and not _SHAPE.search(s.strip()) and not _NO_WORDS.match(s.strip())]
     if hidden:
         problems.append("Hidden, but it can hold words: " + ", ".join(hidden[:3]) + ".")
+    # A variable no renderer defines falls back to an inherited colour: "vanguard" coloured the cover
+    # subtitle with --muted before slides had it, and it was the background colour (row 250).
+    declared = set(re.findall(r"--([a-z][\w-]*)\s*:", text))
+    unknown = sorted(set(re.findall(r"var\(\s*--([a-z][\w-]*)\s*\)", text)) - RENDER_VARIABLES - declared)
+    if unknown:
+        problems.append("Unknown variable: " + ", ".join(f"--{name}" for name in unknown[:3])
+                        + ". Use the theme colours and their tints only.")
     if kind == "slides" and re.search(r"position\s*:\s*fixed", values, re.I):
         problems.append("position:fixed is not allowed on slides.")
     if kind == "slides" and re.search(r"animation|@keyframes", text, re.I):

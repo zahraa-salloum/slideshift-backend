@@ -68,6 +68,10 @@ ol.own>li::before{content:none}
 .cover h1{color:var(--background);font-size:2.4em}
 .cover .rule{margin:22px 0}
 .withfig{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+.withfig.left>div:first-child{order:2}
+.fig[data-size="medium"] img{transform:scale(.8);transform-origin:top center}
+.fig[data-size="small"] img{transform:scale(.6);transform-origin:top center}
+.figs .fig[data-size] img{transform-origin:center}
 .side{display:flex;flex-direction:column;gap:16px}
 .fig img{display:block;width:auto;height:auto;max-width:100%%;max-height:480px;margin:0 auto}
 .side.many .fig img{max-height:232px}
@@ -201,7 +205,26 @@ def _side_heights(ids: list[str], figures: dict[str, dict]) -> str:
     return f"<style>{rules}</style>"
 
 
-def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "") -> tuple[str, str]:
+PLACES = ("right", "left", "below")       # where the figures of a slide go (figure_place edits)
+
+
+def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str:
+    """Where the slide's figures go. The lecturer's choice for its first figure counts (figure_place).
+    Otherwise wide figures and the figure layout go below the content, and the others beside it,
+    on the right on odd slides and the left on even ones, so pictures do not sit in the same place
+    slide after slide (row 248)."""
+    shown = [figures[figure_id] for figure_id in spec.figures if figure_id in figures]
+    if spec.layout == "figure":
+        return "below"
+    chosen = next((f.get("place") for f in shown if f.get("place") in PLACES), None)
+    if chosen:
+        return chosen
+    if all(f["width"] >= WIDE * f["height"] for f in shown) and _room_left(spec) >= MIN_BELOW:
+        return "below"
+    return "right" if number % 2 else "left"
+
+
+def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", number: int = 1) -> tuple[str, str]:
     """Return (inner html, inline script) for the slide.
 
     Figures sit beside the content, or fill the slide in the figure layout. A cover and a quiz have none.
@@ -213,8 +236,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "") -> tu
     content, script = _content(spec)
     pictures = figure_html(spec.figures, on_fixed_slides(figures)) if spec.layout != "quiz" else ""
     shown = [figures[figure_id] for figure_id in spec.figures if figure_id in figures]
-    wide = all(f["width"] >= WIDE * f["height"] for f in shown) and _room_left(spec) >= MIN_BELOW
-    if pictures and (spec.layout == "figure" or wide):
+    place = picture_place(spec, figures, number)
+    if pictures and place == "below":
         # Wide figures go under the content and take the rest of the slide.
         columns, rows = figure_grid(shown, figure_room(spec))
         grid = f"grid-template-columns:repeat({columns},minmax(0,1fr));grid-template-rows:repeat({rows},minmax(0,1fr))"
@@ -223,7 +246,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "") -> tu
     if pictures:
         side = "side many" if len(set(spec.figures)) > 1 else "side"
         sizes = _side_heights(spec.figures, figures) if side == "side many" else ""
-        content = (f'<div class="withfig"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')
+        where = "withfig left" if place == "left" else "withfig"
+        content = (f'<div class="{where}"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')
     return f'<div class="strip"></div><div class="content">{_heading(spec)}{content}</div>', script
 
 
@@ -289,8 +313,12 @@ def theme_variables(theme: Theme) -> str:
     def tint(hex_color: str, alpha: float) -> str:
         red, green, blue = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
         return f"rgba({red},{green},{blue},{alpha})"
-    values = {**theme.colors(), "primary-soft": tint(theme.primary, 0.08), "accent-soft": tint(theme.accent, 0.2),
-              "line": tint(theme.text, 0.16)}
+    # The same names as the lecture renderer (lesson_render), so a template written for one also
+    # colours the other. "vanguard" used --muted for the cover subtitle, which slides did not define,
+    # so the subtitle fell back to the background colour and could not be seen (row 250).
+    values = {**theme.colors(), "surface": tint(theme.primary, 0.04), "primary-soft": tint(theme.primary, 0.08),
+              "primary-line": tint(theme.primary, 0.3), "accent-soft": tint(theme.accent, 0.2),
+              "line": tint(theme.text, 0.16), "muted": tint(theme.text, 0.72)}
     return ";".join(f"--{name}:{value}" for name, value in values.items())
 
 
@@ -311,7 +339,7 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     variables = theme_variables(theme)
     css += template_css if template_css is not None else slide_css(template)
     cover_logo, foot_logo, foot_left = logo_parts(logo, logo_place, spec.layout == "title")
-    inner, script = _body(spec, figures or {}, cover_logo)
+    inner, script = _body(spec, figures or {}, cover_logo, number)
     diagram_css, diagram_script = page_assets(inner)
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")
     # The course or project font (knob font), built into the page: last, so it is the one used.
