@@ -607,6 +607,10 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         slide, number = text_edits.edited_slide(by_number[entry["slide"]], pairs), shown[entry["slide"]]
         # Lines the lecturer added back to a creative slide are its source from now on.
         slide = creative.with_added(slide, creative.added_lines(actions, entry["slide"]))
+        # The picture place of a creative slide is put there by code, and only on a layout that shows
+        # figures (pipeline.evaluate). A cover saved with one before row 247 is read without it.
+        places = {figure.id for figure in slide.figures if figure.slot}
+        original = {**original, "figures": [f for f in original.get("figures") or [] if f not in places]}
         outcome = pipeline.evaluate(json.dumps(original, ensure_ascii=False), slide, total, theme, knobs, browser,
                                     False, sources, shown=number)
         outcome = (pipeline.auto_nest(outcome, slide, total, theme, knobs, browser, sources, number) or outcome)

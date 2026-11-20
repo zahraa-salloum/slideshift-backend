@@ -121,6 +121,10 @@ class SlideIR(BaseModel):
         return outline_of([element.model_dump() for element in self.elements])
 
 
+# Layouts with no room for a figure: a cover and a quiz (render._body).
+NO_FIGURE_LAYOUTS = ("title", "quiz")
+
+
 # A word a PDF broke at the end of a line: "par- ticular", "consid- ering" (row 237). Not "high- and low-level".
 _BROKEN_WORD = re.compile(r"\b([A-Za-z]{2,})- ([a-z]{2,})\b")
 _APART = {"and", "or", "nor", "to", "than"}
@@ -136,7 +140,12 @@ def mend_broken_words(text: str) -> str:
 def outline_of(elements: list[dict]) -> list[dict] | None:
     """Fold paragraph levels into main points and sub-points (the templates nest one level)."""
     outline: list[dict] = []
-    known = any(element.get("paragraphs") for element in elements)
+    # A deck uploaded before bullet levels were recorded has body text with no paragraphs. A slide
+    # with only a title and a table has no body text at all, and its outline is empty, not unknown
+    # (run 0babba94edc4, slide 24, row 245).
+    known = not any(element.get("kind") == "text" and str(element.get("text") or "").strip()
+                    and not element.get("paragraphs") and not element.get("from_picture")
+                    for element in elements)
     for element in elements:
         # Text read from a picture has no reliable bullet levels, so "Structure kept" does not judge it.
         if element.get("kind") in ("title", "notes") or element.get("from_picture"):
@@ -308,7 +317,7 @@ class SlideSpec(BaseModel):
             issues.append("layout 'table' needs every row to have the same number of cells as the headers")
         if self.layout == "figure" and not self.figures:
             issues.append("layout 'figure' needs at least one figure id in 'figures'")
-        if self.layout in ("title", "quiz") and self.figures:
+        if self.layout in NO_FIGURE_LAYOUTS and self.figures:
             issues.append(f"layout '{self.layout}' can not show figures. Use the 'figure' layout for a title "
                           "with figures, or another layout that has room for them")
         if self.layout == "quiz":

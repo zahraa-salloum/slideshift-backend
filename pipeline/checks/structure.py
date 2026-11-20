@@ -208,7 +208,10 @@ def check_structure(html: str, outline: list[dict] | None, tables: int = 0) -> d
     items = list_items(html)
     # Run 27ac8a2e6150, slide 17: a bullet and its two sub-bullets became one caption under a figure.
     # With no list on the page, the checks below had nothing to compare and the slide passed.
-    if sum(1 for paragraph in outline if paragraph.get("bullet")) >= 2 and not items:
+    # Run 0babba94edc4, slide 25 (row 245): a table and two one line bullets. The table layout has no
+    # list, so the lines shown as text beside the table are kept.
+    beside_table = bool(tables) and "<table" in html
+    if sum(1 for paragraph in outline if paragraph.get("bullet")) >= 2 and not items and not beside_table:
         findings.append({"kind": "list_lost",
                          "detail": "The source slide has bullets, but none are shown as a list. Use the "
                                    "bullets layout, which can show the slide's figures too."})

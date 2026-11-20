@@ -55,7 +55,8 @@ FIGURE_RULE = ("A figure id (such as s12f1) stands for a picture, chart or diagr
 NO_FIGURES = 'Leave "figures" empty on every slide.'
 PICTURE_RULE = ('"picture" says in at most 15 words what a new picture on that slide would show, for slides where a '
                 "picture helps students: a thing, a person, a place or a scene. Give a picture to at most {budget} "
-                "slides, fewer when fewer need one, and never to a slide with a figure. A picture shows no text, "
+                "slides after the first, fewer when fewer need one, and never to a slide with a figure. The first "
+                "slide is the cover and keeps its picture empty. A picture shows no text, "
                 'numbers, charts or diagrams. Leave "picture" empty on every other slide.')
 NO_PICTURES = 'Leave "picture" empty on every slide.'
 
@@ -181,8 +182,11 @@ def parse_plan(text: str, lines: list[dict], figures: dict[str, tuple[int, Figur
         if not title:
             title = known[ids[0]]["text"][:60] if ids else "Figure"
         subject = " ".join(str(row.get("picture") or "").split())[:MAX_SUBJECT_CHARS]
-        if subject and (placed or pictures >= budget):
-            notes.append(f"No AI picture for \"{title}\": " + ("it has a figure." if placed else
+        # The first new slide is the cover: course, chapter, lecturer and logo, never a picture, so
+        # the allowed pictures go to content slides (row 247).
+        if subject and (placed or pictures >= budget or not plan):
+            notes.append(f"No AI picture for \"{title}\": " + ("it is the cover." if not plan else
+                                                             "it has a figure." if placed else
                                                              f"the most allowed is {budget}."))
             subject = ""
         pictures += bool(subject)
@@ -420,7 +424,7 @@ def picture_prompt(run: dict, figure_id: str) -> str | None:
 # ------------------------------------------------------------------ the mock model
 def mock_plan(context: dict) -> str:
     """The offline model's plan: the lines of two short old slides together, one slide otherwise,
-    and a picture on the first slides with no figure, up to the number allowed."""
+    and a picture on the first slides after the cover with no figure, up to the number allowed."""
     lines = context.get("lines") or []
     by_slide: dict[int, list[dict]] = {}
     for line in lines:
@@ -437,7 +441,7 @@ def mock_plan(context: dict) -> str:
                        "figures": [f for f in figures if any(f.startswith(f"s{n}f") for n in old)][:1],
                        "picture": ""})
         waiting = []
-    for row in slides:
+    for row in slides[1:]:                       # the first slide is the cover (row 247)
         if budget and not row["figures"]:
             row["picture"] = f"a scene about {row['title'].lower()}"
             budget -= 1

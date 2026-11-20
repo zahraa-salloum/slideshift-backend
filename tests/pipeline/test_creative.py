@@ -99,12 +99,14 @@ def test_the_plan_is_checked_by_code():
         {"title": "End", "lines": ["5.1"], "picture": "a trophy"},
         {"title": "Empty", "lines": []},
     ]})
-    plan, notes = creative.parse_plan(reply, lines, figures, budget=2, own_pictures=True)
+    plan, notes = creative.parse_plan(reply, lines, figures, budget=1, own_pictures=True)
     assert [row["title"] for row in plan] == ["Why sort", "Insertion", "Merge", "End"]
     assert plan[0]["lines"] == ["1.1", "2.1"] and plan[1]["lines"] == ["3.1", "3.2"]   # unknown and repeated dropped
     assert plan[1]["figures"] == ["s3f1"] and plan[1]["picture"] == ""                 # never a picture with a figure
-    assert [row["picture"] for row in plan] == ["a phone book", "", "two piles of paper", ""]   # at most 2
-    assert any("9.9" in note for note in notes) and any("most allowed is 2" in note for note in notes)
+    # The first slide is the cover, with no picture (row 247); at most 1.
+    assert [row["picture"] for row in plan] == ["", "", "two piles of paper", ""]
+    assert any("9.9" in note for note in notes) and any("most allowed is 1" in note for note in notes)
+    assert any("it is the cover" in note for note in notes)
 
 
 def test_a_plan_that_can_not_be_read_is_asked_again_then_falls_back(decks):

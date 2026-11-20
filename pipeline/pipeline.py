@@ -25,7 +25,7 @@ from .checks import LayoutChecker, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
 from .llm import LLMError, LLMResult, call_llm, call_with_tools
 from .render import fit_scales, render_slide
-from .schemas import Deck, RunRequest, SlideElement, SlideIR, SlideSpec, Theme
+from .schemas import NO_FIGURE_LAYOUTS, Deck, RunRequest, SlideElement, SlideIR, SlideSpec, Theme
 from .tools import Toolbox
 
 _MARKER = re.compile(r"^\s*=+\s*SLIDE\s+(\d+)\s*=+\s*$", re.IGNORECASE | re.MULTILINE)
@@ -424,7 +424,9 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
             # The place for an AI picture on a creative slide is placed by code, never by the model.
-            spec.figures += [figure.id for figure in slide.figures if figure.slot and figure.id not in spec.figures]
+            # A cover or a quiz shows no figures, so it gets no picture place either (row 247).
+            if spec.layout not in NO_FIGURE_LAYOUTS:
+                spec.figures += [figure.id for figure in slide.figures if figure.slot and figure.id not in spec.figures]
             html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None,
@@ -1217,7 +1219,11 @@ def _make_creative_pictures(run: dict, deck: Deck, slides: list[SlideIR], theme:
     the slides are built again; with approval on the slides have no picture until one is approved."""
     from . import edits, images
     knobs = run["knobs"]
-    wanted = [row for row in (run.get("creative") or {}).get("slides") or [] if row.get("slot")]
+    # A slide the model made a cover or a quiz shows no picture, so none is made for it (row 247).
+    no_room = {entry["slide"] for entry in run.get("results") or []
+               if ((entry.get("spec") or {}).get("layout")) in NO_FIGURE_LAYOUTS}
+    wanted = [row for row in (run.get("creative") or {}).get("slides") or []
+              if row.get("slot") and row.get("number") not in no_room]
     report = {"wanted": len(wanted), "made": 0, "failed": 0, "cost": 0.0, "reasons": [],
               "allowed": int(knobs.get("creative_pictures") or 0)}
     with _LOCK:
