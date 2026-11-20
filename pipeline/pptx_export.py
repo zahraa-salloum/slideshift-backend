@@ -254,7 +254,20 @@ READ_JS = r"""
       return;
     }
     if (tag === 'TABLE') { if (!off(b)) table(el); return; }
-    if ((tag === 'UL' || tag === 'OL') && !textDone) { if (!off(b)) list(el, s); return; }
+    if ((tag === 'UL' || tag === 'OL') && !textDone) {
+      if (off(b)) return;
+      // A grid of boxed items (the cards layout, row 251) is not one column of text: each card is
+      // drawn as its own box, then its title as text and its sub-points as a list.
+      const cards = s.display === 'grid' && [...el.children].some(li => drawsBox(style(li)));
+      if (!cards) { list(el, s); return; }
+      for (const li of el.children) {
+        const ls = style(li);
+        if (li.tagName !== 'LI' || hidden(ls)) continue;
+        shapeOf(li, ls);
+        for (const child of li.children) visit(child, false);
+      }
+      return;
+    }
     let done = textDone;
     if (!textDone && textLike(el)) {
       const rects = [];

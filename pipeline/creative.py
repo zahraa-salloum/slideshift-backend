@@ -385,7 +385,7 @@ def added_lines(edits: list[dict], number: int) -> list[str]:
             if action.get("action") == "add_line" and int(action.get("slide") or 0) == number]
 
 
-LIST_LAYOUTS = ("bullets", "steps", "callout", "two_column")
+LIST_LAYOUTS = ("bullets", "steps", "callout", "two_column", "cards", "key_point")
 
 
 def add_to_spec(spec: dict, text: str) -> dict:

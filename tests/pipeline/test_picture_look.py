@@ -91,3 +91,39 @@ def test_a_lecture_screen_with_room_gets_a_new_ai_picture(tmp_path, monkeypatch)
     assert 'data-figure="s2a1"' in page(run_id)
     shown = next(s for s in run["results"][0]["spec"]["sections"] if s["id"] == section)
     assert "s2a1" in shown["figures"]
+
+
+def test_the_editor_is_told_where_auto_put_the_picture(tmp_path, monkeypatch):
+    """Row 252: the size and place buttons showed no choice, and Auto did not say where it was."""
+    from app.services.editor_figures import shown_place
+    run_id = finished_run(tmp_path, monkeypatch, mode="template", figure="picture")
+    assert shown_place(pipeline.get_run(run_id), "s2f1", 2) in ("right", "left", "below")
+    edits.add(run_id, {"action": "figure_place", "figure": "s2f1", "place": "left", "repeat": 1})
+    assert shown_place(pipeline.get_run(run_id), "s2f1", 2) == "left"
+    assert shown_place(pipeline.get_run(run_id), "s2f1", 3) == ""
+
+
+def test_a_smaller_picture_takes_less_room_and_gives_it_to_the_text(tmp_path, monkeypatch):
+    """Row 254: Small was a picture drawn smaller inside its full size frame, so its column stayed as
+    wide and the AI image label stayed at the old corner. Now the picture column itself shrinks."""
+    from pipeline.checks import LayoutChecker
+    from pipeline.render import render_slide
+    from pipeline.schemas import Theme
+    spec = SlideSpec(layout="bullets", title="Embedded", items=["One point", "Another point"], figures=["s5f1"])
+    import base64
+    import io
+
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.new("RGB", (600, 400), (200, 60, 60)).save(buffer, format="PNG")
+    png = base64.b64encode(buffer.getvalue()).decode("ascii")
+    picture = {"src": "data:image/png;base64," + png, "alt": "", "width": 600, "height": 400}
+    widths = {}
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip("no browser")
+        for size in ("large", "medium", "small"):
+            html = render_slide(spec, Theme(), 3, 25, figures={"s5f1": {**picture, "size": size}})
+            browser._page.set_content(html)
+            widths[size] = browser._page.evaluate("document.querySelector('.fig img').getBoundingClientRect().width")
+    assert widths["large"] > widths["medium"] > widths["small"] > 100

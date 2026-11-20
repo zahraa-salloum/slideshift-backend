@@ -11,7 +11,7 @@ what is on the page. Every template must pass the same automatic checks as the b
 
 There are two kinds:
 
-- **Slide template**: styles a 1280 x 720 slide (8 layouts, listed below). Printed, exported to PDF and PowerPoint.
+- **Slide template**: styles a 1280 x 720 slide (10 layouts, listed below). Printed, exported to PDF and PowerPoint.
 - **Lesson template**: styles an interactive lecture shown one screen at a time on phones (390 px wide),
   tablets (768) and laptops (1280), with Previous and Next buttons.
 
@@ -37,8 +37,12 @@ Use **only these CSS variables** for every colour (text, backgrounds, borders, s
 | `var(--primary-soft)` | main colour, about 8% see through (tinted boxes) |
 | `var(--accent-soft)` | second colour, about 20% see through |
 | `var(--line)` | text colour, about 16% see through (thin lines) |
+| `var(--surface)` | main colour, about 4% see through (quiet panels) |
+| `var(--primary-line)` | main colour, about 30% see through (borders) |
+| `var(--muted)` | text colour, about 72% see through (quieter text) |
 
-Lesson templates also have `var(--surface)` (main 4%), `var(--primary-line)` (main 30%) and `var(--muted)` (text 72%).
+Slide and lesson templates have all of them. Any other `var(--...)` is refused unless the template defines
+it itself: an unknown variable falls back to another colour and can make text disappear.
 
 - `transparent` is fine. `opacity` is fine.
 - **Never** write a colour code (`#fff`, `rgb(...)`, `hsl(...)`) or a colour name (`white`, `black`, `red`...).
@@ -89,7 +93,7 @@ Every slide (except the cover):
 </body>
 ```
 
-The 8 layouts (what goes inside `.content` after the title):
+The 10 layouts (what goes inside `.content` after the title):
 
 | Layout | HTML |
 |---|---|
@@ -99,10 +103,15 @@ The 8 layouts (what goes inside `.content` after the title):
 | Two column | `<div class="cols"><div class="col"><h2>heading</h2><ul>..</ul></div><div class="col">..</div></div>` |
 | Table | `<p class="caption">..</p><table><tr><th>..</th></tr><tr><td>..</td></tr></table>` (`table.dense` when long) |
 | Callout | `<div class="callout">key statement</div><ul>..</ul>` |
+| Cards | `<ul class="cards"><li><span class="head">point</span><ul class="sub"><li>sub point</li></ul></li>..</ul>` (a grid of 2 columns, `ul.cards.three` for 3; each `li` is a box with no marker) |
+| Key point | `<ul class="key"><li>the main point<div class="rule"></div><ul class="sub"><li>sub point</li></ul></li></ul>` (the main point is large, no marker) |
 | Figure | `<p class="caption">..</p>` then `<div class="figs"><figure class="fig"><img></figure></div>` (`.content.below`) |
 | Quiz | `<div class="question">..</div><ol class="options"><li>..</li></ol><div class="answer"><div class="label">Answer</div><div>..</div><div class="explanation">..</div></div>` |
 
 Any layout may also put figures beside the text: `<div class="withfig"><div>..text..</div><div class="side"><figure class="fig">..</figure></div></div>`.
+`.withfig.left` puts the figures on the left (code alternates right and left from slide to slide), and wide
+figures go under the text in `.content.below`. A picture the lecturer made smaller has
+`figure.fig[data-size="medium"]` or `[data-size="small"]`; keep those sizes working.
 
 Markers today: `ul li::before` is a small square (0.5em, `--accent`), `ul.sub li::before` a hollow square,
 `ol>li::before` the number. `li` has `padding-left:1.4em`.

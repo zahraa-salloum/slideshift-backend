@@ -16,6 +16,7 @@ from app.schemas.common import ApiModel, HexColor, Text200
 from app.schemas.course import (
     DEFAULT_COMPONENTS,
     DEFAULT_DIAGRAMS,
+    CREATIVE_LAYOUTS,
     DEFAULT_LAYOUTS,
     CreativeSettings,
     DiagramKind,
@@ -69,7 +70,7 @@ class LessonAiSettings(ApiModel):
 
 
 class CreativeAiSettings(CreativeSettings):
-    layouts: list[SlideLayout] = Field(default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1)
+    layouts: list[SlideLayout] = Field(default_factory=lambda: list(CREATIVE_LAYOUTS), min_length=1)
     footer: SlidesFooter = "number"
 
 

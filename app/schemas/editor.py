@@ -68,6 +68,8 @@ class FigureOut(OutModel):
     # The lecturer's size and place (row 248): large and auto unless they chose others.
     size: Literal["small", "medium", "large"] = "large"
     place: Literal["auto", "right", "left", "below"] = "auto"
+    # Where the picture is on its slide now, as built: what Auto chose. Empty when not on a slide page.
+    shown_place: Literal["", "right", "left", "below"] = ""
 
 
 class SourceLine(OutModel):

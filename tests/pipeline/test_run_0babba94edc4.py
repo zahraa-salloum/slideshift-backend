@@ -77,3 +77,39 @@ def test_slides_define_the_colour_tints_templates_use():
     assert "--muted:" in html and "--surface:" in html
     assert any("--made-up" in p for p in lint(".cover .subtitle{color:var(--made-up)}", "slides"))
     assert not [p for p in lint(".cover .subtitle{color:var(--muted)}", "slides") if "variable" in p]
+
+
+# ------------------------------------------------------------------ row 251
+def test_cards_and_key_point_are_lists_with_their_levels():
+    """Creative run 0babba94edc4: 20 of 25 slides were bullets. Cards and key point show the same
+    points in other ways, and stay lists, so Structure kept still compares their levels."""
+    from pipeline.checks.structure import list_items
+    from pipeline.render import render_slide
+    from pipeline.schemas import SlideSpec
+    cards = SlideSpec(layout="cards", title="Classes of computers",
+                      items=["Desktop", {"text": "Servers", "sub": ["Network based"]}, "Embedded"])
+    html = render_slide(cards, THEME, 3, 25)
+    assert '<ul class="cards three">' in html
+    assert [(depth, " ".join(words)) for words, depth, _ in list_items(html)] == [
+        (1, "desktop"), (1, "servers"), (2, "network based"), (1, "embedded")]
+    key = SlideSpec(layout="key_point", title="Binary", text="Digital hardware understands voltages",
+                    items=["Ex. 0v or 5v", "We call a 0 or a 1 a bit"])
+    levels = [depth for _, depth, _ in list_items(render_slide(key, THEME, 6, 25))]
+    assert levels == [1, 2, 2]
+
+
+def test_cards_and_key_point_have_their_rules():
+    from pipeline.schemas import SlideSpec
+    assert any("2 to 6" in p for p in SlideSpec(layout="cards", title="t", items=["one"]).problems(["cards"]))
+    deep = SlideSpec(layout="key_point", title="t", text="main", items=[{"text": "a", "sub": ["b"]}])
+    assert any("one level" in p for p in deep.problems(["key_point"]))
+    assert not SlideSpec(layout="key_point", title="t", text="main", items=["a"]).problems(["key_point"])
+
+
+def test_creative_runs_ask_for_varied_layouts_and_old_courses_get_the_new_ones():
+    from app.schemas.course import CREATIVE_LAYOUTS, DEFAULT_LAYOUTS
+    from app.services.run_settings import creative_layouts
+    from pipeline import prompts
+    assert "at most two slides in a row" in prompts.ENHANCEMENT_TEXT["varied"]
+    assert creative_layouts(list(DEFAULT_LAYOUTS)) == list(CREATIVE_LAYOUTS)
+    assert creative_layouts(["title", "bullets"]) == ["title", "bullets"]

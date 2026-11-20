@@ -56,6 +56,15 @@ table.dense th,table.dense td{padding:0.25em 0.6em}
 .caption{margin:0 0 14px 0}
 .caption.under{margin:20px 0 0 0}
 .callout{border-left:12px solid var(--accent);padding:6px 0 6px 28px;font-size:1.3em;margin-bottom:24px}
+ul.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+ul.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+ul.cards>li{margin:0;padding:18px 22px;border-top:6px solid var(--accent);background:var(--primary-soft);border-radius:10px}
+ul.cards>li::before{content:none}
+ul.cards>li>.head{display:block;font-weight:700;color:var(--primary)}
+ul.key>li{padding-left:0;font-size:1.35em;font-weight:700;color:var(--primary);margin-bottom:0}
+ul.key>li::before{content:none}
+ul.key>li>.rule{margin:14px 0 18px 0}
+ul.key ul.sub{font-size:0.75em;font-weight:400;color:var(--text)}
 ol.options>li::before{content:counter(step, upper-alpha)}
 ol.own>li{padding-left:0;counter-increment:none}
 ol.own>li::before{content:none}
@@ -69,9 +78,12 @@ ol.own>li::before{content:none}
 .cover .rule{margin:22px 0}
 .withfig{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
 .withfig.left>div:first-child{order:2}
-.fig[data-size="medium"] img{transform:scale(.8);transform-origin:top center}
-.fig[data-size="small"] img{transform:scale(.6);transform-origin:top center}
-.figs .fig[data-size] img{transform-origin:center}
+.withfig:has(.side .fig[data-size="medium"]){grid-template-columns:2fr 1fr}
+.withfig:has(.side .fig[data-size="small"]){grid-template-columns:3fr 1fr}
+.withfig.left:has(.side .fig[data-size="medium"]){grid-template-columns:1fr 2fr}
+.withfig.left:has(.side .fig[data-size="small"]){grid-template-columns:1fr 3fr}
+.figs .fig[data-size="medium"] img{max-height:70%%}
+.figs .fig[data-size="small"] img{max-height:45%%}
 .side{display:flex;flex-direction:column;gap:16px}
 .fig img{display:block;width:auto;height:auto;max-width:100%%;max-height:480px;margin:0 auto}
 .side.many .fig img{max-height:232px}
@@ -293,6 +305,22 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
     if spec.layout == "callout":
         box = f'<div class="callout">{_lines(spec.text)}</div>' if spec.text else ""
         return box + (_list(spec.items) if spec.items else ""), ""
+
+    if spec.layout == "cards":
+        # Each point is a card, its sub-points inside: still one list with its levels (row 251).
+        cards = []
+        for item in spec.items:
+            sub = ('<ul class="sub">' + "".join(f"<li>{escape(entry)}</li>" for entry in item.sub) + "</ul>"
+                   if item.sub else "")
+            cards.append(f'<li><span class="head">{escape(item.text)}</span>{sub}</li>')
+        three = " three" if len(spec.items) in (3, 5, 6) else ""
+        return f'<ul class="cards{three}">{"".join(cards)}</ul>', ""
+
+    if spec.layout == "key_point":
+        # The main point as a large first-level item, its sub-points under it (row 251).
+        sub = "".join(f"<li>{escape(item.text)}</li>" for item in spec.items)
+        return (f'<ul class="key"><li>{escape(spec.text)}<div class="rule"></div>'
+                f'<ul class="sub">{sub}</ul></li></ul>'), ""
 
     if spec.layout == "figure":
         return caption, ""

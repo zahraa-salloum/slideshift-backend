@@ -35,6 +35,11 @@ SLIDES: list[tuple[str, str, dict]] = [
     ("callout", "Callout", {"layout": "callout", "title": "Remember",
                             "text": "A protocol is an agreed set of rules for how two machines talk.",
                             "items": ["What messages look like", "In which order they are sent"]}),
+    ("cards", "Cards", {"layout": "cards", "title": "Parts of a web request", "items": [
+        "DNS", "TCP", {"text": "HTTP", "sub": ["Request and answer"]}, "Rendering"]}),
+    ("key_point", "Key point", {"layout": "key_point", "title": "Latency",
+                                "text": "Most of the time goes to waiting, not sending",
+                                "items": ["Each round trip adds delay", "Fewer requests load faster"]}),
     ("figure", "Figure", {"layout": "figure", "title": "Load time by step", "figures": ["ex1"]}),
     ("quiz", "Quiz", {"layout": "quiz", "title": "Check yourself", "question": "Which step finds the site's address?",
                       "options": ["DNS lookup", "TCP handshake", "HTTP request"], "answer_index": 0,

@@ -75,7 +75,9 @@ SlidesLogo = Literal["cover_footer", "cover", "footer", "none"]
 
 
 # Layouts in Slides mode and components in an Interactive lecture, named as in the pipeline.
-SlideLayout = Literal["title", "bullets", "steps", "two_column", "table", "callout", "quiz"]
+SlideLayout = Literal[
+    "title", "bullets", "steps", "two_column", "table", "callout", "quiz", "cards", "key_point"
+]
 LessonComponent = Literal[
     "text",
     "key_points",
@@ -94,6 +96,8 @@ LessonComponent = Literal[
 DiagramKind = Literal["bar_chart", "line_chart", "equation", "flow", "function_plot"]
 
 DEFAULT_LAYOUTS: list[SlideLayout] = ["title", "bullets", "steps", "two_column", "table", "callout"]
+# Creative slides make a new, designed deck: cards and key point too (row 251).
+CREATIVE_LAYOUTS: list[SlideLayout] = [*DEFAULT_LAYOUTS, "cards", "key_point"]
 DEFAULT_COMPONENTS: list[LessonComponent] = [
     "text",
     "key_points",
@@ -187,7 +191,7 @@ class CourseDefaults(ApiModel):
     lesson_unverified: Unverified = "keep_original"
     lesson_show_original: bool = True
     creative_layouts: list[SlideLayout] = Field(
-        default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1
+        default_factory=lambda: list(CREATIVE_LAYOUTS), min_length=1
     )
 
 

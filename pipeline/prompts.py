@@ -40,6 +40,8 @@ COMPONENT_DOCS = {
     "two_column": '{"layout": "two_column", "title": "...", "left": {"heading": "...", "items": ["..."]}, "right": {"heading": "...", "items": ["..."]}, "text": "optional line under both columns, such as a formula or a link from the slide"}',
     "table": '{"layout": "table", "title": "...", "text": "optional caption line from the slide", "headers": ["..."], "rows": [["...", "..."]]}  (every row has as many cells as there are headers)',
     "callout": '{"layout": "callout", "title": "...", "text": "one key statement", "items": ["optional supporting point"]}',
+    "cards": '{"layout": "cards", "title": "...", "items": ["first point", {"text": "second point", "sub": ["its sub-point"]}]}  (2 to 6 points of equal weight, each shown as a card with its own sub-points)',
+    "key_point": '{"layout": "key_point", "title": "...", "text": "the one main point", "items": ["its sub-point", "another sub-point"]}  (a slide with one main bullet and sub-points under it: the main bullet is shown large)',
     "figure": '{"layout": "figure", "title": "...", "text": "optional caption line from the slide", "figures": ["s3f1"]}  (a slide whose only content besides its title is figures. Any other layout but title and quiz may also carry "figures")',
     "quiz": '{"layout": "quiz", "title": "...", "question": "...", "options": ["...", "..."], "answer_index": 0, "explanation": "..."}',
 }
@@ -48,6 +50,8 @@ ENHANCEMENT_TEXT = {
     "faithful": "Faithful. Keep the slide as it is. Choose the layout closest to the original. Do not add interactivity unless the original clearly lists ordered steps.",
     "light": "Light. You may use the steps layout when the content is a sequence, or two_column when the slide compares two things. Keep every piece of text from the source.",
     "rich": "Rich. Prefer interactive layouts (steps, two_column, quiz) when they help a student learn. A quiz may be written from the slide content, but every fact in it must come from the slide.",
+    # Creative slides (row 251): the deck was all bullets, since "light" keeps the closest layout.
+    "varied": "Varied. These slides make a new, designed deck, so choose the layout that shows each slide's content best and vary the layouts from slide to slide: cards for points of equal weight, key_point for one main point with sub-points, steps for a sequence, two_column for a comparison, table for data, callout for a single statement. Use bullets for a long or mixed list, and use the same layout on at most two slides in a row. Keep every piece of text from the source.",
 }
 ENHANCEMENT_TEXT_POSITIVE = {
     **ENHANCEMENT_TEXT,

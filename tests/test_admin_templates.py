@@ -122,7 +122,7 @@ async def test_preview_and_the_draft_lecture_page(
         json={"kind": "slides", "css": ".rule{width:200px}"},
         headers=admin,
     )
-    assert len(pages.json()) == 8
+    assert len(pages.json()) == 10        # every layout, cards and key point too (row 251)
     assert ".rule{width:200px}" in pages.json()[1]["html"]
     made = await _make(client, admin, kind="lesson", key="notebook", css=".card{border-radius:4px}")
     page = await client.get(f"/templates/drafts/{made['id']}/page")

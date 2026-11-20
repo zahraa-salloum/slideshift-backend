@@ -159,14 +159,15 @@ def soften_layout(checks: list[dict]) -> list[dict]:
 def label(path: str, layout: str = "") -> str:
     """A field's name for the lecturer: "Step 2", "Bullet 1.2", "Row 3, column 2", "Card 2 title"."""
     parts = _parts(path)
-    item = {"steps": "Step", "bullets": "Bullet", "callout": "Point", "title": "Line"}.get(layout, "Item")
+    item = {"steps": "Step", "bullets": "Bullet", "callout": "Point", "title": "Line", "cards": "Card",
+            "key_point": "Sub-point"}.get(layout, "Item")
     match parts:
         case ["title"]:
             return "Title"
         case ["subtitle"]:
             return "Subtitle"
         case ["text"]:
-            return "Callout text" if layout == "callout" else "Text"
+            return {"callout": "Callout text", "key_point": "Main point"}.get(layout, "Text")
         case ["items", int(i), "text"] | ["items", int(i)]:
             return f"{item} {i + 1}"
         case ["items", int(i), "sub", int(j)]:

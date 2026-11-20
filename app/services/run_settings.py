@@ -9,7 +9,7 @@ from typing import Any
 
 from app.core.config import Settings
 from app.models import Deck, ProjectMode
-from app.schemas.course import PictureSettings
+from app.schemas.course import CREATIVE_LAYOUTS, DEFAULT_LAYOUTS, PictureSettings
 from app.schemas.wizard import ProjectCreate
 from pipeline import templates
 
@@ -92,6 +92,13 @@ def creative_slide_target(selected: int) -> int:
     return max(3, min(200, round(selected * 0.8)))
 
 
+def creative_layouts(layouts: list[str]) -> list[str]:
+    """The layouts of a creative run. A course saved before cards and key point existed holds the
+    old default list, which the lecturer never chose against them, so it gets the new default (row 251).
+    Any list the lecturer changed is kept as it is."""
+    return list(CREATIVE_LAYOUTS) if list(layouts) == list(DEFAULT_LAYOUTS) else list(layouts)
+
+
 def creative_knobs(
     data: ProjectCreate, settings: Settings | None, image_model: str
 ) -> dict[str, Any]:
@@ -114,8 +121,9 @@ def creative_knobs(
         "creative_own_pictures": ai.own_pictures,
         "picture_mode": "keep",
         "figure_mode": "keep",
-        "enhancement": "light",
-        "components": [*ai.layouts, "figure"],
+        # A new, designed deck: layouts vary from slide to slide (row 251).
+        "enhancement": "varied",
+        "components": [*creative_layouts(ai.layouts), "figure"],
         "footer_text": footer_text(data, ""),
         "slide_template": data.look.slides_look,
         "slide_template_css": templates.slide_css(data.look.slides_look),

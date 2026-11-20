@@ -39,6 +39,8 @@ async def test_an_example_shows_every_layout_in_the_chosen_colours(
         "two_column",
         "table",
         "callout",
+        "cards",
+        "key_point",
         "figure",
         "quiz",
     ]

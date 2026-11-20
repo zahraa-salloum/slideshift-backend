@@ -203,9 +203,29 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     slot=figure.slot,
                     size=looks.get(figure.id, {}).get("size", "large"),
                     place=looks.get(figure.id, {}).get("place", "auto"),
+                    shown_place=shown_place(state, figure.id, slide.number) if fixed_page else "",
                 )
             )
     return out, {"deck_id": deck.id, "slides": slides, "sources": with_numbers}
+
+
+def shown_place(state: dict[str, Any], figure_id: str, slide: int) -> str:
+    """Where the figure is on its built slide (row 252): right, left or below, read from the page code
+    made (render.picture_place), so Auto shows what it chose. Empty when it is not on that page."""
+    from pipeline import pipeline
+
+    if (state.get("knobs") or {}).get("output_mode") != "template":
+        return ""
+    page = pipeline._run_dir(str(state.get("id") or "")) / f"s{slide}_r1.html"
+    try:
+        html = page.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    if f'data-figure="{figure_id}"' not in html:
+        return ""
+    if 'class="content below"' in html:
+        return "below"
+    return "left" if 'class="withfig left"' in html else "right"
 
 
 def _prompt(state: dict[str, Any], figure_id: str, made: list[dict[str, Any]]) -> str:

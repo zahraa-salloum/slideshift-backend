@@ -127,3 +127,18 @@ def test_a_title_pill_is_drawn_under_its_title_not_over_it(browser):
     assert title is not None and title.text_frame.text == "Application layer"
     pill = next(i for i, shape in enumerate(shapes) if shape.name.startswith("Rounded Rectangle"))
     assert pill < shapes.index(title)
+
+
+def test_cards_and_a_key_point_export_with_every_word_and_level(browser):
+    # Row 251: the two new layouts. Each card's box is drawn under its words, and the levels stay.
+    cards = _page({"layout": "cards", "title": "Classes of computers",
+                   "items": ["Desktop", {"text": "Servers", "sub": ["Network based"]}, "Embedded", "Mobile"]})
+    key = _page({"layout": "key_point", "title": "Binary", "text": "Hardware understands voltages",
+                 "items": ["Ex. 0v or 5v", "We call a 0 or a 1 a bit"]})
+    deck = _deck(browser, [cards, key])
+    words = " ".join(_texts(deck.slides[0]))
+    for text in ("Desktop", "Servers", "Network based", "Embedded", "Mobile"):
+        assert text in words
+    assert sum(shape.name.startswith(("Rectangle", "Rounded Rectangle")) for shape in deck.slides[0].shapes) >= 4
+    words = " ".join(_texts(deck.slides[1]))
+    assert "Hardware understands voltages" in words and "We call a 0 or a 1 a bit" in words

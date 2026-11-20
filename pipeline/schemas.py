@@ -121,6 +121,8 @@ class SlideIR(BaseModel):
         return outline_of([element.model_dump() for element in self.elements])
 
 
+MAX_CARDS = 6        # a grid of more cards no longer fits a slide with room to read
+
 # Layouts with no room for a figure: a cover and a quiz (render._body).
 NO_FIGURE_LAYOUTS = ("title", "quiz")
 
@@ -239,7 +241,8 @@ class Column(BaseModel):
         return _items(value)
 
 
-Layout = Literal["title", "bullets", "steps", "two_column", "table", "callout", "quiz", "figure"]
+Layout = Literal["title", "bullets", "steps", "two_column", "table", "callout", "quiz", "figure", "cards",
+                 "key_point"]
 
 
 def uneven_rows(headers: list[str], rows: list[list[str]]) -> bool:
@@ -258,6 +261,9 @@ SHOWN_FIELDS: dict[str, set[str]] = {
     "two_column": {"left", "right", "text"},     # text: a line under both columns (row 174)
     "table": {"text", "headers", "rows"},
     "callout": {"text", "items"},
+    # Row 251: points as a grid of cards, and one main point shown large with its sub-points.
+    "cards": {"items"},
+    "key_point": {"text", "items"},
     "figure": {"text"},
     "quiz": {"question", "options", "explanation"},
 }
@@ -305,6 +311,13 @@ class SlideSpec(BaseModel):
                 issues.append(f"layout '{self.layout}' does not show '{name}', so that text would be lost. "
                               f"Put it in a field this layout shows ({', '.join(sorted(shown))}) or choose "
                               "another layout")
+        if self.layout == "cards" and not 2 <= len(self.items) <= MAX_CARDS:
+            issues.append(f"layout 'cards' needs 2 to {MAX_CARDS} items. Use 'bullets' for more points")
+        if self.layout == "key_point" and not (self.text.strip() and self.items):
+            issues.append("layout 'key_point' needs the main point in 'text' and its sub-points in 'items'")
+        elif self.layout == "key_point" and any(item.sub for item in self.items):
+            issues.append("layout 'key_point' shows one level under the main point. Use 'bullets' or 'cards' "
+                          "for deeper sub-points")
         if self.layout in ("bullets", "steps") and not self.items:
             issues.append(f"layout '{self.layout}' needs a non empty items list")
         elif self.layout == "steps" and len(self.items) < 2:

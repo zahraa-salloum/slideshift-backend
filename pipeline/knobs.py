@@ -219,12 +219,13 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "enhancement", "group": "What the model produces", "label": "Enhancement level",
         "type": "select", "default": "light",
-        "options": [["faithful", "Faithful"], ["light", "Light"], ["rich", "Rich"]],
+        "options": [["faithful", "Faithful"], ["light", "Light"], ["rich", "Rich"], ["varied", "Varied"]],
         "help": "How far the model may go beyond a plain copy of the slide.",
         "expect": [
             ["faithful", "Closest to the original. Almost no interactivity."],
             ["light", "Step by step reveal for sequences and two columns for comparisons. All text kept."],
             ["rich", "Quizzes and more interactive layouts. A quiz adds new sentences, so the added text check will flag them for lecturer approval."],
+            ["varied", "Creative slides: a different layout from slide to slide (cards, key point, steps ...). All text kept."],
         ],
     },
     {
