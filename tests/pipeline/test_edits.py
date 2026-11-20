@@ -293,7 +293,7 @@ def test_keeping_the_original_on_a_template_slide(tmp_path, monkeypatch):
     assert "2 / 4" in page(run_id, 2)
     by_slide = {r["slide"]: r for r in run["results"]}
     assert by_slide[2]["edit_notes"] == ["Figure s2f1 shown as the original picture."]
-    assert by_slide[1]["edit_notes"] == []
+    assert by_slide[1].get("edit_notes", []) == []          # slide 1 was not built again (row 255)
 
 
 # ---------------------------------------------------------- chart numbers

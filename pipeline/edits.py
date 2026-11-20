@@ -712,7 +712,8 @@ def _apply_lesson(run: dict, entry: dict, actions: list[dict], slides: list[Slid
 
 
 def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, slides: list[SlideIR], theme: Theme,
-                    sources: dict, browser: LayoutChecker, figure_notes: list[tuple[str, str]]) -> None:
+                    sources: dict, browser: LayoutChecker, figure_notes: list[tuple[str, str]],
+                    only: set[int] | None = None) -> None:
     deleted = set()
     for action in actions:
         if action["action"] in FIGURE_ACTIONS or action["action"] == "leave_line":
@@ -730,6 +731,8 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
     knobs = run["knobs"]
     by_number = {slide.number: slide for slide in slides}
     for entry in entries:
+        if only is not None and entry["slide"] not in only:
+            continue                        # the edit did not change this slide (row 255)
         if not actions:
             _restore(run, entry)
             continue
@@ -767,8 +770,29 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
                                       f"{len(deleted)} deleted slide(s)."] if deleted else []) + prompted + own)
 
 
-def _rebuild(run: dict, repeat: int) -> None:
-    """Builds every result of `repeat` again from its original version and the edits that apply."""
+def touched(run: dict, action: dict) -> set[int] | None:
+    """The slides an edit can change, so only they are built and checked again (row 255): a picture's
+    size, place, crop, background or version changes the slides that show it, a text edit its own
+    slide. None for anything else (deleting a slide numbers every footer again): every slide."""
+    if run["knobs"]["output_mode"] != "template":
+        return None
+    if action["action"] in FIGURE_ACTIONS:
+        figure_id = action.get("figure")
+        found = {entry["slide"] for entry in run["results"]
+                 if figure_id in ((entry.get("spec") or {}).get("figures") or [])
+                 or figure_id in (((entry.get("original") or {}).get("spec") or {}).get("figures") or [])}
+        found |= {place["slide"] for place in run.get("picture_places") or [] if place["figure"] == figure_id}
+        deck = pipeline.load_deck(run["deck_id"])
+        found |= {slide.number for slide in deck.slides for figure in slide.figures if figure.id == figure_id}
+        return found & set(run["slides"]) or None
+    if action["action"] in ("text", "patch", "add_line") and isinstance(action.get("slide"), int):
+        return {action["slide"]}
+    return None
+
+
+def _rebuild(run: dict, repeat: int, only: set[int] | None = None) -> None:
+    """Builds every result of `repeat` again from its original version and the edits that apply.
+    With `only`, slides mode builds just those slides; the others keep their pages and checks."""
     every = [action for action in run.get("edits") or [] if action["repeat"] == repeat]
     # A new picture only counts once it is chosen, so a run with only new pictures is as the model left it.
     actions = [action for action in every if action["action"] != "figure_image"]
@@ -782,7 +806,7 @@ def _rebuild(run: dict, repeat: int) -> None:
             for entry in entries:
                 _apply_lesson(run, entry, actions, slides, theme, sources, browser, figure_notes)
         else:
-            _apply_template(run, entries, actions, deck, slides, theme, sources, browser, figure_notes)
+            _apply_template(run, entries, actions, deck, slides, theme, sources, browser, figure_notes, only)
 
 
 def _load(run_id: str) -> dict:
@@ -860,7 +884,7 @@ def add(run_id: str, action: dict) -> dict:
     else:
         clean["slide"] = int(action.get("slide") or 0)
     run["edits"] = list(run.get("edits") or []) + [clean]
-    _rebuild(run, clean["repeat"])          # an EditError is raised before anything is written
+    _rebuild(run, clean["repeat"], touched(run, clean))   # an EditError is raised before anything is written
     _save(run)
     return run
 
@@ -1003,7 +1027,7 @@ def undo(run_id: str, repeat: int) -> dict:
         raise EditError("There is no edit to undo.")
     run["edits"] = edits[:last] + edits[last + 1:]
     if edits[last]["action"] not in ("figure_image", "leave_line"):     # neither changed a page
-        _rebuild(run, repeat)
+        _rebuild(run, repeat, touched(run, edits[last]))
     _save(run)
     return run
 

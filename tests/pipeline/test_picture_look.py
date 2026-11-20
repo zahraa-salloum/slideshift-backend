@@ -127,3 +127,30 @@ def test_a_smaller_picture_takes_less_room_and_gives_it_to_the_text(tmp_path, mo
             browser._page.set_content(html)
             widths[size] = browser._page.evaluate("document.querySelector('.fig img').getBoundingClientRect().width")
     assert widths["large"] > widths["medium"] > widths["small"] > 100
+
+
+def test_a_picture_edit_builds_only_its_slide_and_matches_a_full_rebuild(tmp_path, monkeypatch):
+    """Row 255: every edit built and checked all slides again, 8 s on a 25 slide deck, for a
+    change to one picture. Now only the slides showing it are built, with the same result."""
+    run_id = finished_run(tmp_path, monkeypatch, mode="template", figure="picture")
+    built: list[int] = []
+    evaluate = pipeline.evaluate
+    monkeypatch.setattr(pipeline, "evaluate", lambda chunk, slide, *a, **k: built.append(slide.number)
+                        or evaluate(chunk, slide, *a, **k))
+    run = edits.add(run_id, {"action": "figure_size", "figure": "s2f1", "size": "small", "repeat": 1})
+    assert built == [2]
+    targeted = {r["slide"]: (r["status"], r["checks"], r.get("edit_notes", [])) for r in run["results"]}
+    pages = {n: page(run_id, n) for n in (1, 2, 3, 4)}
+    edits._rebuild(run, 1)
+    assert {r["slide"]: (r["status"], r["checks"], r.get("edit_notes", [])) for r in run["results"]} == targeted
+    assert {n: page(run_id, n) for n in (1, 2, 3, 4)} == pages
+    built.clear()
+    edits.undo(run_id, 1)
+    # The only edit undone: slide 2 gets its saved first page back, nothing is built at all.
+    assert built == [] and 'data-figure="s2f1" data-size' not in page(run_id, 2)
+
+
+def test_deleting_a_slide_still_builds_every_slide(tmp_path, monkeypatch):
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    assert edits.touched(pipeline.get_run(run_id), {"action": "delete_slide", "slide": 2, "repeat": 1}) is None
+    assert edits.touched(pipeline.get_run(run_id), {"action": "text", "slide": 3, "repeat": 1}) == {3}
