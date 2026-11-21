@@ -16,6 +16,17 @@ class CheckOut(OutModel):
     label: str
     status: Literal["pass", "warn", "fail", "skipped"]
     summary: str
+    # The lecturer pressed Accept anyway (row 261): the status stays what the check found, but it
+    # no longer fails the slide or holds it for review.
+    accepted: bool = False
+
+
+class AcceptCheckIn(ApiModel):
+    """Accept what a check found on one slide or screen ("page": the whole lecture), or take it back."""
+
+    item: str = Field(pattern=r"^(page|title|thank-you|\d{1,4}|s\d{1,4})$")
+    check: str = Field(pattern=r"^[a-z_]{1,40}$")
+    accept: bool = True
 
 
 # waiting: AI pictures made by the run wait for the lecturer, and the page still shows the original.

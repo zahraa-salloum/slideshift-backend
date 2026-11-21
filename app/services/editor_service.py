@@ -47,6 +47,7 @@ from app.schemas.editor import (
     EditorOut,
     FigureBackgroundIn,
     FigureLookIn,
+    AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
     FigureNumbersIn,
@@ -87,6 +88,40 @@ def _checks(raw: list[dict[str, Any]]) -> list[CheckOut]:
             summary=str(c.get("summary", "")),
         )
         for c in raw
+    ]
+
+
+def edits_module() -> Any:
+    from pipeline import edits
+
+    return edits
+
+
+def _apply_accepted(
+    items: list[EditorItem], page_checks: list[CheckOut], accepted: set[tuple[str, str]]
+) -> list[CheckOut]:
+    """Accept anyway (row 261), in slides, creative slides and lectures alike: an accepted check keeps
+    what it found but no longer fails its slide or screen or holds it for review. A slide that failed
+    with no failing check (the model gave no usable reply) still fails."""
+    for item in items:
+        mine = {name for key, name in accepted if key == item.key}
+        if not mine:
+            continue
+        for check in item.checks:
+            check.accepted = check.name in mine and check.status in ("fail", "warn")
+        open_checks = [c for c in item.checks if not c.accepted]
+        had_failing = any(c.status == "fail" for c in item.checks)
+        if any(c.status == "fail" for c in open_checks) or (item.state == "fail" and not had_failing):
+            continue
+        item.state = (
+            "review"
+            if any(c.status == "warn" for c in open_checks) or item.unapproved_ai_text
+            else "pass"
+        )
+    page = {name for key, name in accepted if key == "page"}
+    return [
+        check.model_copy(update={"accepted": check.name in page and check.status in ("fail", "warn")})
+        for check in page_checks
     ]
 
 
@@ -786,6 +821,7 @@ class EditorService:
                     item.state = "review"
         if project.mode is ProjectMode.LESSON and waiting:
             page_checks.append(_waiting_check(len(waiting), len(made), "page"))
+        page_checks = _apply_accepted(items, page_checks, edits_module().accepted_checks(edits))
         return EditorOut(
             project_id=project.id,
             mode=project.mode,
@@ -1037,6 +1073,11 @@ class EditorService:
             action = {"action": "figure_size", "figure": figure_id, "size": body.size}
         else:
             action = {"action": "figure_place", "figure": figure_id, "place": body.place}
+        return await self._figure_edit(project_id, action)
+
+    async def accept_check(self, project_id: uuid.UUID, body: AcceptCheckIn) -> EditorOut:
+        """Accept anyway, or take it back (row 261). Nothing is rebuilt; the counts follow."""
+        action = {"action": "accept_check", "item": body.item, "check": body.check, "accept": body.accept}
         return await self._figure_edit(project_id, action)
 
     async def check_figure(self, project_id: uuid.UUID, figure_id: str) -> EditorOut:

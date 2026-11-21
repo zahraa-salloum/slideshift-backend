@@ -31,7 +31,25 @@ from .checks.lesson_text import Source
 from .schemas import NO_FIGURE_LAYOUTS, Figure, SlideIR, Theme
 
 ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check",
-           "figure_crop", "figure_background", "figure_size", "figure_place", "text", "add_line", "leave_line")
+           "figure_crop", "figure_background", "figure_size", "figure_place", "text", "add_line", "leave_line",
+           "accept_check")
+# Accept anyway (row 261): the lecturer accepts what a check found on one slide or screen (or the
+# whole lecture page, "page"), so it no longer fails or waits for review. The page is not changed.
+ACCEPT_ITEM = re.compile(r"^(page|title|thank-you|\d{1,4}|s\d{1,4})$")
+CHECK_NAME = re.compile(r"^[a-z_]{1,40}$")
+
+
+def accepted_checks(actions: list[dict]) -> set[tuple[str, str]]:
+    """(item key, check name) of every check the lecturer accepted and did not take back."""
+    accepted: set[tuple[str, str]] = set()
+    for action in actions:
+        if action.get("action") == "accept_check":
+            key = (str(action["item"]), str(action["check"]))
+            if action.get("accept", True):
+                accepted.add(key)
+            else:
+                accepted.discard(key)
+    return accepted
 # Creative slides (creative.py): a line on no new slide is added to one (add_line) or left out on
 # purpose (leave_line). Leaving one out changes no page.
 LINE_ID = re.compile(r"^\d{1,4}\.\d{1,4}$")
@@ -850,6 +868,14 @@ def add(run_id: str, action: dict) -> dict:
         clean.update(figure=action["figure"][:40], values=values)     # checked by chart_values() when built
     elif clean["action"] == "text":
         clean.update(_text_action(run, action, clean["repeat"]))
+    elif clean["action"] == "accept_check":
+        item, check = str(action.get("item") or ""), str(action.get("check") or "")
+        if not ACCEPT_ITEM.match(item) or not CHECK_NAME.match(check):
+            raise EditError("Name the slide or screen and the check to accept.")
+        clean.update(item=item, check=check, accept=bool(action.get("accept", True)))
+        run["edits"] = list(run.get("edits") or []) + [clean]
+        _save(run)                          # an accepted check changes no page
+        return run
     elif clean["action"] in ("add_line", "leave_line"):
         line = _open_line(run, action)
         clean.update(line=line["id"])
@@ -1026,7 +1052,7 @@ def undo(run_id: str, repeat: int) -> dict:
     if last is None:
         raise EditError("There is no edit to undo.")
     run["edits"] = edits[:last] + edits[last + 1:]
-    if edits[last]["action"] not in ("figure_image", "leave_line"):     # neither changed a page
+    if edits[last]["action"] not in ("figure_image", "leave_line", "accept_check"):   # none changed a page
         _rebuild(run, repeat, touched(run, edits[last]))
     _save(run)
     return run

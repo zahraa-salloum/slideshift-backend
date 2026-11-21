@@ -21,6 +21,7 @@ from app.schemas.editor import (
     EditorOut,
     FigureBackgroundIn,
     FigureLookIn,
+    AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
     FigureNumbersIn,
@@ -361,6 +362,18 @@ async def figure_look(
 ) -> EditorOut:
     """The size of one picture, or where the slide's pictures go. Rebuilt, no model call."""
     return await EditorService(db, user, settings).figure_look(project_id, figure_id, body)
+
+
+@router.post("/editor/checks/accept", response_model=EditorOut)
+async def accept_check(
+    project_id: uuid.UUID,
+    body: AcceptCheckIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """Accept anyway what a check found on one slide or screen, or take it back. No rebuild."""
+    return await EditorService(db, user, settings).accept_check(project_id, body)
 
 
 @router.post("/editor/figures/{figure_id}/checked", response_model=EditorOut)
