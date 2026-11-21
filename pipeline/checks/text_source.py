@@ -171,6 +171,12 @@ def read_from_picture() -> list[dict]:
     ]
 
 
+def flat(text: str) -> str:
+    """Text with no spaces, lower case, one kind of minus: an equation from PowerPoint has no spaces
+    between its parts ("A_cm(t)", "2cos²x"), the model writes "A_c m(t)" and "2 cos² x" (row 260)."""
+    return re.sub(r"\s+", "", text).replace("−", "-").lower()
+
+
 def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str]) -> list[dict]:
     """Return two check results: added text and lost text. Lost text also carries the closeness score."""
     if not any(tokens(text) for text in source_texts):
@@ -179,9 +185,13 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
     segments = visible_segments(html)
     output_set: set[str] = set()
     added: list[dict] = []
+    source_flat = flat(" ".join(source_texts))
+    page_flat = flat(" ".join(text for text, _ in segments))
     for text, place in segments:
         output_set.update(tokens(text))
         problem = source.problem(text, place)
+        if problem and len(flat(text)) >= 6 and flat(text) in source_flat:
+            problem = None              # the same characters as the source, spaced differently
         if problem:
             added.append(problem)
 
@@ -192,7 +202,8 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
         if not src_tokens:
             continue
         present = sum(1 for token in src_tokens if token in output_set)
-        total += len(src_tokens)
+        if present / len(src_tokens) < strictness and flat(text) in page_flat:
+            present = len(src_tokens)   # on the page with other spacing, such as an equation
         kept += present
         if present / len(src_tokens) < strictness:
             lost.append({

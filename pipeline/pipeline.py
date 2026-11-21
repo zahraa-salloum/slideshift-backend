@@ -19,7 +19,7 @@ from pathlib import Path
 import pymupdf
 from pydantic import ValidationError
 
-from . import config, creative, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, prompts, replies
+from . import config, creative, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, math_text, prompts, replies
 from . import logo as logo_tools, tools as tool_defs
 from .checks import LayoutChecker, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
@@ -356,7 +356,8 @@ def parse_template(chunk: str, allowed: list[str]) -> tuple[SlideSpec | None, li
     except ValueError:
         return None, ["The reply does not contain a JSON object."]
     try:
-        spec = SlideSpec.model_validate(data)
+        # Equations written as LaTeX become the source's plain notation (row 260).
+        spec = SlideSpec.model_validate(math_text.plain_strings(data))
     except ValidationError as error:
         problems = [f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}" for item in error.errors()[:6]]
         return None, ["The JSON does not match the slide schema. " + "; ".join(problems)]

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 import shutil
 import subprocess
 import time
@@ -36,6 +37,61 @@ $deck.SaveAs($env:SLIDESHIFT_OUT, 32)
 $deck.Close()
 if ($before -eq 0 -and $app.Presentations.Count -eq 0) { $app.Quit() }
 """
+
+
+# Row 258 (EENG447 Lecture 2, slide 10): PowerPoint could not save the deck as a PDF because of one
+# EMF picture (an old equation), while each slide still exported as a picture. On a copy of the deck,
+# every picture of the slides listed in SLIDESHIFT_SLIDES is put back as a PNG of itself, same place
+# and size, and the copy is saved as a PDF. The uploaded file is never changed.
+_POWERPOINT_RETRY = r"""
+$ErrorActionPreference = 'Stop'
+$app = New-Object -ComObject PowerPoint.Application
+$before = $app.Presentations.Count
+$deck = $app.Presentations.Open($env:SLIDESHIFT_IN, $false, $false, $false)
+foreach ($number in $env:SLIDESHIFT_SLIDES.Split(',')) {
+  $slide = $deck.Slides.Item([int]$number)
+  foreach ($picture in @($slide.Shapes | Where-Object { $_.Type -eq 13 })) {
+    $left = $picture.Left; $top = $picture.Top; $width = $picture.Width; $height = $picture.Height
+    $picture.Copy()
+    Start-Sleep -Milliseconds 200
+    $png = $slide.Shapes.PasteSpecial(6)
+    $png.LockAspectRatio = 0
+    $png.Left = $left; $png.Top = $top; $png.Width = $width; $png.Height = $height
+    while ($png.ZOrderPosition -gt $picture.ZOrderPosition + 1) { $png.ZOrder(3) }
+    $picture.Delete()
+  }
+}
+$deck.SaveAs($env:SLIDESHIFT_OUT, 32)
+$deck.Saved = $true
+$deck.Close()
+if ($before -eq 0 -and $app.Presentations.Count -eq 0) { $app.Quit() }
+"""
+
+
+def vector_picture_slides(path: Path) -> list[int]:
+    """The slides, in show order, that use an EMF or WMF picture (row 258)."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = set(archive.namelist())
+            order = re.findall(r'<p:sldId [^>]*r:id="([^"]+)"', archive.read("ppt/presentation.xml").decode("utf-8", "ignore"))
+            rels = archive.read("ppt/_rels/presentation.xml.rels").decode("utf-8", "ignore")
+            targets = {rid: target for rid, target in re.findall(r'Id="([^"]+)"[^>]*Target="([^"]+)"', rels)}
+            found = []
+            for number, rid in enumerate(order, start=1):
+                slide = "ppt/" + targets.get(rid, "").lstrip("/").removeprefix("ppt/")
+                rel = slide.replace("slides/", "slides/_rels/") + ".rels"
+                if rel in names and re.search(r'Target="[^"]+\.(emf|wmf)"', archive.read(rel).decode("utf-8", "ignore"), re.I):
+                    found.append(number)
+            return found
+    except (zipfile.BadZipFile, KeyError, OSError):
+        return []
+
+
+def _powerpoint_reason(stderr: str) -> str:
+    """PowerPoint's own words, without PowerShell's line and position noise."""
+    first = (stderr or "").strip().splitlines()[0] if (stderr or "").strip() else ""
+    words = re.sub(r"^[\w.]+\s*:\s*", "", first).strip()
+    return words[:160] or "it gave no reason"
 
 
 def _clean(text: str) -> str:
@@ -105,6 +161,74 @@ def symbol_text(text: str, font: str | None, symbol_font: str | None = None) -> 
     return "".join(out)
 
 
+# Row 259 (EENG447 Lecture 2): a text box with an equation is stored inside mc:AlternateContent, the
+# real box in mc:Choice and a picture of it in mc:Fallback for old readers. python-pptx only walks the
+# shapes right under the slide, so 8 of 12 slides lost their whole body text: three were made title
+# slides, and on others the text the model read from the slide picture failed as added text.
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+_A14_MATH = "{http://schemas.microsoft.com/office/drawing/2010/main}m"
+_MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+
+
+def unwrap_alternate(tree) -> int:
+    """Puts each mc:AlternateContent's chosen content (mc:Choice, else mc:Fallback) in its place, so the
+    shapes in it are read like any other. Returns how many were unwrapped."""
+    count = 0
+    for wrapper in list(tree.iter(_MC + "AlternateContent")):
+        chosen = wrapper.find(_MC + "Choice")
+        if chosen is None:
+            chosen = wrapper.find(_MC + "Fallback")
+        parent = wrapper.getparent()
+        if parent is None:
+            continue
+        at = parent.index(wrapper)
+        for offset, child in enumerate(list(chosen) if chosen is not None else []):
+            parent.insert(at + offset, child)
+        parent.remove(wrapper)
+        count += 1
+    return count
+
+
+def _math_group(text: str) -> str:
+    return text if len(text) <= 1 or re.fullmatch(r"[\w.,]+", text) else f"({text})"
+
+
+def omml_text(node) -> str:
+    """An Office equation as one line of text: λ/2 = c/(2f) = 3×10⁸/(2×5×10³) = 30 km. Letters in
+    math italic (𝜆, 𝑘𝐻𝑧) become plain ones, so they match what the model reads off the slide."""
+    tag = node.tag.replace(_MATH, "") if isinstance(node.tag, str) else ""
+
+    def part(name: str) -> str:
+        found = node.find(_MATH + name)
+        return omml_text(found) if found is not None else ""
+
+    if tag == "t":
+        # Invisible math marks (function application, invisible times) are dropped.
+        return re.sub("[⁡-⁤]", "", unicodedata.normalize("NFKC", node.text or ""))
+    if tag.endswith("Pr"):
+        return ""
+    if tag == "f":
+        return f"{_math_group(part('num'))}/{_math_group(part('den'))}"
+    if tag in ("sSup", "sSub", "sSubSup"):
+        text = part("e")
+        for name, up in (("sub", False), ("sup", True)):
+            if node.find(_MATH + name) is not None:
+                inner = part(name)
+                written = raised(inner, up)
+                text += written if written != inner else ("^" if up else "_") + _math_group(inner)
+        return text
+    if tag == "rad":
+        return f"√{_math_group(part('e'))}"
+    if tag == "d":
+        props = node.find(_MATH + "dPr")
+        def char(name: str, default: str) -> str:
+            found = props.find(_MATH + name) if props is not None else None
+            return found.get(_MATH + "val", default) if found is not None else default
+        inside = char("sepChr", ",").join(omml_text(e) for e in node.findall(_MATH + "e"))
+        return f"{char('begChr', '(')}{inside}{char('endChr', ')')}"
+    return "".join(omml_text(child) for child in node)
+
+
 def _pptx_paragraph_text(paragraph) -> str:
     """A PowerPoint paragraph's text with its superscripts and subscripts kept. A run with a raised
     baseline ("30000") is a superscript, a lowered one ("-25000") a subscript."""
@@ -133,6 +257,9 @@ def _pptx_paragraph_text(paragraph) -> str:
             parts.append("\v")
         elif child.tag == qn("a:fld"):
             parts.append(child.findtext(qn("a:t")) or "")
+        elif child.tag == _A14_MATH:       # an equation in the line (row 259)
+            parts.append(omml_text(child))
+            changed = True
     return "".join(parts) if changed else paragraph.text
 
 
@@ -578,6 +705,7 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
                 if not is_title and shape.top is not None and _at_edge(shape.top, height):
                     edge[element.id] = running_key(element.text)
 
+        unwrap_alternate(slide.shapes._spTree)     # text boxes with equations (row 259)
         walk(slide.shapes)
         under = _under_pictures(stack)
         if under:
@@ -669,7 +797,21 @@ def _convert(pptx_path: Path, pdf_path: Path) -> str:
                 capture_output=True, text=True, timeout=180, env=env)
             if pdf_path.exists():
                 return ""
-            return "PowerPoint could not export the deck: " + (result.stderr or "").strip()[:200]
+            vector = vector_picture_slides(pptx_path)
+            if vector:
+                copy = pdf_path.parent / "pictures_as_png.pptx"
+                shutil.copyfile(pptx_path, copy)
+                try:
+                    retry = subprocess.run(
+                        [powershell, "-NoProfile", "-NonInteractive", "-Command", _POWERPOINT_RETRY],
+                        capture_output=True, text=True, timeout=240,
+                        env=dict(env, SLIDESHIFT_IN=str(copy), SLIDESHIFT_SLIDES=",".join(map(str, vector))))
+                finally:
+                    copy.unlink(missing_ok=True)
+                if pdf_path.exists():
+                    return ""
+                result = retry
+            return f"PowerPoint could not save the deck as a PDF ({_powerpoint_reason(result.stderr)})"
         except (subprocess.SubprocessError, OSError) as error:
             return f"PowerPoint could not export the deck: {error}"
     return "Neither LibreOffice nor PowerPoint was found"
@@ -789,8 +931,9 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         lap("export_pptx")
         if problem:
             images = []
-            warnings.append(f"No slide images: {problem}. Text was still read. "
-                            "Export the deck to PDF in PowerPoint and upload that to get images.")
+            warnings.append(f"No slide images: {problem}. The text was still read. To get slide images "
+                            "and figures, save the deck as a PDF in PowerPoint (File, Save a copy, PDF) and "
+                            "upload the PDF.")
         elif (pages := _page_count(pdf_copy)) != len(slides):
             # Pictures of the wrong slides are worse than none: keep the text only.
             images = []
