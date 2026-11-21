@@ -42,6 +42,7 @@ async def test_an_example_shows_every_layout_in_the_chosen_colours(
         "cards",
         "key_point",
         "figure",
+        "code",  # a code panel, row 271
         "quiz",
     ]
     assert "--primary:#8B1A3A" in pages[1]["html"]

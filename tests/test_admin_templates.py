@@ -122,7 +122,7 @@ async def test_preview_and_the_draft_lecture_page(
         json={"kind": "slides", "css": ".rule{width:200px}"},
         headers=admin,
     )
-    assert len(pages.json()) == 10        # every layout, cards and key point too (row 251)
+    assert len(pages.json()) == 11        # every layout, cards and key point too (row 251), and code (row 271)
     assert ".rule{width:200px}" in pages.json()[1]["html"]
     made = await _make(client, admin, kind="lesson", key="notebook", css=".card{border-radius:4px}")
     page = await client.get(f"/templates/drafts/{made['id']}/page")
@@ -350,7 +350,7 @@ def test_the_generator_sets_readable_text_colours_itself_and_names_light_text_up
     first = template_check.check(css, "lesson")
     assert not first["passed"]
     assert len(first["problems"]) == 3                      # one line per element, not per width
-    assert any("(.n)" in p and "and 10 more" in p for p in first["problems"])
+    assert any("(.n)" in p and "and 11 more" in p for p in first["problems"])  # 14 sections (code, row 271)
     written, check = template_ai._readable({"css": css, "description": ""}, first, "lesson")
     assert check["passed"], check["problems"]
     assert "html:root:root:root body .n{color:var(--text)}" in written["css"]

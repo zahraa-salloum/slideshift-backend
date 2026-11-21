@@ -7,6 +7,7 @@ exactly what a lecture in that template looks like, in the colours the lecturer 
 from __future__ import annotations
 
 import base64
+import json
 
 from .lesson import LessonPlan
 from .lesson_render import render_lesson
@@ -41,6 +42,8 @@ SLIDES: list[tuple[str, str, dict]] = [
                                 "text": "Most of the time goes to waiting, not sending",
                                 "items": ["Each round trip adds delay", "Fewer requests load faster"]}),
     ("figure", "Figure", {"layout": "figure", "title": "Load time by step", "figures": ["ex1"]}),
+    # A code screenshot rebuilt as a code panel (rows 264, 271): a figure, keyed "code" in the previews.
+    ("code", "Code", {"layout": "figure", "title": "Timing a page load", "figures": ["ex2"]}),
     ("quiz", "Quiz", {"layout": "quiz", "title": "Check yourself", "question": "Which step finds the site's address?",
                       "options": ["DNS lookup", "TCP handshake", "HTTP request"], "answer_index": 0,
                       "explanation": "DNS turns the name into an address."}),
@@ -60,10 +63,32 @@ def _chart(theme: Theme) -> dict:
             "width": 560, "height": 340}
 
 
+CODE = {"kind": "code", "language": "python",
+        "code": "\n".join([
+            "import time",
+            "import urllib.request",
+            "",
+            "# Time one page load",
+            "start = time.perf_counter()",
+            'urllib.request.urlopen("https://example.com").read()',
+            'print(f"Loaded in {time.perf_counter() - start:.2f} s")',
+        ]),
+        "output": "Loaded in 0.20 s"}
+
+
+def _code() -> dict:
+    """A code panel, as a code screenshot is rebuilt (row 264): its look follows the theme."""
+    from .diagram_render import render
+    from .diagrams import parse_reply
+    spec, _ = parse_reply(json.dumps(CODE), ["code"])
+    return {"src": "", "alt": "Python code that times a page load", "width": 1, "height": 1,
+            "diagram": render(spec, "ex2", None, False)}
+
+
 def example_slides(template: str, theme: Theme, css: str | None = None, font_name: str = "") -> list[dict]:
     """Every slide layout with the example content: [{"layout", "label", "html"}]. `css` is a
     template layer to try (an admin's draft) in place of the template's own."""
-    figures = {"ex1": _chart(theme)}
+    figures = {"ex1": _chart(theme), "ex2": _code()}
     total = len(SLIDES)
     return [{"layout": layout, "label": label,
              "html": render_slide(SlideSpec.model_validate(spec), theme, number, total, figures=figures,
@@ -111,6 +136,7 @@ LESSON = {
         {"component": "callout", "heading": "Remember",
          "text": "A protocol is an agreed set of rules for how two machines talk."},
         {"component": "figure", "heading": "Load time by step", "figures": ["ex1"]},
+        {"component": "figure", "heading": "Timing a page load", "figures": ["ex2"]},
         {"component": "quiz", "heading": "Check your understanding", "questions": [
             {"question": "Which step finds the site's address?", "options": ["DNS lookup", "TCP", "HTTP"],
              "answer_index": 0, "explanation": "DNS turns the name into an address."}]},
@@ -123,5 +149,5 @@ def example_lesson(template: str, theme: Theme, layout: str = "slides", css: str
     """An example lecture with every component, one screen at a time as students see it. `css` is
     a template layer to try in place of the template's own."""
     plan = LessonPlan.model_validate(LESSON)
-    return render_lesson(plan, theme, lambda text: True, False, layout=layout, figures={"ex1": _chart(theme)},
+    return render_lesson(plan, theme, lambda text: True, False, layout=layout, figures={"ex1": _chart(theme), "ex2": _code()},
                          template=template, template_css=css, font_name=font_name)

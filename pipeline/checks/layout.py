@@ -129,8 +129,15 @@ MEASURE_JS = r"""
     if (rect.right > W + 2 || rect.bottom > H + 2 || rect.left < -2 || rect.top < -2) {
       out.overflow.push(describe(el) + ' reaches ' + Math.round(rect.right) + ' x ' + Math.round(rect.bottom));
     }
+    // Inline text of one paragraph flows one piece after another and can not overlap, but a piece that
+    // wraps has a box over both lines: the string of a code line at 390 px "overlapped" its quote (row 271).
+    let block = null;
+    if (!svgChild && style.display === 'inline') {
+      block = el.parentElement;
+      while (block && getComputedStyle(block).display === 'inline') block = block.parentElement;
+    }
     items.push({el: el, svg: svgChild, l: rect.left, t: rect.top, r: rect.right, b: rect.bottom,
-                area: rect.width * rect.height});
+                area: rect.width * rect.height, block: block});
   }
 
   // A slide's picture squeezed by the text around it (CENG415 ch1 creative slide 17, row 199).
@@ -150,6 +157,7 @@ MEASURE_JS = r"""
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i], b = items[j];
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      if (a.block && a.block === b.block) continue;
       const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
       const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
       if (w <= 1 || h <= 1) continue;
