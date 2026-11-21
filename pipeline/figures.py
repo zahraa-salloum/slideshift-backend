@@ -18,6 +18,7 @@ instead of the picture, under the same data-figure id, so the figures check is u
 from __future__ import annotations
 
 import base64
+import hashlib
 import re
 from collections import Counter
 from html import escape
@@ -121,18 +122,32 @@ def _join_strips(found: list[tuple[int, int, pymupdf.Rect]]) -> list[tuple[int, 
     return [item for item in found if not _strip(item[2])] + joined
 
 
+def _content_key(doc: pymupdf.Document, xref: int) -> str:
+    """What a picture shows, as a short hash of its bytes; its id when they can not be read."""
+    try:
+        return hashlib.md5(doc.xref_stream_raw(xref) or b"", usedforsecurity=False).hexdigest()
+    except Exception:  # noqa: BLE001 - a picture that can not be read keeps its own id
+        return f"xref{xref}"
+
+
 def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
     """For each page, the areas of its figures as (rect, picture width in pixels), top to bottom."""
     placed: list[list[tuple[int, int, pymupdf.Rect]]] = []
     pages_with = Counter()
+    # A picture counts as repeated by what it shows, not by its id in the PDF: the textured title
+    # font of EENG447 Lecture 3 is one picture stored under two ids, and the one on fewer pages was
+    # cut out as a figure ("UES - EFF", row 263).
+    content: dict[int, str] = {}
     for page in doc:
         found = []
         for image in page.get_images(full=True):
             xref, pixel_width = image[0], image[2]
+            if xref not in content:
+                content[xref] = _content_key(doc, xref)
             for rect in page.get_image_rects(xref):
                 found.append((xref, pixel_width, rect & page.rect))
         placed.append(found)
-        pages_with.update({xref for xref, _, _ in found})
+        pages_with.update({content[xref] for xref, _, _ in found})
 
     areas = []
     for page, found in zip(doc, placed):
@@ -147,7 +162,7 @@ def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
             if not _strip(rect) and (min(rect.width, rect.height) < MIN_SIDE_PT
                                      or rect.width * rect.height < MIN_AREA * page_area):
                 continue
-            if doc.page_count >= 3 and pages_with[xref] > REPEAT_SHARE * doc.page_count:
+            if doc.page_count >= 3 and pages_with[content[xref]] > REPEAT_SHARE * doc.page_count:
                 continue
             if seen is None:
                 seen = see(page)
