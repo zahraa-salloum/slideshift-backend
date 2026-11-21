@@ -429,3 +429,32 @@ def test_a_slide_with_no_text_is_checked_by_eye_not_failed():
     assert added["status"] == "warn" and added["findings"][0]["kind"] == "read_from_picture"
     assert lost["status"] == "skipped"
     assert pipeline.fail_count([added, lost]) == 0                  # so no repair is asked for
+
+
+def test_a_header_band_on_every_page_is_not_a_figure(tmp_path):
+    """Row 267, EECE 490 C3: a frame around the title, the line under it and the logo, on every slide
+    at boxes that are not whole points, were cut out as a drawn figure. A real diagram still is one."""
+    logo = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 30), False)
+    logo.set_rect(logo.irect, (200, 30, 30))
+    doc = pymupdf.open()
+    for number in range(4):
+        page = doc.new_page(width=720, height=405)
+        page.draw_rect(pymupdf.Rect(24.5, 11.8, 695.5, 56.9), color=(0.2, 0.2, 0.5))
+        page.draw_line(pymupdf.Point(30.7, 56.5), pymupdf.Point(468.7, 56.5))
+        page.draw_rect(pymupdf.Rect(574.5, 11.8, 710.3, 56.9), color=(0.5, 0.2, 0.2))
+        page.insert_image(pymupdf.Rect(600.5, 15.5, 660.5, 52.5), pixmap=logo)
+        page.insert_text((40, 45), f"Exploring data {number}", fontsize=22)
+        page.insert_text((40, 120), "• a bullet of the slide", fontsize=16)
+        if number == 2:
+            for x, y in ((420, 150), (580, 150), (500, 300)):
+                page.draw_rect(pymupdf.Rect(x, y, x + 90, y + 50), color=(0, 0, 0), fill=(0.2, 0.6, 0.9))
+            page.draw_line(pymupdf.Point(465, 200), pymupdf.Point(545, 300))
+            page.draw_line(pymupdf.Point(625, 200), pymupdf.Point(545, 300))
+    doc.save(tmp_path / "band.pdf")
+    with pymupdf.open(tmp_path / "band.pdf") as made:
+        repeated = figures.repeated_drawings(made)
+        found = [figures.drawn_areas(page, repeated, made.page_count, f"Exploring data {i}",
+                                     [_element(i, 1, "a bullet of the slide", bullet=True)])
+                 for i, page in enumerate(made)]
+    assert [len(areas) for areas in found] == [0, 0, 1, 0]
+    assert found[2][0][0].y0 > 100                                      # the diagram, not the header

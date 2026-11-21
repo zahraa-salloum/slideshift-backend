@@ -27,6 +27,9 @@ BLOCK_TAGS = {
 }
 SKIP_TAGS = {"script", "style", "template", "title", "noscript", "head"}
 _TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
+# "private-key" on the page is the source's "private- key" broken over two lines, which the source side
+# mends to "privatekey" (mend_broken_words): the joined word counts as on the page too (row 268).
+_COMPOUND = re.compile(r"([^\W\d_]+)-([^\W\d_]+)")
 PLACE_TAGS = ("footer", "header", "nav", "button", "table", "svg", "aside")
 _ZONE_NAME = re.compile(r"foot|head(?!ing|line)", re.IGNORECASE)   # "pagefooter", "slide-header", not "heading"
 ZONES = ("footer", "header")
@@ -134,6 +137,8 @@ class _Source:
         """Why this piece of output text is not from the source, or None when it is."""
         if is_page_number(text):
             return None
+        # "private-key" for the source's mended "privatekey" (row 268).
+        text = _COMPOUND.sub(lambda m: m[0] if (m[1] + m[2]).lower() not in self.words else m[1] + m[2], text)
         seg_tokens = tokens(text)
         normalised = " ".join(seg_tokens)
         if not seg_tokens or normalised in self.ui:
@@ -189,6 +194,7 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
     page_flat = flat(" ".join(text for text, _ in segments))
     for text, place in segments:
         output_set.update(tokens(text))
+        output_set.update(a + b for a, b in _COMPOUND.findall(unicodedata.normalize("NFKC", text).lower()))
         problem = source.problem(text, place)
         if problem and len(flat(text)) >= 6 and flat(text) in source_flat:
             problem = None              # the same characters as the source, spaced differently

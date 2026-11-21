@@ -80,6 +80,21 @@ CSS = """
 .dg-params{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 18px;margin-top:8px}
 .dg-param{display:flex;flex-direction:column;font-size:16px}
 .dg-param input{accent-color:var(--primary);width:100%}
+.cb{border-radius:10px;overflow:hidden;background:var(--text);color:var(--background);text-align:left;
+  font-family:Consolas,"Cascadia Code","Courier New",monospace}
+.cb-head{padding:5px 14px;font-size:.62em;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--accent);border-bottom:1px solid var(--line)}
+.cb-code,.cb-out{margin:0;padding:10px 14px;font:inherit;line-height:1.45;
+  white-space:pre-wrap;overflow-wrap:anywhere;counter-reset:cbl}
+.cb-l{display:block;padding-left:3.2em;text-indent:-3.2em;counter-increment:cbl}
+.cb-l::before{content:counter(cbl);display:inline-block;width:2.4em;margin-right:.8em;text-indent:0;
+  text-align:right;opacity:.45}
+.cb-k{color:var(--accent);font-weight:700}
+.cb-s{color:var(--accent);opacity:.8}
+.cb-m{color:var(--accent)}
+.cb-f{font-weight:700}
+.cb-c{opacity:.55;font-style:italic}
+.cb-out{border-top:1px dashed var(--accent);opacity:.9}
 .dg-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .dg-btn{border:1px solid var(--primary);border-radius:99px;background:var(--background);color:var(--primary);
   padding:4px 14px;font-size:16px;font-weight:600}
@@ -104,6 +119,12 @@ CSS = CSS.replace("FLOOR_PX", f"{SLIDES_MIN_HEIGHT_PX}px").replace("EQ_MIN_PX", 
 
 SCRIPT = """
 (function(){
+// Copy code (row 264): the lines of the panel, without their numbers, as plain text.
+document.querySelectorAll('.dg-btn[data-copy]').forEach(function(b){b.onclick=function(){
+  var f=b.closest('.diagram'),t=Array.prototype.map.call(f.querySelectorAll('.cb-l'),function(l){
+    return l.textContent;}).join('\\n');
+  if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){b.textContent='Copied';
+    setTimeout(function(){b.textContent='Copy code';},1500);});}};});
 function evalRpn(rpn,x,p){var s=[];for(var i=0;i<rpn.length;i++){var t=rpn[i],k=t[0],v=t[1],b,a;
   if(k==='n'){s.push(v);}else if(k==='v'){s.push(v==='x'?x:p[v]);}
   else if(k==='u'){s.push(-s.pop());}
@@ -1110,14 +1131,75 @@ def _function_plot(spec, figure_id: str) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------- the figure
+CODE_SLIDE_LINES = 22      # a code panel with more lines (wrapped lines counted) does not fit a slide
+# The code's size follows the room on a slide (row 264): short cells large, long ones down to the
+# least readable size. The box is a slide's figure area; a monospace letter is about 0.56 em wide.
+CODE_BOX = (1100, 440)
+CODE_PX = (14, 26)
+CODE_WRAP = 96             # characters in one line of the panel on a slide
+_TOKEN_CLASSES = (("Comment", "c"), ("String", "s"), ("Number", "m"), ("Keyword", "k"),
+                  ("Name.Builtin", "f"), ("Name.Function", "f"), ("Name.Decorator", "f"))
+
+
+def _code_lines(code: str, language: str) -> list[str]:
+    """The code as HTML lines, coloured by code with the theme's colours (Pygments, row 264)."""
+    from pygments.lexers import get_lexer_by_name
+    from pygments.token import string_to_tokentype
+    from pygments.util import ClassNotFound
+    try:
+        lexer = get_lexer_by_name(language or "python", stripnl=False, ensurenl=False)
+    except ClassNotFound:
+        lexer = get_lexer_by_name("text", stripnl=False, ensurenl=False)
+    kinds = [(string_to_tokentype(name), short) for name, short in _TOKEN_CLASSES]
+    lines, current = [], ""
+    for token, value in lexer.get_tokens(code):
+        short = next((cls for kind, cls in kinds if token in kind), "")
+        for index, part in enumerate(value.split("\n")):
+            if index:
+                lines.append(current)
+                current = ""
+            if part:
+                current += f'<span class="cb-{short}">{escape(part)}</span>' if short else escape(part)
+    lines.append(current)
+    while lines and not re.sub(r"<[^>]+>", "", lines[-1]).strip():
+        lines.pop()
+    return lines
+
+
+def code_font_px(spec) -> int:
+    """The font size that lets the panel's longest line and all its lines fit a slide's figure area."""
+    lines = (spec.code.rstrip() + ("\n" + spec.output.rstrip() if spec.output.strip() else "")).splitlines() or [""]
+    widest = max(len(line) for line in lines) + 6            # the line numbers and padding
+    rows = len(lines) + 2                                      # the language bar and padding
+    size = min(CODE_BOX[0] / (0.56 * max(widest, 1)), CODE_BOX[1] / (1.45 * rows))
+    return int(max(CODE_PX[0], min(CODE_PX[1], size)))
+
+
+def _code(spec, figure_id: str) -> tuple[str, str]:
+    """A code panel like an editor: the language, numbered lines with syntax colours, then the
+    printed output under it, as in a notebook cell. Plain text, so it can be copied and exported."""
+    title = f'<div class="dg-title">{escape(spec.title)}</div>' if spec.title else ""
+    parts = []
+    if spec.code.strip():
+        lines = "".join(f'<span class="cb-l">{line or " "}</span>' for line in _code_lines(spec.code, spec.language))
+        parts.append(f'<div class="cb-head" data-role="ui">{escape(spec.language.capitalize())}</div>'
+                     f'<pre class="cb-code"><code>{lines}</code></pre>')
+    if spec.output.strip():
+        parts.append(f'<pre class="cb-out">{escape(spec.output.rstrip())}</pre>')
+    return title + f'<div class="cb" style="font-size:{code_font_px(spec)}px">{"".join(parts)}</div>', ""
+
+
 RENDERERS = {"line_chart": _chart, "bar_chart": _chart, "equation": _equation, "flow": _flow,
-             "function_plot": _function_plot}
+             "function_plot": _function_plot, "code": _code}
 
 
 def fits_fixed_slide(spec) -> bool:
     """Whether the diagram fits a template slide, which can not scroll, as the page would show it:
     the wide drawing when its text stays readable at the slide's width, else the narrow one (row 96).
-    Only flows grow with their content. Charts, plots and equations have a fixed height."""
+    Flows and code grow with their content. Charts, plots and equations have a fixed height."""
+    if spec.kind == "code":
+        lines = [line for line in (spec.code.rstrip() + "\n" + spec.output.rstrip()).splitlines()]
+        return sum(max(1, math.ceil(len(line) / CODE_WRAP)) for line in lines) <= CODE_SLIDE_LINES
     if spec.kind != "flow":
         return True
     wide = flow_layout(spec, WIDE["flow"], spec.direction == "down")
@@ -1135,6 +1217,9 @@ def render(spec, figure_id: str, original: dict | None = None, show_original: bo
     """
     body, table = RENDERERS[spec.kind](spec, figure_id)
     tools, extras = [], ""
+    if spec.kind == "code" and spec.code.strip():
+        tools.append('<button type="button" class="dg-btn" data-copy aria-live="polite" data-role="ui">'
+                     "Copy code</button>")
     if table:
         tools.append('<button type="button" class="dg-btn" data-show="dg-data" aria-expanded="false" '
                      'data-role="ui">Show the numbers</button>')

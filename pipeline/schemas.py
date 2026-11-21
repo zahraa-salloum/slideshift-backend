@@ -259,7 +259,7 @@ SHOWN_FIELDS: dict[str, set[str]] = {
     "bullets": {"items"},
     "steps": {"items"},
     "two_column": {"left", "right", "text"},     # text: a line under both columns (row 174)
-    "table": {"text", "headers", "rows"},
+    "table": {"text", "items", "headers", "rows"},      # items: the slide's points above the table (row 268)
     "callout": {"text", "items"},
     # Row 251: points as a grid of cards, and one main point shown large with its sub-points.
     "cards": {"items"},

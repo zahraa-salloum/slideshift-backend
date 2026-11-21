@@ -238,6 +238,8 @@ READ_JS = r"""
     const s = style(el);
     if (hidden(s)) return;
     const tag = el.tagName;
+    // A rebuilt code panel is text in PowerPoint (row 264); its buttons and hidden original are not.
+    if (el.classList.contains('dg-tools') || el.classList.contains('dg-orig')) return;
     if (el !== document.body && el !== document.documentElement && tag !== 'TABLE') shapeOf(el, s);
     const b = box(el);
     if (tag === 'IMG') {
@@ -249,7 +251,8 @@ READ_JS = r"""
       return;
     }
     if (tag === 'svg' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'VIDEO'
-        || (el.classList.contains('fig') && el.querySelector('svg,canvas,[class^="dg-"],[class*=" dg-"]'))) {
+        || (el.classList.contains('fig') && !el.matches('[data-kind="code"]')
+            && el.querySelector('svg,canvas,[class^="dg-"],[class*=" dg-"]'))) {
       if (!off(b)) picture(el, b);
       return;
     }

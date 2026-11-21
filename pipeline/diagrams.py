@@ -23,6 +23,7 @@ can only be a spec, and every label is escaped when drawn.
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import random
@@ -39,9 +40,15 @@ from .checks.closeness import numbers
 from .checks.text_source import tokens
 from .schemas import SlideIR
 
-KINDS = ["line_chart", "bar_chart", "equation", "flow", "function_plot"]
+KINDS = ["line_chart", "bar_chart", "equation", "flow", "function_plot", "code"]
 KIND_NAMES = {"line_chart": "Line chart", "bar_chart": "Bar chart", "equation": "Equations (LaTeX)",
-              "flow": "Flow or block diagram", "function_plot": "Function plot"}
+              "flow": "Flow or block diagram", "function_plot": "Function plot",
+              "code": "Code from a screenshot"}
+# Row 264 (EECE 490 C3, about 40 of 157 slides): code shown as editor or notebook screenshots. The
+# model copies the code and its printed output; OCR reads the same picture, and the code counts as
+# checked when nearly every line is found in that reading.
+CODE_MATCH = 0.9              # share of the code's lines OCR must find for the code to count as checked
+LINE_LIKE = 0.85              # a line OCR read with small differences ('/" and spaces) still matches
 PROMPT_VERSION = "3"          # part of the cache key: a changed prompt reads every figure again
 CACHE_DIR = "diagrams"
 LABEL = "Rebuilt diagrams"
@@ -208,7 +215,23 @@ class Keep(_Base):
         return []
 
 
-Spec = Annotated[Union[Chart, Equations, Flow, FunctionPlot, Keep], Field(discriminator="kind")]
+class Code(_Base):
+    kind: Literal["code"]
+    language: Annotated[str, Field(max_length=20)] = "python"
+    code: Annotated[str, Field(max_length=6000)] = ""
+    # What the program printed, shown under the code in the same picture (a notebook cell).
+    output: Annotated[str, Field(max_length=4000)] = ""
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _language(cls, value: object) -> object:
+        return str(value or "python").strip().lower()[:20] or "python"
+
+    def problems(self) -> list[str]:
+        return [] if (self.code.strip() or self.output.strip()) else ["a code spec needs code or output"]
+
+
+Spec = Annotated[Union[Chart, Equations, Flow, FunctionPlot, Code, Keep], Field(discriminator="kind")]
 _ADAPTER = TypeAdapter(Spec)
 
 SYSTEM = """You read ONE figure from a university lecture slide and describe it as JSON, so that a program can draw it again.
@@ -249,14 +272,25 @@ DOCS = {
             '{"id": "b", "label": "Output"}], "edges": [{"from": "a", "to": "b", "label": ""}]} boxes and arrows, '
             'direction "down" or "right". A box drawn inside a bigger labelled box gets "in": the id of that box, '
             'for example {"id": "r", "label": "Replay", "in": "active"}, and the bigger box is a node too.',
+    "code": '"code": {"kind": "code", "language": "python", "code": "import pandas as pd\\ndf = pd.read_csv(path)", '
+            '"output": "Number of features: 12"} a screenshot of program code from an editor or a notebook. Copy '
+            "every character, space and line break of the code exactly, with its indentation. \"output\" is the "
+            "printed result under the code in the same picture, as plain text, empty when there is none. A "
+            'picture of only printed program output: "code" empty and its text in "output".',
     "function_plot": '"function_plot": {"kind": "function_plot", "expression": "a*sin(x)", "x_min": -6.28, '
                      '"x_max": 6.28, "parameters": [{"name": "a", "min": 0, "max": 3, "default": 1}]} a curve '
                      "y = f(x). Use x, one letter parameters, numbers, + - * / ^, sin cos tan exp ln sqrt abs.",
 }
 
 
+CODE_RULE = ("\n- A screenshot of program code or of printed program output is \"code\". Every other screenshot "
+             "(a whole application window, a website) is keep.")
+
+
 def system_prompt(kinds: list[str], positive: bool = False) -> str:
-    return (SYSTEM_POSITIVE if positive else SYSTEM).format(kinds=", ".join(kinds) if kinds else "(none)", docs="\n".join(DOCS[kind] for kind in kinds))
+    prompt = (SYSTEM_POSITIVE if positive else SYSTEM).format(kinds=", ".join(kinds) if kinds else "(none)",
+                                                              docs="\n".join(DOCS[kind] for kind in kinds))
+    return prompt + CODE_RULE if "code" in kinds else prompt
 
 
 def user_prompt(figure_id: str, slide: SlideIR) -> str:
@@ -343,6 +377,47 @@ def check_labels(spec, figure_text: str, strictness: float) -> tuple[str, list[s
 
 
 # ---------------------------------------------------------------- the text inside a figure
+def _flat(text: str) -> str:
+    return re.sub(r"\s+", "", text).replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"').lower()
+
+
+def check_code(spec, read: list[str]) -> tuple[str, list[str]]:
+    """("verified" | "unverified", lines OCR did not find). The code and output the model copied,
+    line by line, against what OCR read in the same picture. OCR misreads too, so a line it did not
+    find makes the code wait for the lecturer ("unverified"), never fail."""
+    lines = [line.strip() for line in (spec.code + "\n" + spec.output).splitlines() if line.strip()]
+    if not lines or not read:
+        return "unverified", []
+    whole = _flat(" ".join(read))
+    found_lines = [_flat(line) for line in read]
+    missing = []
+    for line in lines:
+        flat = _flat(line)
+        if flat in whole or any(difflib.SequenceMatcher(None, flat, other).ratio() >= LINE_LIKE
+                                for other in found_lines):
+            continue
+        missing.append(line)
+    if len(lines) - len(missing) >= CODE_MATCH * len(lines):
+        return "verified", []
+    return "unverified", missing[:5]
+
+
+def ocr_lines(deck_dir: Path, figure) -> list[str]:
+    """What OCR reads in a figure's picture, kept in the deck's cache so a second run reads it at once."""
+    key = deck_dir / CACHE_DIR / f"{figure.id}_ocr.json"
+    if key.exists():
+        return json.loads(key.read_text(encoding="utf-8"))
+    from . import ocr
+    try:
+        with pymupdf.open(deck_dir / figure.file) as picture:
+            page = picture[0]
+            lines = [line.text for line in ocr.read(page, page.rect)]
+    except Exception:  # noqa: BLE001 - no OCR (a missing engine) only means the code waits for the lecturer
+        return []
+    key.write_text(json.dumps(lines, ensure_ascii=False), encoding="utf-8")
+    return lines
+
+
 def figure_texts(pdf_path: Path, slides: list[SlideIR]) -> dict[str, str]:
     """The PDF text inside each figure's area, by figure id. Empty for a pure picture.
 
@@ -449,7 +524,13 @@ def rebuild(slides: list[SlideIR], sources: dict[str, dict], provider: dict, mod
             record["status"], record["reason"] = "kept", spec.reason or "not a diagram"
             record["picture"] = spec.picture
             continue
-        labels, issues = check_labels(spec, inside.get(figure.id, ""), knobs["text_match"])
+        if spec.kind == "code":
+            labels, unread = check_code(spec, ocr_lines(deck_dir, figure))
+            issues = []
+            if unread:
+                record["code_lines"] = unread   # the lines to compare with the original (row 264)
+        else:
+            labels, issues = check_labels(spec, inside.get(figure.id, ""), knobs["text_match"])
         record["labels"] = labels
         if issues:
             record["reason"] = "; ".join(issues)
@@ -563,6 +644,10 @@ def mock_reply(context: dict, knobs: dict, sloppy: float = 0.0) -> str:
     """
     rng = random.Random(f"{knobs.get('seed') or 0}-diagram-{context.get('figure')}")
     kinds = KINDS if context.get("kinds") is None else context["kinds"]
+    code = context.get("code_text") or ""
+    if "code" in kinds and code.strip():
+        # The offline model reads code like the real one (row 264): what is written in the picture.
+        return json.dumps({"kind": "code", "language": "python", "code": code, "output": ""})
     words = [w for w in (context.get("figure_text") or "").split() if any(c.isalpha() for c in w)]
     found = [n for n in re.findall(r"\d+(?:\.\d+)?", context.get("figure_text") or "")]
     if len(words) < MIN_FIGURE_WORDS:

@@ -41,6 +41,8 @@ ul li.plain,ol>li.plain{padding-left:0;counter-increment:none}
 ul li.plain::before,ol>li.plain::before{content:none}
 ul li.cont{padding-left:1.4em}
 ul.sub{margin-top:0.4em;font-size:0.9em}
+ul.two{column-count:2;column-gap:48px}
+ul.two li{break-inside:avoid}
 ul.sub li{margin-bottom:0.3em}
 ul.sub li::before{background:var(--background);border:2px solid var(--accent)}
 ol{counter-reset:step}
@@ -131,8 +133,16 @@ def _lines(text: str) -> str:
     return "<br>".join(escape(line.strip()) for line in text.splitlines() if line.strip())
 
 
+# A long list of short lines (the 25 shifted lines of a Caesar cipher on ch02 slide 16) is shown in two
+# columns: in one it ran off the slide even at 70% text (row 269).
+TWO_COLUMN_ITEMS = 12
+TWO_COLUMN_CHARS = 40
+
+
 def _list(items: list[Item], tag: str = "ul") -> str:
     parts = []
+    two = (tag == "ul" and len(items) >= TWO_COLUMN_ITEMS
+           and all(len(item.text) <= TWO_COLUMN_CHARS and not item.sub for item in items))
     for item in items:
         names = [] if item.bullet else ["plain"]
         if not item.text and item.sub:
@@ -142,7 +152,8 @@ def _list(items: list[Item], tag: str = "ul") -> str:
         if item.sub:
             sub = '<ul class="sub">' + "".join(f"<li>{escape(entry)}</li>" for entry in item.sub) + "</ul>"
         parts.append(f"<li{cls}>{escape(item.text)}{sub}</li>")
-    return f"<{tag}>{''.join(parts)}</{tag}>"
+    cls = ' class="two"' if two else ""
+    return f"<{tag}{cls}>{''.join(parts)}</{tag}>"
 
 
 def _heading(spec: SlideSpec) -> str:
@@ -300,7 +311,10 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
             "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in row) + "</tr>" for row in spec.rows
         )
         dense = ' class="dense"' if len(spec.rows) > DENSE_ROWS else ""
-        return f"{caption}<table{dense}>{header}{rows}</table>", ""
+        # The slide's points above its table (row 268): ch02 slide 23 had three bullets and a key
+        # matrix, and the table layout had no place for the bullets, so the model dropped them.
+        points = _list(spec.items) if spec.items else ""
+        return f"{points}{caption}<table{dense}>{header}{rows}</table>", ""
 
     if spec.layout == "callout":
         box = f'<div class="callout">{_lines(spec.text)}</div>' if spec.text else ""

@@ -93,7 +93,7 @@ LessonComponent = Literal[
     "figure",
     "quiz",
 ]
-DiagramKind = Literal["bar_chart", "line_chart", "equation", "flow", "function_plot"]
+DiagramKind = Literal["bar_chart", "line_chart", "equation", "flow", "function_plot", "code"]
 
 DEFAULT_LAYOUTS: list[SlideLayout] = ["title", "bullets", "steps", "two_column", "table", "callout"]
 # Creative slides make a new, designed deck: cards and key point too (row 251).
@@ -112,7 +112,8 @@ DEFAULT_COMPONENTS: list[LessonComponent] = [
     "callout",
     "figure",
 ]
-DEFAULT_DIAGRAMS: list[DiagramKind] = ["bar_chart", "line_chart", "equation", "flow"]
+# Code from a screenshot (row 264) is on by default: it is checked by OCR, not only by the lecturer.
+DEFAULT_DIAGRAMS: list[DiagramKind] = ["bar_chart", "line_chart", "equation", "flow", "code"]
 Unverified = Literal["keep_original", "show_with_warning"]
 
 CreativeTheme = Literal["match", "photo", "flat", "watercolour", "line"]

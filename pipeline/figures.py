@@ -221,11 +221,14 @@ def _key(rect: pymupdf.Rect) -> tuple:
 
 
 def repeated_drawings(doc: pymupdf.Document) -> Counter:
-    """How many pages each drawn shape (by its rounded box) is on. A shape on most pages is the
-    slide master's (a line under the title, a frame), not part of a diagram."""
+    """How many pages each drawn shape or picture (by its rounded box) is on. One on most pages is the
+    slide master's (a line under the title, a frame, the logo), not part of a diagram."""
     pages: Counter = Counter()
     for page in doc:
-        pages.update({_key(drawing["rect"]) for drawing in page.get_drawings()})
+        boxes = {_key(drawing["rect"]) for drawing in page.get_drawings()}
+        for image in page.get_images(full=True):
+            boxes |= {_key(rect) for rect in page.get_image_rects(image[0])}
+        pages.update(boxes)
     return pages
 
 
@@ -324,13 +327,19 @@ def _shape_rects(page: pymupdf.Page, repeated: Counter, pages: int) -> list[pymu
         rect = pymupdf.Rect(drawing["rect"])
         if rect.width < 0.5 and rect.height < 0.5:
             continue
+        # Looked up by the shape's own box: the padded box below rounds differently, so the header band
+        # of EECE 490 C3 (frame, line under the title, logo) was never counted as repeated (row 267).
+        if pages >= 3 and repeated[_key(rect)] > REPEAT_SHARE * pages:
+            continue
         # A straight line has a box with no height (or width), which touches nothing: give it 1 pt.
         rect = pymupdf.Rect(rect.x0 - 0.5, rect.y0 - 0.5, rect.x1 + 0.5, rect.y1 + 0.5) & page.rect
-        if rect.width * rect.height > 0.5 * page_area or (pages >= 3 and repeated[_key(rect)] > REPEAT_SHARE * pages):
+        if rect.width * rect.height > 0.5 * page_area:
             continue
         found.append(rect)
     for image in page.get_images(full=True):
         for rect in page.get_image_rects(image[0]):
+            if pages >= 3 and repeated[_key(rect)] > REPEAT_SHARE * pages:
+                continue                                    # the logo of the slide master (row 267)
             rect = rect & page.rect
             at_edge = rect.x0 <= 2 or rect.y0 <= 2 or rect.x1 >= page.rect.x1 - 2 or rect.y1 >= page.rect.y1 - 2
             if not rect.is_empty and rect.width * rect.height < 0.3 * page_area and not at_edge:
@@ -412,6 +421,63 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
         inside = [(rect, text) for rect, text in labels if (rect & area).get_area() >= 0.6 * rect.get_area()]
         found.append((area, [text for _, text in inside], _strays(page, area, [rect for rect, _ in inside])))
     return found
+
+
+# Equations from Equation Editor 3 (and old MathType) are text in the PDF: numbers and letters, with
+# brackets built from pieces of the Symbol font (private use characters U+F0E6 to U+F0FB, or the
+# Unicode bracket pieces). ch02 slide 28 (Hill cipher) showed its matrices as 40 loose lines (row 270).
+_BRACKET_PIECES = {chr(code) for code in range(0xF0E6, 0xF0FC)} | set("⎛⎜⎝⎞⎟⎠⎡⎢⎣⎤⎥⎦⎧⎨⎩⎪⎫⎬⎭")
+# A number, a one-letter name (with a power, as "K⁻¹"), "mod", or signs: "paymoremoney" is not.
+_MATH_TOKEN = re.compile(r"[=+\-−×·*/()]*(?:\d+|[A-Za-z][⁰¹²³⁴⁵⁶⁷⁸⁹⁻]*|mod|det)?[=+\-−×·*/()]*")
+EQUATION_GAP = 14          # pieces of one equation this close (points) belong together
+EQUATION_ROW_GAP = 40      # parts of one equation side by side on a row this close are one figure
+EQUATION_BRACKETS = 4      # at least this many bracket pieces: two brackets of one matrix or vector
+EQUATION_PIECE_CHARS = 40  # a piece of an equation is short
+
+
+def _math_piece(text: str) -> bool:
+    """Whether a text span can be a piece of an equation: bracket pieces, numbers, one-letter names."""
+    words = text.split()
+    return bool(words) and len(text) <= EQUATION_PIECE_CHARS and all(
+        all(char in _BRACKET_PIECES for char in word) or _MATH_TOKEN.fullmatch(word) for word in words)
+
+
+def bracket_equations(page: pymupdf.Page) -> list[tuple[pymupdf.Rect, list[str], list[pymupdf.Rect]]]:
+    """Equations whose matrices or vectors are written with bracket pieces of the Symbol font, as
+    (box, their texts, boxes of other text the box reaches, which are cleared from the crop)."""
+    spans = [(pymupdf.Rect(span["bbox"]), span["text"].strip())
+             for block in page.get_text("dict")["blocks"] if block.get("type") == 0
+             for line in block["lines"] for span in line["spans"] if span["text"].strip()]
+    if sum(1 for _, text in spans if any(char in _BRACKET_PIECES for char in text)) < EQUATION_BRACKETS:
+        return []
+    pieces = [(rect, text) for rect, text in spans if _math_piece(text)]
+    found = []
+    for area, _ in _group([rect for rect, _ in pieces], EQUATION_GAP):
+        inside = [(rect, text) for rect, text in pieces if _is_inside(rect, area)]
+        if sum(1 for _, text in inside if any(char in _BRACKET_PIECES for char in text)) < EQUATION_BRACKETS:
+            continue
+        labels = [text for _, text in inside if not all(char in _BRACKET_PIECES or char.isspace() for char in text)]
+        found.append([area, labels])
+    # The parts of one equation on one row ("[C] = [K][P] mod 26") are one figure, though the gap
+    # between them is wider than between the pieces of a matrix.
+    joined = True
+    while joined:
+        joined = False
+        for one in found:
+            for other in found:
+                rows = min(one[0].y1, other[0].y1) - max(one[0].y0, other[0].y0)
+                gap = max(one[0].x0, other[0].x0) - min(one[0].x1, other[0].x1)
+                if one is not other and rows > 0.5 * min(one[0].height, other[0].height)                         and gap <= EQUATION_ROW_GAP:
+                    one[0] = one[0] | other[0]
+                    one[1] += other[1]
+                    found.remove(other)
+                    joined = True
+                    break
+            if joined:
+                break
+    return [(area + (-2, -2, 2, 2), labels,
+             [rect for rect, text in spans if not _math_piece(text) and (rect & area).get_area() > 0])
+            for area, labels in found]
 
 
 def _strays(page: pymupdf.Page, area: pymupdf.Rect, labels: list[pymupdf.Rect]) -> list[pymupdf.Rect]:
@@ -631,6 +697,8 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
         for slide, page, areas in zip(slides, doc, found_areas):
             slide.shapes = count_shapes(page)
             drawn = drawn_areas(page, repeated, doc.page_count, slide.title, slide.elements)
+            drawn += [found for found in bracket_equations(page)
+                      if not any(found[0].intersects(rect) for rect, _, _ in drawn)]
             drawn = [(rect, labels + unseen_labels(slide, page, rect), strays) for rect, labels, strays in drawn]
             found: list[tuple[pymupdf.Rect, int, list[str] | None]] = []
             _clear_text(page, [stray for _, _, strays in drawn for stray in strays])
