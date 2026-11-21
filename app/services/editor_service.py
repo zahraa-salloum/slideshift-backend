@@ -1139,7 +1139,12 @@ class EditorService:
         project, _run, pid = await self._project_run(project_id)
         state = await anyio.to_thread.run_sync(_get_run, pid)
         figures, _ = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
-        if not any(f.id == figure_id and f.can_new_picture for f in figures):
+        from pipeline.edits import NEW_PLACE
+
+        # A new picture place is not a figure yet: its draft is made from the slide (row 262).
+        if not any(f.id == figure_id and f.can_new_picture for f in figures) and not NEW_PLACE.match(
+            figure_id
+        ):
             raise EditRejectedError("This figure can not get a new picture.")
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         try:

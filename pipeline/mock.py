@@ -151,6 +151,9 @@ def generate(context: dict, knobs: dict, system: str, user_text: str) -> str:
     if context.get("mode") == "picture_prompt":
         from .picture_draft import mock_reply    # Write it for me (picture_draft.py)
         return mock_reply(context)
+    if context.get("mode") == "picture_subject":
+        from .picture_draft import mock_place_reply    # Write it for me on a picture place (row 262)
+        return mock_place_reply(context)
     if context.get("mode") == "creative_plan":
         from .creative import mock_plan          # the plan of creative slides (creative.py)
         return mock_plan(context)
