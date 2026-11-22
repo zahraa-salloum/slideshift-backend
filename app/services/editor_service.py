@@ -530,8 +530,11 @@ def lesson_items(
             item_checks = _section_checks(trace, position) + item_checks
         if own_changes and reviewed_hash(key, own_changes) in reviewed:
             # The lecturer compared it and marked it reviewed: the changed words no longer
-            # make the screen need review.
-            item_checks = [_reviewed_check(own_changes)]
+            # make the screen need review. Its failed checks stay: replaced with the reviewed card
+            # too, a screen that still failed showed no reason (run c01dbf2648a9, screen 3, row 274).
+            item_checks = [c for c in item_checks if c.name != "changed_words"] + [
+                _reviewed_check(own_changes)
+            ]
             if state_of == "review":
                 state_of = "pass"
         items.append(

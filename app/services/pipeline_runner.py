@@ -79,6 +79,9 @@ class LessonTrace:
     found: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
 
 
+SPREAD_SLIDES = 2    # a failed section made from more slides than this does not fail their other screens
+
+
 def lesson_trace(result: dict[str, Any]) -> LessonTrace:
     trace = LessonTrace()
     sections = (result.get("spec") or {}).get("sections") or []
@@ -123,10 +126,15 @@ def lesson_trace(result: dict[str, Any]) -> LessonTrace:
             trace.page.append(label)
         trace.sections |= placed
         trace.slides |= on
-    # A failed slide fails the sections made from it, and a failed section the slides behind it.
+    # A failed slide fails the sections made from it, and a section that failed on its own the slides
+    # behind it (a slide split over two screens fails both). Not a section that failed only through
+    # a slide, and not one made from many slides: the quiz of ch02 (11 slides) failed for slide 2's
+    # lost line and failed 10 more screens with it (run c01dbf2648a9, row 273).
+    own_sections = set(trace.sections)
     trace.sections |= {p for p, own in slides_of.items() if own & trace.slides}
-    for position in trace.sections:
-        trace.slides |= slides_of.get(position, set())
+    for position in own_sections:
+        if len(slides_of.get(position, set())) <= SPREAD_SLIDES:
+            trace.slides |= slides_of.get(position, set())
     return trace
 
 

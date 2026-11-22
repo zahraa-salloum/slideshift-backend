@@ -196,6 +196,33 @@ def test_a_reworded_screen_marked_as_reviewed_passes(tmp_path, monkeypatch) -> N
     assert items[0].state == "review"
 
 
+def test_a_failed_screen_marked_as_reviewed_keeps_its_failed_check(tmp_path, monkeypatch) -> None:
+    """Row 274 (run c01dbf2648a9, screen 3): Mark as reviewed replaced every check of the screen
+    with the reviewed card, so a screen that still failed No lost text showed no reason."""
+    import json
+
+    from app.services.editor_service import lesson_items, reviewed_hash
+    from pipeline import config
+
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    (tmp_path / "d1").mkdir()
+    slide = {"number": 3, "elements": [{"kind": "text", "text": "it performs correctly"}]}
+    (tmp_path / "d1" / "deck.json").write_text(json.dumps({"slides": [slide]}), encoding="utf-8")
+    section = {"id": "s1", "heading": "Security", "source_slides": [3], "text": "it performs"}
+    lost = {"name": "lost_text", "label": "No lost text", "status": "fail", "slide_recall": {"3": 0.9},
+            "findings": [{"kind": "lost_text", "detail": '"it performs correctly" from slide 3 is missing.'}]}
+    result = {"slide": 0, "repeat": 1, "status": "fail", "checks": [lost], "text": "it performs",
+              "spec": {"sections": [section]}}
+    state = {"deck_id": "d1", "knobs": {}, "results": [result]}
+
+    mark = reviewed_hash("s1", {3: ["correctly"]})
+    items, _, _ = lesson_items(state, {mark})
+    assert items[0].state == "fail"
+    names = [c.name for c in items[0].checks]
+    assert "changed_words_reviewed" in names and "changed_words" not in names
+    assert any(c.status == "fail" and c.label == "No lost text" for c in items[0].checks)
+
+
 def test_each_screen_of_a_lecture_gets_its_picture(tmp_path, monkeypatch) -> None:
     # The screen list showed sketches; it now shows each screen as the student sees it.
     import os

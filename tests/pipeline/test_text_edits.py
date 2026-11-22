@@ -104,3 +104,13 @@ def test_the_fit_check_saves_nothing(tmp_path, monkeypatch):
     result = edits.text_fits(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"title": "x" * 300}})
     assert result["fits"] is True and "could not be measured" in result["summary"]     # no browser in tests
     assert page(run_id, 2) == before and not pipeline.get_run(run_id).get("edits")
+
+
+def test_a_lecture_text_edit_after_an_accepted_check(tmp_path, monkeypatch):
+    """Row 275 (run c01dbf2648a9, screen 13): after Accept anyway in a lecture, every text change failed
+    with "Unknown edit accept_check", because the lecture's edits are replayed and that one was unknown."""
+    run_id = finished_run(tmp_path, monkeypatch, mode="lesson")
+    edits.add(run_id, {"action": "accept_check", "item": "s2", "check": "lost_text", "repeat": 1})
+    run = edits.add(run_id, {"action": "text", "section": "s2", "repeat": 1, "fields": {"heading": "Brute Force Search"}})
+    assert run["edits"][-1]["action"] == "text"
+    assert edits.accepted_checks(run["edits"]) == {("s2", "lost_text")}

@@ -178,7 +178,9 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
                 raise EditError(str(error)) from None
             edited_text.append((sections[index], [(old, new) for _, old, new in done]))
             notes.append(f"Text of section {action['section']} changed by the lecturer.")
-        elif action["action"] not in FIGURE_ACTIONS:
+        # An accepted check changes no section (row 261): in a lecture it was an unknown edit, so every
+        # text change after an Accept anyway failed (run c01dbf2648a9, screen 13, row 275).
+        elif action["action"] not in FIGURE_ACTIONS + ("accept_check",):
             raise EditError(f"Unknown edit {action['action']}.")
     if not sections:
         raise EditError("This would delete every section of the lesson.")

@@ -26,7 +26,7 @@ from __future__ import annotations
 from html.parser import HTMLParser
 
 from .closeness import closeness, describe, number_set, numbers
-from .text_source import BLOCK_TAGS, SKIP_TAGS, tokens
+from .text_source import _COMPOUND, BLOCK_TAGS, SKIP_TAGS, flat, tokens
 
 STOPWORDS = frozenset(
     "a an the of and or to in on at by for with as is are was were be been it its this that these those "
@@ -185,6 +185,8 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
                                     "which are not on the slides."})
             continue
         page_words.update(content_words(text))
+        # "private-key" for the source's "private- key", mended to "privatekey" (rows 268, 273).
+        page_words.update(a.lower() + b.lower() for a, b in _COMPOUND.findall(text))
         # A piece that is only numbers (a table cell such as "1" or "1705") is on the page, so it
         # counts for lost text above. It has no words to check as added text.
         if not any(not word.isdigit() for word in words):
@@ -231,11 +233,16 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
     retitled: list[dict] = []
     total = kept = 0
     per_slide: dict[int, list[int]] = {}           # slide number: [words kept, words]
+    # The same letters spaced differently are on the page: slide 17 of ch02 reads
+    # "a bcdefgh i j k lmnopqr" from the PDF, and the lecture shows "a b c d e f g h" (row 273).
+    page_flat = flat(" ".join(page_texts))
     for original in source_texts:
         words = content_words(original)
         if not words or all(word.isdigit() for word in tokens(original)):
             continue                            # a block that is only a number is the old page number
         present = sum(1 for word in words if word in page_words)
+        if present / len(words) < strictness and len(flat(original)) >= 6 and flat(original) in page_flat:
+            present = len(words)
         total += len(words)
         kept += present
         if original in slide_of:

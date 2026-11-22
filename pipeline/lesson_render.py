@@ -54,6 +54,8 @@ button{font:inherit;color:inherit;text-align:left;cursor:pointer}
   background:var(--accent);color:var(--text);font-size:1rem}
 .lead{margin-bottom:14px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3.5vw,24px)}
+.two{column-count:2;column-gap:40px}.two>*{break-inside:avoid;margin-top:0}
+@media (max-width:600px){.two{column-count:1}}
 .card p+p{margin-top:10px}
 .hint{font-size:16px;color:var(--muted);margin-top:10px}
 .credit{margin-top:10px;text-align:right;color:var(--muted);font-weight:600}
@@ -308,6 +310,10 @@ def _blocks(text: str) -> list[list[str]]:
     return blocks
 
 
+TWO_COLUMN_LINES = 12
+TWO_COLUMN_CHARS = 40
+
+
 def _p(text: str, cls: str = "") -> str:
     """Paragraphs from text, with broken lines joined and marked lines shown as a list."""
     attr = f' class="{cls}"' if cls else ""
@@ -339,6 +345,12 @@ def _section_body(section, covers: Callable[[str], bool], allow_ai: bool, quiz: 
             ("reveal", "cards", "tabs", "compare", "key_points", "steps", "flip_cards", "table") else "")
 
     if kind == "text":
+        # Many short lines (the 25 shifts of a Caesar cipher, ch02 slide 16) in two columns, as on a
+        # template slide (row 269): in one, screen 18 of run c01dbf2648a9 was 1188 px tall (row 273).
+        lines = [line for line in section.text.splitlines() if line.strip()]
+        two = (len(lines) >= TWO_COLUMN_LINES and all(len(line) <= TWO_COLUMN_CHARS for line in lines))
+        if two:
+            return f'<div class="card"><div class="two">{_p(section.text)}</div></div>'
         return f'<div class="card">{_p(section.text)}</div>'
 
     if kind == "key_points":
