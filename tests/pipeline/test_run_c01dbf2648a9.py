@@ -58,3 +58,58 @@ def test_the_prompt_says_a_table_with_no_header_row_has_no_headers():
     from pipeline import lesson
     shape = lesson.COMPONENTS["table"][1]
     assert '"headers": []' in shape and "Col 1" in shape
+
+
+def test_a_preview_of_one_screen_has_its_number_in_the_lecture():
+    """Row 277: the editor shows each screen alone, and every screen was numbered 1."""
+    plan = LessonPlan.model_validate({"title": "Ch2", "sections": [
+        {"component": "text", "heading": "Playfair Cipher", "source_slides": [22], "text": "Not even ..."}]})
+    html = render_lesson(plan, Theme(), lambda t: True, False, layout="slides", first_number=23)
+    assert '<span class="n" data-role="ui">23</span>' in html
+
+
+def test_the_editor_offers_the_lecture_title_and_subtitle_to_edit():
+    """Row 276: the title screen gets the title and subtitle as text fields."""
+    from app.services.editor_service import _title_texts
+    state = {"results": [{"repeat": 1, "spec": {"title": "Classical Encryption Techniques",
+                                                 "subtitle": "Chapter 2 - Part 1", "sections": []}}]}
+    assert [(f.path, f.value) for f in _title_texts(state)] == [
+        ("title", "Classical Encryption Techniques"), ("subtitle", "Chapter 2 - Part 1")]
+
+
+QUIZ = {"id": "s22", "component": "quiz", "heading": "Review Quiz", "source_slides": [2], "questions": [
+    {"question": "What is symmetric encryption?", "options": ["A shared key", "Two keys"], "answer_index": 0,
+     "explanation": "Both share one key."},
+    {"question": "What is a one-time pad?", "options": ["A random key", "A reused key"], "answer_index": 0,
+     "explanation": "The key is used once."}]}
+
+
+def test_removing_a_quiz_question_keeps_the_others():
+    """Row 278: a lecturer can take one question out of a lecture's quiz."""
+    import pytest
+
+    from pipeline import edits
+    spec = {"title": "Ch2", "sections": [QUIZ]}
+    action = {"action": "delete_question", "section": "s22", "question": "What is symmetric encryption?"}
+    plan, _, _ = edits.lesson_state(spec, [], [action], 0.9)
+    assert [q["question"] for q in plan["sections"][0]["questions"]] == ["What is a one-time pad?"]
+    with pytest.raises(edits.EditError, match="last question"):
+        edits.lesson_state(spec, [], [action, {**action, "question": "What is a one-time pad?"}], 0.9)
+    with pytest.raises(edits.EditError, match="not in the lecture"):
+        edits.lesson_state(spec, [], [action, action], 0.9)
+
+
+def test_the_ai_text_of_a_quiz_question_is_one_card():
+    """Row 278: a question, its options and its explanation were a card each."""
+    from app.schemas.editor import AiTextOut
+    from app.services.editor_figures import _quiz_questions
+    pieces = ["What is symmetric encryption?", "Two keys", "Both share one key.", "Review Quiz"]
+    out = [AiTextOut(id=str(i), kind="heading" if text == "Review Quiz" else "ai", text=text, item_key="s22",
+                     approved=False) for i, text in enumerate(pieces)]
+    cards = _quiz_questions(out, [QUIZ], set())
+    # Every question has a card, in quiz order; one with no AI text has nothing to approve.
+    assert [(c.kind, c.text, c.from_slides) for c in cards] == [
+        ("heading", "Review Quiz", False),
+        ("question", "What is symmetric encryption?", False),
+        ("question", "What is a one-time pad?", True)]
+    assert not cards[1].approved and cards[2].approved

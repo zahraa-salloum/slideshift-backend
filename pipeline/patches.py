@@ -114,7 +114,8 @@ def outside_changed(before: dict, after: dict, targets: list[str], replacement_i
 
 
 # ----------------------------------------------------------------- previews
-def _mini_page(sections: list[dict], title: str, theme, knobs: dict, slides: list[SlideIR], sources: dict) -> str:
+def _mini_page(sections: list[dict], title: str, theme, knobs: dict, slides: list[SlideIR], sources: dict,
+               first_number: int = 1) -> str:
     """Only these sections as a page, for the preview. The checks run on the whole page, not on this.
 
     The page has the lecture's own style: as slides, a long table or quiz is on several screens with
@@ -124,7 +125,8 @@ def _mini_page(sections: list[dict], title: str, theme, knobs: dict, slides: lis
     covers = Source(lesson.source_texts(slides, knobs["include_notes"]), knobs["text_match"]).covers
     return render_lesson(plan, theme, covers, knobs["ai_explanations"], layout=knobs.get("lesson_layout", "scroll"),
                          figures=sources, title_screen=False, template=knobs.get("lesson_template", "classic"),
-                         template_css=knobs.get("lesson_template_css") or None, font_name=knobs.get("font", ""))
+                         template_css=knobs.get("lesson_template_css") or None, font_name=knobs.get("font", ""),
+                         first_number=first_number)
 
 
 def _call(run: dict, system: str, user: str, images: list[bytes], context: dict):

@@ -114,3 +114,17 @@ def test_a_lecture_text_edit_after_an_accepted_check(tmp_path, monkeypatch):
     run = edits.add(run_id, {"action": "text", "section": "s2", "repeat": 1, "fields": {"heading": "Brute Force Search"}})
     assert run["edits"][-1]["action"] == "text"
     assert edits.accepted_checks(run["edits"]) == {("s2", "lost_text")}
+
+
+def test_a_lecture_title_screen_text_edit(tmp_path, monkeypatch):
+    """Row 276: the title screen of a lecture could not be edited, and an AI written subtitle on it
+    could only be approved. Its title and subtitle are now edited as the section "title"."""
+    run_id = finished_run(tmp_path, monkeypatch, mode="lesson")
+    run = edits.add(run_id, {"action": "text", "section": "title", "repeat": 1,
+                             "fields": {"title": "Classical Encryption, week two"}})
+    assert "Classical Encryption, week two" in page(run_id)
+    assert run["results"][0]["spec"]["title"] == "Classical Encryption, week two"
+    written = [f["detail"] for c in run["results"][0]["checks"] for f in c.get("findings", [])]
+    assert not any("week two" in detail for detail in written)            # the lecturer's words
+    with pytest.raises(edits.EditError):
+        edits.add(run_id, {"action": "text", "section": "title", "repeat": 1, "fields": {"sections.0.heading": "x"}})

@@ -30,11 +30,14 @@ from .checks import LayoutChecker
 from .checks.lesson_text import Source
 from .schemas import NO_FIGURE_LAYOUTS, Figure, SlideIR, Theme
 
-ACTIONS = ("delete_section", "delete_slide", "figure", "figure_data", "figure_image", "figure_check",
+ACTIONS = ("delete_section", "delete_slide", "delete_question", "figure", "figure_data", "figure_image", "figure_check",
            "figure_crop", "figure_background", "figure_size", "figure_place", "text", "add_line", "leave_line",
            "accept_check")
 # Accept anyway (row 261): the lecturer accepts what a check found on one slide or screen (or the
 # whole lecture page, "page"), so it no longer fails or waits for review. The page is not changed.
+# A lecture's title screen (row 276): its title and subtitle are edited as the section "title".
+LESSON_TITLE = "title"
+TITLE_FIELDS = ("title", "subtitle")
 ACCEPT_ITEM = re.compile(r"^(page|title|thank-you|\d{1,4}|s\d{1,4})$")
 CHECK_NAME = re.compile(r"^[a-z_]{1,40}$")
 
@@ -140,7 +143,29 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
     removed: list[dict] = []
     dropped: set[int] = set()
     notes: list[str] = []
+    head = {field: str(spec.get(field) or "") for field in TITLE_FIELDS}
     for action in actions:
+        if action["action"] == "text" and action.get("section") == LESSON_TITLE:
+            try:
+                head, done = text_edits.apply(head, action["fields"])
+            except text_edits.TextEditError as error:
+                raise EditError(str(error)) from None
+            # Counted as source text of the first slide, so the lecturer's words are not "AI written".
+            edited_text.append(({"source_slides": []}, [(old, new) for _, old, new in done]))
+            notes.append("Title screen text changed by the lecturer.")
+            continue
+        if action["action"] == "delete_question":
+            # One question of a lecture's quiz (row 278), found by its text: the rest are numbered again.
+            index = next((i for i, section in enumerate(sections) if section["id"] == action["section"]), None)
+            questions = list((sections[index].get("questions") or []) if index is not None else [])
+            kept_questions = [q for q in questions if str(q.get("question", "")).strip() != action["question"]]
+            if index is None or len(kept_questions) == len(questions):
+                raise EditError("This quiz question is not in the lecture any more.")
+            if not kept_questions:
+                raise EditError("This is the last question of the quiz. Delete the screen instead.")
+            sections[index] = {**sections[index], "questions": kept_questions}
+            notes.append(f"A question of section {action['section']} deleted.")
+            continue
         if action["action"] == "delete_section":
             index = next((i for i, section in enumerate(sections) if section["id"] == action["section"]), None)
             if index is None:
@@ -200,7 +225,7 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
         first = own[0] if own else (kept[0].number if kept else None)
         kept = [text_edits.edited_slide(slide, pairs, add_missing=slide.number == first)
                 if slide.number in own or slide.number == first else slide for slide in kept]
-    return {**spec, "sections": sections}, kept, notes
+    return {**spec, **head, "sections": sections}, kept, notes
 
 
 # ----------------------------------------------------------------- figures
@@ -845,7 +870,11 @@ def add(run_id: str, action: dict) -> dict:
         raise EditError(f"Unknown edit {action.get('action')}.")
     clean = {"action": action["action"], "repeat": int(action.get("repeat") or 1),
              "at": datetime.now().isoformat(timespec="seconds")}
-    if clean["action"] == "delete_section":
+    if clean["action"] == "delete_question":
+        if not lesson.SECTION_ID.match(str(action.get("section") or "")) or not str(action.get("question") or "").strip():
+            raise EditError("Name the quiz screen and the question to delete.")
+        clean.update(section=action["section"], question=str(action["question"]).strip()[:600])
+    elif clean["action"] == "delete_section":
         if not lesson.SECTION_ID.match(str(action.get("section") or "")):
             raise EditError("Name the section to delete by its id, such as s3.")
         clean["section"] = action["section"]
@@ -936,6 +965,13 @@ def _text_target(run: dict, action: dict, repeat: int) -> tuple[dict, dict]:
     entries = [entry for entry in run["results"] if entry["repeat"] == repeat]
     if run["knobs"]["output_mode"] == "lesson":
         section_id = str(action.get("section") or "")
+        if section_id == LESSON_TITLE and entries:
+            original = (entries[0].get("original") or entries[0]).get("spec")
+            if not original:
+                raise EditError("This result has no plan to edit, since the model reply could not be read.")
+            _, slides, _, _ = _context(run)
+            spec, _, _ = lesson_state(original, slides, every, run["knobs"]["text_match"])
+            return {field: str(spec.get(field) or "") for field in TITLE_FIELDS}, {"section": LESSON_TITLE}
         if not lesson.SECTION_ID.match(section_id) or not entries:
             raise EditError("Name the section whose text you change, such as s3.")
         original = (entries[0].get("original") or entries[0]).get("spec")

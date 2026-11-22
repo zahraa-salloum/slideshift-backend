@@ -552,8 +552,10 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   figure_caps: dict[int, int] | None = None, apart: set[int] | None = None,
                   thanks: bool = False,
                   title_screen: bool = True, template: str = "classic",
-                  template_css: str | None = None, logo: str = "", font_name: str = "") -> str:
-    """Build the page. `covers(text)` says whether a text comes from the slides.
+                  template_css: str | None = None, logo: str = "", font_name: str = "",
+                  first_number: int = 1) -> str:
+    """Build the page. `first_number` is the number of the first section with a heading: a preview of
+    one screen shows the number it has in the lecture, not 1 (row 277). `covers(text)` says whether a text comes from the slides.
 
     layout       "scroll" is one long page. "slides" shows one screen at a time, moved with
                  the Space bar, the arrow keys, a swipe or the buttons.
@@ -582,7 +584,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
             f'<h1 data-role="heading">{escape(plan.title or "Lesson")}</h1><div class="rule"></div>'
             + (f'<p data-role="heading">{escape(plan.subtitle)}</p>' if plan.subtitle else "") + "</header>")
     number_sections(plan)
-    count = 0
+    count = first_number - 1
 
     def numbered(section, title_from_slide: bool = False, quiz: tuple[int, int] | None = None) -> str:
         nonlocal count

@@ -167,6 +167,14 @@ def _was(state: dict[str, Any], where: str, key: str) -> dict[str, str]:
     return first
 
 
+def _title_texts(state: dict[str, Any]) -> list[TextField]:
+    """The title and subtitle of a lecture's title screen as it is now, to edit (row 276)."""
+    entry = next((e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT), None)
+    spec = (entry or {}).get("spec") or {}
+    head = {"title": str(spec.get("title") or ""), "subtitle": str(spec.get("subtitle") or "")}
+    return text_fields(head, _was(state, "section", "title"))
+
+
 def text_fields(spec: dict[str, Any], was: dict[str, str], layout: str = "") -> list[TextField]:
     from pipeline import text_edits
 
@@ -674,8 +682,13 @@ def screen_page(state: dict[str, Any], section_id: str) -> str:
     sources, _ = edits.figure_choices(
         sources, mine, state["knobs"]["show_original"], edits.image_loader(state)
     )
+    # Its number in the lecture: the sections with a heading up to it (a section with none continues
+    # the one above). Alone it was numbered 1 on every screen (row 277).
+    sections = spec.get("sections", [])
+    upto = sections[: sections.index(section) + 1]
+    number = max(1, sum(1 for s in upto if s.get("heading")))
     html: str = patches._mini_page(
-        [section], spec.get("title", ""), theme, state["knobs"], slides, sources
+        [section], spec.get("title", ""), theme, state["knobs"], slides, sources, number
     )
     return html
 
@@ -837,6 +850,7 @@ class EditorService:
             patch=patch_out,
             figures=figures,
             ai_texts=texts,
+            title_texts=_title_texts(state) if project.mode is ProjectMode.LESSON else [],
             page_token=create_page_token(self.settings, self.user.id, project.id),
             creative=editor_creative.creative_out(state),
             # A deck's closing slide, or a lecture's last screen (row 237: the lecture had it too).
@@ -870,14 +884,18 @@ class EditorService:
         project, _run, pid = await self._project_run(project_id)
         if body.action == "delete_slide" and (body.slide is None or not project.mode.makes_slides):
             raise EditRejectedError("Name the slide to delete.")
-        if body.action == "delete_section" and (
+        if body.action in ("delete_section", "delete_question") and (
             body.section is None or project.mode is not ProjectMode.LESSON
         ):
             raise EditRejectedError("Name the screen to delete.")
+        if body.action == "delete_question" and not (body.question or "").strip():
+            raise EditRejectedError("Name the quiz question to delete.")
         action: dict[str, Any] = {"action": body.action, "repeat": REPEAT}
         action |= (
             {"slide": body.slide} if body.action == "delete_slide" else {"section": body.section}
         )
+        if body.action == "delete_question":
+            action["question"] = body.question
         async with _LOCKS[pid]:
             state = await anyio.to_thread.run_sync(_edit, pid, action)
         return await self._after_change(project, state)

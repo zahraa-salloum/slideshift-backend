@@ -133,10 +133,12 @@ class AiTextOut(OutModel):
     """Text the model wrote itself (a heading, a card title, a note or a quiz question)."""
 
     id: str
-    kind: Literal["heading", "label", "ai"]
+    kind: Literal["heading", "label", "ai", "question"]
     text: str
     item_key: str | None
     approved: bool
+    # A quiz question taken from the slides as it is: it has a card to be removed, nothing to approve
+    from_slides: bool = False
 
 
 class TextField(OutModel):
@@ -199,6 +201,8 @@ class EditorOut(OutModel):
     patch: PatchOut | None
     figures: list[FigureOut] = Field(default_factory=list)
     ai_texts: list[AiTextOut] = Field(default_factory=list)
+    # A lecture's title screen: its title and subtitle, edited as the section "title" (row 276).
+    title_texts: list[TextField] = Field(default_factory=list)
     page_token: str
     creative: CreativeOut | None = None
     # Slides of a course that ends its decks with a Thank you: drawn by code after the last slide,
@@ -215,9 +219,11 @@ class LineIn(ApiModel):
 
 
 class EditIn(ApiModel):
-    action: Literal["delete_slide", "delete_section"]
+    action: Literal["delete_slide", "delete_section", "delete_question"]
     slide: int | None = Field(default=None, ge=1, le=500)
     section: str | None = Field(default=None, pattern=r"^s\d{1,3}$")
+    # delete_question: the text of the quiz question to take out of a lecture (row 278)
+    question: str | None = Field(default=None, max_length=600)
 
 
 class TextIn(ApiModel):

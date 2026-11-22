@@ -364,6 +364,33 @@ def _section_of(text: str, sections: list[dict[str, Any]]) -> str | None:
     return max(inside)[1] if inside else None
 
 
+def _quiz_questions(out: list[AiTextOut], sections: list[dict[str, Any]],
+                    approved: set[str]) -> list[AiTextOut]:
+    """The AI text of a quiz as one card per question (row 278): a question, its options and its
+    explanation were up to four cards each, 15 for the 9 questions of run c01dbf2648a9. Every
+    question has a card, in quiz order, so each can be removed; one with no AI text is marked
+    "from_slides" and has nothing to approve."""
+    for section in sections:
+        if section.get("component") != "quiz":
+            continue
+        key = str(section.get("id"))
+        cards: list[AiTextOut] = []
+        for question in section.get("questions") or []:
+            asked = str(question.get("question") or "").strip()
+            if not asked:
+                continue
+            pieces = {asked, str(question.get("explanation") or "").strip()}
+            pieces |= {str(option).strip() for option in question.get("options") or []}
+            pieces.discard("")
+            mine = [t for t in out if t.item_key == key and t.kind == "ai" and t.text.strip() in pieces]
+            out = [t for t in out if t not in mine]
+            digest = text_hash("question", asked)
+            cards.append(AiTextOut(id=digest[:16], kind="question", text=asked, item_key=key,
+                                   approved=not mine or digest in approved, from_slides=not mine))
+        out += cards
+    return out
+
+
 def ai_texts(state: dict[str, Any], lesson: bool, approved: set[str]) -> list[AiTextOut]:
     entries = [e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT]
     out: list[AiTextOut] = []
@@ -383,4 +410,6 @@ def ai_texts(state: dict[str, Any], lesson: bool, approved: set[str]) -> list[Ai
                     approved=digest in approved,
                 )
             )
+        if lesson:
+            out = _quiz_questions(out, sections, approved)
     return out
