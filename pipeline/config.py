@@ -18,7 +18,9 @@ PROVIDERS_FILE = ROOT / "providers.json"
 SLIDE_WIDTH = 1280
 SLIDE_HEIGHT = 720
 MAX_UPLOAD_BYTES = 80 * 1024 * 1024
-MAX_SLIDES = 150
+# A safety cap on what is read at upload (row 280): cost and time follow the slides chosen for a
+# project, not the deck. 150 came from the lab and refused EECE 490 C3 (157 pages).
+MAX_SLIDES = 300
 
 ID_PATTERN = re.compile(r"^[a-f0-9]{12}$")
 _PLACEHOLDER = re.compile(r"\{([A-Z0-9_]+)\}")

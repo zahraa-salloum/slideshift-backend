@@ -912,7 +912,7 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
     if kind == "pdf":
         with pymupdf.open(source) as doc:
             if doc.page_count > config.MAX_SLIDES:
-                raise ValueError(f"This deck has {doc.page_count} pages. The lab accepts up to {config.MAX_SLIDES}.")
+                raise ValueError(f"This deck has {doc.page_count} pages. SlideShift accepts up to {config.MAX_SLIDES}.")
             slides, left_out = _pdf_slides(doc)
         lap("read_text")
         images = _render_pdf_pages(source, deck_dir)
@@ -924,7 +924,7 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
     else:
         slides, left_out = _pptx_slides(source)
         if len(slides) > config.MAX_SLIDES:
-            raise ValueError(f"This deck has {len(slides)} slides. The lab accepts up to {config.MAX_SLIDES}.")
+            raise ValueError(f"This deck has {len(slides)} slides. SlideShift accepts up to {config.MAX_SLIDES}.")
         lap("read_text")
         pdf_copy = deck_dir / "converted.pdf"
         problem = _pptx_to_pdf(source, pdf_copy)

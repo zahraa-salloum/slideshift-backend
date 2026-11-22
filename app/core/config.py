@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     signup_rate_limit: str = "5/minute"
     reset_rate_limit: str = "5/minute"
     upload_rate_limit: str = "10/minute"
-    max_upload_bytes: int = Field(default=50 * 1024 * 1024, ge=1_048_576, le=80 * 1024 * 1024)
+    max_upload_bytes: int = Field(default=80 * 1024 * 1024, ge=1_048_576, le=80 * 1024 * 1024)
 
     # Pipeline. Lecturers never see the model name. "mock" is the offline fake model.
     pipeline_provider: Literal["mock", "gemini"] = "mock"
