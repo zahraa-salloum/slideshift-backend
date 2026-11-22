@@ -501,8 +501,29 @@ def _shape_rects(page: pymupdf.Page, repeated: Counter, pages: int) -> list[pymu
     return found
 
 
+def running_texts(doc: pymupdf.Document) -> set[str]:
+    """The deck's running header and footer texts (ingest.running_key), from the top and bottom bands
+    of its pages."""
+    from .ingest import find_running, running_key
+
+    edges = []
+    for page in doc:
+        band = EDGE_SHARE * page.rect.height
+        edges.append({running_key(text) for rect, text, _ in _text_blocks(page)
+                      if rect.y1 <= page.rect.y0 + band or rect.y0 >= page.rect.y1 - band})
+    return find_running(edges)
+
+
+def _is_running_text(page: pymupdf.Page, rect: pymupdf.Rect, text: str, running: set[str]) -> bool:
+    from .ingest import is_running, running_key
+
+    band = EDGE_SHARE * page.rect.height
+    at_edge = rect.y1 <= page.rect.y0 + band or rect.y0 >= page.rect.y1 - band
+    return bool(running) and at_edge and is_running(running_key(text), running)
+
+
 def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = "",
-                elements: list[SlideElement] | None = None
+                elements: list[SlideElement] | None = None, running: set[str] | None = None
                 ) -> list[tuple[pymupdf.Rect, list[str], list[pymupdf.Rect]]]:
     """The diagrams drawn with shapes on a page, as (box, label texts inside it, boxes of the other
     text lines inside it, which are cleared from the crop).
@@ -519,6 +540,9 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
     # A page number in the corner is neither a label nor the slide's text: it is cleared from the crop.
     bottom = page.rect.y1 - EDGE_SHARE * page.rect.height
     blocks = [block for block in blocks if not (re.fullmatch(r"\d{1,3}", block[1]) and block[0].y0 >= bottom)]
+    # The deck's footer is no label: "EECE 490: Introduction to ML" joined the diagram of C3 slide
+    # 116 and was cut out with it (run af7f3bfb0b28, row 293).
+    blocks = [block for block in blocks if not _is_running_text(page, block[0], block[1], running or set())]
     # Only the highest text with the title's words is the title. The "socket" label inside the diagram
     # of CENG415 ch2 slide 14, titled "Socket", was taken for the title too, so the diagram seemed to
     # cover the slide's text and was never cut out (run 8bafe4764f57, row 192).
@@ -846,12 +870,13 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
     A picture inside or touching a drawn diagram (an icon, a photo in it) is part of that diagram."""
     with pymupdf.open(pdf_path) as doc:
         repeated = repeated_drawings(doc)
+        running = running_texts(doc)
         found_areas = find_areas(doc)
         logos = repeated_pictures(doc)
         _hide_backgrounds(doc)
         for slide, page, areas in zip(slides, doc, found_areas):
             slide.shapes = count_shapes(page)
-            drawn = drawn_areas(page, repeated, doc.page_count, slide.title, slide.elements)
+            drawn = drawn_areas(page, repeated, doc.page_count, slide.title, slide.elements, running)
             drawn += [found for found in bracket_equations(page)
                       if not any(found[0].intersects(rect) for rect, _, _ in drawn)]
             drawn = [(rect, labels + unseen_labels(slide, page, rect), strays) for rect, labels, strays in drawn]
@@ -867,6 +892,10 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
             found += [(picture, max(width, 600), None) for picture, width in areas
                       if not any(picture.intersects(rect) for rect, _, labels in found if labels is not None)]
             slide.loose_shapes = loose_shapes(page, [rect for rect, _, _ in found])
+            # A header or footer inside a cut diagram is cleared from it (row 293).
+            _clear_text(page, [rect for rect, text, _ in _text_blocks(page)
+                               if any(rect.intersects(area) for area, _, labels in found if labels is not None)
+                               and _is_running_text(page, rect, text, running)])
             pictures = [rect for rect, _, labels in found if labels is None]
             if pictures:
                 top, bottom = _bands(page, repeated, doc.page_count, slide.title)

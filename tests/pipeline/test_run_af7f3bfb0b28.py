@@ -51,3 +51,22 @@ def test_the_decks_own_thank_you_is_left_out_when_the_course_adds_one():
     assert pipeline.without_closing(slides, [3]) == [3]
     questions = [_slide(1, "Intro", "Data"), _slide(2, "Questions?")]
     assert pipeline.without_closing(questions, [1, 2]) == [1, 2]
+
+
+def test_the_deck_footer_is_no_label_of_a_diagram():
+    """Row 293: "EECE 490: Introduction to ML" joined the arrows and labels of slide 116 and was cut
+    out with them."""
+    doc = pymupdf.open()
+    for number in range(3):
+        page = doc.new_page(width=720, height=405)
+        page.insert_text((16, 388), "EECE 490: Introduction to ML", fontsize=8)
+        page.insert_text((692, 388), str(number + 1), fontsize=8)
+    page = doc[0]
+    for y in (230, 260, 290, 320, 350, 374):
+        page.draw_line(pymupdf.Point(60, y), pymupdf.Point(400, y), width=2)
+        page.draw_rect(pymupdf.Rect(60, y - 12, 140, y - 2), color=(0, 0, 0), width=1)
+    page.insert_text((404, 264), "Class", fontsize=11)
+    running = figures.running_texts(doc)
+    areas = figures.drawn_areas(page, figures.repeated_drawings(doc), doc.page_count, "", [], running)
+    assert areas and all("EECE 490: Introduction to ML" not in labels for _, labels, _ in areas)
+    assert all(rect.y1 < 378 for rect, _, _ in areas)
