@@ -554,7 +554,8 @@ def edited_template(entry: dict, actions: list[dict]) -> tuple[dict | None, list
             except text_edits.TextEditError as error:
                 raise EditError(str(error)) from None
             pairs += [(old, new) for _, old, new in done]
-            changed += [text_edits.label(path, str(spec.get("layout") or "")) for path, _, _ in done]
+            changed += [text_edits.label(path, str(spec.get("layout") or "")) + ("" if new else " (removed)")
+                        for path, _, new in done]
         elif action["action"] == "add_line" and spec:
             try:
                 spec = creative.add_to_spec(spec, action["text"])
@@ -995,12 +996,32 @@ def _text_action(run: dict, action: dict, repeat: int) -> dict:
     """The fields a text edit changes, with the text each one had, so the editor can show it."""
     target, where = _text_target(run, action, repeat)
     try:
-        _, done = text_edits.apply(target, action.get("fields"))
+        edited, done = text_edits.apply(target, action.get("fields"))
     except text_edits.TextEditError as error:
         raise EditError(str(error)) from None
     if not done:
         raise EditError("No text changed.")
+    if any(not new for _, _, new in done) and where.get("section") != LESSON_TITLE:
+        _still_works(target, edited, where)
     return {**where, "fields": {path: new for path, _, new in done}, "old": {path: old for path, old, _ in done}}
+
+
+def _still_works(before: dict, edited: dict, where: dict) -> None:
+    """A removal must leave what the layout needs, such as two steps or two cards (row 286)."""
+    from .schemas import SlideSpec
+
+    def problems(spec: dict) -> list[str]:
+        try:
+            if "section" in where:
+                return lesson.Section.model_validate(spec).problems(1, [str(spec.get("component"))])
+            return SlideSpec.model_validate(spec).problems([str(spec.get("layout"))])
+        except ValidationError:
+            return ["what is left is not a complete page"]
+
+    issues = [issue for issue in problems(edited) if issue not in problems(before)]
+    if issues:
+        reason = issues[0].split(": ", 1)[-1].split(". ")[0].rstrip(".")
+        raise EditError(f"That can not be removed, because the layout would break: {reason}.")
 
 
 def text_fits(run_id: str, action: dict) -> dict:

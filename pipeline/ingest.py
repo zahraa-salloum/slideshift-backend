@@ -401,7 +401,17 @@ def _pdf_tables(page: pymupdf.Page) -> list[dict]:
         return []
     tables = []
     for table in found:
-        rows = [" | ".join(_clean((cell or "").replace("\n", " ")) for cell in row) for row in table.extract()]
+        cells = table.extract()
+        # A real table has two or more columns with text in two or more rows. The frame lines of a
+        # slide layout (EECE 490 C3: a box around the title, a line under it) made the finder see the
+        # whole slide as one column of text beside empty ones: the title went into a "table", the slide
+        # had no title, and 64 slides failed "the table is not shown as a table" (run 186d8aff9725, row 281).
+        width = max((len(row) for row in cells), default=0)
+        filled = sum(1 for column in range(width)
+                     if sum(1 for row in cells if column < len(row) and _clean(row[column] or "")) >= 2)
+        if filled < 2:
+            continue
+        rows = [" | ".join(_clean((cell or "").replace("\n", " ")) for cell in row) for row in cells]
         rows = [row for row in rows if row.replace("|", "").strip()]
         if len(rows) >= 2:
             tables.append({"bbox": pymupdf.Rect(table.bbox), "top": table.bbox[1], "rows": rows})
@@ -435,6 +445,20 @@ def find_running(edges: list[set[str]]) -> set[str]:
     return {key for key, count in counts.items() if count >= need}
 
 
+RUNNING_LIKE = 0.9       # an edge text this close to a running one is the same header or footer
+
+
+def is_running(key: str, running: set[str]) -> bool:
+    """Whether an edge text (running_key) is a header or footer: one of `running`, or nearly one. EECE
+    490 C3 says "EECE 490: Introduction to ML" on most slides and "ECE 490: ..." on its 8 section
+    slides, and on slide 52 the footer and page number were one line, which became the title
+    (run 186d8aff9725, row 285)."""
+    if key in running:
+        return True
+    from difflib import SequenceMatcher
+    return len(key) >= 8 and any(SequenceMatcher(None, key, other).ratio() >= RUNNING_LIKE for other in running)
+
+
 def _at_edge(top: float, height: float) -> bool:
     return top < EDGE_BAND * height or top > (1 - EDGE_BAND) * height
 
@@ -464,7 +488,7 @@ def _pdf_slides(doc: pymupdf.Document) -> tuple[list[SlideIR], list[str]]:
     for part in parts:
         kept = []
         for paragraph in part["paragraphs"]:
-            if (_at_edge(paragraph["top"], part["height"]) and running_key(paragraph["text"]) in running) \
+            if (_at_edge(paragraph["top"], part["height"]) and is_running(running_key(paragraph["text"]), running)) \
                     or _page_number(paragraph["text"], paragraph["top"], part["height"]):
                 left_out.append(paragraph["text"])
             else:
@@ -722,7 +746,7 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
 
     running = find_running([set(edge.values()) for edge in edges])
     for slide, edge in zip(slides, edges):
-        gone = [element for element in slide.elements if edge.get(element.id) in running]
+        gone = [element for element in slide.elements if element.id in edge and is_running(edge[element.id], running)]
         if gone:
             left_out += [element.text for element in gone]
             slide.elements = [element for element in slide.elements if element not in gone]

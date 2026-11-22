@@ -380,6 +380,7 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  "below": SLIDE_HEIGHT - 14}
     variables = theme_variables(theme)
     css += template_css if template_css is not None else slide_css(template)
+    css += f":root{{--fit:{scale}}}"       # code panels shrink with the slide's text (row 284)
     cover_logo, foot_logo, foot_left = logo_parts(logo, logo_place, spec.layout == "title")
     inner, script = _body(spec, figures or {}, cover_logo, number)
     diagram_css, diagram_script = page_assets(inner)

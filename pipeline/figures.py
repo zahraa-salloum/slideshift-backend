@@ -37,6 +37,8 @@ MIN_SHAPE_PT = 20         # a drawn shape shorter than this on both sides is a b
 MIN_STRIP_PT = 20         # a picture this tall or more and STRIP_RATIO times as wide is a line of an equation
 STRIP_RATIO = 4
 BLANK_SHARE = 0.995       # an area this much in one color shows nothing (it is covered, for example)
+CORNER_AREA = 0.1         # a picture in a page corner, touching two edges, smaller than this is decoration
+TRIM_PAD_PX = 6           # margin kept around a picture's content when its empty border is trimmed
 MAX_COVERED = 0.5         # a picture with more than this share painted over by later shapes is hidden
 SEE_ZOOM = 1.5            # page render used to tell what is really visible
 # Diagrams drawn with shapes (drawn_areas).
@@ -87,15 +89,25 @@ def blank(seen: pymupdf.Pixmap, rect: pymupdf.Rect, background: tuple | None = N
     return share >= BLANK_SHARE and (background is None or tuple(color) == tuple(background))
 
 
-def _covered(log: list, rect: pymupdf.Rect) -> float:
+def see_through(page: pymupdf.Page) -> list[pymupdf.Rect]:
+    """The boxes of shapes filled with nothing visible (fill opacity 0), such as a text box with no
+    fill. Laid over a picture they hide nothing: counted as covers, the charts of EECE 490 C3 slides
+    20 and 124 to 126 were taken for hidden pictures and left out (run 186d8aff9725, row 282)."""
+    return [pymupdf.Rect(d["rect"]) for d in page.get_drawings()
+            if d.get("fill") is not None and (d.get("fill_opacity") is not None and d["fill_opacity"] <= 0.01)]
+
+
+def _covered(log: list, rect: pymupdf.Rect, see_through: list[pymupdf.Rect] | None = None) -> float:
     """The share of picture `rect` that shapes drawn after it paint over, from the page's drawing
     order (`log` is page.get_bboxlog()). The earlier steps of an animated slide hide pictures
-    under boxes like this, and a cover with borders or text on it is not one plain color."""
+    under boxes like this, and a cover with borders or text on it is not one plain color.
+    Shapes in `see_through` (no visible fill) cover nothing."""
     start = next((index for index, (kind, box) in enumerate(log)
                   if kind == "fill-image" and all(abs(a - b) <= 1.5 for a, b in zip(box, rect))), None)
     if start is None:
         return 0.0
-    later = [pymupdf.Rect(box) for kind, box in log[start + 1:] if kind in ("fill-path", "fill-image", "fill-shade")]
+    later = [pymupdf.Rect(box) for kind, box in log[start + 1:] if kind in ("fill-path", "fill-image", "fill-shade")
+             and not any(all(abs(a - b) <= 1.5 for a, b in zip(box, clear)) for clear in see_through or [])]
     if not later:
         return 0.0
     points = [pymupdf.Point(rect.x0 + (i + 0.5) * rect.width / 24, rect.y0 + (j + 0.5) * rect.height / 8)
@@ -155,7 +167,8 @@ def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
         kept: list[tuple[pymupdf.Rect, int]] = []
         seen = background = None
         log = page.get_bboxlog() if found else []
-        shown = [item for item in found if _covered(log, item[2]) <= MAX_COVERED]
+        clear = see_through(page) if found else []
+        shown = [item for item in found if _covered(log, item[2], clear) <= MAX_COVERED]
         for xref, pixel_width, rect in _join_strips(shown):
             if rect.is_empty or rect.width * rect.height > MAX_AREA * page_area:
                 continue
@@ -163,6 +176,10 @@ def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
                                      or rect.width * rect.height < MIN_AREA * page_area):
                 continue
             if doc.page_count >= 3 and pages_with[content[xref]] > REPEAT_SHARE * doc.page_count:
+                continue
+            # The logo in a corner of a section slide (white on maroon in EECE 490 C3, on 7 slides, so
+            # not repeated enough) was the figure of slides 2, 15, 69, 89 and 151 (row 283).
+            if _in_corner(rect, page.rect) and rect.width * rect.height < CORNER_AREA * page_area:
                 continue
             if seen is None:
                 seen = see(page)
@@ -180,6 +197,108 @@ def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
                 unique.append((rect, width))
         areas.append(reading_order(unique))
     return areas
+
+
+def _in_corner(rect: pymupdf.Rect, page: pymupdf.Rect) -> bool:
+    """Whether `rect` touches two edges of the page that meet: it sits in a corner."""
+    top, bottom = rect.y0 <= page.y0 + 2, rect.y1 >= page.y1 - 2
+    left, right = rect.x0 <= page.x0 + 2, rect.x1 >= page.x1 - 2
+    return (top or bottom) and (left or right)
+
+
+def repeated_pictures(doc: pymupdf.Document) -> set[int]:
+    """The pictures (by id) whose content is on more than REPEAT_SHARE of the pages: the logo."""
+    if doc.page_count < 3:
+        return set()
+    content: dict[int, str] = {}
+    pages_with: Counter = Counter()
+    for page in doc:
+        keys = set()
+        for image in page.get_images(full=True):
+            if image[0] not in content:
+                content[image[0]] = _content_key(doc, image[0])
+            keys.add(content[image[0]])
+        pages_with.update(keys)
+    return {xref for xref, key in content.items() if pages_with[key] > REPEAT_SHARE * doc.page_count}
+
+
+def _text_over(page: pymupdf.Page, pictures: list[pymupdf.Rect], title: str) -> list[pymupdf.Rect]:
+    """The slide's own text that lies over its pictures: paragraphs, the title, and the header and
+    footer. A picture with a white border reaching under the text (EECE 490 C3 slide 8: one picture
+    from the title to the bottom, its icons at the foot) was cut with the slide's paragraph in it, so
+    the text showed twice (run 186d8aff9725, row 283). Short labels stay: they belong to the figure."""
+    title_words = set(_words(title))
+    band = EDGE_SHARE * page.rect.height
+    found = []
+    for rect, text, lines in _text_blocks(page):
+        if not any(rect.intersects(picture) for picture in pictures):
+            continue
+        words = _words(text)
+        at_edge = rect.y1 <= page.rect.y0 + band or rect.y0 >= page.rect.y1 - band
+        is_title = bool(title_words) and title_words <= set(words)
+        if at_edge or is_title or len(words) > LABEL_WORDS or any(len(_words(line)) > LABEL_LINE_WORDS for line in lines):
+            found.append(rect)
+    return found
+
+
+def _bands(page: pymupdf.Page, repeated: Counter, pages: int, title: str) -> tuple[float, float]:
+    """(bottom of the header band, top of the footer band): the slide master's shapes (the line under
+    the title) and the title in the top EDGE_SHARE of the page, and the footer text at the bottom. A
+    picture reaching into them is cut at their edge (row 283)."""
+    band = EDGE_SHARE * page.rect.height
+    top, bottom = page.rect.y0, page.rect.y1
+    for drawing in page.get_drawings():
+        rect = drawing["rect"]
+        if pages >= 3 and repeated[_key(rect)] > REPEAT_SHARE * pages and rect.height < band:
+            if rect.y1 <= page.rect.y0 + band:
+                top = max(top, rect.y1)
+            elif rect.y0 >= page.rect.y1 - band:
+                bottom = min(bottom, rect.y0)
+    title_words = set(_words(title))
+    for rect, text, _ in _text_blocks(page):
+        if rect.y1 <= page.rect.y0 + band and title_words and title_words <= set(_words(text)):
+            top = max(top, rect.y1)
+        elif rect.y0 >= page.rect.y1 - band and len(_words(text)) <= LABEL_WORDS:
+            bottom = min(bottom, rect.y0)
+    return top, bottom
+
+
+def _inside_bands(rect: pymupdf.Rect, top: float, bottom: float) -> pymupdf.Rect:
+    cut = pymupdf.Rect(rect.x0, max(rect.y0, top + 1), rect.x1, min(rect.y1, bottom - 1))
+    return cut if cut.height >= 0.6 * rect.height else rect
+
+
+def _blank_pictures(page: pymupdf.Page, xrefs: set[int]) -> None:
+    """Blank the pixels of these pictures (the logo) on the page in memory, so no crop shows them."""
+    boxes = [rect for image in page.get_images(full=True) if image[0] in xrefs
+             for rect in page.get_image_rects(image[0])]
+    if not boxes:
+        return
+    for box in boxes:
+        page.add_redact_annot(box, fill=False)
+    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                          text=pymupdf.PDF_REDACT_TEXT_NONE)
+
+
+def _trimmed(pixmap: pymupdf.Pixmap) -> tuple[bytes, int, int, tuple[int, int, int, int]]:
+    """The picture as PNG without its empty border (the color of its corners), and the kept box in
+    pixels (left, top, right, bottom). Clearing the slide's text from a picture's area leaves white."""
+    from PIL import Image, ImageChops
+    image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+    corners = [image.getpixel(xy) for xy in ((0, 0), (image.width - 1, 0), (0, image.height - 1),
+                                             (image.width - 1, image.height - 1))]
+    background = max(set(corners), key=corners.count)
+    diff = ImageChops.difference(image, Image.new("RGB", image.size, background)).convert("L")
+    box = diff.point(lambda value: 255 if value > 16 else 0).getbbox()
+    if not box:
+        box = (0, 0, image.width, image.height)
+    box = (max(0, box[0] - TRIM_PAD_PX), max(0, box[1] - TRIM_PAD_PX),
+           min(image.width, box[2] + TRIM_PAD_PX), min(image.height, box[3] + TRIM_PAD_PX))
+    kept = image.crop(box)
+    import io
+    buffer = io.BytesIO()
+    kept.save(buffer, format="PNG")
+    return buffer.getvalue(), kept.width, kept.height, box
 
 
 def reading_order(pictures: list[tuple]) -> list[tuple]:
@@ -693,6 +812,7 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
     with pymupdf.open(pdf_path) as doc:
         repeated = repeated_drawings(doc)
         found_areas = find_areas(doc)
+        logos = repeated_pictures(doc)
         _hide_backgrounds(doc)
         for slide, page, areas in zip(slides, doc, found_areas):
             slide.shapes = count_shapes(page)
@@ -712,17 +832,42 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
             found += [(picture, max(width, 600), None) for picture, width in areas
                       if not any(picture.intersects(rect) for rect, _, labels in found if labels is not None)]
             slide.loose_shapes = loose_shapes(page, [rect for rect, _, _ in found])
+            pictures = [rect for rect, _, labels in found if labels is None]
+            if pictures:
+                top, bottom = _bands(page, repeated, doc.page_count, slide.title)
+                _clear_text(page, _text_over(page, pictures, slide.title))
+                _blank_pictures(page, logos)
+                # A picture reaching into the header or footer band is cut at its edge, unless that
+                # would leave little of it (a full page picture, a cover).
+                found = [(_inside_bands(rect, top, bottom), width, labels) if labels is None else (rect, width, labels)
+                         for rect, width, labels in found]
             slide.figures = []
             ordered = reading_order(found)
             taken = take_all_labels(slide, [labels for _, _, labels in ordered if labels is not None])
+            saved: set[str] = set()
             for index, (rect, pixel_width, labels) in enumerate(ordered, start=1):
                 # One pixel under the target, because the crop is rounded outwards to whole pixels.
                 zoom = (min(MAX_WIDTH_PX, pixel_width) - 1) / rect.width
                 pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=rect, alpha=False)
-                figure_id = f"s{slide.number}f{index}"
+                figure_id = f"s{slide.number}f{len(slide.figures) + 1}"     # a dropped duplicate leaves no gap
                 name = f"figure_{figure_id}.png"
-                pixmap.save(out_dir / name)
-                figure = Figure(id=figure_id, file=name, width=pixmap.width, height=pixmap.height,
+                width, height = pixmap.width, pixmap.height
+                if labels is None and slide.elements:
+                    # A picture is saved without the empty border its cleared text left (row 283). A
+                    # scanned page (no text) is kept whole: it is the slide itself.
+                    # Only the saved image is trimmed: the box stays the picture's area, whose words
+                    # check a rebuilt diagram's labels.
+                    png, width, height, _ = _trimmed(pixmap)
+                    (out_dir / name).write_bytes(png)
+                    # The same picture placed twice (EECE 490 C3 slide 94) is one figure.
+                    digest = hashlib.sha1(png).hexdigest()
+                    if digest in saved:
+                        (out_dir / name).unlink(missing_ok=True)
+                        continue
+                    saved.add(digest)
+                else:
+                    pixmap.save(out_dir / name)
+                figure = Figure(id=figure_id, file=name, width=width, height=height,
                                 box=[round(value, 2) for value in rect])
                 if labels is not None:
                     figure.drawn = True

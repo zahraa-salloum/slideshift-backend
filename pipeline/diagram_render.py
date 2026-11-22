@@ -82,7 +82,7 @@ CSS = """
 .dg-param input{accent-color:var(--primary);width:100%}
 .cb{border-radius:10px;overflow:hidden;background:var(--text);color:var(--background);text-align:left;
   font-family:Consolas,"Cascadia Code","Courier New",monospace}
-.cb-head{padding:5px 14px;font-size:.62em;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+.cb-head{padding:5px 14px;font-size:max(14px,.62em);font-weight:700;letter-spacing:.04em;text-transform:uppercase;
   color:var(--accent);border-bottom:1px solid var(--line)}
 .cb-code,.cb-out{margin:0;padding:10px 14px;font:inherit;line-height:1.45;
   white-space:pre-wrap;overflow-wrap:anywhere;counter-reset:cbl}
@@ -1131,7 +1131,9 @@ def _function_plot(spec, figure_id: str) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------- the figure
-CODE_SLIDE_LINES = 22      # a code panel with more lines (wrapped lines counted) does not fit a slide
+# A code panel with more lines (wrapped lines counted) keeps its picture on a slide. 22 overflowed on
+# EECE 490 C3 when the slide had text too (slides 35, 44, 90; run 186d8aff9725, row 284).
+CODE_SLIDE_LINES = 18
 # The code's size follows the room on a slide (row 264): short cells large, long ones down to the
 # least readable size. The box is a slide's figure area; a monospace letter is about 0.56 em wide.
 CODE_BOX = (1100, 440)
@@ -1186,7 +1188,14 @@ def _code(spec, figure_id: str) -> tuple[str, str]:
                      f'<pre class="cb-code"><code>{lines}</code></pre>')
     if spec.output.strip():
         parts.append(f'<pre class="cb-out">{escape(spec.output.rstrip())}</pre>')
-    return title + f'<div class="cb" style="font-size:{code_font_px(spec)}px">{"".join(parts)}</div>', ""
+    # The size fits the figure area of a slide, but shrinks with the slide's text when it is fitted (--fit,
+    # render.py) and to the width the panel gets beside other panels (cqw of .diagram), never under
+    # 14 px (row 284: panels beside text or other panels ran off EECE 490 C3 slides 27, 32, 33 and 92).
+    lines = (spec.code.rstrip() + ("\n" + spec.output.rstrip() if spec.output.strip() else "")).splitlines() or [""]
+    widest = max(len(line) for line in lines) + 6
+    size = (f"max({CODE_PX[0]}px,min(calc({code_font_px(spec)}px * var(--fit,1)),"
+            f"calc(100cqw / {0.6 * widest:.1f})))")
+    return title + f'<div class="cb" style="font-size:{size}">{"".join(parts)}</div>', ""
 
 
 RENDERERS = {"line_chart": _chart, "bar_chart": _chart, "equation": _equation, "flow": _flow,

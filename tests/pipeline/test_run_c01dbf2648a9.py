@@ -57,7 +57,7 @@ def test_many_short_lines_are_two_columns_in_a_lecture():
 def test_the_prompt_says_a_table_with_no_header_row_has_no_headers():
     from pipeline import lesson
     shape = lesson.COMPONENTS["table"][1]
-    assert '"headers": []' in shape and "Col 1" in shape
+    assert '"headers": []' in shape and "every header is a word from the slide" in shape
 
 
 def test_a_preview_of_one_screen_has_its_number_in_the_lecture():

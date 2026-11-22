@@ -66,8 +66,29 @@ def get(spec: object, path: str) -> object:
     return node
 
 
+HEADS = (["title"], ["heading"], ["subtitle"])     # the page's own name, not its content
+
+
+def removable(path: str) -> bool:
+    """Whether the lecturer may remove this text: anything but the title and a quiz question."""
+    parts = _parts(path)
+    return parts not in (["title"], ["heading"]) and parts[-1] != "question"
+
+
+class _Gone:
+    """Marks a removed text until the lists are tidied."""
+
+
+GONE = _Gone()
+
+
 def apply(spec: dict, changes: dict[str, str]) -> tuple[dict, list[tuple[str, str, str]]]:
-    """(spec with the new texts, [(path, old, new)]). Only existing text fields can change."""
+    """(spec with the new texts, [(path, old, new)]). Only existing text fields can change.
+
+    An empty text removes the field (row 286): its item leaves its list, so the items after it move
+    up and their numbers follow, a removed column heading takes its column with it, and a removed
+    quiz answer moves the right answer's index. The title, a quiz question and one text at least stay.
+    """
     import copy
 
     if not isinstance(changes, dict) or not changes or len(changes) > MAX_FIELDS:
@@ -81,8 +102,8 @@ def apply(spec: dict, changes: dict[str, str]) -> tuple[dict, list[tuple[str, st
         if not isinstance(new, str):
             raise TextEditError("A text must be a string.")
         new = " ".join(new.split())
-        if not new:
-            raise TextEditError("A text can not be empty. Delete the slide or ask for a change instead.")
+        if not new and not removable(path):
+            raise TextEditError(f"The {label(path).lower()} can not be removed. Change its words instead.")
         if len(new) > MAX_CHARS:
             raise TextEditError(f"A text can be at most {MAX_CHARS} characters.")
         old = known[path]
@@ -90,9 +111,47 @@ def apply(spec: dict, changes: dict[str, str]) -> tuple[dict, list[tuple[str, st
             continue
         parts = _parts(path)
         parent = get(edited, ".".join(str(p) for p in parts[:-1])) if len(parts) > 1 else edited
-        parent[parts[-1]] = new  # type: ignore[index]
+        parent[parts[-1]] = new or GONE  # type: ignore[index]
         done.append((path, old, new))
+    if any(not new for _, _, new in done):
+        edited = _tidy(edited)
+        if not [path for path, _ in fields(edited) if _parts(path) not in HEADS]:
+            raise TextEditError("Keep at least one text besides the title. Delete the slide instead.")
     return edited, done
+
+
+def _tidy(node: object) -> object:
+    """The spec without its removed texts."""
+    if node is GONE:
+        return ""
+    if isinstance(node, list):
+        kept = []
+        for child in node:
+            if child is GONE:
+                continue
+            had = isinstance(child, dict) and any(value is GONE for value in child.values())
+            child = _tidy(child)
+            if had and not fields(child):
+                continue        # an item whose texts were all removed (a card with no title and no text)
+            kept.append(child)
+        return kept
+    if not isinstance(node, dict):
+        return node
+    node = dict(node)
+    headers, rows = node.get("headers"), node.get("rows")
+    if isinstance(rows, list):
+        gone = {i for i, header in enumerate(headers) if header is GONE} if isinstance(headers, list) else set()
+        # A removed column heading takes its column. A removed cell is left empty so the columns stay
+        # in line, and a row with nothing left goes.
+        rows = [["" if cell is GONE else cell for i, cell in enumerate(row) if i not in gone]
+                if isinstance(row, list) else row for row in rows]
+        node["rows"] = [row for row in rows if not isinstance(row, list) or any(str(c).strip() for c in row)]
+    options, answer = node.get("options"), node.get("answer_index")
+    if isinstance(options, list) and isinstance(answer, int) and 0 <= answer < len(options):
+        if options[answer] is GONE:
+            raise TextEditError("The right answer can not be removed. Remove another answer or the question.")
+        node["answer_index"] = answer - sum(1 for option in options[:answer] if option is GONE)
+    return {key: _tidy(child) for key, child in node.items()}
 
 
 # --------------------------------------------------------- what the checks read
@@ -118,7 +177,8 @@ def edited_slide(slide: SlideIR, pairs: list[tuple[str, str]], add_missing: bool
             for paragraph in paragraphs:
                 own = tokens(paragraph.text)
                 if own and words and sum(1 for token in own if token in words) / len(own) >= COVERED:
-                    if not placed:
+                    # Text the lecturer removed takes its source lines with it, so it is not "lost".
+                    if not placed and new:
                         kept.append(paragraph.model_copy(update={"text": new}))
                         placed = True
                     continue
@@ -126,7 +186,7 @@ def edited_slide(slide: SlideIR, pairs: list[tuple[str, str]], add_missing: bool
             if element.paragraphs or element.text.strip():
                 element.paragraphs = kept if element.paragraphs else []
                 element.text = "\n".join(paragraph.text for paragraph in kept)
-        if not placed:
+        if not placed and new:
             extra.append(new)
     if extra and add_missing:
         elements.append(SlideElement(id="lecturer", kind="text", text="\n".join(extra),

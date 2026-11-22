@@ -53,7 +53,7 @@ COMPONENTS: dict[str, tuple[str, str]] = {
               '{"component": "table", "heading": "...", "text": "a lead in line written on the slide, only if the slide has one", "headers": ["..."], "rows": [["...", "..."]]}  '
               '(every row has as many cells as there are headers. Keep every column of the slide, also one '
               'with an empty header, such as a rank number. A table with no header row on the slide, such as '
-              'a key matrix, has "headers": [] and every row in "rows": never write headers such as "Col 1")'),
+              'a key matrix, has "headers": [] and every row in "rows", so every header is a word from the slide)'),
     "quote": ("A quotation with its author.",
               '{"component": "quote", "heading": "...", "text": "the quotation", "attribution": "who said it"}'),
     "callout": ("One key statement or definition that deserves to stand alone.",
