@@ -70,3 +70,43 @@ def test_the_deck_footer_is_no_label_of_a_diagram():
     areas = figures.drawn_areas(page, figures.repeated_drawings(doc), doc.page_count, "", [], running)
     assert areas and all("EECE 490: Introduction to ML" not in labels for _, labels, _ in areas)
     assert all(rect.y1 < 378 for rect, _, _ in areas)
+
+
+def test_the_course_thank_you_counts_in_the_slide_total():
+    """Row 294 (run 859a9ad9dd7f): 156 slides read "1 / 156" to "156 / 156", then the Thank you
+    was slide 157."""
+    shown, total = pipeline.footer_numbers(list(range(1, 157)), closing=True)
+    assert shown[1] == 1 and shown[156] == 156 and total == 157
+    from pipeline import edits
+    assert edits.template_numbers([1, 2, 3], {2}, True) == ({1: 1, 3: 2}, 3)
+    assert pipeline.footer_numbers([1, 2, 3]) == ({1: 1, 2: 2, 3: 3}, 3)
+
+
+def test_a_rebuilt_diagram_stays_in_its_row_and_off_the_footer():
+    """Row 295 (run 859a9ad9dd7f slide 30): a rebuilt code panel kept the diagram's 16 px top margin
+    on top of its row's full height, so its frame ran onto the course footer, and the layout check,
+    which compared only text and pictures, passed it."""
+    import pytest
+    from pipeline.checks import LayoutChecker
+    from pipeline.checks.layout import check_layout
+    from pipeline.render import render_slide
+    from pipeline.schemas import SlideSpec, Theme
+
+    spec = SlideSpec.model_validate({"layout": "figure", "title": "Handling Missing Values",
+                                     "text": "3. Embarked: the port may depend on Pclass.", "figures": ["s30f1"]})
+    panel = ('<figure class="fig diagram" data-figure="s30f1" style="border:2px solid red">'
+             '<div style="height:2000px;max-height:100%"></div></figure>')
+    picture = {"s30f1": {"src": "data:image/png;base64,AA", "alt": "code", "width": 800, "height": 400}}
+    html = render_slide(spec, Theme(), 30, 156, figures=picture, footer="EENG490 · Chapter 3 - V3")
+    html = html.replace("</style>", ".diagram{margin:16px 0 0}</style>", 1)      # diagram_render's rule
+    start = html.index('<figure class="fig"')
+    html = html[:start] + panel + html[html.index('</figure>', start) + len('</figure>'):]
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+        data, _, _ = browser.measure(html, 14)
+        assert check_layout(data, [])["status"] == "pass"
+        pushed = html.replace(".figs .fig.diagram{margin-top:0}", "", 1)        # before the fix
+        data, _, _ = browser.measure(pushed, 14)
+        found = check_layout(data, [])
+        assert found["status"] == "fail" and "foot-course" in str(found["findings"])

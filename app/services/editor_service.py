@@ -228,9 +228,39 @@ def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[Editor
 
 def _without_waiting(entry: dict[str, Any]) -> dict[str, Any]:
     """The result without the run's own AI pictures warning. Whether pictures still wait is
-    worked out from the edits every time (_out), so an approval clears it at once."""
-    checks = [c for c in entry.get("checks") or [] if c.get("name") != AI_PICTURES]
+    worked out from the edits every time (_out), so an approval clears it at once. The checks are
+    as the lecturer sees them (_for_lecturer)."""
+    checks = [
+        _for_lecturer(c) for c in entry.get("checks") or [] if c.get("name") != AI_PICTURES
+    ]
     return {**entry, "checks": checks}
+
+
+LOOK_AT = re.compile(r", \d+ to look at$")
+
+
+def _for_lecturer(check: dict[str, Any]) -> dict[str, Any]:
+    """A check without what the lecturer can do nothing about, or sees elsewhere (row 297). The
+    run's own results keep everything, for the run statistics.
+
+    Rebuilt diagrams: a diagram that could not be checked is the Diagrams to compare check, with
+    its Looks right, and the Figures tab; the same diagram was told three times. Valid output: a
+    figure id the model named that is on no slide was already left out by code (slide 25 of run
+    859a9ad9dd7f), so the slide is as it should be."""
+    findings = check.get("findings") or []
+    if check.get("name") == "diagrams":
+        kept = [f for f in findings if f.get("kind") != "unverified"]
+        summary = LOOK_AT.sub("", str(check.get("summary", "")))
+        if kept:
+            summary += f", {len(kept)} to look at"
+        status = check.get("status") if kept else "pass"
+    elif check.get("name") == "format" and check.get("status") == "warn":
+        kept = [f for f in findings if f.get("error_type") != "figure_dropped"]
+        summary = str(kept[0].get("detail", "")) if kept else "The reply could be read"
+        status = "warn" if kept else "pass"
+    else:
+        return check
+    return {**check, "status": status, "summary": summary, "findings": kept}
 
 
 def _run_folder(state: dict[str, Any]) -> Path | None:
@@ -777,7 +807,7 @@ class EditorService:
                 prompt=str(patch.get("prompt", "")),
                 target=str(patch.get("section") or patch.get("slide") or ""),
                 status="pass" if patch.get("status") == "pass" else "fail",
-                checks=_checks(patch.get("checks") or []),
+                checks=_checks([_for_lecturer(c) for c in patch.get("checks") or []]),
                 source_slides=[int(n) for n in patch.get("slides") or []],
                 has_after=bool(patch.get("has_after")),
             )

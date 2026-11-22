@@ -526,10 +526,11 @@ def _crop_box(value) -> list[float]:
 
 
 # ----------------------------------------------------------- template mode
-def template_numbers(selected: list[int], deleted: set[int]) -> tuple[dict[int, int], int]:
+def template_numbers(selected: list[int], deleted: set[int], closing: bool = False) -> tuple[dict[int, int], int]:
     """({deck slide number: number shown in the footer}, total) once `deleted` are gone: the slides
-    the lecturer chose for the run, numbered from 1 and closed up over the deleted ones."""
-    return pipeline.footer_numbers(selected, deleted)
+    the lecturer chose for the run, numbered from 1 and closed up over the deleted ones. `closing`:
+    the course's Thank you counts in the total (row 294)."""
+    return pipeline.footer_numbers(selected, deleted, closing)
 
 
 def template_spec(entry: dict, actions: list[dict]) -> dict | None:
@@ -672,7 +673,7 @@ def add_place(run: dict, number: int, figure_id: str, repeat: int, section_id: s
     current[figure_id] = {"src": _placeholder(), "alt": slide.title,
                           "width": creative.SLOT_SIZE[0], "height": creative.SLOT_SIZE[1]}
     deleted = {a["slide"] for a in every if a["action"] == "delete_slide"}
-    shown, total = template_numbers(run["slides"], deleted)
+    shown, total = template_numbers(run["slides"], deleted, bool(run["knobs"].get("thank_you")))
     with LayoutChecker() as browser:
         outcome = pipeline.evaluate(json.dumps(entry["spec"], ensure_ascii=False), slide, total, theme,
                                     run["knobs"], browser, False, current, shown=shown[number])
@@ -773,7 +774,7 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         if action["slide"] in deleted or all(entry["slide"] != action["slide"] for entry in entries):
             raise EditError(f"Slide {action['slide']} is not in this run.")
         deleted.add(action["slide"])
-    shown, total = template_numbers(run["slides"], deleted)
+    shown, total = template_numbers(run["slides"], deleted, bool(run["knobs"].get("thank_you")))
     knobs = run["knobs"]
     by_number = {slide.number: slide for slide in slides}
     for entry in entries:
@@ -1045,7 +1046,7 @@ def text_fits(run_id: str, action: dict) -> dict:
             entry = next(e for e in run["results"] if e["repeat"] == repeat and e["slide"] == clean["slide"])
             spec, pairs, _ = edited_template(entry, every)
             deleted = {a["slide"] for a in every if a["action"] == "delete_slide"}
-            shown, total = template_numbers(run["slides"], deleted)
+            shown, total = template_numbers(run["slides"], deleted, bool(run["knobs"].get("thank_you")))
             slide = text_edits.edited_slide(next(s for s in slides if s.number == clean["slide"]), pairs)
             number = shown[clean["slide"]]
             outcome = pipeline.evaluate(json.dumps(spec, ensure_ascii=False), slide, total, theme, knobs, browser,

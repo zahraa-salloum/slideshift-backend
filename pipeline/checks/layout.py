@@ -153,6 +153,20 @@ MEASURE_JS = r"""
     }
   }
 
+  // A figure's frame is no text or picture, so it was never compared: the border of a rebuilt code
+  // panel ran 16 px past its row onto the course footer of EECE 490 C3 slide 30 (row 295).
+  const feet = Array.from(document.querySelectorAll('div.foot-course, div.pageno, img.foot-logo'));
+  for (const fig of Array.from(document.querySelectorAll('.fig'))) {
+    if (!fig.getClientRects().length) continue;
+    const f = fig.getBoundingClientRect();
+    for (const foot of feet) {
+      const g = foot.getBoundingClientRect();
+      if (Math.min(f.right, g.right) - Math.max(f.left, g.left) > 1 && Math.min(f.bottom, g.bottom) - Math.max(f.top, g.top) > 1) {
+        out.overlaps.push(describe(fig) + '  overlaps  ' + describe(foot));
+      }
+    }
+  }
+
   for (let i = 0; i < items.length && out.overlaps.length < 25; i++) {
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i], b = items[j];

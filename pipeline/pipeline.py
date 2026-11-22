@@ -399,12 +399,14 @@ def _format_check(problems: list[str], fatal: bool) -> dict:
     }
 
 
-def footer_numbers(selected: list[int], deleted: set[int] | None = None) -> tuple[dict[int, int], int]:
+def footer_numbers(selected: list[int], deleted: set[int] | None = None,
+                   closing: bool = False) -> tuple[dict[int, int], int]:
     """({deck slide number: number in the footer}, total) for the slides of a run. The footer counts
     the slides the lecturer chose, closed up over deleted ones, so 7 slides out of a 70 slide deck
-    read "1 / 7" to "7 / 7", not their place in the deck."""
+    read "1 / 7" to "7 / 7", not their place in the deck. `closing`: the course's Thank you comes
+    after them and counts too, so 156 slides read "1 / 157" up to the Thank you, 157 (row 294)."""
     left = [number for number in sorted(selected) if number not in (deleted or set())]
-    return {number: position for position, number in enumerate(left, start=1)}, len(left)
+    return {number: position for position, number in enumerate(left, start=1)}, len(left) + int(closing)
 
 
 def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs: dict,
@@ -716,7 +718,8 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
                    chunk: str | None, result: LLMResult, share: float, browser: LayoutChecker,
                    figures: dict[str, dict], notes: list[str] | None = None) -> None:
     knobs = run["knobs"]
-    numbers, total = footer_numbers(run.get("slides") or [item.number for item in deck.slides])
+    numbers, total = footer_numbers(run.get("slides") or [item.number for item in deck.slides],
+                                   closing=bool(run["knobs"].get("thank_you")))
     shown = numbers.get(slide.number)
     attempts: list[dict] = []
 
@@ -1002,7 +1005,8 @@ def _toolbox(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[S
     knobs = run["knobs"]
     if not tools_on(knobs):
         return None
-    numbers, total = footer_numbers(run.get("slides") or [item.number for item in deck.slides])
+    numbers, total = footer_numbers(run.get("slides") or [item.number for item in deck.slides],
+                                   closing=bool(run["knobs"].get("thank_you")))
 
     def check(draft: str, number: int | None) -> dict:
         if knobs["output_mode"] == "lesson":

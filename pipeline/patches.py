@@ -238,7 +238,7 @@ def _template_preview(run: dict, entry: dict, request: str, browser) -> dict:
     mine = [action for action in run.get("edits") or [] if action["repeat"] == entry["repeat"]]
     sources, _ = edits.figure_choices(sources, mine, knobs["show_original"], edits.image_loader(run))
     deleted = {action["slide"] for action in actions if action["action"] == "delete_slide"}
-    shown, total = edits.template_numbers(run["slides"], deleted)
+    shown, total = edits.template_numbers(run["slides"], deleted, bool(run["knobs"].get("thank_you")))
     source = next(slide for slide in slides if slide.number == entry["slide"])
     # The slide keeps its deck number, which its figures belong to. Only the footer uses `number`.
     slide, number = source, shown[entry["slide"]]
