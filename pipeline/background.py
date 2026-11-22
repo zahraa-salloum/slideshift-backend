@@ -15,6 +15,9 @@ EDGE_SHARE = 0.6        # this share of the edge pixels must be the background c
 MIN_LEFT = 0.002        # at least this share must stay (a few thin labels or lines are enough)
 FLAT_SHARE = 0.9        # a logo with less of its edge in one colour sits on a pattern or a gradient
 OBJECT_KEPT = (0.05, 0.95)   # the share a logo cut from a pattern must keep, or the cut found nothing
+KEY_FULL = (48, 160)    # a logo pixel this far past the background shades is fully seen (row 288)
+EDGE_BAND = 32          # the background is read in a band this share (1/32) of the shorter side deep
+KEY_SHADE = 48         # shades of the background up to this far from it go too, never more
 
 
 class NotFlat(ValueError):
@@ -44,7 +47,13 @@ def remove(png: bytes, logo: bool = False) -> tuple[bytes, int, int]:
     if min(height, width) < 8:
         raise NotFlat("The picture is too small.")
 
-    edge = np.concatenate([colours[0], colours[-1], colours[:, 0], colours[:, -1]])
+    # A band along the edge, not one line: the AUB picture has a one pixel line of another colour down
+    # its left side, which made its plain maroon look like a pattern, so GrabCut kept the maroon (row
+    # 288). In a band that line is a small share, while a grid's lines still cross it again and again.
+    # Slide figures keep the edge line itself, so a figure on a grid is still refused.
+    band = max(1, min(height, width) // EDGE_BAND) if logo else 1
+    edge = np.concatenate([colours[:band].reshape(-1, 3), colours[-band:].reshape(-1, 3),
+                           colours[:, :band].reshape(-1, 3), colours[:, -band:].reshape(-1, 3)])
     # The background: the most common edge colour, counted in steps of 8 so near colours count together.
     steps, counts = np.unique(edge // 8, axis=0, return_counts=True)
     background = edge[(edge // 8 == steps[counts.argmax()]).all(axis=1)].mean(axis=0)
@@ -55,6 +64,8 @@ def remove(png: bytes, logo: bool = False) -> tuple[bytes, int, int]:
         raise NotFlat("The picture has no single background colour around its edge, like a photo. "
                       "Remove background works on pictures drawn on one plain colour.")
 
+    if logo:
+        return _key_out(image, colours, background, cv2, np)
     near = (np.abs(colours - background) <= TOLERANCE).all(axis=2).astype(np.uint8)
     # Only background that touches the edge: a white box inside a diagram keeps its white.
     count, labels = cv2.connectedComponents(near, connectivity=4)
@@ -65,6 +76,36 @@ def remove(png: bytes, logo: bool = False) -> tuple[bytes, int, int]:
     if outside.mean() > 1 - MIN_LEFT:
         raise NotFlat("The whole picture is one colour, so nothing would be left.")
     return _encode(image, np.where(outside, 0, 255).astype(np.uint8), cv2, np)
+
+
+def _key_out(image, colours, background, cv2, np) -> tuple[bytes, int, int]:
+    """A logo on one plain colour: that colour goes everywhere, not only where it touches the edge.
+
+    The AUB logo is white on maroon, and its serifs touch, so the maroon between the letters and inside
+    the seal was closed off from the edge and stayed (row 288). A logo's background colour is never
+    part of the logo. Each pixel's transparency follows how far its colour is from the background, so
+    the soft edge of a letter is half see-through, and the background mixed into it is taken out, so
+    no fringe of the old colour is left around the letters."""
+    distance = np.abs(colours - background).max(axis=2).astype(np.float32)
+    strong = distance[distance > TOLERANCE]
+    if strong.size < MIN_LEFT * distance.size:
+        raise NotFlat("The whole picture is one colour, so nothing would be left.")
+    # Where background shades end: the AUB picture has a darker maroon box behind the words, 26 levels
+    # off the rest. Otsu's split of the distances puts it with the background, at most KEY_SHADE away.
+    split, _ = cv2.threshold(np.clip(distance, 0, 255).astype(np.uint8), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    low = float(np.clip(split / 2, TOLERANCE / 2, KEY_SHADE))
+    # How far the logo's own colour is from the background: an edge pixel half way there is half seen.
+    full = float(np.clip(np.percentile(distance[distance > max(split, low)], 75), low + KEY_FULL[0], KEY_FULL[1]))
+    alpha = np.clip((distance - low) / (full - low), 0, 1)
+    seen = np.maximum(alpha, 1e-3)[..., None]
+    # The colour under the background: pixel = alpha * logo + (1 - alpha) * background.
+    unmixed = np.clip(background + (colours - background) / seen, 0, 255)
+    image[:, :, :3] = np.where(alpha[..., None] > 0, unmixed, colours).astype(np.uint8)
+    image[:, :, 3] = np.minimum(image[:, :, 3], (alpha * 255).round().astype(np.uint8))
+    ok, encoded = cv2.imencode(".png", image)
+    if not ok:
+        raise NotFlat("The picture could not be written.")
+    return encoded.tobytes(), image.shape[1], image.shape[0]
 
 
 def _cut_object(image, cv2, np) -> tuple[bytes, int, int]:

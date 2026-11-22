@@ -19,6 +19,9 @@ COURSE = "Example course · Lecture 1"
 
 SLIDES: list[tuple[str, str, dict]] = [
     ("title", "Title", {"layout": "title", "title": TITLE, "subtitle": COURSE}),
+    # A title slide after the first is drawn as a section divider (row 289). Its own key, as "code" is:
+    # it is not one more layout, and the pages are told apart by key.
+    ("section", "Section divider", {"layout": "title", "title": "Part 2: Inside the request"}),
     ("bullets", "Bullets", {"layout": "bullets", "title": "What happens when you open a page", "items": [
         "Your browser asks a DNS server for the site's address",
         {"text": "It opens a connection to that address", "sub": ["TCP first, then TLS for HTTPS"]},

@@ -122,7 +122,7 @@ async def test_preview_and_the_draft_lecture_page(
         json={"kind": "slides", "css": ".rule{width:200px}"},
         headers=admin,
     )
-    assert len(pages.json()) == 11        # every layout, cards and key point too (row 251), and code (row 271)
+    assert len(pages.json()) == 12        # every layout, cards and key point too (row 251), code (row 271), a section divider (row 289)
     assert ".rule{width:200px}" in pages.json()[1]["html"]
     made = await _make(client, admin, kind="lesson", key="notebook", css=".card{border-radius:4px}")
     page = await client.get(f"/templates/drafts/{made['id']}/page")
@@ -355,3 +355,19 @@ def test_the_generator_sets_readable_text_colours_itself_and_names_light_text_up
     assert check["passed"], check["problems"]
     assert "html:root:root:root body .n{color:var(--text)}" in written["css"]
     assert template_check.lint(written["css"], "lesson") == []
+
+
+def test_words_on_a_shape_drawn_with_before_are_read_on_its_pixels() -> None:
+    """Row 289: editorial_slide's page number sits on a band drawn with .cover::before and reads well,
+    but the colour behind it was taken from the elements only, so it was found faint. And a light
+    cover's course line in the cover's light footer colour is really faint, and still found."""
+    from pipeline import template_check
+
+    band = (".cover{position:relative;background:var(--background)}"
+            ".cover::before{content:'';position:absolute;right:0;top:0;bottom:0;width:240px;background:var(--primary)}"
+            ".cover h1,.cover .subtitle,.foot-course.cover-pageno{color:var(--text)}")
+    assert template_check.check(band, "slides")["passed"]
+    faint = template_check.check(".cover{background:var(--background)}.cover h1,.cover .subtitle{color:var(--text)}",
+                                 "slides")
+    assert not faint["passed"]
+    assert any(".foot-course.cover-pageno" in p for p in faint["problems"])

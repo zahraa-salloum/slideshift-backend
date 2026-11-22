@@ -78,6 +78,13 @@ ol.own>li::before{content:none}
   display:flex;flex-direction:column;justify-content:center;padding:0 96px}
 .cover h1{color:var(--background);font-size:2.4em}
 .cover .rule{margin:22px 0}
+/* A title slide after the first is a section divider (row 289): not a second cover. No big logo, the
+   slide's own background with a band in the main colour, the heading in the main colour. Two classes,
+   so it wins over a template's .cover; a template styles its dividers with .cover.section. */
+.cover.section{background:var(--background);color:var(--text);border-left:16px solid var(--primary);padding:0 96px 0 96px}
+.cover.section::before,.cover.section::after{display:none}
+.cover.section h1{color:var(--primary);font-size:2.4em}
+.cover.section .subtitle{color:var(--text)}
 .withfig{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
 .withfig.left>div:first-child{order:2}
 .withfig:has(.side .fig[data-size="medium"]){grid-template-columns:2fr 1fr}
@@ -247,14 +254,22 @@ def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str
     return "right" if number % 2 else "left"
 
 
-def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", number: int = 1) -> tuple[str, str]:
+def is_cover(spec: SlideSpec, number: int) -> bool:
+    """The lecture's cover: its first slide, in the title layout. A title slide further on is a section
+    divider, drawn apart so it does not look like a second cover (row 289)."""
+    return spec.layout == "title" and number == 1
+
+
+def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", number: int = 1,
+          cover: bool | None = None) -> tuple[str, str]:
     """Return (inner html, inline script) for the slide.
 
     Figures sit beside the content, or fill the slide in the figure layout. A cover and a quiz have none.
     """
     if spec.layout == "title":
         subtitle = f'<div class="subtitle">{escape(spec.subtitle)}</div>' if spec.subtitle else ""
-        return (f'<div class="cover">{cover_logo}<h1>{escape(spec.title)}</h1>'
+        kind = "cover" if (is_cover(spec, number) if cover is None else cover) else "cover section"
+        return (f'<div class="{kind}">{cover_logo}<h1>{escape(spec.title)}</h1>'
                 f'<div class="rule"></div>{subtitle}</div>'), ""
     content, script = _content(spec)
     pictures = figure_html(spec.figures, on_fixed_slides(figures)) if spec.layout != "quiz" else ""
@@ -367,7 +382,8 @@ def theme_variables(theme: Theme) -> str:
 def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
                  footer: str = "", template: str = "classic", template_css: str | None = None,
-                 logo: str = "", logo_place: str = "none", font_name: str = "") -> str:
+                 logo: str = "", logo_place: str = "none", font_name: str = "",
+                 as_cover: bool | None = None) -> str:
     """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
     `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
     slide number is always on the right. `template` is the slide template (knob slide_template,
@@ -381,15 +397,17 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     variables = theme_variables(theme)
     css += template_css if template_css is not None else slide_css(template)
     css += f":root{{--fit:{scale}}}"       # code panels shrink with the slide's text (row 284)
-    cover_logo, foot_logo, foot_left = logo_parts(logo, logo_place, spec.layout == "title")
-    inner, script = _body(spec, figures or {}, cover_logo, number)
+    # The closing Thank you is drawn as a cover too (export.thank_you_page).
+    cover = is_cover(spec, number) if as_cover is None else as_cover and spec.layout == "title"
+    cover_logo, foot_logo, foot_left = logo_parts(logo, logo_place, cover)
+    inner, script = _body(spec, figures or {}, cover_logo, number, cover)
     diagram_css, diagram_script = page_assets(inner)
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")
     # The course or project font (knob font), built into the page: last, so it is the one used.
     css += font_css(font_name)
     script += diagram_script
-    page_class = "pageno cover-pageno" if spec.layout == "title" else "pageno"
-    course_class = "foot-course cover-pageno" if spec.layout == "title" else "foot-course"
+    page_class = "pageno cover-pageno" if cover else "pageno"
+    course_class = "foot-course cover-pageno" if cover else "foot-course"
     # The footer text moves right of a footer logo.
     shift = f' style="left:{foot_left}px"' if foot_logo else ""
     course = f'<div class="{course_class}"{shift}>{escape(footer)}</div>' if footer else ""

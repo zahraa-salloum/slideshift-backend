@@ -166,13 +166,59 @@ _CONTRAST_JS = r"""([minimum, roles]) => {
       const n = parseInt(hex.slice(1), 16);
       would[role] = contrast([(n >> 16) & 255, (n >> 8) & 255, n & 255, 1], back);
     }
-    found.push({words: words.slice(0, 40), selector, ratio, would});
+    // Where it is on the page, so the check can look at the real pixels under it (row 289).
+    el.setAttribute('data-faint', String(found.length));
+    const r = el.getBoundingClientRect();
+    found.push({words: words.slice(0, 40), selector, ratio, would, front: over(front, back).slice(0, 3),
+                box: [r.left + scrollX, r.top + scrollY, r.width, r.height]});
   }
   return found;
 }"""
 
 
 FIX_ROLES = ("text", "background", "primary")
+
+
+def _readable_on_screen(page, index: int, item: dict) -> bool:
+    """Whether the words read well on what is really painted under them. The colour found from the
+    elements behind the words misses shapes drawn with ::before and ::after: the page number of
+    "editorial_slide" sits on its cover's coloured band and reads well, but was found faint (row 289).
+    The words are hidden for a moment and the pixels under them are looked at."""
+    import io
+
+    from PIL import Image
+
+    x, y, width, height = item["box"]
+    if width < 1 or height < 1:
+        return False
+    selector = f'[data-faint="{index}"]'
+    try:
+        page.eval_on_selector(selector, "e => { e.dataset.color = e.style.color; e.style.color = 'transparent'; }")
+        shot = page.screenshot(clip={"x": x, "y": y, "width": width, "height": height}, full_page=True)
+        page.eval_on_selector(selector, "e => { e.style.color = e.dataset.color; }")
+    except Exception:  # noqa: BLE001  the element went away: keep the finding
+        return False
+    pixels = list(Image.open(io.BytesIO(shot)).convert("RGB").getdata())
+    if not pixels:
+        return False
+    # The most common colour under the words: their background, not the edge of a shape.
+    back = max(set(pixels), key=pixels.count)
+    worst = min(_contrast(item["front"], back), _contrast(item["front"], _mean(pixels)))
+    return worst >= MIN_CONTRAST
+
+
+def _mean(pixels: list[tuple[int, int, int]]) -> tuple[float, float, float]:
+    return tuple(sum(p[i] for p in pixels) / len(pixels) for i in range(3))  # type: ignore[return-value]
+
+
+def _contrast(a, b) -> float:
+    def lum(c) -> float:
+        def f(v: float) -> float:
+            v /= 255
+            return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+    high, low = sorted((lum(a), lum(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
 
 
 class _Unreadable:
@@ -186,7 +232,9 @@ class _Unreadable:
     def add(self, browser, theme: Theme, palette: str, label: str) -> None:
         colors = theme.colors()
         roles = {role: colors[role] for role in FIX_ROLES}
-        for item in browser._page.evaluate(_CONTRAST_JS, [MIN_CONTRAST, roles]):
+        for index, item in enumerate(browser._page.evaluate(_CONTRAST_JS, [MIN_CONTRAST, roles])):
+            if _readable_on_screen(browser._page, index, item):
+                continue
             seen = self.found.setdefault((label, item["selector"]),
                                          {"words": [], "palettes": [], "ratio": 99.0, "would": {}})
             if item["words"] not in seen["words"]:

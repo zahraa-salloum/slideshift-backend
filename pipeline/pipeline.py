@@ -608,6 +608,26 @@ def _price(provider: dict, model: str) -> tuple[float | None, float | None]:
     return None, None
 
 
+CLOSING_WORDS = {"thank", "thanks", "you", "for", "your", "attention", "listening", "any", "questions",
+                 "question", "q", "a", "and", "the", "end", "merci"}
+
+
+def without_closing(slides: list[SlideIR], numbers: list[int]) -> list[int]:
+    """`numbers` without the deck's own closing slide ("Thank you", "Thank you! Questions?") at its end, when the
+    course adds its Thank you: EECE 490 C3 ended with both (run af7f3bfb0b28, row 292). A slide with a
+    figure or other words stays, and one slide always stays."""
+    by_number = {slide.number: slide for slide in slides}
+    kept = list(numbers)
+    while len(kept) > 1:
+        slide = by_number[kept[-1]]
+        text = " ".join([slide.title] + [element.text for element in slide.elements])
+        words = re.findall(r"[a-z]+", text.lower())
+        if not words or slide.figures or not set(words) <= CLOSING_WORDS or not {"thank", "thanks"} & set(words):
+            break
+        kept.pop()
+    return kept
+
+
 def start_run(request: RunRequest) -> dict:
     """Validate the request, register the run and start it in a background thread."""
     deck = load_deck(request.deck_id)
@@ -623,6 +643,8 @@ def start_run(request: RunRequest) -> dict:
                          "Switch Use tools off for this provider.")
     known = {slide.number for slide in deck.slides}
     numbers = sorted(set(request.slides) & known) or sorted(known)
+    if knobs.get("thank_you"):
+        numbers = without_closing(deck.slides, numbers)
 
     run_id = uuid.uuid4().hex[:12]
     # Pictures that show the course logo: the template draws the logo itself (logo.py).

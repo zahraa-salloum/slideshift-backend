@@ -93,3 +93,38 @@ def test_a_slide_figure_on_a_pattern_keeps_the_flat_cut():
     """The editor's figures do not use the logo cut: their edge may be the drawing itself."""
     with pytest.raises(background.NotFlat):
         background.remove(_png(_logo_on_a_grid()))
+
+
+# ---------------------------------------------------------------- row 288
+def _white_logo_on_maroon() -> np.ndarray:
+    """Like the AUB logo: white words on maroon, a darker maroon box behind them, letters that touch
+    and close off maroon between them, and a one pixel line of another colour down the left side."""
+    image = np.full((240, 320, 3), (50, 1, 132), dtype=np.uint8)           # maroon (BGR)
+    image[:, 0] = (72, 39, 143)                                            # the stray line
+    image[90:150, 120:300] = (24, 0, 123)                                  # the darker box behind the words
+    cv2.rectangle(image, (130, 100), (290, 140), (255, 255, 255), 4)       # a closed outline: maroon inside
+    cv2.putText(image, "AUB", (150, 132), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2, cv2.LINE_AA)
+    return image
+
+
+def _rgba(png: bytes) -> np.ndarray:
+    return cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+
+
+def test_a_logo_loses_its_background_colour_everywhere_with_no_fringe():
+    image = _rgba(background.remove(_png(_white_logo_on_maroon()), logo=True)[0])
+    alpha = image[:, :, 3]
+    assert alpha[5, 5] == 0 and alpha[120, 0] == 0          # the maroon and the stray line are gone
+    assert alpha[95, 200] == 0 and alpha[120, 140] == 0     # the darker box, and maroon closed in by the outline
+    assert alpha[100, 200] == 255                           # the white outline stays
+    kept = image[alpha > 0][:, :3].astype(int)
+    assert (kept.min(axis=1) > 200).mean() > 0.95           # what is left is white, not pink
+    assert ((alpha > 0) & (alpha < 255)).any()              # letter edges are soft
+
+
+def test_a_logo_on_white_keeps_its_colours():
+    image = np.full((200, 300, 3), 255, dtype=np.uint8)
+    cv2.circle(image, (100, 100), 70, (160, 80, 30), 12)
+    out = _rgba(background.remove(_png(image), logo=True)[0])
+    assert out[100, 100, 3] == 0 and out[100, 30, 3] == 255
+    assert np.abs(out[100, 30, :3].astype(int) - (160, 80, 30)).max() <= 4

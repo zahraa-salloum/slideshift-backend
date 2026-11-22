@@ -46,7 +46,8 @@ def thank_you_page(run: dict, count: int) -> str | None:
     return render_slide(spec, Theme(**run["theme"]), count + 1, count + 1, 1.0, knobs["min_font_px"], {},
                         footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                         template_css=knobs.get("slide_template_css") or None, logo=knobs.get("logo", ""),
-                        logo_place=knobs.get("logo_place", "none"), font_name=knobs.get("font", ""))
+                        logo_place=knobs.get("logo_place", "none"), font_name=knobs.get("font", ""),
+                        as_cover=True)
 
 
 def deck_pdf(pages: list[str], browser: LayoutChecker) -> bytes:

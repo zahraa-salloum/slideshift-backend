@@ -38,6 +38,7 @@ MIN_STRIP_PT = 20         # a picture this tall or more and STRIP_RATIO times as
 STRIP_RATIO = 4
 BLANK_SHARE = 0.995       # an area this much in one color shows nothing (it is covered, for example)
 CORNER_AREA = 0.1         # a picture in a page corner, touching two edges, smaller than this is decoration
+STACKED = 0.5             # pictures overlapping by this share of the smaller one show one picture (row 291)
 TRIM_PAD_PX = 6           # margin kept around a picture's content when its empty border is trimmed
 MAX_COVERED = 0.5         # a picture with more than this share painted over by later shapes is hidden
 SEE_ZOOM = 1.5            # page render used to tell what is really visible
@@ -195,8 +196,31 @@ def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
         for rect, width in kept:
             if not any(rect == other for other, _ in unique):
                 unique.append((rect, width))
-        areas.append(reading_order(unique))
+        areas.append(reading_order(_join_stacked(unique)))
     return areas
+
+
+def _join_stacked(pictures: list[tuple[pymupdf.Rect, int]]) -> list[tuple[pymupdf.Rect, int]]:
+    """Pictures laid mostly over each other are one picture: EECE 490 C3 slide 76 shows one image
+    built from three cropped copies, and each was cut out with the whole of it, so the slide showed
+    it three times (run af7f3bfb0b28, row 291). Their area together is cut once."""
+    joined = list(pictures)
+    merged = True
+    while merged:
+        merged = False
+        for i, (rect, width) in enumerate(joined):
+            for j in range(i + 1, len(joined)):
+                other, other_width = joined[j]
+                overlap = rect & other
+                smaller = min(rect.width * rect.height, other.width * other.height)
+                if not overlap.is_empty and smaller and overlap.width * overlap.height > STACKED * smaller:
+                    joined[i] = (rect | other, max(width, other_width))
+                    del joined[j]
+                    merged = True
+                    break
+            if merged:
+                break
+    return joined
 
 
 def _in_corner(rect: pymupdf.Rect, page: pymupdf.Rect) -> bool:
@@ -249,6 +273,10 @@ def _bands(page: pymupdf.Page, repeated: Counter, pages: int, title: str) -> tup
     top, bottom = page.rect.y0, page.rect.y1
     for drawing in page.get_drawings():
         rect = drawing["rect"]
+        # The master's empty text boxes (the footer and page number placeholders, fill opacity 0) are
+        # not seen: they cut the foot off most pictures of EECE 490 C3 (run af7f3bfb0b28, row 291).
+        if not _visible(drawing):
+            continue
         if pages >= 3 and repeated[_key(rect)] > REPEAT_SHARE * pages and rect.height < band:
             if rect.y1 <= page.rect.y0 + band:
                 top = max(top, rect.y1)
@@ -258,9 +286,16 @@ def _bands(page: pymupdf.Page, repeated: Counter, pages: int, title: str) -> tup
     for rect, text, _ in _text_blocks(page):
         if rect.y1 <= page.rect.y0 + band and title_words and title_words <= set(_words(text)):
             top = max(top, rect.y1)
-        elif rect.y0 >= page.rect.y1 - band and len(_words(text)) <= LABEL_WORDS:
-            bottom = min(bottom, rect.y0)
+    # The footer text is not a band: over a picture it is cleared (_text_over), and a picture whose
+    # labels reach down beside it kept them only above it (row 291).
     return top, bottom
+
+
+def _visible(drawing: dict) -> bool:
+    """Whether a drawn shape shows: a fill or a line that is not fully transparent."""
+    filled = drawing.get("fill") is not None and drawing.get("fill_opacity", 1) != 0
+    stroked = drawing.get("color") is not None and drawing.get("stroke_opacity", 1) != 0
+    return filled or stroked
 
 
 def _inside_bands(rect: pymupdf.Rect, top: float, bottom: float) -> pymupdf.Rect:
