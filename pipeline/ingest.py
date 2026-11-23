@@ -991,6 +991,11 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         lap("figures")
         ocr_notes = ocr.read_slides(source, slides)
         lap("ocr")
+        # Pages that are only a picture of the slide: read at the first run, too slow for the upload (row 315).
+        from . import scanned
+        marked = scanned.mark(source, slides)
+        if marked:
+            ocr_notes.append(scanned.deck_note(marked, len(slides)))
     else:
         slides, left_out = _pptx_slides(source)
         if len(slides) > config.MAX_SLIDES:

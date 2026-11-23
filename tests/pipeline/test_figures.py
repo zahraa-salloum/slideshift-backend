@@ -236,7 +236,7 @@ def test_a_lesson_leaves_out_figure_ids_that_are_not_on_its_slides(deck):
 
 
 def test_a_figure_section_needs_a_figure():
-    parsed, problems = lesson.parse_plan(lesson_plan({"component": "figure", "heading": "x", "figures": []}),
+    parsed, problems = lesson.parse_plan(lesson_plan({"component": "figure", "heading": "x", "figures": [], "text": "A caption"}),
                                          list(lesson.COMPONENTS))
     assert parsed is None and "figure id" in problems[0]
 

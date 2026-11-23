@@ -1110,14 +1110,24 @@ def _rebuild_figures(run: dict, deck: Deck, provider: dict, slides: list[SlideIR
     its checks (diagrams.py). `figures` is updated in place, so every page after this uses it."""
     knobs = run["knobs"]
 
+    # The processing page shows this as its own step, "Read the figures" (row 313): it ran under
+    # "Plan the lecture", which looked as if the figures were never read first.
+    with _LOCK:
+        run["progress"]["figures"] = {"done": 0, "total": len(figures)}
+
     def progress(message: str) -> None:
+        reading = re.match(r"Reading figure (\d+) of (\d+)", message)
         with _LOCK:
             run["progress"]["message"] = message
+            if reading:
+                run["progress"]["figures"] = {"done": int(reading[1]) - 1, "total": int(reading[2])}
 
     records = diagrams.rebuild(slides, figures, provider, run["model"], knobs, config.DECKS_DIR / deck.id,
                                _figure_call(run, provider), lambda: run["id"] in _CANCELLED, progress)
     with _LOCK:
         run["diagrams"] = records
+        total = run["progress"]["figures"]["total"]
+        run["progress"]["figures"] = {"done": total, "total": total}
     _save(run)
 
 
@@ -1377,6 +1387,34 @@ def creative_waiting_check() -> dict:
             "findings": [{"kind": "ai_picture_waiting", "detail": text}]}
 
 
+def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> None:
+    """Slides whose page is only a picture: their text and figures, read once and kept in deck.json
+    (scanned.py, row 315). A failure leaves them read from their picture by the AI, as before."""
+    from . import scanned
+    deck_dir = config.DECKS_DIR / deck.id
+    if any(not slide.elements and not slide.picture_page for slide in slides):
+        scanned.mark(diagrams.source_pdf(deck_dir), deck.slides)     # a deck uploaded before row 315
+    if not any(slide.picture_page and not slide.picture_read for slide in slides):
+        return
+
+    def progress(done: int, total: int) -> None:
+        with _LOCK:
+            run["progress"]["message"] = f"Reading the slide pictures: {done} of {total}"
+
+    try:
+        read = scanned.read(diagrams.source_pdf(deck_dir), deck_dir, slides, progress,
+                            lambda: run["id"] in _CANCELLED)
+    except Exception as error:  # noqa: BLE001 - the run goes on with the pictures, as before
+        with _LOCK:
+            run["progress"]["message"] = f"The slide pictures could not be read: {error}"
+        return
+    if read:
+        (deck_dir / "deck.json").write_text(deck.model_dump_json(indent=1), encoding="utf-8")
+        with _LOCK:
+            run["slide_input"] = {str(slide.number): slide_input(slide, run["knobs"]["input_mode"])
+                                  for slide in deck.slides if slide.number in run["slides"]}
+
+
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
     knobs = run["knobs"]
     started = time.perf_counter()
@@ -1387,6 +1425,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         _finish(run, provider, started, "error", str(error) or type(error).__name__)
         return
     slides = [slide for slide in deck.slides if slide.number in run["slides"]]
+    _read_picture_pages(run, deck, slides)
     size = knobs["slides_per_call"]
     batches = [slides[i:i + size] for i in range(0, len(slides), size)]
     consecutive_errors = 0

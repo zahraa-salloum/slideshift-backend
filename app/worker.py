@@ -191,6 +191,13 @@ class Worker:
                 "first": int(lesson.get("first", 0)),
                 "last": int(lesson.get("last", 0)),
             }
+        figures = progress.get("figures")
+        if isinstance(figures, dict):
+            # Figures read before any slide or lecture part (row 313).
+            run.progress["figures"] = {
+                "done": int(figures.get("done", 0)),
+                "total": int(figures.get("total", 0)),
+            }
         creative = state.get("creative")
         if creative:
             # Creative slides: the grid shows the new slides, known once the plan is made.

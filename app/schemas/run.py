@@ -41,6 +41,13 @@ class LessonProgress(OutModel):
     last: int = 0
 
 
+class FiguresProgress(OutModel):
+    """The figures read and rebuilt before any slide or lecture part is made (row 313)."""
+
+    done: int
+    total: int
+
+
 class RunOut(OutModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -61,6 +68,7 @@ class RunOut(OutModel):
     ai_pictures: bool = False
     creative: CreativeProgress | None = None
     lesson: LessonProgress | None = None
+    figures: FiguresProgress | None = None
 
     @field_serializer("cost_usd")
     def _money(self, value: Decimal) -> str:

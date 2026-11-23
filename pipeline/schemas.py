@@ -87,6 +87,10 @@ class Figure(BaseModel):
 class SlideIR(BaseModel):
     number: int
     title: str = ""
+    # A page that is only a picture of the slide (scanned.py, row 315), and whether its text and figures
+    # were read from that picture yet (at the first run of the deck).
+    picture_page: bool = False
+    picture_read: bool = False
     elements: list[SlideElement] = Field(default_factory=list)
     notes: str = ""
     image: Optional[str] = None

@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.models import Project, ProjectStatus, Run, RunStatus
-from app.schemas.run import CreativeProgress, LessonProgress, RunOut, RunSlide, SlideState
+from app.schemas.run import (
+    CreativeProgress,
+    FiguresProgress,
+    LessonProgress,
+    RunOut,
+    RunSlide,
+    SlideState,
+)
 from app.services import pipeline_runner
 
 
@@ -99,6 +106,9 @@ def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
         else None,
         lesson=LessonProgress(**run.progress["lesson"])
         if (run.progress or {}).get("lesson")
+        else None,
+        figures=FiguresProgress(**run.progress["figures"])
+        if (run.progress or {}).get("figures")
         else None,
     )
 

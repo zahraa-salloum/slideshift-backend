@@ -501,6 +501,24 @@ def _untitled_cards(data: object, allowed: list[str]) -> list[str]:
     return [f"{replies.CARDS_TO_POINTS} in section(s) {', '.join(changed)}."] if changed else []
 
 
+EMPTY_FIGURE_NOTE = "A figure section with no figure and no text was left out by code"   # "figure_dropped"
+
+
+def _empty_figure_sections(data: object) -> list[str]:
+    """Leave out figure sections with no figure and no text: they have nothing to show. One such
+    section (section 31 of EECE 490 C2) failed the whole lecture after its six parts were planned,
+    so no page was made at all (run 391b322842cf, row 314). evaluate() does the same after it drops
+    figure ids that are on no slide."""
+    if not isinstance(data, dict) or not isinstance(data.get("sections"), list):
+        return []
+    kept = [section for section in data["sections"]
+            if not (isinstance(section, dict) and section.get("component") == "figure"
+                    and not section.get("figures") and not str(section.get("text") or "").strip())]
+    gone = len(data["sections"]) - len(kept)
+    data["sections"] = kept
+    return [f"{EMPTY_FIGURE_NOTE}: {gone}."] if gone else []
+
+
 def parse_plan(reply: str, allowed: list[str]) -> tuple[LessonPlan | None, list[str]]:
     """The lesson plan in a reply. With a plan, the list holds warnings, without one, the problems."""
     text = (reply or "").strip()
@@ -517,6 +535,7 @@ def parse_plan(reply: str, allowed: list[str]) -> tuple[LessonPlan | None, list[
     notes = saved + _name_components(data)
     notes += _move_points(data)
     notes += _untitled_cards(data, allowed)
+    notes += _empty_figure_sections(data)
     try:
         plan = LessonPlan.model_validate(data)
     except ValidationError as error:
