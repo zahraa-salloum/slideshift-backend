@@ -39,6 +39,7 @@ EQUATION_MIN_PX = 14      # an equation shrinks to fit its box down to this size
 
 CSS = """
 .diagram{position:relative;container-type:inline-size;width:100%;min-width:0;margin:16px 0 0}
+.figs .fig.diagram{margin-top:0}
 .diagram .dg-title{font-weight:600;margin-bottom:6px}
 .diagram .dg-axis-y{font-size:16px;margin-bottom:2px}
 .diagram .dg-axis-x{font-size:16px;text-align:center;margin-top:2px}
@@ -686,6 +687,9 @@ def panels_layout(spec, max_width: float) -> dict:
             "panels": panels}
 
 
+LONG_LABEL_CHARS = 40     # the widest a label of a downward flow wraps, in characters
+
+
 def flow_layout(spec, max_width: float, down: bool) -> dict:
     """Boxes, arrow routes and label spots for a flow. Positions come only from these rules.
 
@@ -713,7 +717,12 @@ def flow_layout(spec, max_width: float, down: bool) -> dict:
     # Work in (across, along) units: along is the direction of the flow.
     size: dict[str, tuple[float, float, list[str]]] = {}
     for node in spec.nodes:
-        lines = wrap(node.label, chars)
+        # In a flow that runs down a long label wraps wider, about three lines: wrapped at 20 characters,
+        # "Visualize the Data Plot the time series data to identify patterns." made a narrow box five lines
+        # tall, and four of them ran off the screen (run 4ef6f323b279 screen 118, row 305).
+        fits = int((max_width - 2 * margin - 26) / (FONT * CHAR))      # what a box as wide as the flow holds
+        across = min(LONG_LABEL_CHARS, fits, max(chars, round(len(node.label) / 3))) if down else chars
+        lines = wrap(node.label, across)
         w = min(max(84.0, max(text_width(line) for line in lines) + 26), max_width - 2 * margin)
         h = len(lines) * line_h + 18
         size[node.id] = (w, h, lines) if down else (h, w, lines)

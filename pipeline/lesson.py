@@ -952,6 +952,26 @@ def _figures_apart(plan: "LessonPlan", sizes: list | None, min_font_px: int) -> 
     return apart
 
 
+def _stuck_diagrams(plan: "LessonPlan", sizes: list | None, figures: dict[str, dict], min_font_px: int,
+                    fitted: bool = False) -> list[str]:
+    """The rebuilt diagrams on screens too tall that neither the zoom nor shrinking their pictures can
+    fit, or, once both are `fitted`, any screen still too tall. Shown as their pictures they shrink like
+    any picture (row 306)."""
+    zoomed = {} if fitted else _fit_screens(sizes, min_font_px)
+    capped = {} if fitted else _figure_caps(sizes, min_font_px)
+    stuck: list[str] = []
+    for index, size in enumerate(sizes or []):
+        if size[0] <= size[1] + 4 or index in zoomed or index in capped:
+            continue
+        for number in (size[5] if len(size) > 5 else []):
+            if 1 <= number <= len(plan.sections):
+                for figure_id in plan.sections[number - 1].figures:
+                    figure = figures.get(figure_id) or {}
+                    if figure.get("diagram") and figure.get("fits_slide") is not False and figure_id not in stuck:
+                        stuck.append(figure_id)
+    return stuck
+
+
 def _tall_screens(sizes: list | None) -> list[str]:
     """Screens of a slides page whose content is taller than the screen, measured on a desktop."""
     tall = []
@@ -1368,27 +1388,40 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
             html = build()
             outcome["html"] = html
             per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
-    # Only where the zoom alone can not fit the screen: a screen a little too tall is zoomed, as before.
-    zoomed = _fit_screens(screen_sizes, knobs["min_font_px"]) if auto else {}
-    caps = {index: cap for index, cap in _figure_caps(screen_sizes, knobs["min_font_px"]).items() if index not in zoomed} if auto else {}
-    if caps:
-        # Automatic fit, no model call: the pictures of a screen too tall shrink first.
-        html = build(caps=caps)
-        outcome["html"] = html
-        tall_before = {index: screen_sizes[index][0] for index in caps}
-        per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
-        fitted = [f"Screen {index + 1} was {tall_before[index]} px tall, so its pictures were made at most {cap} "
-                  "px tall (automatic fit, no model call)." for index, cap in caps.items()]
-    fit = _fit_screens(screen_sizes, knobs["min_font_px"]) if auto else {}
-    if fit:
-        # Automatic fit, no model call: a screen a little too tall gets its content shrunk.
-        html = build(fit, caps)
-        outcome["html"] = html
-        tall_before = {index: screen_sizes[index][0] for index in fit}
-        per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
-        outcome["scale"] = min(fit.values())
-        fitted += [f"Screen {index + 1} was {tall_before[index]} px tall, so its text was scaled to {zoom:.0%} "
-                   "to fit (automatic fit, no model call)." for index, zoom in fit.items()]
+    # A screen still too tall that holds a rebuilt diagram shows its picture, which shrinks like any picture:
+    # a flow of five boxes ran off screen 118 of EECE 490 C3 (run 4ef6f323b279, row 306). First the screens
+    # the zoom and smaller pictures can not fit; once they are applied, any screen still too tall.
+    for second in (False, True):
+        stuck = _stuck_diagrams(plan, screen_sizes, figures, knobs["min_font_px"], second) if auto and figures else []
+        if stuck:
+            figure_tools.no_room(figures, stuck)
+            html = build()
+            outcome["html"] = html
+            per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
+            fitted = []
+        elif second:
+            break
+        # Only where the zoom alone can not fit the screen: a screen a little too tall is zoomed, as before.
+        zoomed = _fit_screens(screen_sizes, knobs["min_font_px"]) if auto else {}
+        caps = {index: cap for index, cap in _figure_caps(screen_sizes, knobs["min_font_px"]).items() if index not in zoomed} if auto else {}
+        if caps:
+            # Automatic fit, no model call: the pictures of a screen too tall shrink first.
+            html = build(caps=caps)
+            outcome["html"] = html
+            tall_before = {index: screen_sizes[index][0] for index in caps}
+            per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
+            fitted = [f"Screen {index + 1} was {tall_before[index]} px tall, so its pictures were made at most {cap} "
+                      "px tall (automatic fit, no model call)." for index, cap in caps.items()]
+        fit = _fit_screens(screen_sizes, knobs["min_font_px"]) if auto else {}
+        if fit:
+            # Automatic fit, no model call: a screen a little too tall gets its content shrunk.
+            html = build(fit, caps)
+            outcome["html"] = html
+            tall_before = {index: screen_sizes[index][0] for index in fit}
+            per_width, blocked, computed, screen_sizes, outcome["screenshot"], reason = measure(html)
+            outcome["scale"] = min(fit.values())
+            fitted += [f"Screen {index + 1} was {tall_before[index]} px tall, so its text was scaled to {zoom:.0%} "
+                       "to fit (automatic fit, no model call)." for index, zoom in fit.items()]
 
     measured = time.perf_counter()
     timings["browser"] = round(measured - rendered, 4)

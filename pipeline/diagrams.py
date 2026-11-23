@@ -566,7 +566,8 @@ def restore(sources: dict[str, dict], records: list[dict], knobs: dict) -> dict[
             try:
                 spec = _ADAPTER.validate_python(record["spec"])
                 figure["diagram"] = diagram_render.render(spec, figure_id, restored[figure_id], knobs["show_original"])
-                figure["fits_slide"] = diagram_render.fits_fixed_slide(spec)
+                # A page that did not fit with it shows its picture (pipeline.no_room, row 306).
+                figure["fits_slide"] = not record.get("no_room") and diagram_render.fits_fixed_slide(spec)
             except (ValidationError, diagram_render.DiagramError):
                 pass
         restored[figure_id] = figure

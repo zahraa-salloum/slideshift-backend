@@ -36,11 +36,11 @@ ITEMS_NOTE = ('In every "items" list an item is a plain string, or {"text": "the
 COMPONENT_DOCS = {
     "title": '{"layout": "title", "title": "...", "subtitle": "..."}  (for the cover or a section divider: a title and a few short lines. A slide with bullets or a paragraph uses a content layout)',
     "bullets": '{"layout": "bullets", "title": "...", "items": ["...", "..."]}',
-    "steps": '{"layout": "steps", "title": "...", "items": ["first step", "second step"]}  (two or more items, revealed one at a time with a Next button)',
+    "steps": '{"layout": "steps", "title": "...", "text": "optional lead in sentence from the slide, shown above the steps", "items": ["first step", "second step"]}  (two or more items, revealed one at a time with a Next button)',
     "two_column": '{"layout": "two_column", "title": "...", "left": {"heading": "...", "items": ["..."]}, "right": {"heading": "...", "items": ["..."]}, "text": "optional line under both columns, such as a formula or a link from the slide"}',
     "table": '{"layout": "table", "title": "...", "items": ["optional points of the slide shown above the table"], "text": "optional caption line from the slide", "headers": ["..."], "rows": [["...", "..."]]}  (every row has as many cells as there are headers)',
     "callout": '{"layout": "callout", "title": "...", "text": "one key statement", "items": ["optional supporting point"]}',
-    "cards": '{"layout": "cards", "title": "...", "items": ["first point", {"text": "second point", "sub": ["its sub-point"]}]}  (2 to 6 points of equal weight, each shown as a card with its own sub-points)',
+    "cards": '{"layout": "cards", "title": "...", "text": "optional lead in sentence from the slide, shown above the cards", "items": ["first point", {"text": "second point", "sub": ["its sub-point"]}]}  (2 to 6 points of equal weight, each shown as a card with its own sub-points)',
     "key_point": '{"layout": "key_point", "title": "...", "text": "the one main point", "items": ["its sub-point", "another sub-point"]}  (a slide with one main bullet and sub-points under it: the main bullet is shown large)',
     "figure": '{"layout": "figure", "title": "...", "text": "optional caption line from the slide", "figures": ["s3f1"]}  (a slide whose only content besides its title is figures. Any other layout but title and quiz may also carry "figures")',
     "quiz": '{"layout": "quiz", "title": "...", "question": "...", "options": ["...", "..."], "answer_index": 0, "explanation": "..."}',

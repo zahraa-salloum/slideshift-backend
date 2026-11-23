@@ -110,6 +110,14 @@ MEASURE_JS = r"""
       range.selectNodeContents(el);
       rect = range.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) rect = box;
+      // Spaces at the end of a wrapped line of preserved text hang past the box and are not seen: a
+      // table printed in a code panel "reached 638 px" on a 390 px phone while the panel, 358 px wide,
+      // showed every line (run 4ef6f323b279, row 304). Text that does not overflow its box stays in it.
+      else if (/^(pre-wrap|break-spaces)$/.test(style.whiteSpace) && el.scrollWidth <= el.clientWidth + 1) {
+        rect = {left: Math.max(rect.left, box.left), right: Math.min(rect.right, box.right), top: rect.top,
+                bottom: rect.bottom, width: Math.min(rect.right, box.right) - Math.max(rect.left, box.left),
+                height: rect.height};
+      }
       // SVG text shrinks with its drawing, so its size on screen is the font size times the drawing's scale.
       const ctm = svgChild && el.getScreenCTM ? el.getScreenCTM() : null;
       // Indices and limits in an equation are smaller by design, so an equation is measured at its own size.

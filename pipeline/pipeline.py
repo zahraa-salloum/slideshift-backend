@@ -536,6 +536,35 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
     return best
 
 
+def picture_fallback(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dict,
+                     browser: LayoutChecker | None, figures: dict[str, dict] | None,
+                     shown: int | None = None) -> tuple[dict, list[str]] | None:
+    """(the slide with its rebuilt figures shown as their pictures, their ids), when it still runs off
+    after automatic fit and the pictures make it fit. A picture shrinks to fit, while a code panel or a
+    flow keeps its text readable: EECE 490 C3 slide 92, three code panels and a table, ran off the
+    slide in every run (run 89241de7de7a, row 306). None when nothing is rebuilt or it still runs off."""
+    if not (outcome.get("spec") and figures and browser and browser.available):
+        return None
+    layout = next((check for check in outcome["checks"] if check["name"] == "layout"), None)
+    if not layout or not has_overflow(layout):
+        return None
+    spec = SlideSpec.model_validate(outcome["spec"])
+    rebuilt = [figure_id for figure_id in dict.fromkeys(spec.figures)
+               if (figures.get(figure_id) or {}).get("diagram") and figures[figure_id].get("fits_slide") is not False]
+    if not rebuilt:
+        return None
+    pictures = {**figures, **{figure_id: {**figures[figure_id], "fits_slide": False} for figure_id in rebuilt}}
+    candidate = evaluate(json.dumps(outcome["spec"], ensure_ascii=False), slide, total, theme, knobs, browser,
+                         False, pictures, shown=shown)
+    candidate = auto_fit(candidate, slide, total, theme, knobs, browser, pictures, shown) or candidate
+    fixed = next((check for check in candidate["checks"] if check["name"] == "layout"), None)
+    if not fixed or has_overflow(fixed):
+        return None
+    candidate = {**candidate, "raw": outcome.get("raw", candidate.get("raw")),
+                 "checks": [outcome["checks"][0]] + candidate["checks"][1:]}
+    return candidate, rebuilt
+
+
 # The checks that say whether the slide's content is all there and nothing else: its words and its
 # figures. worse() ranks them before layout and bullets.
 CONTENT_CHECKS = ("lost_text", "added_text", "figures")
@@ -733,7 +762,14 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
         if fitted is not None:
             attempts.append(_attempt_record("auto_fit", fitted, None,
                                             note=f"text scaled to {fitted['scale']:.0%}"))
-            return fitted
+            outcome = fitted
+        fallback = picture_fallback(outcome, slide, total, theme, knobs, browser, figures, shown)
+        if fallback is not None:
+            outcome, figure_ids = fallback
+            figure_tools.no_room(figures, figure_ids)
+            attempts.append(_attempt_record("picture_fallback", outcome, None,
+                                            note=f"{', '.join(figure_ids)} shown as the original picture, "
+                                                 "since the slide did not fit with the rebuilt version"))
         return outcome
 
     first = evaluate(chunk, slide, total, theme, knobs, browser, result.truncated, figures, notes, shown)

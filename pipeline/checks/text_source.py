@@ -182,6 +182,22 @@ def flat(text: str) -> str:
     return re.sub(r"\s+", "", text).replace("−", "-").lower()
 
 
+_ORDERED = re.compile(r"<ol\b([^>]*)>(.*?)</ol>", re.IGNORECASE | re.DOTALL)
+
+
+def list_numbers(html: str) -> set[str]:
+    """The numbers a numbered list draws in front of its items ("1" to "n"), which are no text of the
+    page. Slide 124 of EECE 490 C3 numbered its two points "1." and "2."; shown as steps 1 and 2, both
+    numbers were reported lost (run 89241de7de7a, row 303). A list whose items carry their own
+    numbers (class "own") draws none."""
+    found: set[str] = set()
+    for attributes, inner in _ORDERED.findall(html):
+        if re.search(r'class="[^"]*\bown\b', attributes):
+            continue
+        found.update(str(n) for n in range(1, len(re.findall(r"<li\b", inner, re.IGNORECASE)) + 1))
+    return found
+
+
 def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str]) -> list[dict]:
     """Return two check results: added text and lost text. Lost text also carries the closeness score."""
     if not any(tokens(text) for text in source_texts):
@@ -220,7 +236,7 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
     recall = kept / total if total else 1.0
     # Numbers inside sentences. A number standing alone is the old slide's page number, or is
     # already reported above as a lost block.
-    shown = number_set([text for text, _ in segments])
+    shown = number_set([text for text, _ in segments]) | list_numbers(html)
     lost_numbers = [number for text in source_texts if not all(t.isdigit() for t in tokens(text))
                     for number in numbers(text) if number not in shown]
     lost += [{"kind": "lost_number", "detail": f"The number {number} from the source is missing or changed."}

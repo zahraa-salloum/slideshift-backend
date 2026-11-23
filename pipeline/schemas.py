@@ -257,12 +257,12 @@ CONTENT_FIELDS = ("subtitle", "text", "items", "left", "right", "headers", "rows
 SHOWN_FIELDS: dict[str, set[str]] = {
     "title": {"subtitle"},
     "bullets": {"items"},
-    "steps": {"items"},
+    "steps": {"items", "text"},        # text: the slide's lead in sentence above the steps (row 301)
     "two_column": {"left", "right", "text"},     # text: a line under both columns (row 174)
     "table": {"text", "items", "headers", "rows"},      # items: the slide's points above the table (row 268)
     "callout": {"text", "items"},
     # Row 251: points as a grid of cards, and one main point shown large with its sub-points.
-    "cards": {"items"},
+    "cards": {"items", "text"},
     "key_point": {"text", "items"},
     "figure": {"text"},
     "quiz": {"question", "options", "explanation"},

@@ -34,6 +34,7 @@ async def test_an_example_shows_every_layout_in_the_chosen_colours(
     pages = slides.json()["pages"]
     assert [p["key"] for p in pages] == [
         "title",
+        "section",
         "bullets",
         "steps",
         "two_column",

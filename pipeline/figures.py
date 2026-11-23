@@ -993,6 +993,16 @@ def dropped_note(dropped: list[str]) -> list[str]:
     return [f"{FIGURE_DROPPED}: {', '.join(dict.fromkeys(dropped))}."] if dropped else []
 
 
+def no_room(figures: dict[str, dict], figure_ids: list[str]) -> None:
+    """Show these rebuilt figures as their pictures from now on, in the editor too, as a diagram too
+    tall for a slide is (on_fixed_slides). Kept on the diagram's record (diagrams.restore)."""
+    for figure_id in figure_ids:
+        figures[figure_id] = {**figures[figure_id], "fits_slide": False}
+        record = figures[figure_id].get("record")
+        if record is not None:
+            record["no_room"] = True
+
+
 def on_fixed_slides(known: dict[str, dict] | None) -> dict[str, dict]:
     """The figures as a page that can not scroll shows them (template slides, lesson slides style):
     a diagram too tall for a slide ("fits_slide" False) shows its picture instead (row 96, row 97)."""

@@ -101,7 +101,6 @@ ol.own>li::before{content:none}
 .fig:has(>.ai-image){position:relative;width:fit-content;max-width:100%%;margin-left:auto;margin-right:auto}.fig>.ai-image{position:absolute;right:8px;bottom:8px;margin:0;padding:2px 8px;border-radius:999px;background:var(--text);color:var(--background);font-size:12px;font-weight:600;line-height:1.4;opacity:.85}
 .figs{flex:1;min-height:0;display:grid;gap:24px;margin-top:18px}
 .figs .fig{min-height:0;min-width:0;height:100%%;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.figs .fig.diagram{margin-top:0}
 .figs .fig img{max-height:100%%;min-height:0}
 .pageno{position:absolute;right:28px;bottom:16px;font-size:%(foot)dpx;color:var(--text)}
 .cover-pageno{color:var(--background)}
@@ -178,6 +177,8 @@ FIGURE_GAP = 24
 
 LINE_CHARS = 95             # about the characters of one line of text across the slide
 MIN_BELOW = 220             # less room than this under the text, and wide figures go beside it
+MAX_SIDE_FIGURES = 3        # the most figures stacked in the column beside the text
+SHORT_TEXT_LINES = 2        # text of at most this many lines leaves two or more figures the room under it
 
 
 def _room_left(spec: SlideSpec) -> int:
@@ -223,8 +224,10 @@ def _side_heights(ids: list[str], figures: dict[str, dict]) -> str:
     proportion to its own size, so together they fit. Each was capped at 232 px whatever its size, so
     three figures ran off the slide and a big network diagram was shown as small as its legend
     (CENG415 ch1 slide 10, row 175)."""
+    # A rebuilt figure shown as its picture (fits_slide False) is a picture here too (row 306).
     shown = [(figure_id, figures[figure_id]) for figure_id in dict.fromkeys(ids)
-             if figure_id in figures and not figures[figure_id].get("diagram")]
+             if figure_id in figures and not (figures[figure_id].get("diagram")
+                                              and figures[figure_id].get("fits_slide") is not False)]
     if len(shown) < 2:
         return ""
     heights = {figure_id: float(f["height"] or 1) * min(1.0, SIDE_WIDTH / float(f["width"] or 1))
@@ -251,6 +254,15 @@ def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str
     if chosen:
         return chosen
     if all(f["width"] >= WIDE * f["height"] for f in shown) and _room_left(spec) >= MIN_BELOW:
+        return "below"
+    # Two or more figures under a line or two of text go under it, side by side. Beside the text they
+    # were stacked in one narrow column: EECE 490 C3 slides 47 and 49 showed two charts as small as
+    # icons, slide 47's under a code panel and off the slide (run 89241de7de7a, row 299).
+    # More figures than a column beside the text holds go under it too: four on EECE 490 C3 slide 92
+    # were 44 px tall beside three lines (row 306).
+    if len(shown) > MAX_SIDE_FIGURES:
+        return "below"
+    if len(shown) > 1 and _room_left(spec) >= FIGURE_ROOM - HEADING_PX - SHORT_TEXT_LINES * LINE_PX:
         return "below"
     return "right" if number % 2 else "left"
 
@@ -290,6 +302,10 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
     return f'<div class="strip"></div><div class="content">{_heading(spec)}{content}</div>', script
 
 
+def _lead(spec: SlideSpec) -> str:
+    return f'<p class="caption lead">{_lines(spec.text)}</p>' if spec.text else ""
+
+
 def _content(spec: SlideSpec) -> tuple[str, str]:
     """What goes under the heading, for every layout but the cover: (html, inline script)."""
     if spec.layout == "bullets":
@@ -301,14 +317,18 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
         html = _list(spec.items, "ol")
         if any(OWN_NUMBER.match(item.text) for item in spec.items):
             html = html.replace("<ol>", '<ol class="own">', 1)
-        return html, ""
+        # The slide's lead in sentence above its steps or cards: the PCA paragraph of EECE 490 C3 slide
+        # 62 had no place, both replies were refused and the slide had no page (run 89241de7de7a, row 301).
+        return _lead(spec) + html, ""
 
     if spec.layout == "two_column":
         columns = []
         # A column with no heading and no items is left out: on CENG415 ch3 slide 17 the right one
         # was drawn as an empty card beside the left (row 208).
         filled = [column for column in (spec.left, spec.right) if column and (column.heading or column.items)]
-        for column in filled or [spec.left, spec.right]:
+        # Both empty: no columns at all. EECE 490 C3 slide 110 (two pictures, no text) showed two empty
+        # pink cards above them (run 89241de7de7a, row 300).
+        for column in filled:
             heading = f"<h2>{escape(column.heading)}</h2>" if column and column.heading else ""
             columns.append(f'<div class="col">{heading}{_list(column.items if column else [])}</div>')
         # A line that belongs to neither column (a formula, a link) goes under both. With no place for
@@ -316,7 +336,7 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
         # and 36 in every run (row 174).
         under = f'<p class="caption under">{_lines(spec.text)}</p>' if spec.text else ""
         one = ' style="grid-template-columns:1fr"' if len(columns) == 1 else ""
-        return f'<div class="cols"{one}>{"".join(columns)}</div>{under}', ""
+        return (f'<div class="cols"{one}>{"".join(columns)}</div>' if columns else "") + under, ""
 
     caption = f'<p class="caption">{_lines(spec.text)}</p>' if spec.text else ""
     if spec.layout == "table":
@@ -344,7 +364,7 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
                    if item.sub else "")
             cards.append(f'<li><span class="head">{escape(item.text)}</span>{sub}</li>')
         three = " three" if len(spec.items) in (3, 5, 6) else ""
-        return f'<ul class="cards{three}">{"".join(cards)}</ul>', ""
+        return _lead(spec) + f'<ul class="cards{three}">{"".join(cards)}</ul>', ""
 
     if spec.layout == "key_point":
         # The main point as a large first-level item, its sub-points under it (row 251).

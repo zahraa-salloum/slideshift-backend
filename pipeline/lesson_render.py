@@ -168,6 +168,7 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 .slides.js .wrap{max-width:none;padding:0;height:100vh;height:100dvh}
 .slides.js .screen{display:none;height:100%;overflow-y:auto;margin:0;border:0;padding:28px 16px 88px}
 .slides.js .screen.active{display:block}
+.slides.js:not(.ready) .screen:first-child{display:block}
 .slides.js .inner{max-width:920px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;justify-content:center}
 .slides.js .inner>.sec:first-child{margin-top:0}
 .slides.js .nav{display:flex;position:fixed;left:0;right:0;bottom:0;align-items:center;justify-content:center;gap:12px;
@@ -233,7 +234,7 @@ Object.keys(quizzes).forEach(function(k){
 (function(){
   var root=document.documentElement,screens=document.querySelectorAll('.screen');
   if(!root.classList.contains('slides')||!screens.length){return;}
-  root.classList.add('js');
+  root.classList.add('js','ready');
   var at=0,prev=document.getElementById('prev'),next=document.getElementById('next'),
       count=document.getElementById('count'),bar=document.getElementById('bar');
   function show(i){
@@ -658,8 +659,13 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
             [f"--fig-max:{caps[index]}px"] if index in caps else [])
         return f' style="{";".join(rules)}"' if rules else ""
 
+    # Slides style shows its first screen from the start (CSS), as a script in <head> turns the style on
+    # before the page has loaded: the script at the end runs after every picture is in, and until then
+    # the whole lecture showed as one long page (row 307).
+    slides = layout == "slides"
     body = "".join(f'<div class="screen"{attributes}><div class="inner"{style(index)}>{inner}</div></div>'
                    for index, (attributes, inner) in enumerate(screens))
+    early = "<script>document.documentElement.classList.add('js')</script>" if slides and screens else ""
     diagram_css, diagram_script = page_assets(body)
     classes = " ".join(name for name, on in (("slides", layout == "slides"), ("kept", bool(keep_slides))) if on)
     class_attribute = f' class="{classes}"' if classes else ""
@@ -669,7 +675,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(plan.title or 'Lesson')}</title>"
         f"<style>:root{{{theme_variables(theme)}}}{CSS}{template_css if template_css is not None else lesson_css(template)}{diagram_css}"
-        f"{READABLE_ANSWER}{font_css(font_name)}</style></head>"
+        f"{READABLE_ANSWER}{font_css(font_name)}</style>{early}</head>"
         f'<body><main class="wrap">{body}</main>{NAV if layout == "slides" else ""}'
         f"<script>{SCRIPT}{diagram_script}</script></body></html>"
     )

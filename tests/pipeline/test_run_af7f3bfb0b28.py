@@ -98,7 +98,9 @@ def test_a_rebuilt_diagram_stays_in_its_row_and_off_the_footer():
              '<div style="height:2000px;max-height:100%"></div></figure>')
     picture = {"s30f1": {"src": "data:image/png;base64,AA", "alt": "code", "width": 800, "height": 400}}
     html = render_slide(spec, Theme(), 30, 156, figures=picture, footer="EENG490 · Chapter 3 - V3")
-    html = html.replace("</style>", ".diagram{margin:16px 0 0}</style>", 1)      # diagram_render's rule
+    from pipeline.diagram_render import CSS as DIAGRAM_CSS
+    rule = next(line for line in DIAGRAM_CSS.splitlines() if line.startswith(".figs .fig.diagram"))
+    html = html.replace("</style>", ".diagram{margin:16px 0 0}" + rule + "</style>", 1)   # diagram_render's rules
     start = html.index('<figure class="fig"')
     html = html[:start] + panel + html[html.index('</figure>', start) + len('</figure>'):]
     with LayoutChecker() as browser:
@@ -106,7 +108,7 @@ def test_a_rebuilt_diagram_stays_in_its_row_and_off_the_footer():
             pytest.skip(browser.reason)
         data, _, _ = browser.measure(html, 14)
         assert check_layout(data, [])["status"] == "pass"
-        pushed = html.replace(".figs .fig.diagram{margin-top:0}", "", 1)        # before the fix
+        pushed = html.replace(rule, "", 1)        # before the fix
         data, _, _ = browser.measure(pushed, 14)
         found = check_layout(data, [])
         assert found["status"] == "fail" and "foot-course" in str(found["findings"])
