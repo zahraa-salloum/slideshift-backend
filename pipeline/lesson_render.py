@@ -208,6 +208,9 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 @media (prefers-reduced-motion:reduce){.faces,.reveal .a{transition:none}}
 """
 
+ZOOM_FROM_PX = 600        # automatic fit zooms screens this wide and wider, never a phone (row 312)
+
+
 SCRIPT = """
 document.querySelectorAll('.reveal').forEach(function(b){b.onclick=function(){
   b.setAttribute('aria-expanded',b.classList.toggle('open'));};});
@@ -655,7 +658,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
     fit, caps = fit or {}, figure_caps or {}
 
     def style(index: int) -> str:
-        rules = ([f"zoom:{fit[index]}"] if index in fit else []) + (
+        rules = ([f"--zoom:{fit[index]}"] if index in fit else []) + (
             [f"--fig-max:{caps[index]}px"] if index in caps else [])
         return f' style="{";".join(rules)}"' if rules else ""
 
@@ -666,6 +669,10 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
     body = "".join(f'<div class="screen"{attributes}><div class="inner"{style(index)}>{inner}</div></div>'
                    for index, (attributes, inner) in enumerate(screens))
     early = "<script>document.documentElement.classList.add('js')</script>" if slides and screens else ""
+    # Automatic fit zooms a screen to fit the desktop screen. A phone scrolls a screen anyway, and there the
+    # zoom made text too small and kept a diagram's wide drawing past the width it switches at (EECE 490
+    # C1 screen 32: 12.7 px labels on a 390 px phone, run 0f31279ce10c, row 312).
+    zoom_css = f"@media (min-width:{ZOOM_FROM_PX}px){{.inner{{zoom:var(--zoom,1)}}}}" if fit else ""
     diagram_css, diagram_script = page_assets(body)
     classes = " ".join(name for name, on in (("slides", layout == "slides"), ("kept", bool(keep_slides))) if on)
     class_attribute = f' class="{classes}"' if classes else ""
@@ -675,7 +682,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(plan.title or 'Lesson')}</title>"
         f"<style>:root{{{theme_variables(theme)}}}{CSS}{template_css if template_css is not None else lesson_css(template)}{diagram_css}"
-        f"{READABLE_ANSWER}{font_css(font_name)}</style>{early}</head>"
+        f"{READABLE_ANSWER}{font_css(font_name)}{zoom_css}</style>{early}</head>"
         f'<body><main class="wrap">{body}</main>{NAV if layout == "slides" else ""}'
         f"<script>{SCRIPT}{diagram_script}</script></body></html>"
     )

@@ -795,7 +795,7 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
                    "include_notes": knobs["include_notes"], "repeat": repeat, "repair": True,
                    "attempt": attempt_number}
         try:
-            repaired = _ask(provider, run["model"], system, prompts.fill(knobs["repair_prompt"], values), images,
+            repaired = _ask(run, provider, run["model"], system, prompts.fill(knobs["repair_prompt"], values), images,
                             knobs, context, _toolbox(run, deck, provider, theme, [slide], browser, figures))
         except LLMError as error:
             attempts.append(_failed_call(error))
@@ -868,7 +868,7 @@ def _plan_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: li
     context = {"slides": [slide.model_dump() for slide in slides], "theme": theme.colors(), "mode": "lesson",
                "include_notes": knobs["include_notes"], "repeat": repeat, "repair": False, "attempt": 0}
     try:
-        result = _ask(provider, run["model"], system,
+        result = _ask(run, provider, run["model"], system,
                       prompts.fill(lesson.USER_LESSON, {"count": str(len(slides)), "slides": slides_text,
                                                         "rules": _lesson_rules(deck, slides, knobs, part, True)}),
                       images, knobs, context, _toolbox(run, deck, provider, theme, slides, browser, figures))
@@ -895,7 +895,7 @@ def _plan_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides: li
         values = {"findings": findings, "slides": repair_text, "previous": shown,
                   "rules": _lesson_rules(deck, slides, knobs, part, False)}
         try:
-            repaired = _ask(provider, run["model"], system,
+            repaired = _ask(run, provider, run["model"], system,
                             prompts.fill(lesson.REPAIR_PATCH if previous else lesson.REPAIR_LESSON, values),
                             repair_images, knobs, {**context, "repair": True, "attempt": attempt_number,
                                                    "previous": previous},
@@ -1020,17 +1020,28 @@ def model_reads_figures(knobs: dict) -> bool:
     return tools_on(knobs) and "read_figure" in knobs["tools"]
 
 
-def _ask(provider: dict, model: str, system: str, user: str, images: list[bytes], knobs: dict, context: dict,
-         toolbox: Toolbox | None) -> LLMResult:
+def spend(run: dict, result: LLMResult) -> LLMResult:
+    """Count a finished model call's tokens on the run as it happens, for the cost so far
+    (pipeline_runner.poll). A lecture is stored as one result at its end, and figures are read
+    before any slide, so the cost so far stayed at $0 until the end (row 308)."""
+    with _LOCK:
+        spent = run.setdefault("spent", {"input_tokens": 0, "output_tokens": 0})
+        spent["input_tokens"] += int(result.input_tokens or 0)
+        spent["output_tokens"] += int(result.output_tokens or 0)
+    return result
+
+
+def _ask(run: dict, provider: dict, model: str, system: str, user: str, images: list[bytes], knobs: dict,
+         context: dict, toolbox: Toolbox | None) -> LLMResult:
     """One model call, with tools when `toolbox` is given."""
     if toolbox is None:
-        return call_llm(provider, model, system, user, images, knobs, context)
-    return call_with_tools(provider, model, system, user, images, knobs, context, toolbox)
+        return spend(run, call_llm(provider, model, system, user, images, knobs, context))
+    return spend(run, call_with_tools(provider, model, system, user, images, knobs, context, toolbox))
 
 
 def _figure_call(run: dict, provider: dict):
     def call(system: str, user: str, images: list[bytes], context: dict) -> LLMResult:
-        return call_llm(provider, run["model"], system, user, images, run["knobs"], context)
+        return spend(run, call_llm(provider, run["model"], system, user, images, run["knobs"], context))
     return call
 
 
@@ -1257,7 +1268,7 @@ def _plan_creative(run: dict, deck: Deck, provider: dict) -> Deck:
     plan_knobs = {**knobs, "max_tokens": max(int(knobs.get("max_tokens") or 0), creative.PLAN_MAX_TOKENS)}
 
     def ask(system: str, user: str, context: dict) -> LLMResult:
-        return call_llm(provider, run["model"], system, user, [], plan_knobs, context)
+        return spend(run, call_llm(provider, run["model"], system, user, [], plan_knobs, context))
 
     planned, step = creative.plan(deck, run["slides"], knobs, ask)
     lines = creative.source_lines(deck, run["slides"])
@@ -1414,7 +1425,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                                "components": knobs["components"], "include_notes": knobs["include_notes"],
                                "repeat": repeat, "repair": False, "attempt": 0}
                     try:
-                        result = _ask(provider, run["model"], system, user, images, knobs, context,
+                        result = _ask(run, provider, run["model"], system, user, images, knobs, context,
                                       _toolbox(run, deck, provider, theme, batch, browser, figures))
                         consecutive_errors = 0
                     except LLMError as error:

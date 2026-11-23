@@ -400,8 +400,11 @@ def _pdf_tables(page: pymupdf.Page) -> list[dict]:
     except Exception:                       # a table finder problem must not stop the upload
         return []
     tables = []
+    spans = [(pymupdf.Rect(span["bbox"]), span["size"], span["text"])
+             for block in page.get_text("dict")["blocks"] for line in block.get("lines", [])
+             for span in line["spans"] if span["text"].strip()]
     for table in found:
-        cells = table.extract()
+        cells = _table_cells(table, spans)
         # A real table has two or more columns with text in two or more rows. The frame lines of a
         # slide layout (EECE 490 C3: a box around the title, a line under it) made the finder see the
         # whole slide as one column of text beside empty ones: the title went into a "table", the slide
@@ -416,6 +419,49 @@ def _pdf_tables(page: pymupdf.Page) -> list[dict]:
         if len(rows) >= 2:
             tables.append({"bbox": pymupdf.Rect(table.bbox), "top": table.bbox[1], "rows": rows})
     return tables
+
+
+OVERLAY_SIZE = 1.5      # text this many times bigger than the table's own is laid over it, not in it
+
+
+def _table_cells(table, spans: list[tuple]) -> list[list[str | None]]:
+    """The text of each cell: the spans whose middle is in it, in reading order. Text much bigger than
+    the table's own lies over it: EECE 490 C1 slide 4 has "One main project throughout the semester"
+    in 50 pt red over its faded table (an animation step), and the table finder cut those words
+    into the cells ("Ho | meworks On | e15 %main p", run 602a8a585acf, row 309). Columns left
+    with no text in any row (the finder made some from the overlay) are dropped."""
+    box = pymupdf.Rect(table.bbox)
+    inside = [span for span in spans if (span[0].tl + span[0].br) / 2 in box]
+    if not inside:
+        return table.extract()
+    sizes = sorted(size for _, size, _ in inside)
+    usual = sizes[len(sizes) // 2]
+    own = [span for span in inside if span[1] <= OVERLAY_SIZE * usual] if sizes[0] * OVERLAY_SIZE < sizes[-1] else inside
+    if len(own) == len(inside):
+        return table.extract()            # nothing laid over it: the finder's own reading, as before
+    rows = []
+    for row in table.rows:
+        rects = [pymupdf.Rect(cell) if cell else None for cell in row.cells]
+        found: list[list] = [[] for _ in rects]
+        for span in own:
+            middle = (span[0].tl + span[0].br) / 2
+            holders = [i for i, rect in enumerate(rects) if rect is not None and middle in rect]
+            if holders:      # cells of a bad grid overlap: the word goes in the smallest one only
+                found[min(holders, key=lambda i: rects[i].width * rects[i].height)].append(span)
+        rows.append([None if rect is None else
+                     " ".join(text.strip() for _, _, text in sorted(words, key=lambda w: (round(w[0].y0), w[0].x0)))
+                     for rect, words in zip(rects, found)])
+    width = max((len(row) for row in rows), default=0)
+    rows = [row + [None] * (width - len(row)) for row in rows]
+    columns = [[row[column] for row in rows] for column in range(width) if any(row[column] for row in rows)]
+    # Neighbouring columns that never both hold text in one row are one column the grid split.
+    merged: list[list] = []
+    for column in columns:
+        if merged and not any(a and b for a, b in zip(merged[-1], column)):
+            merged[-1] = [a or b for a, b in zip(merged[-1], column)]
+        else:
+            merged.append(column)
+    return [[column[index] for column in merged] for index in range(len(rows))]
 
 
 def _inside(row: dict, tables: list[dict]) -> bool:

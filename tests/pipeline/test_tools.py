@@ -64,7 +64,7 @@ def test_tools_off_gives_no_toolbox_and_the_plain_call(monkeypatch):
     seen = []
     monkeypatch.setattr(pipeline, "call_llm", lambda *args: seen.append(args) or LLMResult(text="{}"))
     monkeypatch.setattr(pipeline, "call_with_tools", lambda *args: pytest.fail("tools were used"))
-    pipeline._ask(MOCK, "m", "system", "user", [], run["knobs"], {}, None)
+    pipeline._ask(run, MOCK, "m", "system", "user", [], run["knobs"], {}, None)
     assert len(seen) == 1
 
 
@@ -95,7 +95,7 @@ def _run(run: dict, mode: str) -> None:
     context = {"slides": [SLIDES[0].model_dump()], "theme": THEME.colors(), "mode": "template",
                "enhancement": run["knobs"]["enhancement"], "components": run["knobs"]["components"],
                "include_notes": False, "repeat": 1, "repair": False, "attempt": 0}
-    result = pipeline._ask(MOCK, "mock", system, user, images, run["knobs"], context,
+    result = pipeline._ask(run, MOCK, "mock", system, user, images, run["knobs"], context,
                            pipeline._toolbox(run, DECK, MOCK, THEME, SLIDES[:1], None, {}))
     chunk = pipeline.split_reply(result.text, [1]).get(1)
     pipeline._process_slide(run, DECK, MOCK, THEME, SLIDES[0], 1, chunk, result, 1.0, None, {})
@@ -397,3 +397,20 @@ class _NoBrowser:
 
     def __exit__(self, *exc):
         return None
+
+
+def test_every_model_call_counts_on_the_run_as_it_ends(monkeypatch):
+    """Row 308: the cost so far of a lecture stayed at $0 until its end, as it counted only stored
+    results, and figures are read before any slide is made."""
+    from app.services.pipeline_runner import LabPipeline
+
+    run = run_of(use_tools=False)
+    monkeypatch.setattr(pipeline, "call_llm",
+                        lambda *args: LLMResult(text="{}", input_tokens=1000, output_tokens=200))
+    pipeline._ask(run, MOCK, "m", "system", "user", [], run["knobs"], {}, None)
+    pipeline._figure_call(run, MOCK)("system", "user", [], {})
+    assert run["spent"] == {"input_tokens": 2000, "output_tokens": 400}
+    state = {**run, "status": "running", "results": [], "provider": "gemini", "model": "models/gemini-4-carbon"}
+    monkeypatch.setattr(pipeline, "get_run", lambda _id: state)
+    priced = LabPipeline().poll("x")["cost"]
+    assert priced is not None and priced > 0

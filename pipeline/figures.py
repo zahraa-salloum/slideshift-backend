@@ -52,7 +52,7 @@ LABEL_LINE_WORDS = 5      # a label has short lines ...
 LABEL_WORDS = 12          # ... and few words, unlike a paragraph or a bullet
 DRAWN_PX_PER_PT = 2.5     # drawn diagrams are saved this many pixels per point of the slide
 SCAN_AREA = 0.5          # on a slide with no text, a picture this big is the scanned page itself
-LOOSE_SHAPES_WARN = 12   # this many shapes outside every figure is a diagram that was not cut out
+LOOSE_SHAPES_WARN = 6    # this many shapes that show, outside every figure, is a diagram not cut out (row 310)
 _LINK = re.compile(r"\S+://\S+|www\.\S+")
 _BULLET_MARKS = set("•◦▪▫■□●○❖➢►➤–—*·")
 
@@ -811,16 +811,29 @@ def is_cover(slide: SlideIR) -> bool:
     return words <= COVER_WORDS and not bullets and not any(element.kind == "table" for element in texts)
 
 
-def loose_shapes(page: pymupdf.Page, areas: list[pymupdf.Rect]) -> int:
-    """count_shapes() of the shapes outside every figure: a drawn diagram that was not cut out."""
+def loose_shapes(page: pymupdf.Page, areas: list[pymupdf.Rect], repeated: Counter | None = None,
+                 pages: int = 0) -> int:
+    """count_shapes() of the shapes outside every figure: a drawn diagram that was not cut out. Only
+    shapes that show count: EECE 490 C1 slides 50 to 54 (photos and a paragraph) were "a diagram that
+    could not be cut out" for the master's empty text boxes, the white box behind each line of text
+    and the bar and line on every slide (run 602a8a585acf, row 310)."""
     page_area = page.rect.width * page.rect.height
     count = 0
     for drawing in page.get_drawings():
         rect = drawing["rect"]
         if max(rect.width, rect.height) >= MIN_SHAPE_PT and rect.width * rect.height < MAX_AREA * page_area \
-                and not any(_is_inside(rect, area) for area in areas):
+                and not any(_is_inside(rect, area) for area in areas) and _visible(drawing) \
+                and not _white_box(drawing) \
+                and not (repeated is not None and pages >= 3 and repeated[_key(rect)] > REPEAT_SHARE * pages):
             count += 1
     return count
+
+
+def _white_box(drawing: dict) -> bool:
+    """A white fill with no line: on a white slide it is not seen."""
+    fill = drawing.get("fill")
+    stroked = drawing.get("color") is not None and drawing.get("stroke_opacity", 1) != 0
+    return not stroked and fill is not None and all(channel > 0.97 for channel in fill)
 
 
 def _hide_backgrounds(doc: pymupdf.Document) -> None:
@@ -891,7 +904,7 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
                 found.append((rect, min(MAX_WIDTH_PX, round(rect.width * DRAWN_PX_PER_PT)), labels))
             found += [(picture, max(width, 600), None) for picture, width in areas
                       if not any(picture.intersects(rect) for rect, _, labels in found if labels is not None)]
-            slide.loose_shapes = loose_shapes(page, [rect for rect, _, _ in found])
+            slide.loose_shapes = loose_shapes(page, [rect for rect, _, _ in found], repeated, doc.page_count)
             # A header or footer inside a cut diagram is cleared from it (row 293).
             _clear_text(page, [rect for rect, text, _ in _text_blocks(page)
                                if any(rect.intersects(area) for area, _, labels in found if labels is not None)

@@ -38,14 +38,21 @@ class LabPipeline:
 
         state: dict[str, Any] | None = pipeline.get_run(run_id)
         if state is not None and state.get("status") == "running":
-            # The pipeline prices a run when it ends. Price the tokens used so far as well.
+            # The pipeline prices a run when it ends. Price the tokens used so far as well: every
+            # model call adds to "spent" as it ends (pipeline.spend), the figures read first and the
+            # parts of a lecture too (row 308). Results are the fallback for a run started before.
+            spent = state.get("spent")
             results = state.get("results", [])
-            tokens_in = sum(int(r.get("input_tokens") or 0) for r in results)
-            tokens_out = sum(int(r.get("output_tokens") or 0) for r in results)
+            tokens_in = int(spent["input_tokens"]) if spent else sum(
+                int(r.get("input_tokens") or 0) for r in results
+            )
+            tokens_out = int(spent["output_tokens"]) if spent else sum(
+                int(r.get("output_tokens") or 0) for r in results
+            )
             provider = config.get_provider(state["provider"])
-            state["cost"] = pipeline.cost_fields(
-                provider, state["model"], tokens_in, tokens_out, 0
-            )["cost"]
+            cost = pipeline.cost_fields(provider, state["model"], tokens_in, tokens_out, 0)["cost"]
+            pictures = (state.get("pictures") or {}).get("cost")
+            state["cost"] = round(cost + pictures, 6) if cost is not None and pictures else cost
         return state
 
     def cancel(self, run_id: str) -> None:
