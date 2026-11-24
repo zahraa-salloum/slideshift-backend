@@ -24,7 +24,7 @@ from . import logo as logo_tools, tools as tool_defs
 from .checks import LayoutChecker, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
 from .llm import LLMError, LLMResult, call_llm, call_with_tools
-from .render import fit_scales, render_slide
+from .render import counted_steps, fit_scales, render_slide
 from .schemas import NO_FIGURE_LAYOUTS, Deck, RunRequest, SlideElement, SlideIR, SlideSpec, Theme
 from .tools import Toolbox
 
@@ -432,6 +432,11 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
                     and "title" in knobs["components"]:
                 spec = spec.model_copy(update={"layout": "title", "subtitle": spec.subtitle or spec.text, "text": ""})
                 problems.append("A figure layout with no figure was shown as a title slide by code.")
+            # Points numbered 1, 2, 3 ... are steps: the template's numbered badges, not bullets before
+            # typed numbers (run 7403ef9683e2, slides 2 and 8, row 344).
+            steps = counted_steps(spec)
+            if steps is not None and (spec.layout == "steps" or "steps" in knobs["components"]):
+                spec = steps
             # The place for an AI picture on a creative slide is placed by code, never by the model.
             # A cover or a quiz shows no figures, so it gets no picture place either (row 247).
             if spec.layout not in NO_FIGURE_LAYOUTS:

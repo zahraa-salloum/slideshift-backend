@@ -347,9 +347,14 @@ def _inside_bands(rect: pymupdf.Rect, top: float, bottom: float) -> pymupdf.Rect
 
 
 def _blank_pictures(page: pymupdf.Page, xrefs: set[int]) -> None:
-    """Blank the pixels of these pictures (the logo) on the page in memory, so no crop shows them."""
+    """Blank the pixels of these pictures (the logo) on the page in memory, so no crop shows them.
+
+    Blanking a box blanks every picture under it, so a repeated picture covering most of the page (the
+    slide master's background, taken off by _hide_backgrounds) is not blanked: its box blanked the
+    Go-back-N picture of CENG415 ch3 slide 39, cut out black (found re-reading older decks, row 345)."""
+    page_area = page.rect.width * page.rect.height
     boxes = [rect for image in page.get_images(full=True) if image[0] in xrefs
-             for rect in page.get_image_rects(image[0])]
+             for rect in page.get_image_rects(image[0]) if (rect & page.rect).get_area() < 0.5 * page_area]
     if not boxes:
         return
     for box in boxes:

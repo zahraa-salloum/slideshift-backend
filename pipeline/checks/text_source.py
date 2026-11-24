@@ -224,6 +224,9 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
 
     lost: list[dict] = []
     total = kept = 0
+    # The numbers a numbered list draws are on the page too: "2. Describe what makes LLMs powerful",
+    # shown as step 2, lost its "2" and kept only 83% of its words (EECE 503P C0 slide 8, row 344).
+    output_set |= list_numbers(html)
     for text in source_texts:
         src_tokens = tokens(text)
         if not src_tokens:

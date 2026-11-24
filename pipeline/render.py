@@ -114,6 +114,23 @@ ol.own>li::before{content:none}
 """
 
 OWN_NUMBER = re.compile(r"^\s*\d{1,2}[.)]\s")    # an item that starts with its own number, "1. Design"
+_COUNT = re.compile(r"^\s*(\d{1,2})[.)]\s+")
+
+
+def counted_steps(spec: SlideSpec) -> SlideSpec | None:
+    """Points that carry their own numbers counting 1, 2, 3 ... in order, as steps with the numbers taken
+    off: the template draws them as its numbered badges. With "1." typed in, the steps of EECE 503P C0
+    slide 8 had no badges, unlike slide 2, and points written as bullets kept a bullet before their
+    "1." (run 7403ef9683e2, row 344). Numbers that do not count up ("3." first, "2.1") stay. None when
+    the slide is not such a list."""
+    if spec.layout not in ("bullets", "steps") or len(spec.items) < 2:
+        return None
+    found = [_COUNT.match(item.text) for item in spec.items]
+    if not all(found) or [int(match.group(1)) for match in found] != list(range(1, len(spec.items) + 1)):
+        return None
+    items = [item.model_copy(update={"text": item.text[match.end():], "bullet": True})
+             for item, match in zip(spec.items, found)]
+    return spec.model_copy(update={"layout": "steps", "items": items})
 
 # A template slide becomes a PDF or PowerPoint page, so a rebuilt diagram on it keeps only what
 # prints: its series names as a legend, with no buttons, sliders or hover values, and printed as it
@@ -330,7 +347,9 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
 
     if spec.layout == "steps":
         # Every step shows: a template slide is printed or exported, so nothing is revealed by clicking.
-        # Steps that carry the slide's own numbers ("1. Design ...") get no second number (slide 67).
+        # Numbers that count 1, 2, 3 become the badges (row 344); other numbers of the slide's own
+        # ("3. Design ...") get no second number (slide 67).
+        spec = counted_steps(spec) or spec
         html = _list(spec.items, "ol")
         if any(OWN_NUMBER.match(item.text) for item in spec.items):
             html = html.replace("<ol>", '<ol class="own">', 1)
