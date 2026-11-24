@@ -132,7 +132,7 @@ def test_decks_saved_with_true_are_version_one():
     from pipeline.schemas import SlideIR
     slide = SlideIR.model_validate({"number": 3, "picture_page": True, "picture_read": True,
                                     "pictures_read": True})
-    assert slide.picture_read == scanned.VERSION == 1 and slide.pictures_read == ocr.VERSION == 1
+    assert slide.picture_read == scanned.VERSION == 1 and slide.pictures_read == 1
     assert SlideIR(number=4).pictures_read == 0
 
 

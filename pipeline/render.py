@@ -108,7 +108,7 @@ ol.own>li::before{content:none}
 .foot-course.cover-pageno{color:var(--background)}
 /* The course logo (logo.py), placed by code: big on the cover, small in the footer. */
 .cover-logo{display:block;align-self:flex-start;width:auto;height:auto;max-width:360px;max-height:150px;margin-bottom:28px;position:relative;z-index:1}
-.foot-logo{position:absolute;left:28px;bottom:10px;height:32px;object-fit:contain;object-position:left center}
+.foot-logo{position:absolute;left:28px;bottom:8px;height:26px;object-fit:contain;object-position:left center}
 @media print{html{height:%(h)dpx;overflow:hidden}}
 """
 

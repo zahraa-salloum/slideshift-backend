@@ -40,8 +40,9 @@ BUDGET_SECONDS = 90.0   # the most a deck's upload spends reading pictures
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 3))    # at a run, slides read at once...
 THREADS = 2             # ...each with this many OCR threads
 # Raise it with every change to what is read from a picture: the slides read by an older version are
-# read again at their deck's next run (row 321). 1: row 320.
-VERSION = 1
+# read again at their deck's next run (row 321). 1: row 320. 2: row 330, a small picture alone on a
+# slide is no scanned page.
+VERSION = 2
 TITLE_BAND = 0.2        # a one or two line picture in this top share of a page with no title is its title
 _BULLET = re.compile(r"^[•·▪◦‣●○■□❖➢►\-–*]\s*")
 _ITEM = re.compile(r"^([a-zA-Z]|\d{1,2})[.)]\s")       # "a. When ...", "2) ...": a list item starts here
@@ -269,10 +270,20 @@ def _numbers(numbers: list[int]) -> str:
 
 def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
     """Read the slide's text pictures into its text. True when any text was added."""
-    scan = not slide.elements
+    from .figures import SCAN_AREA
+
+    own_text = bool(slide.elements)
     added = False
     for figure in sorted(candidates, key=lambda item: (item.box[1], item.box[0])):
         rect = pymupdf.Rect(figure.box)
+        # A slide with no text is a scanned page only when its picture covers most of it, as when the
+        # figures are cut out (figures.SCAN_AREA). The tweet on EECE 503P C0 slide 21 covers 15% of its
+        # slide: taken for the scanned page, the model was told to leave it out and wrote its two lines
+        # as a callout (run 9db95dd785f7, row 330). Such a picture is the slide's content: it shows,
+        # with its text attached to it.
+        whole = rect.width * rect.height >= SCAN_AREA * page.rect.width * page.rect.height
+        scan = not own_text and whole
+        alone = not own_text and not whole
         if text_share(page, rect) < TEXT_SHARE:
             continue
         lines = [line for line in read(page, rect) if line.confidence >= MIN_CONFIDENCE]
@@ -282,7 +293,7 @@ def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
         # reads as sentences, read surely. A screenshot of a console (slide 40) came back as
         # "[i32.2@4.8.32]" and "3e hops", which must never replace the picture.
         prose = _reads_as_text(lines)
-        if not scan and not prose:
+        if not scan and not prose and not alone:
             continue
         # A picture of a line the slide already has as text is no figure: "Extending the host to host
         # delivery service ..." on CENG415 ch3 slide 8 was a picture over its own text box, and showed
@@ -309,7 +320,7 @@ def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
                                                text="\n".join(paragraph.text for paragraph in found),
                                                paragraphs=found, from_picture=True,
                                                figure="" if scan and not console else figure.id))
-        if console:
+        if console or alone:
             figure.scan = False     # the picture shows the text, so it must be on the page
         elif scan:
             figure.scan = True      # the text is written out, so showing the picture is optional

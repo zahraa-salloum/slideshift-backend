@@ -763,7 +763,10 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
                     only: set[int] | None = None) -> None:
     deleted = set()
     for action in actions:
-        if action["action"] in FIGURE_ACTIONS or action["action"] == "leave_line":
+        # An accepted check changes no slide (row 261). Here it was refused as a delete, so every edit
+        # after an Accept anyway failed "can only delete a whole slide" (run 9db95dd785f7, row 331), as
+        # in a lecture before row 275.
+        if action["action"] in FIGURE_ACTIONS or action["action"] in ("leave_line", "accept_check"):
             continue
         if action["action"] in ("patch", "text", "add_line"):
             if all(entry["slide"] != action["slide"] for entry in entries) or action["slide"] in deleted:

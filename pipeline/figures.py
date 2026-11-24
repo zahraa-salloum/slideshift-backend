@@ -30,7 +30,8 @@ from .schemas import Figure, SlideElement, SlideIR
 
 MIN_SIDE_PT = 40          # smaller pictures are icons or bullets
 MIN_AREA = 0.02           # share of the page a picture must cover to count as a figure
-MAX_AREA = 0.9            # a picture covering more than this is a background or a scan
+MAX_AREA = 0.9            # a picture covering more than this, edge to edge, is a background or a scan
+EDGE_PT = 12              # ... edge to edge: this close to all four edges of the page
 REPEAT_SHARE = 0.5        # a picture on more than this share of the pages is a logo
 MAX_WIDTH_PX = 1400       # figures are saved at most this wide
 MIN_SHAPE_PT = 20         # a drawn shape shorter than this on both sides is a bullet mark, not part of a diagram
@@ -171,7 +172,7 @@ def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
         clear = see_through(page) if found else []
         shown = [item for item in found if _covered(log, item[2], clear) <= MAX_COVERED]
         for xref, pixel_width, rect in _join_strips(shown):
-            if rect.is_empty or rect.width * rect.height > MAX_AREA * page_area:
+            if rect.is_empty or (rect.width * rect.height > MAX_AREA * page_area and _edge_to_edge(rect, page.rect)):
                 continue
             if not _strip(rect) and (min(rect.width, rect.height) < MIN_SIDE_PT
                                      or rect.width * rect.height < MIN_AREA * page_area):
@@ -221,6 +222,14 @@ def _join_stacked(pictures: list[tuple[pymupdf.Rect, int]]) -> list[tuple[pymupd
             if merged:
                 break
     return joined
+
+
+def _edge_to_edge(rect: pymupdf.Rect, page: pymupdf.Rect) -> bool:
+    """Whether a picture reaches all four edges of the page, as a background or a scan does. The
+    infographic of EECE 503P C0 slide 66 covers 91% of the page but starts under the title, and was
+    left out as a background: the slide lost its only picture (run 9db95dd785f7, row 329)."""
+    return (rect.x0 - page.x0 <= EDGE_PT and rect.y0 - page.y0 <= EDGE_PT
+            and page.x1 - rect.x1 <= EDGE_PT and page.y1 - rect.y1 <= EDGE_PT)
 
 
 def _in_corner(rect: pymupdf.Rect, page: pymupdf.Rect) -> bool:
@@ -985,12 +994,26 @@ def prompt_line(slide: SlideIR) -> str:
     if scans:
         line += (f" ({', '.join(scans)} {'is' if len(scans) == 1 else 'are'} the scanned slide itself: "
                  "leave it out when you write its text)")
-    written = [figure.id for figure in offered if not figure.scan
+    alone = only_content(slide)
+    shown = [figure.id for figure in offered if figure.id in alone]
+    if shown:
+        line += (f" ({', '.join(shown)} {'is a picture' if len(shown) == 1 else 'are pictures'} of text and all the "
+                 "slide has: show it; its text, below, is what it says)")
+    written = [figure.id for figure in offered if not figure.scan and figure.id not in alone
                and any(element.figure == figure.id for element in slide.elements)]
     if written:
         line += (f" ({', '.join(written)} {'is a picture' if len(written) == 1 else 'are pictures'} of text, "
                  "written out below: show the picture or write its text, not both)")
     return line
+
+
+def only_content(slide: SlideIR) -> set[str]:
+    """The pictures of text that are all a slide has: every text of the slide was read from them, and
+    none is the scanned page. They must show, their text is no stand-in for them: the tweet of EECE 503P
+    C0 slide 21 became a callout of its two lines (run 9db95dd785f7, row 330)."""
+    if not slide.elements or any(not element.from_picture or not element.figure for element in slide.elements):
+        return set()
+    return {element.figure for element in slide.elements}
 
 
 def drop_unknown(ids: list[str], slides: list[SlideIR]) -> tuple[list[str], list[str]]:
@@ -1071,6 +1094,7 @@ def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], ke
     # picture on a creative slide, and a picture of text whose text is written out (the text check
     # then asks for that text, ocr.py).
     written = {element.figure for slide in slides for element in slide.elements if element.figure}
+    written -= {figure_id for slide in slides for figure_id in only_content(slide)}        # row 330
     scans = {figure.id for slide in slides for figure in slide.figures
              if figure.scan or figure.cover or figure.logo or figure.slot or figure.id in written}
     scans |= removed or set()      # the lecturer chose no picture for these (row 228)

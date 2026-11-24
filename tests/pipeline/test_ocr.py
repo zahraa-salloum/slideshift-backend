@@ -33,29 +33,32 @@ def test_only_sentences_read_surely_stand_in_for_a_picture():
     assert not ocr._reads_as_text([_line(prose[0].text, 0, 0, confidence=0.9)])
 
 
-def _picture_of_text(path, with_slide_text: bool) -> SlideIR:
-    """A slide whose content is a picture of a paragraph, made by rendering text to an image."""
+def _picture_of_text(path, with_slide_text: bool, page_sized: bool = False) -> SlideIR:
+    """A slide whose content is a picture of a paragraph, made by rendering text to an image.
+    `page_sized`: the picture covers most of the slide, as a scanned page does (row 330)."""
     words = ["The network core moves packets from the source to the destination one hop at a time.",
              "Each router stores the whole packet and then forwards it on the next link.",
              "A packet waits in the queue of the router when the link is busy with others.",
              "When the queue is full, the packet arriving next is dropped and lost for good."]
+    lines = words * 3 if page_sized else words
+    box = [60, 60, 660, 480] if page_sized else [60, 150, 660, 310]
     source = pymupdf.open()
-    page = source.new_page(width=600, height=160)
-    for row, text in enumerate(words):
+    page = source.new_page(width=600, height=box[3] - box[1])
+    for row, text in enumerate(lines):
         page.insert_text((20, 34 + 32 * row), text, fontsize=14)
     picture = page.get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png")
     doc = pymupdf.open()
     slide_page = doc.new_page(width=720, height=540)
-    slide_page.insert_image(pymupdf.Rect(60, 150, 660, 310), stream=picture)
+    slide_page.insert_image(pymupdf.Rect(*box), stream=picture)
     doc.save(path)
     elements = [SlideElement(id="s1e1", kind="text", text="Store and forward",
                              paragraphs=[Paragraph(text="Store and forward", bullet=True)])] if with_slide_text else []
     return SlideIR(number=7, elements=elements,
-                   figures=[Figure(id="s7f1", file="f.png", width=1200, height=320, box=[60, 150, 660, 310])])
+                   figures=[Figure(id="s7f1", file="f.png", width=1200, height=2 * (box[3] - box[1]), box=box)])
 
 
 def test_a_scanned_slide_gets_its_text_from_the_picture(tmp_path):
-    slide = _picture_of_text(tmp_path / "scan.pdf", with_slide_text=False)
+    slide = _picture_of_text(tmp_path / "scan.pdf", with_slide_text=False, page_sized=True)
     notes = ocr.read_slides(tmp_path / "scan.pdf", [slide])
     texts = " ".join(slide.source_texts(False))
     assert "network core moves packets" in texts and "next link" in texts

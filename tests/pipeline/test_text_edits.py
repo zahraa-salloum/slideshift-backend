@@ -116,6 +116,16 @@ def test_a_lecture_text_edit_after_an_accepted_check(tmp_path, monkeypatch):
     assert edits.accepted_checks(run["edits"]) == {("s2", "lost_text")}
 
 
+def test_a_slide_text_edit_after_an_accepted_check(tmp_path, monkeypatch):
+    """Row 331 (run 9db95dd785f7, slide 4): after Accept anyway on slide 1, every edit of a slide failed
+    with "Template mode can only delete a whole slide", as lectures did before row 275."""
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    edits.add(run_id, {"action": "accept_check", "item": "1", "check": "lost_text", "repeat": 1})
+    run = edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"items.0.text": "New words"}})
+    assert run["edits"][-1]["action"] == "text" and "New words" in page(run_id, 2)
+    assert edits.accepted_checks(run["edits"]) == {("1", "lost_text")}
+
+
 def test_a_lecture_title_screen_text_edit(tmp_path, monkeypatch):
     """Row 276: the title screen of a lecture could not be edited, and an AI written subtitle on it
     could only be approved. Its title and subtitle are now edited as the section "title"."""
