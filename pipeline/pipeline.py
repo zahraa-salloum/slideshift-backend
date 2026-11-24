@@ -426,6 +426,12 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         if spec:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
+            # A figure layout with no figure is an empty page under a title: EECE 503P C0 slide 38, one
+            # sentence and no picture, became that (run e968b3975bea, row 340). It is a title slide.
+            if spec.layout == "figure" and not spec.figures and not any(f.slot for f in slide.figures) \
+                    and "title" in knobs["components"]:
+                spec = spec.model_copy(update={"layout": "title", "subtitle": spec.subtitle or spec.text, "text": ""})
+                problems.append("A figure layout with no figure was shown as a title slide by code.")
             # The place for an AI picture on a creative slide is placed by code, never by the model.
             # A cover or a quiz shows no figures, so it gets no picture place either (row 247).
             if spec.layout not in NO_FIGURE_LAYOUTS:
@@ -810,6 +816,15 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
         else:
             attempts[-1]["note"] = (attempts[-1]["note"] + " " if attempts[-1]["note"] else "") + \
                 "Worse than the earlier version, so the earlier one was kept."
+    # No reply could be used: the slide still gets a page, built by code from its own text (row 336).
+    if not best.get("html") and knobs["output_mode"] == "template":
+        from . import fallback
+        spec = fallback.source_spec(slide, knobs["components"])
+        built = evaluate(spec.model_dump_json(), slide, total, theme, knobs, browser, False, figures,
+                         [fallback.NOTE], shown) if spec else {}
+        if built.get("html"):
+            best = consider(built, "source_fallback", None)
+            attempts[-1]["note"] = fallback.NOTE
     _store_result(run, slide, repeat, best, attempts)
 
 

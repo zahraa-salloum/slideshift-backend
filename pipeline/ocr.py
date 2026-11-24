@@ -285,6 +285,10 @@ def _read_slide(slide: SlideIR, page: pymupdf.Page, candidates: list) -> bool:
         scan = not own_text and whole
         alone = not own_text and not whole
         if text_share(page, rect) < TEXT_SHARE:
+            # A page-sized picture with little text is an illustration, not a scanned page: marked as
+            # one when it was cut out, the model was told to leave it out (EECE 503P C0 slide 75, row 337).
+            if scan:
+                figure.scan = False
             continue
         lines = [line for line in read(page, rect) if line.confidence >= MIN_CONFIDENCE]
         if not lines:

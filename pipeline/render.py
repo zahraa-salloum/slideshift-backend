@@ -21,6 +21,7 @@ BASE_FONT_PX = 24
 SMALLEST_EM = 0.85          # the smallest scaled text in the stylesheet (table cells)
 FIT_SCALES = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5]
 WIDE = 1.4                  # a figure this many times wider than tall goes under the text, not beside it
+VERY_WIDE = 2.0             # one figure this wide among others takes them all under the text (row 342)
 DENSE_ROWS = 8              # a table with more rows gets tighter rows, so a long one still fits the slide
 
 CSS = """
@@ -163,6 +164,16 @@ def _list(items: list[Item], tag: str = "ul") -> str:
     return f"<{tag}{cls}>{''.join(parts)}</{tag}>"
 
 
+# A slide with no title (a tweet, an illustration, two pictures and their labels) starts a little below
+# the top: its first part touched the template's top band on EECE 503P C0 slides 18 and 21 (row 339).
+# After the template's CSS, so every template keeps it.
+UNTITLED_GAP = "html body .content.untitled>:first-child{margin-top:40px}"
+
+
+def _untitled(spec: SlideSpec) -> str:
+    return "" if spec.title else " untitled"
+
+
 def _heading(spec: SlideSpec) -> str:
     if not spec.title:
         return ""
@@ -255,6 +266,10 @@ def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str
         return chosen
     if all(f["width"] >= WIDE * f["height"] for f in shown) and _room_left(spec) >= MIN_BELOW:
         return "below"
+    # One very wide figure among others goes under the text too: beside it, stacked with a tall one,
+    # the LLM diagram of EECE 503P C0 slide 36 (2.4 times wider than tall) was 139 x 59 px (row 342).
+    if len(shown) > 1 and any(f["width"] >= VERY_WIDE * f["height"] for f in shown) and _room_left(spec) >= MIN_BELOW:
+        return "below"
     # Two or more figures under a line or two of text go under it, side by side. Beside the text they
     # were stacked in one narrow column: EECE 490 C3 slides 47 and 49 showed two charts as small as
     # icons, slide 47's under a code panel and off the slide (run 89241de7de7a, row 299).
@@ -292,14 +307,14 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
         # Wide figures go under the content and take the rest of the slide.
         columns, rows = figure_grid(shown, figure_room(spec))
         grid = f"grid-template-columns:repeat({columns},minmax(0,1fr));grid-template-rows:repeat({rows},minmax(0,1fr))"
-        return (f'<div class="strip"></div><div class="content below">{_heading(spec)}{content}'
+        return (f'<div class="strip"></div><div class="content below{_untitled(spec)}">{_heading(spec)}{content}'
                 f'<div class="figs" style="{grid}">{pictures}</div></div>'), script
     if pictures:
         side = "side many" if len(set(spec.figures)) > 1 else "side"
         sizes = _side_heights(spec.figures, figures) if side == "side many" else ""
         where = "withfig left" if place == "left" else "withfig"
         content = (f'<div class="{where}"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')
-    return f'<div class="strip"></div><div class="content">{_heading(spec)}{content}</div>', script
+    return f'<div class="strip"></div><div class="content{_untitled(spec)}">{_heading(spec)}{content}</div>', script
 
 
 def _lead(spec: SlideSpec) -> str:
@@ -420,6 +435,7 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     variables = theme_variables(theme)
     css += closed(template_css if template_css is not None else slide_css(template))     # row 324
     css += NO_FIGURE_FRAME                                                               # row 326
+    css += UNTITLED_GAP                                                                  # row 339
     css += f":root{{--fit:{scale}}}"       # code panels shrink with the slide's text (row 284)
     # The closing Thank you is drawn as a cover too (export.thank_you_page).
     cover = is_cover(spec, number) if as_cover is None else as_cover and spec.layout == "title"

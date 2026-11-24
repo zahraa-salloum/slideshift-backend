@@ -93,7 +93,8 @@ def test_a_small_picture_alone_on_a_slide_shows_with_its_text_attached(tmp_path)
     assert text.from_picture and text.figure == "s21f1" and "programming language" in text.text
     assert not slide.figures[0].scan
     line = figures.prompt_line(slide)
-    assert "all the slide has: show it" in line and "scanned" not in line and "not both" not in line
+    assert "all the slide has: show it, and do not write its text" in line
+    assert "scanned" not in line and "not both" not in line
     # Left out, it fails the figures check; its text written out is no stand-in for it.
     check = figures.check_figures([], [slide], html="<html><body><p>x</p></body></html>")
     assert check["status"] == "fail"
@@ -127,4 +128,5 @@ def test_a_table_drawn_with_lines_is_no_diagram():
     with _drawn_table() as doc:
         page = doc[0]
         assert figures.drawn_areas(page, Counter(), 1, "Why Is Predicting", [table]) == []
-        assert figures.drawn_areas(page, Counter(), 1, "Why Is Predicting", [])      # with no table, a diagram
+        # With no table read, its cells are boxes around text, which are no diagram either (row 341).
+        assert figures.drawn_areas(page, Counter(), 1, "Why Is Predicting", []) == []
