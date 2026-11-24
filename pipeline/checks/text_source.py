@@ -182,6 +182,30 @@ def flat(text: str) -> str:
     return re.sub(r"\s+", "", text).replace("−", "-").lower()
 
 
+_ENUMERATOR = re.compile(r"^\s*(\d{1,2})[.)]\s+")
+
+
+def without_counting(texts: list[str]) -> list[str]:
+    """The texts with their "1.", "2.", ... taken off when the lines that start with a number count 1, 2,
+    3 ... in order: a list's numbers are its markers, not its content. A lecture shows the chapter
+    objectives of EECE 503P C0 slide 8 as key points with no numbers, and all eight were reported
+    lost (run f0957adaa226, row 346). Numbers that do not count up stay."""
+    found = [_ENUMERATOR.match(text) for text in texts]
+    counted = [int(match.group(1)) for match in found if match]
+    if len(counted) < 2 or counted != list(range(1, len(counted) + 1)):
+        return texts
+    return [text[match.end():] if match else text for text, match in zip(texts, found)]
+
+
+def glued_share(text: str, glued: str) -> float:
+    """The share of the words of `text` (two letters or more) found in `glued`, text read from a picture
+    with its spaces gone: "manusreceivesaclearobjective" holds "Manus receives a clear objective". The
+    text reader joins the words of small print in a screenshot (EECE 503P C0 slides 53 and 57, run
+    f0957adaa226, row 346), and their words written out were all "added"."""
+    words = [word for word in re.findall(r"[^\W_]+", text.lower()) if len(word) >= 2]
+    return sum(word in glued for word in words) / len(words) if words and glued else 0.0
+
+
 _ORDERED = re.compile(r"<ol\b([^>]*)>(.*?)</ol>", re.IGNORECASE | re.DOTALL)
 
 

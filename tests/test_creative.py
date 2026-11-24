@@ -204,8 +204,11 @@ async def test_too_many_pictures_are_refused(
 ) -> None:
     course = await create_course(client, auth)
     deck = (await upload(client, auth, make_pdf(TITLES))).json()
-    body = wizard_body(course["id"], deck["id"], mode="creative", creative_ai={"pictures": 21})
+    # Row 349: up to 100 AI pictures.
+    body = wizard_body(course["id"], deck["id"], mode="creative", creative_ai={"pictures": 101})
     assert (await client.post("/projects", json=body, headers=auth)).status_code == 422
+    body = wizard_body(course["id"], deck["id"], mode="creative", creative_ai={"pictures": 100})
+    assert (await client.post("/projects", json=body, headers=auth)).status_code == 201
 
 
 async def test_the_ai_picture_of_a_creative_slide_can_be_approved(
@@ -233,3 +236,25 @@ def test_a_creative_deck_aims_for_at_least_80_percent_of_the_slides() -> None:
 
     assert creative_slide_target(67) == 54
     assert creative_slide_target(2) == 3 and creative_slide_target(400) == 200
+
+
+async def test_the_slides_own_pictures_are_always_left_out(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    """Row 348: keeping the slides' own pictures is no longer offered; a draft that still asks for it
+    gets only its text and AI pictures."""
+    from pipeline import pipeline
+
+    course = await create_course(client, auth)
+    deck = (await upload(client, auth, make_pdf(TITLES))).json()
+    body = wizard_body(course["id"], deck["id"], mode="creative", slides=[1, 2, 3],
+                       creative_ai={**CREATIVE, "own_pictures": "keep"})
+    created = await client.post("/projects", json=body, headers=auth)
+    assert created.status_code == 201, created.text
+    async with session_factory() as db:
+        run = await db.get(Run, uuid.UUID(created.json()["run_id"]))
+        assert run is not None
+        assert run.request["knobs"]["creative_own_pictures"] == "drop"

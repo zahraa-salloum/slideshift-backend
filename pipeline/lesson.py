@@ -23,6 +23,7 @@ from .checks.colors import check_colors
 from .figures import AI_IMAGE_LABEL
 from .checks.layout import LayoutChecker
 from .checks.lesson_text import Source, check_lesson_text
+from .checks.text_source import flat, without_counting
 from .lesson_render import render_fragments, render_lesson
 from .schemas import SlideIR, Theme, uneven_rows
 
@@ -1085,10 +1086,19 @@ def _kept_text_checks(plan: "LessonPlan", slides: list[SlideIR], html: str, sour
     added_on: set[int] = set()
     lost_on: set[int] = set()
     words = kept = 0.0
+    shown = {figure_id for section in plan.sections for figure_id in section.figures}
     for slide in slides:
-        texts = slide.source_texts(knobs["include_notes"])
-        slide_added, slide_lost, _ = check_lesson_text(fragments[slide.number], texts, knobs["text_match"],
-                                                       ui_words, MAX_HEADING_WORDS, title_texts([slide]))
+        # A list numbered 1, 2, 3 is checked without its numbers, and text read from the slide's
+        # pictures counts with its words joined (row 346).
+        # The text read from a picture the lecture shows may be written but is not asked for (ocr.py), as
+        # in slides mode: added text is checked against all of it, lost text without it.
+        everything = without_counting(slide.source_texts(knobs["include_notes"]))
+        texts = without_counting(slide.source_texts(knobs["include_notes"], shown))
+        glued = flat(" ".join(element.text for element in slide.elements if element.from_picture))
+        slide_added = check_lesson_text(fragments[slide.number], everything, knobs["text_match"], ui_words,
+                                        MAX_HEADING_WORDS, title_texts([slide]), glued=glued)[0]
+        slide_lost = check_lesson_text(fragments[slide.number], texts, knobs["text_match"], ui_words,
+                                       MAX_HEADING_WORDS, title_texts([slide]), glued=glued)[1]
         for finding in slide_added["findings"]:
             added.append({**finding, "detail": f"Slide {slide.number}: {finding['detail']}"})
         for finding in slide_lost["findings"]:
@@ -1119,6 +1129,32 @@ def _kept_text_checks(plan: "LessonPlan", slides: list[SlideIR], html: str, sour
 
 
 LEAD_COMPONENTS = ("key_points", "steps", "flip_cards", "table", "cards", "tabs", "compare", "reveal")
+
+
+def _adopt_orphan_sections(plan: "LessonPlan", slides: list[SlideIR]) -> list[str]:
+    """Give a section that names no source slide the one slide no section uses whose title is its
+    heading. Section 10 of EECE 503P C0, "Part 1: From Code, to Weights, to Prompts", listed none,
+    so slide 10 had no screen and the slide structure check failed (run f0957adaa226, row 346)."""
+    from .checks.text_source import tokens
+    used = {number for section in plan.sections for number in section.source_slides}
+    notes = []
+    for section in plan.sections:
+        if section.source_slides:
+            continue
+        # Its heading or its text: section 10's heading was "Part 1 Introduction", its text the title.
+        said = [tokens(part) for part in (section.heading, section.text) if part.strip()]
+        matches = [slide for slide in slides if slide.number not in used and slide.title.strip()
+                   and any(_same_words(words, tokens(slide.title)) for words in said)]
+        if len(matches) == 1:
+            section.source_slides = [matches[0].number]
+            used.add(matches[0].number)
+            notes.append(f'Section "{section.heading[:60]}" named no slide; code gave it slide {matches[0].number}, '
+                         "whose title it shows.")
+    return notes
+
+
+def _same_words(a: list[str], b: list[str]) -> bool:
+    return bool(a and b) and sum(word in b for word in a) >= 0.8 * len(a) and sum(word in a for word in b) >= 0.8 * len(b)
 
 
 def _place_left_out_figures(plan: "LessonPlan", slides: list[SlideIR]) -> list[str]:
@@ -1324,6 +1360,7 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
         # A figure section with no figure and no text left has nothing to show.
         plan.sections = [section for section in plan.sections
                          if not (section.component == "figure" and not section.figures and not section.text.strip())]
+        problems = problems + _adopt_orphan_sections(plan, slides)                      # row 346
         problems = problems + figure_tools.dropped_note(dropped) + _place_left_out_figures(plan, slides)
         problems = problems + _drop_made_up_leads(plan, slides, knobs) + _restore_rank_columns(plan, slides)
         problems = problems + _drop_picture_text(plan, slides, knobs)

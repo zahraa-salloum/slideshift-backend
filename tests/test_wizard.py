@@ -222,7 +222,8 @@ async def test_lesson_settings_map_to_the_pipeline(
         assert run is not None
         knobs = run.request["knobs"]
     assert knobs["output_mode"] == "lesson"
-    assert knobs["lesson_structure"] == "keep"
+    # Row 347: keeping one screen per slide is no longer offered; a draft that still asks for it regroups.
+    assert knobs["lesson_structure"] == "free"
     assert knobs["lesson_components"] == ["text", "steps", "quiz"]
     assert knobs["figure_mode"] == "rebuild"
     assert knobs["unverified_diagrams"] == "fallback"
@@ -351,7 +352,7 @@ async def test_a_lecture_saved_as_course_default_keeps_the_slides_settings(
     saved = (await client.get(f"/courses/{course['id']}", headers=auth)).json()["defaults"]
     assert saved["slides_change_level"] == "rich"
     assert saved["slides_layouts"] == ["title"]
-    assert saved["keep_slide_structure"] is True
+    assert saved["keep_slide_structure"] is False               # row 347: always regrouped
     assert saved["lesson_components"] == ["text", "quiz"]
     assert saved["lesson_ai_explanations"] is True
     assert saved["lesson_diagram_kinds"] == ["flow"]

@@ -118,7 +118,9 @@ def creative_knobs(
         "picture_theme_text": ai.theme_text,
         "picture_approval": ai.approval,
         "picture_remove_background": ai.remove_background,
-        "creative_own_pictures": ai.own_pictures,
+        # The slides' own pictures are always left out: keeping them is no longer offered, and a draft
+        # or course default saved with them kept leaves them out too (row 348).
+        "creative_own_pictures": "drop",
         "picture_mode": "keep",
         "figure_mode": "keep",
         # A new, designed deck: layouts vary from slide to slide (row 251).
@@ -174,7 +176,9 @@ def build_knobs(
         knobs |= {
             "output_mode": "lesson",
             "max_tokens": LESSON_MAX_TOKENS,
-            "lesson_structure": lesson.structure,
+            # The AI always regroups the slides: keeping one screen per slide is no longer offered, and a
+            # draft or course default saved with it regroups too (row 347). Runs made before keep theirs.
+            "lesson_structure": "free",
             # Always one screen at a time: the scrolling page is no longer offered.
             "lesson_layout": "slides",
             "lesson_components": list(lesson.components),

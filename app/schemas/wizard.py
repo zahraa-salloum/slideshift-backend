@@ -101,7 +101,7 @@ class EstimateRequest(ApiModel):
     figure_mode: FigureMode = "keep"
     picture_mode: Literal["keep", "replace"] = "keep"
     # Creative slides: the most AI pictures the lecturer allows.
-    picture_count: int = Field(default=0, ge=0, le=20)
+    picture_count: int = Field(default=0, ge=0, le=100)      # up to 100 (row 349)
 
 
 class EstimateOut(ApiModel):

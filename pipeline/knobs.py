@@ -456,7 +456,7 @@ KNOBS: list[dict[str, Any]] = [
     },
     {
         "key": "creative_pictures", "group": "Creative slides", "label": "Most AI pictures",
-        "type": "int", "min": 0, "max": 20, "step": 1, "default": 8,
+        "type": "int", "min": 0, "max": 100, "step": 1, "default": 8,
         "help": "The most new slides that get an AI picture. The planning call picks the slides that need "
                 "one, up to this number, and code never makes more. Each one is an image model call.",
         "expect": [["0", "No AI pictures."], ["8", "Up to 8 image model calls."]],
