@@ -102,3 +102,29 @@ def test_a_small_picture_alone_on_a_slide_shows_with_its_text_attached(tmp_path)
 def test_decks_read_before_are_read_again():
     # A picture page sized stays the scanned page: test_ocr.test_a_scanned_slide_gets_its_text_from_the_picture.
     assert ocr.VERSION == 2
+
+
+# Row 335: slide 25's table has drawn cell lines and short cells ("Cry", "Paris", "n!"). The cells were
+# taken for labels, so the lines became a drawn diagram and the table showed twice.
+def _drawn_table() -> pymupdf.Document:
+    doc = pymupdf.open()
+    page = doc.new_page(width=720, height=405)
+    page.insert_text((40, 40), "Why Is Predicting the Next Token Surprisingly Powerful?", fontsize=18)
+    cells = [["Cry", "Play", "Paris", "London"], ["Read", "Write", "Beirut", "Moscow"]]
+    for row, words in enumerate(cells):
+        for column, word in enumerate(words):
+            rect = pymupdf.Rect(60 + 150 * column, 180 + 40 * row, 210 + 150 * column, 220 + 40 * row)
+            page.draw_rect(rect, color=(0.6, 0.6, 0.6), fill=(1, 0.9, 0.9), width=1)
+            page.insert_text((rect.x0 + 10, rect.y0 + 25), word, fontsize=14)
+    return doc
+
+
+def test_a_table_drawn_with_lines_is_no_diagram():
+    from collections import Counter
+
+    from pipeline.schemas import SlideElement
+    table = SlideElement(id="s25e2", kind="table", text="Cry | Play | Paris | London\nRead | Write | Beirut | Moscow")
+    with _drawn_table() as doc:
+        page = doc[0]
+        assert figures.drawn_areas(page, Counter(), 1, "Why Is Predicting", [table]) == []
+        assert figures.drawn_areas(page, Counter(), 1, "Why Is Predicting", [])      # with no table, a diagram

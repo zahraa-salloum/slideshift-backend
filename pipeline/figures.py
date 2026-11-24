@@ -449,6 +449,11 @@ def _body_text(letters: str, elements: list[SlideElement] | None) -> bool:
     interconnect ..." into short lines, which look like labels (slide 29)."""
     if not elements or not letters:
         return False
+    # A cell of the slide's table is its text too. The cells of EECE 503P C0 slide 25 ("Cry", "Paris",
+    # "n!") are short, so they were labels, the table's drawn lines a diagram, and the table showed
+    # twice: as a table and as its picture (run 9db95dd785f7, row 335).
+    if any(letters in "".join(_words(element.text)) for element in elements if element.kind == "table"):
+        return True
     texts = [element for element in elements if element.kind == "text"]
     boxes = ["".join(_words(element.text)) for element in texts]
     labels = [box for box, element in zip(boxes, texts) if label_box(element)]

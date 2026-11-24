@@ -482,7 +482,7 @@ def auto_background(run: dict, made: dict) -> list[dict]:
         return []
     path = pipeline._run_dir(run["id"]) / IMAGES_DIR / made["image"]
     try:
-        background.remove(path.read_bytes())
+        background.remove(path.read_bytes(), uneven=False)
     except (background.NotFlat, OSError):
         return []
     return [{"action": "figure_background", "repeat": made["repeat"], "at": made.get("at", ""),

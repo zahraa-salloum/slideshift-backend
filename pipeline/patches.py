@@ -344,7 +344,9 @@ def accept(run_id: str) -> dict:
     else:
         action["spec"] = patch["spec"]
     run["edits"] = list(run.get("edits") or []) + [action]
-    edits._rebuild(run, patch["repeat"])
+    # Only the changed slide is built again (row 255). Accept built all 83 slides of EECE 503P C0 and
+    # the editor waited half a minute with its buttons greyed out (run 9db95dd785f7, row 333).
+    edits._rebuild(run, patch["repeat"], edits.touched(run, action))
     _close(run, "accepted")
     edits._save(run)
     return run

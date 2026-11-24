@@ -151,6 +151,20 @@ def test_a_template_slide_can_be_changed_and_keeps_its_number(tmp_path, monkeypa
     assert {r["slide"]: r for r in run["results"]}[3]["spec"]["title"] == "Topic 3"
 
 
+def test_accepting_a_change_builds_only_its_slide(tmp_path, monkeypatch):
+    """Row 333 (run 9db95dd785f7): Accept built every slide again, 83 of them, and the editor waited
+    with its buttons greyed out."""
+    finished_run(tmp_path, monkeypatch, mode="template")
+    fake_model(monkeypatch, {"layout": "bullets", "title": "Topic 3", "items": ["Body text of slide number 3 here"]})
+    patches.preview(RUN, {"slide": 3, "prompt": "Tidy it", "repeat": 1})
+    built = []
+    real = edits._apply_template
+    monkeypatch.setattr(edits, "_apply_template", lambda *a, **k: built.append(a[-1] if len(a) > 9 else k.get("only"))
+                        or real(*a, **k))
+    patches.accept(RUN)
+    assert built == [{3}]
+
+
 def test_a_template_reply_with_html_fails(tmp_path, monkeypatch):
     finished_run(tmp_path, monkeypatch, mode="template", repair_loops=0)
     before = page(RUN, 2)
