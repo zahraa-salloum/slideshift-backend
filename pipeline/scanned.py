@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pymupdf
 
-from .ocr import MIN_CONFIDENCE, Line, _reading_order, paragraphs
+from .ocr import MIN_CONFIDENCE, Line, paragraphs
 from .schemas import Figure, SlideElement, SlideIR
 
 PAGE_PICTURE = 0.9      # a page with no text and a picture over this share of it is a picture of the slide
@@ -213,6 +213,10 @@ def read(pdf_path: Path, deck_dir: Path, slides: list[SlideIR],
                             for key in {(_text_key(line.text), _key(line.box)[:2]) for line in lines
                                         if at_edge(line, number)})
         need = max(3, RUNNING_SHARE * len(found))
+        # The same words in the bands of most pages, wherever they stand: on the cover the logo sits
+        # elsewhere, and "AMERICAN UNIVERSITY OF BEIRUT" became slide text (run ebef491c1433, row 316).
+        edge_texts = Counter(text for number, lines in found.items()
+                             for text in {_text_key(line.text) for line in lines if at_edge(line, number)})
         repeated = _repeated(pages.values(), need)
         drawn = {number: regions(pages[number], lines, repeated) for number, lines in found.items()}
         region_keys = Counter(key for rects in drawn.values() for key in {_key(rect) for rect in rects})
@@ -222,6 +226,7 @@ def read(pdf_path: Path, deck_dir: Path, slides: list[SlideIR],
             lines = [line for line in lines
                      if not (at_edge(line, slide.number)
                              and (edge_keys[(_text_key(line.text), _key(line.box)[:2])] >= need
+                                  or edge_texts[_text_key(line.text)] >= need
                                   or re.fullmatch(r"\d{1,3}", line.text)))]
             figures = [rect for rect in drawn[slide.number]
                        if region_keys[_key(rect)] < need or len(found) < 3]
@@ -256,6 +261,31 @@ def _text_key(text: str) -> str:
     return re.sub(r"\d+", "#", re.sub(r"\s+", "", text.lower()))
 
 
+def _rows(lines: list[Line]) -> list[Line]:
+    """Pieces of one visual line joined left to right, the lines top to bottom, as ocr._reading_order,
+    but pieces far apart stay apart: labels side by side in separate cards were joined into one line
+    ("Video Data TabularData") and reported lost (EECE 490 C2 slide 4, run ebef491c1433, row 316)."""
+    rows: list[list[Line]] = []
+    for line in sorted(lines, key=lambda item: ((item.box.y0 + item.box.y1) / 2, item.box.x0)):
+        middle = (line.box.y0 + line.box.y1) / 2
+        for row in reversed(rows[-4:]):
+            last = row[-1]
+            if (abs(middle - (last.box.y0 + last.box.y1) / 2) < 0.5 * last.box.height
+                    and 0 <= line.box.x0 - last.box.x1 < 2 * last.box.height):
+                row.append(line)
+                break
+        else:
+            rows.append([line])
+    joined = []
+    for row in rows:
+        box = pymupdf.Rect(row[0].box)
+        for item in row[1:]:
+            box |= item.box
+        joined.append(Line(text=" ".join(item.text for item in row), box=box,
+                           confidence=min(item.confidence for item in row)))
+    return sorted(joined, key=lambda line: (round(line.box.y0 / 4), line.box.x0))
+
+
 def _build(slide: SlideIR, page: pymupdf.Page, lines: list[Line], figures: list[pymupdf.Rect],
            deck_dir: Path) -> None:
     """The slide's title, text and figures from what was read on its picture."""
@@ -279,7 +309,7 @@ def _build(slide: SlideIR, page: pymupdf.Page, lines: list[Line], figures: list[
     inside = [line for line in lines
               if any(((line.box.tl + line.box.br) / 2) in rect for rect in figures)]
     text_lines = [line for line in lines if line not in inside and line.confidence >= MIN_CONFIDENCE]
-    rows = _reading_order(text_lines)
+    rows = _rows(text_lines)
     title_rows = [row for row in rows if row.box.y1 <= TITLE_BAND * page.rect.height]
     if not title_rows and not figures and len(rows) <= 3:
         title_rows = rows           # a section slide: a few lines in the middle of the page

@@ -50,3 +50,25 @@ def test_a_section_slide_is_its_title(tmp_path):
     slide = SlideIR(number=98, picture_page=True)
     scanned._build(slide, page, [_line("Code Reference", (299, 221, 664, 263))], [], tmp_path)
     assert slide.title == "Code Reference"
+
+
+def test_labels_side_by_side_stay_apart():
+    """Row 316: "Video Data" and "Tabular Data", in cards side by side, were read as one line."""
+    rows = scanned._rows([_line("Video Data", (60, 200, 150, 216)), _line("Tabular Data", (400, 200, 500, 216)),
+                          _line("Python implementation of", (41, 91, 260, 115)),
+                          _line("word level tokenization.", (266, 91, 402, 115))])
+    assert [row.text for row in rows] == ["Python implementation of word level tokenization.", "Video Data",
+                                          "Tabular Data"]
+
+
+def test_the_decks_thank_you_read_from_its_picture_is_left_out(monkeypatch, tmp_path):
+    """Row 316: slide 117 "Thank You" had no text when the run began, so the lecture had two."""
+    from pipeline import pipeline
+    from pipeline.schemas import SlideElement
+
+    slides = [SlideIR(number=1, elements=[SlideElement(id="a", kind="text", text="Data")]),
+              SlideIR(number=2, picture_page=True)]
+    assert pipeline.without_closing(slides, [1, 2]) == [1, 2]              # unread: kept, as at run start
+    slides[1].title = "Thank You"
+    slides[1].elements = [SlideElement(id="t", kind="title", text="Thank You", from_picture=True)]
+    assert pipeline.without_closing(slides, [1, 2]) == [1]                 # read: left out

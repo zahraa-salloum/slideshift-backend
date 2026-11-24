@@ -1387,7 +1387,7 @@ def creative_waiting_check() -> dict:
             "findings": [{"kind": "ai_picture_waiting", "detail": text}]}
 
 
-def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> None:
+def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> bool:
     """Slides whose page is only a picture: their text and figures, read once and kept in deck.json
     (scanned.py, row 315). A failure leaves them read from their picture by the AI, as before."""
     from . import scanned
@@ -1395,7 +1395,7 @@ def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> None:
     if any(not slide.elements and not slide.picture_page for slide in slides):
         scanned.mark(diagrams.source_pdf(deck_dir), deck.slides)     # a deck uploaded before row 315
     if not any(slide.picture_page and not slide.picture_read for slide in slides):
-        return
+        return False
 
     def progress(done: int, total: int) -> None:
         with _LOCK:
@@ -1407,12 +1407,13 @@ def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> None:
     except Exception as error:  # noqa: BLE001 - the run goes on with the pictures, as before
         with _LOCK:
             run["progress"]["message"] = f"The slide pictures could not be read: {error}"
-        return
+        return False
     if read:
         (deck_dir / "deck.json").write_text(deck.model_dump_json(indent=1), encoding="utf-8")
         with _LOCK:
             run["slide_input"] = {str(slide.number): slide_input(slide, run["knobs"]["input_mode"])
                                   for slide in deck.slides if slide.number in run["slides"]}
+    return bool(read)
 
 
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
@@ -1425,7 +1426,14 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         _finish(run, provider, started, "error", str(error) or type(error).__name__)
         return
     slides = [slide for slide in deck.slides if slide.number in run["slides"]]
-    _read_picture_pages(run, deck, slides)
+    if _read_picture_pages(run, deck, slides) and knobs.get("thank_you"):
+        # The deck's own "Thank You" was a picture with no text when the run began, so it stayed, and
+        # the lecture had two (EECE 490 C2, run ebef491c1433, row 316). Read now, it is left out.
+        kept = without_closing(deck.slides, run["slides"])
+        if kept != run["slides"]:
+            with _LOCK:
+                run["slides"] = kept
+            slides = [slide for slide in slides if slide.number in kept]
     size = knobs["slides_per_call"]
     batches = [slides[i:i + size] for i in range(0, len(slides), size)]
     consecutive_errors = 0
