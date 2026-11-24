@@ -14,11 +14,13 @@ __all__ = ["run_checks", "LayoutChecker", "has_overflow", "visible_text"]
 
 def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs: dict,
                browser: LayoutChecker | None, outline: list[dict] | None = None,
-               timings: dict | None = None, tables: int = 0) -> tuple[list[dict], bytes | None]:
+               timings: dict | None = None, tables: int = 0,
+               allowed_texts: list[str] | None = None) -> tuple[list[dict], bytes | None]:
     """Run every check on one slide. Returns (check results, screenshot or None).
 
     `outline` is SlideIR.outline(). Without it the structure check is skipped. `tables` is how
-    many tables the source slide has.
+    many tables the source slide has. `allowed_texts` may be on the page but need not be: the text of
+    a picture the page shows (row 320).
     `timings`, when given, has the seconds spent added to its "browser" and "checks" keys.
     """
     started = time.perf_counter()
@@ -39,7 +41,7 @@ def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs:
     results = [
         check_colors(html, theme, knobs["color_tolerance"], knobs["allow_neutrals"],
                      computed=data["colors"] if data else None),
-        *check_text(html, source_texts, knobs["text_match"], ui_words + [footer]),
+        *check_text(html, source_texts, knobs["text_match"], ui_words + [footer], allowed_texts),
         check_footer(html, source_texts, knobs["text_match"], ui_words, footer),
         check_structure(html, outline, tables),
         check_layout(data, blocked, reason),

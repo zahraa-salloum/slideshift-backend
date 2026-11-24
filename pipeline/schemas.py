@@ -87,10 +87,15 @@ class Figure(BaseModel):
 class SlideIR(BaseModel):
     number: int
     title: str = ""
-    # A page that is only a picture of the slide (scanned.py, row 315), and whether its text and figures
-    # were read from that picture yet (at the first run of the deck).
+    # A page that is only a picture of the slide (scanned.py, row 315), and the version of scanned.py that
+    # read its text and figures from that picture (0: not read yet; read at the first run of the deck).
     picture_page: bool = False
-    picture_read: bool = False
+    picture_read: int = 0
+    # The version of ocr.py that read the pictures of text on the slide, at upload or, past the upload's
+    # time budget, at the first run (row 320); 0: not read yet. A reading older than the code is read
+    # again at the next run, so a better reader reaches the decks read before it (row 321). Decks saved
+    # with true load as version 1.
+    pictures_read: int = 0
     elements: list[SlideElement] = Field(default_factory=list)
     notes: str = ""
     image: Optional[str] = None
@@ -260,7 +265,7 @@ CONTENT_FIELDS = ("subtitle", "text", "items", "left", "right", "headers", "rows
                   "explanation")
 SHOWN_FIELDS: dict[str, set[str]] = {
     "title": {"subtitle"},
-    "bullets": {"items"},
+    "bullets": {"items", "text"},      # text: the lead in sentence above the points (row 318)
     "steps": {"items", "text"},        # text: the slide's lead in sentence above the steps (row 301)
     "two_column": {"left", "right", "text"},     # text: a line under both columns (row 174)
     "table": {"text", "items", "headers", "rows"},      # items: the slide's points above the table (row 268)

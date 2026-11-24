@@ -309,7 +309,9 @@ def _lead(spec: SlideSpec) -> str:
 def _content(spec: SlideSpec) -> tuple[str, str]:
     """What goes under the heading, for every layout but the cover: (html, inline script)."""
     if spec.layout == "bullets":
-        return _list(spec.items), ""
+        # The lead in sentence above the points: "The entropy of ... is a number that ..." of EECE 490 C4
+        # slide 201 had no place, both replies were refused and the slide had no page (row 318).
+        return _lead(spec) + _list(spec.items), ""
 
     if spec.layout == "steps":
         # Every step shows: a template slide is printed or exported, so nothing is revealed by clicking.

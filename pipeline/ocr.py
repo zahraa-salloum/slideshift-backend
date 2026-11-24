@@ -14,12 +14,17 @@ nothing to compare with (row 167). Now each picture figure that is mostly text i
 Lines read with low confidence are left out of the slide's text, so a misread word never becomes a
 "lost text" failure. The deck notes say which slides were read from pictures, so the lecturer checks
 them. Reading a page takes a few seconds, so a time budget stops a deck of scans from making the
-upload wait for minutes; the slides left over are read by the AI from their picture, as before.
+upload wait for minutes; the slides left over are read when the first run of the deck starts, in the
+worker, several at a time (`read_left`, row 320). Before, they were read by the AI from their picture
+and every line it wrote failed "No added text": 20 of the 41 failed slides of EECE 490 C4 (run
+2d1f2fcecb5d), whose upload spent its 90 seconds by slide 31.
 """
 from __future__ import annotations
 
+import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +37,11 @@ MIN_CONFIDENCE = 0.85   # a line read with less is not used: "soy *al) siasn ...
 TEXT_SHARE = 0.2        # a picture with at least this share of its area in text lines is a text picture
 MIN_SIDE_PX = 24        # smaller pictures are icons
 BUDGET_SECONDS = 90.0   # the most a deck's upload spends reading pictures
+WORKERS = max(1, min(6, (os.cpu_count() or 2) // 3))    # at a run, slides read at once...
+THREADS = 2             # ...each with this many OCR threads
+# Raise it with every change to what is read from a picture: the slides read by an older version are
+# read again at their deck's next run (row 321). 1: row 320.
+VERSION = 1
 TITLE_BAND = 0.2        # a one or two line picture in this top share of a page with no title is its title
 _BULLET = re.compile(r"^[•·▪◦‣●○■□❖➢►\-–*]\s*")
 _ITEM = re.compile(r"^([a-zA-Z]|\d{1,2})[.)]\s")       # "a. When ...", "2) ...": a list item starts here
@@ -138,24 +148,91 @@ def read_slides(pdf_path: Path, slides: list[SlideIR]) -> list[str]:
     skipped: list[int] = []
     with pymupdf.open(pdf_path) as doc:
         for slide, page in zip(slides, doc):
-            candidates = [figure for figure in slide.figures if not figure.drawn and not figure.cover
-                          and figure.box and min(figure.width, figure.height) >= MIN_SIDE_PX]
-            if not candidates:
+            found = candidates(slide)
+            if found and time.perf_counter() - started > BUDGET_SECONDS:
+                skipped.append(slide.number)
                 continue
-            if time.perf_counter() - started > BUDGET_SECONDS:
-                if not slide.elements:
-                    skipped.append(slide.number)
-                continue
-            if _read_slide(slide, page, candidates):
+            slide.pictures_read = VERSION
+            if found and _read_slide(slide, page, found):
                 read_from.append(slide.number)
     notes = []
     if read_from:
         notes.append(f"Text read from pictures on slide{'s' if len(read_from) > 1 else ''} "
                      f"{_numbers(read_from)}. Check it in the editor after the run.")
     if skipped:
-        notes.append(f"Slide{'s' if len(skipped) > 1 else ''} {_numbers(skipped)} were not read from their "
-                     "pictures, to keep the upload short. The AI reads them from the slide picture.")
+        notes.append(f"The pictures of slide{'s' if len(skipped) > 1 else ''} {_numbers(skipped)} are read when "
+                     "the first project of this deck starts, to keep the upload short.")
     return notes
+
+
+def candidates(slide: SlideIR) -> list:
+    """The figures of a slide that may be pictures of text. A figure cut out with shapes but with no
+    text of its own counts: EECE 490 C4 slides 25, 48 and 197 are screenshots of text with a few lines
+    drawn over them, and were never read (row 320)."""
+    if slide.picture_page:
+        return []                  # read whole by scanned.py
+    return [figure for figure in slide.figures if (not figure.drawn or not figure.labels) and not figure.cover
+            and figure.box and min(figure.width, figure.height) >= MIN_SIDE_PX]
+
+
+def read_left(pdf_path: Path, slides: list[SlideIR], progress: Callable[[int, int], None] | None = None,
+              cancelled: Callable[[], bool] = lambda: False) -> list[int]:
+    """Read the pictures of the slides the upload left (row 320), and of the slides an older version
+    read (row 321), several at a time. Every slide read is marked with VERSION, found or not, so no
+    run reads it again until the reader changes. Returns the slides whose text grew."""
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    todo = [slide for slide in slides if slide.pictures_read < VERSION and not slide.picture_page]
+    for slide in todo:
+        forget(slide)
+    jobs_left = [slide for slide in todo if candidates(slide)]
+    for slide in todo:
+        if slide not in jobs_left:
+            slide.pictures_read = VERSION
+    if not jobs_left:
+        return []
+    grew = []
+    with ProcessPoolExecutor(min(WORKERS, len(jobs_left)), initializer=_start_worker) as pool:
+        jobs = {pool.submit(_read_one, (str(pdf_path), slide.model_dump_json())): slide for slide in jobs_left}
+        for done, job in enumerate(as_completed(jobs), start=1):
+            if cancelled():
+                pool.shutdown(cancel_futures=True)
+                return grew
+            slide = jobs[job]
+            read, added = job.result()
+            for name in SlideIR.model_fields:
+                setattr(slide, name, getattr(read, name))
+            slide.pictures_read = VERSION
+            if added:
+                grew.append(slide.number)
+            if progress:
+                progress(done, len(jobs_left))
+    return sorted(grew)
+
+
+def forget(slide: SlideIR) -> None:
+    """Undo an older reading, so the slide is read again from its pictures: its text read from pictures
+    goes. Whether a picture is optional (`scan`) is set again by the reading of that picture; it is
+    also set when the figures are cut out (a scanned page), so it is not cleared here. A picture an
+    older reading took out as a copy of the slide's own text (row 203) stays out: reading it again
+    would take it out again."""
+    slide.elements = [element for element in slide.elements if not element.from_picture]
+    for index, element in enumerate(slide.elements, start=1):
+        element.id = f"s{slide.number}e{index}"
+
+
+def _start_worker() -> None:
+    global _engine
+    from rapidocr_onnxruntime import RapidOCR
+    _engine = RapidOCR(intra_op_num_threads=THREADS)
+
+
+def _read_one(job: tuple[str, str]) -> tuple[SlideIR, bool]:
+    path, data = job
+    slide = SlideIR.model_validate_json(data)
+    with pymupdf.open(path) as doc:
+        added = _read_slide(slide, doc[slide.number - 1], candidates(slide))
+    return slide, added
 
 
 PROSE_WORDS = 0.7         # share of a picture's words that must be real words (letters only)

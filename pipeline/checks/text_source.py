@@ -198,15 +198,20 @@ def list_numbers(html: str) -> set[str]:
     return found
 
 
-def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str]) -> list[dict]:
-    """Return two check results: added text and lost text. Lost text also carries the closeness score."""
+def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str],
+               allowed_texts: list[str] | None = None) -> list[dict]:
+    """Return two check results: added text and lost text. Lost text also carries the closeness score.
+    `allowed_texts` is text the page may show but need not: the text of a picture the page shows. The
+    model showed the picture of slide 25 of EECE 490 C4 and wrote its text out too, and each line was
+    "added" (run 2d1f2fcecb5d, row 320)."""
     if not any(tokens(text) for text in source_texts):
         return read_from_picture()
-    source = _Source(source_texts, strictness, ui_words)
+    known = list(dict.fromkeys([*source_texts, *(allowed_texts or [])]))
+    source = _Source(known, strictness, ui_words)
     segments = visible_segments(html)
     output_set: set[str] = set()
     added: list[dict] = []
-    source_flat = flat(" ".join(source_texts))
+    source_flat = flat(" ".join(known))
     page_flat = flat(" ".join(text for text, _ in segments))
     for text, place in segments:
         output_set.update(tokens(text))
