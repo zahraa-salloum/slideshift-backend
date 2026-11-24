@@ -76,6 +76,8 @@ it itself: an unknown variable falls back to another colour and can make text di
    backgrounds, sizes of headings and markers are yours.
 8. **Never use `!important`, `position:fixed` (except the lesson `.nav`), `transform` on text, or animations
    on slides.** Lessons may use short transitions; respect `prefers-reduced-motion`.
+9. **Figures get no frame.** No `border`, `outline` or `box-shadow` on `.figs`, `.fig` or their `img`: many
+   pictures, charts and code panels have their own, and a second box looks broken. Radius and spacing are fine.
 
 ## Slide template: the HTML it styles
 

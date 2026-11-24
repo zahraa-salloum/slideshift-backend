@@ -15,7 +15,7 @@ from .figures import figure_html, on_fixed_slides
 from .fonts import font_css
 from .logo import slide_parts as logo_parts
 from .schemas import Item, SlideSpec, Theme
-from .templates import slide_css
+from .templates import NO_FIGURE_FRAME, closed, slide_css
 
 BASE_FONT_PX = 24
 SMALLEST_EM = 0.85          # the smallest scaled text in the stylesheet (table cells)
@@ -418,7 +418,8 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     css = CSS % {"w": SLIDE_WIDTH, "h": SLIDE_HEIGHT, "font": font, "foot": max(14, min_font_px),
                  "below": SLIDE_HEIGHT - 14}
     variables = theme_variables(theme)
-    css += template_css if template_css is not None else slide_css(template)
+    css += closed(template_css if template_css is not None else slide_css(template))     # row 324
+    css += NO_FIGURE_FRAME                                                               # row 326
     css += f":root{{--fit:{scale}}}"       # code panels shrink with the slide's text (row 284)
     # The closing Thank you is drawn as a cover too (export.thank_you_page).
     cover = is_cover(spec, number) if as_cover is None else as_cover and spec.layout == "title"

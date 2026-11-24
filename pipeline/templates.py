@@ -168,6 +168,45 @@ def _pick(kind: str, template_id: str | None) -> Template:
     return table.get(template_id or DEFAULT) or table[DEFAULT]
 
 
+# Figures have no frame, whatever the template says: six slide templates framed the figure area and its
+# picture (".fig img,.fig{border:...}"), so a picture with its own frame, a chart or a code panel got a
+# box, or two (row 326). It goes after the template's layer, at a higher specificity than a template uses.
+NO_FIGURE_FRAME = ("html body .fig,html body .fig img,html body .figs,html body figure.fig>img"
+                   "{border:0;outline:0;box-shadow:none}")
+
+
+def closed(css: str) -> str:
+    """The CSS up to its last whole rule. A template's CSS goes into the page before the code and
+    diagram styles, so a rule left open swallowed all of them: the Field Notes lesson template ended
+    in "top:" and its code screen lost its lines, its colours and its Copy button (row 324)."""
+    depth, end, index = 0, 0, 0
+    while index < len(css):
+        char = css[index]
+        if css.startswith("/*", index):
+            close = css.find("*/", index + 2)
+            if close < 0:
+                break
+            index = close + 2
+            continue
+        if char in "\"'":
+            close = css.find(char, index + 1)
+            if close < 0:
+                break
+            index = close + 1
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth = max(0, depth - 1)
+            if depth == 0:
+                end = index + 1
+        index += 1
+    else:
+        if depth == 0:
+            return css
+    return css[:end]
+
+
 def slide_css(template_id: str | None) -> str:
     """The CSS layer of a slide template; "" for classic and for an id that does not exist."""
     return _pick("slides", template_id).css

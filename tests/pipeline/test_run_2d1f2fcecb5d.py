@@ -134,3 +134,12 @@ def test_decks_saved_with_true_are_version_one():
                                     "pictures_read": True})
     assert slide.picture_read == scanned.VERSION == 1 and slide.pictures_read == ocr.VERSION == 1
     assert SlideIR(number=4).pictures_read == 0
+
+
+def test_lecture_pictures_have_no_frame():
+    """Row 322: every picture of a lecture had a 1px frame, so a screenshot or a boxed diagram was framed
+    twice, and charts and icons got a box they do not need. Pictures have no frame, as on slides."""
+    import re
+    from pipeline.lesson_render import CSS
+    rule = re.search(r"\.fig img\{([^}]*)\}", CSS)[1]
+    assert "border" not in rule
