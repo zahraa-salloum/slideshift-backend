@@ -39,6 +39,8 @@ class FigureVersion(OutModel):
     key: str  # "original", "diagram" or "image:<name>"
     label: str
     on_page: bool
+    # Cut from the slide by the lecturer (row 350): their own picture, not an AI picture.
+    cut: bool = False
 
 
 class ChartSeries(OutModel):
@@ -59,6 +61,8 @@ class FigureOut(OutModel):
     status: FigureStatus
     versions: list[FigureVersion]
     can_new_picture: bool
+    # Cut from the slide (row 350): a figure of an original slide, not a creative or added place.
+    can_cut: bool = False
     chart: ChartData | None = None
     # The rebuilt diagram is too tall for a page that can not scroll (a template slide, a lecture
     # as slides), so the page shows the original picture and the diagram can not be chosen.
@@ -272,6 +276,12 @@ class FigureCropIn(ApiModel):
     """Keep a part of one picture of a figure. The whole picture, [0, 0, 1, 1], undoes a crop."""
 
     version: str = Field(pattern=CROP_VERSION)
+    box: list[float] = Field(min_length=4, max_length=4)
+
+
+class FigureCutIn(ApiModel):
+    """Cut the figure again from its original slide: [left, top, right, bottom] shares of the slide."""
+
     box: list[float] = Field(min_length=4, max_length=4)
 
 
