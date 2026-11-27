@@ -246,7 +246,7 @@ class WizardService:
                 lesson = data.lesson_ai
                 own = {
                     "lesson_template": data.look.lesson_template,
-                    "keep_slide_structure": False,            # always regrouped (row 347)
+                    "keep_slide_structure": False,            # always regrouped
                     "lesson_components": lesson.components,
                     "lesson_ai_explanations": lesson.ai_explanations,
                     "lesson_figure_mode": lesson.figure_mode,

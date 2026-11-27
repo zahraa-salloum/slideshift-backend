@@ -210,6 +210,7 @@ async def test_lesson_settings_map_to_the_pipeline(
         mode="lesson",
         lesson_ai={
             "structure": "keep",
+            "ai_explanations": True,
             "components": ["text", "steps", "quiz"],
             "figure_mode": "rebuild",
             "unverified": "keep_original",
@@ -222,8 +223,10 @@ async def test_lesson_settings_map_to_the_pipeline(
         assert run is not None
         knobs = run.request["knobs"]
     assert knobs["output_mode"] == "lesson"
-    # Row 347: keeping one screen per slide is no longer offered; a draft that still asks for it regroups.
+    # Keeping one screen per slide is no longer offered; a draft that still asks for it regroups.
     assert knobs["lesson_structure"] == "free"
+    # AI written text is no longer offered; a draft saved with it on writes none.
+    assert knobs["ai_explanations"] is False
     assert knobs["lesson_components"] == ["text", "steps", "quiz"]
     assert knobs["figure_mode"] == "rebuild"
     assert knobs["unverified_diagrams"] == "fallback"
@@ -233,6 +236,23 @@ async def test_lesson_settings_map_to_the_pipeline(
     assert knobs["picture_style"] == "flat"
     assert knobs["picture_approval"] is False
     assert (knobs["image_provider"], knobs["image_model"]) == ("mock", "mock-image")
+
+
+async def test_slides_are_always_light_changes(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The "How much may change" choice is gone; faithful or rich saved before is light."""
+    course = await create_course(client, auth)
+    deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
+    for level in ("faithful", "rich"):
+        body = wizard_body(course["id"], deck["id"], mode="slides", slides_ai={"change_level": level})
+        created = (await client.post("/projects", json=body, headers=auth)).json()
+        async with session_factory() as db:
+            run = await db.get(Run, uuid.UUID(created["run_id"]))
+            assert run is not None
+            assert run.request["knobs"]["enhancement"] == "light"
 
 
 async def test_wizard_rejects_bad_choices(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
@@ -352,7 +372,7 @@ async def test_a_lecture_saved_as_course_default_keeps_the_slides_settings(
     saved = (await client.get(f"/courses/{course['id']}", headers=auth)).json()["defaults"]
     assert saved["slides_change_level"] == "rich"
     assert saved["slides_layouts"] == ["title"]
-    assert saved["keep_slide_structure"] is False               # row 347: always regrouped
+    assert saved["keep_slide_structure"] is False               # always regrouped
     assert saved["lesson_components"] == ["text", "quiz"]
     assert saved["lesson_ai_explanations"] is True
     assert saved["lesson_diagram_kinds"] == ["flow"]

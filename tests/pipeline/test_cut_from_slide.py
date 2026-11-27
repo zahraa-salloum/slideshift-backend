@@ -1,4 +1,4 @@
-"""Row 350: a figure cut badly could only be made smaller. The crop box sat inside the cut picture, so
+"""Row 347: a figure cut badly could only be made smaller. The crop box sat inside the cut picture, so
 a cut missing part of a diagram, its labels or the right area could not be fixed. The lecturer now
 draws a box on the original slide and that part becomes a new version, shown at once, not AI."""
 import pymupdf

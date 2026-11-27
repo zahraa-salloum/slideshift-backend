@@ -39,7 +39,7 @@ class FigureVersion(OutModel):
     key: str  # "original", "diagram" or "image:<name>"
     label: str
     on_page: bool
-    # Cut from the slide by the lecturer (row 350): their own picture, not an AI picture.
+    # Cut from the slide by the lecturer (row 347): their own picture, not an AI picture.
     cut: bool = False
 
 
@@ -61,7 +61,7 @@ class FigureOut(OutModel):
     status: FigureStatus
     versions: list[FigureVersion]
     can_new_picture: bool
-    # Cut from the slide (row 350): a figure of an original slide, not a creative or added place.
+    # Cut from the slide (row 347): a figure of an original slide, not a creative or added place.
     can_cut: bool = False
     chart: ChartData | None = None
     # The rebuilt diagram is too tall for a page that can not scroll (a template slide, a lecture

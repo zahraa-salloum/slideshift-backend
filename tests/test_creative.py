@@ -204,7 +204,7 @@ async def test_too_many_pictures_are_refused(
 ) -> None:
     course = await create_course(client, auth)
     deck = (await upload(client, auth, make_pdf(TITLES))).json()
-    # Row 349: up to 100 AI pictures.
+    # Up to 100 AI pictures.
     body = wizard_body(course["id"], deck["id"], mode="creative", creative_ai={"pictures": 101})
     assert (await client.post("/projects", json=body, headers=auth)).status_code == 422
     body = wizard_body(course["id"], deck["id"], mode="creative", creative_ai={"pictures": 100})
@@ -244,7 +244,7 @@ async def test_the_slides_own_pictures_are_always_left_out(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
 ) -> None:
-    """Row 348: keeping the slides' own pictures is no longer offered; a draft that still asks for it
+    """Keeping the slides' own pictures is no longer offered; a draft that still asks for it
     gets only its text and AI pictures."""
     from pipeline import pipeline
 
