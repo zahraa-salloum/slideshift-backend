@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from . import config, creative, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, math_text, prompts, replies
 from . import logo as logo_tools, tools as tool_defs, video
 from . import chapters as chapter_tools
-from .checks import LayoutChecker, has_overflow, run_checks, visible_text
+from .checks import LayoutChecker, diagram_trouble, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
 from .llm import LLMError, LLMResult, call_llm, call_with_tools
 from .render import counted_steps, fit_scales, render_slide
@@ -560,7 +560,7 @@ def picture_fallback(outcome: dict, slide: SlideIR, total: int, theme: Theme, kn
     if not (outcome.get("spec") and figures and browser and browser.available):
         return None
     layout = next((check for check in outcome["checks"] if check["name"] == "layout"), None)
-    if not layout or not has_overflow(layout):
+    if not layout or not (has_overflow(layout) or diagram_trouble(layout)):
         return None
     spec = SlideSpec.model_validate(outcome["spec"])
     rebuilt = [figure_id for figure_id in dict.fromkeys(spec.figures)
@@ -572,7 +572,7 @@ def picture_fallback(outcome: dict, slide: SlideIR, total: int, theme: Theme, kn
                          False, pictures, shown=shown)
     candidate = auto_fit(candidate, slide, total, theme, knobs, browser, pictures, shown) or candidate
     fixed = next((check for check in candidate["checks"] if check["name"] == "layout"), None)
-    if not fixed or has_overflow(fixed):
+    if not fixed or has_overflow(fixed) or (fixed["status"] == "fail" and layout["status"] != "fail"):
         return None
     candidate = {**candidate, "raw": outcome.get("raw", candidate.get("raw")),
                  "checks": [outcome["checks"][0]] + candidate["checks"][1:]}

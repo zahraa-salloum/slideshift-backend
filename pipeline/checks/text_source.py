@@ -35,6 +35,16 @@ _ZONE_NAME = re.compile(r"foot|head(?!ing|line)", re.IGNORECASE)   # "pagefooter
 ZONES = ("footer", "header")
 
 
+def on_page(token: str, page: set[str]) -> bool:
+    """A source word is on the page: as it is, or as two words the page shows. The source side joins
+    "word- word" as a word a PDF broke over two lines (mend_broken_words), so the author's own dash in
+    "millions- even billions- of" became "millionseven", lost though the page said "millions, even
+    billions" (EENG798S C2 slide 8, run e73dd14f7b4e, row 349)."""
+    if token in page:
+        return True
+    return len(token) >= 6 and any(token[:cut] in page and token[cut:] in page for cut in range(2, len(token) - 1))
+
+
 def tokens(text: str) -> list[str]:
     text = unicodedata.normalize("NFKC", text).lower()
     return _TOKEN.findall(text)
@@ -255,7 +265,7 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
         src_tokens = tokens(text)
         if not src_tokens:
             continue
-        present = sum(1 for token in src_tokens if token in output_set)
+        present = sum(1 for token in src_tokens if on_page(token, output_set))
         if present / len(src_tokens) < strictness and flat(text) in page_flat:
             present = len(src_tokens)   # on the page with other spacing, such as an equation
         kept += present
