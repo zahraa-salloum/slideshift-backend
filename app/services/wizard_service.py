@@ -45,7 +45,10 @@ def estimate(data: EstimateRequest, settings: Settings, model: str) -> EstimateO
         else int(FIXED_KNOBS["lesson_part_size"])
     )
     # Creative slides: one planning call first, then about as many new slides as old ones at most.
-    calls = math.ceil(data.slide_count / per_call) + (1 if creative else 0)
+    # Video: one script call for each chapter, about one chapter for each lecture part.
+    calls = math.ceil(data.slide_count / per_call) * (2 if data.mode is ProjectMode.VIDEO else 1) + (
+        1 if creative else 0
+    )
     figure_calls = data.figure_count if data.figure_mode == "rebuild" and not creative else 0
     price_in, price_out = prices(settings, model)
     tokens_in = calls * TOKENS_IN_PER_CALL + data.slide_count * TOKENS_IN_PER_SLIDE
@@ -226,6 +229,10 @@ class WizardService:
                     "slides_pictures": data.slides_ai.pictures,
                     "slides_footer": data.slides_ai.footer,
                 }
+            elif data.mode is ProjectMode.VIDEO:
+                # Chapters belong to this book only. Saving them, or the lecture choices this
+                # project did not show, would change the course's lecture defaults.
+                own = {"lesson_template": data.look.lesson_template}
             elif data.mode is ProjectMode.CREATIVE:
                 own = {
                     "slides_look": data.look.slides_look,

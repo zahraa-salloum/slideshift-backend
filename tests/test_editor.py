@@ -255,6 +255,41 @@ async def test_downloads(
     assert html.json()["code"] == "edit_rejected"  # slides download as PDF or PowerPoint
 
 
+async def test_the_aub_template_download(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    """A finished run downloads in the AUB template with the lecturer's own details."""
+    import io
+
+    from pptx import Presentation
+
+    pid = await finished_project(client, auth, session_factory, settings)
+    response = await client.get(
+        f"/projects/{pid}/editor/download", params={"kind": "pptx_template"}, headers=auth
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-disposition"].count(".pptx") == 1
+    deck = Presentation(io.BytesIO(response.content))
+    assert len(deck.slides) >= 2
+    names = {slide.slide_layout.name for slide in deck.slides}
+    assert names <= {layout.name for layout in deck.slide_layouts}
+    cover = " ".join(
+        shape.text_frame.text for shape in deck.slides[0].shapes if shape.has_text_frame
+    )
+    me = (await client.get("/me", headers=auth)).json()
+    assert me["full_name"] in cover      # the lecturer's name is on the cover
+    footers = {
+        shape.text_frame.text
+        for slide in list(deck.slides)[1:]
+        for shape in slide.placeholders
+        if shape.placeholder_format.idx == 11
+    }
+    assert len(footers) == 1 and all(footers)       # one footer, the course
+
+
 async def test_the_lecture_editor(
     client: httpx.AsyncClient,
     auth: dict[str, str],

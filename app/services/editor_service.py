@@ -29,6 +29,7 @@ from app.core.errors import AppError, NotFoundError
 from app.core.security import create_page_token
 from app.models import (
     AiTextApproval,
+    Course,
     Deck,
     Project,
     ProjectMode,
@@ -731,11 +732,16 @@ def slide_pdf(html: str) -> bytes:
     return bytes(data)
 
 
-def export_deck(state: dict[str, Any], kind: str) -> tuple[bytes, str, str]:
+def export_deck(
+    state: dict[str, Any], kind: str, info: dict[str, str] | None = None
+) -> tuple[bytes, str, str]:
     from pipeline import export
 
     try:
-        data, media, name = export.download(state, REPEAT, kind)
+        if kind == "pptx_template":
+            data, media, name = export.template_pptx(state, REPEAT, info or {})
+        else:
+            data, media, name = export.download(state, REPEAT, kind)
     except ValueError as exc:
         raise EditRejectedError(str(exc)) from exc
     except RuntimeError as exc:
@@ -1048,8 +1054,19 @@ class EditorService:
             return data, "application/pdf", f"{safe}_slide_{slide}.pdf"
         if not project.mode.makes_slides:
             raise EditRejectedError("An interactive lecture downloads as HTML.")
-        data, media, _ = await anyio.to_thread.run_sync(export_deck, state, kind)
-        return data, media, f"{safe}.{kind}"
+        info = None
+        if kind == "pptx_template":
+            # The AUB template carries the lecturer's own details on the cover and in the footer.
+            course = await self.db.get(Course, project.course_id)
+            info = {
+                "title": project.title,
+                "course": f"{course.code}: {course.name}" if course else "",
+                "term": course.term if course else "",
+                "lecturer": self.user.full_name,
+                "department": self.user.department,
+            }
+        data, media, _ = await anyio.to_thread.run_sync(export_deck, state, kind, info)
+        return data, media, f"{safe}.pptx" if kind == "pptx_template" else f"{safe}.{kind}"
 
     # ------------------------------------------------------------- figures
 

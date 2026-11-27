@@ -426,6 +426,179 @@ KNOBS: list[dict[str, Any]] = [
         "help": "One of the provider's image_models.",
         "expect": [["mock-image", "The offline mock."]],
     },
+    # --------------------------------------------------------------- video
+    {
+        "key": "video", "group": "Video", "label": "Video for each chapter",
+        "type": "bool", "default": False,
+        "help": "Lesson mode only. The selection is split into chapters (Chapters), each chapter is planned and "
+                "checked as a lesson, then the model writes a narration script, code checks it against the book, "
+                "speaks it and draws the frames, and each chapter becomes one video (video.py).",
+        "expect": [
+            ["off", "One lesson page, as before."],
+            ["on", "One lesson page and one narrated video for each chapter."],
+        ],
+    },
+    {
+        "key": "video_chapters", "group": "Video", "label": "Chapters",
+        "type": "text", "default": "",
+        "help": "Set by the app from the wizard: the chapters as JSON, [{\"title\", \"first\", \"last\"}] in page numbers. "
+                "Empty: found by code from the PDF's bookmarks, chapter titles or blocks of 15 pages (chapters.py).",
+        "expect": [["empty", "Chapters found by code."]],
+    },
+    {
+        "key": "video_voice", "group": "Video", "label": "Voice",
+        "type": "select", "default": "edge",
+        "options": [["edge", "Edge voice (online, edge-tts)"], ["windows", "Windows voice (offline)"],
+                    ["mock", "Silent (for tests)"]],
+        "help": "Who reads the narration. The model writes only the script, code makes the voice, frames and file.",
+        "expect": [
+            ["edge", "A natural voice with an exact timing for every word. Needs the network on the worker and sends the narration text to Microsoft."],
+            ["windows", "Offline on a Windows worker. Highlights and captions follow the synthesizer's word timings."],
+            ["mock", "No sound, evenly timed. For tests."],
+        ],
+    },
+    {
+        "key": "video_minutes", "group": "Video", "label": "Longest chapter video (minutes)",
+        "type": "int", "min": 1, "max": 20, "step": 1, "default": 6,
+        "help": "A script estimated to run longer fails the length check and goes to the repair loop.",
+        "expect": [
+            ["2 to 3", "A short summary of each chapter."],
+            ["6", "The default. One or two sentences per section."],
+            ["10 or more", "Long narration, closer to reading the chapter. More cost and more risk of words not in the book."],
+        ],
+    },
+    {
+        "key": "video_scene_words", "group": "Video", "label": "Words per beat",
+        "type": "int", "min": 10, "max": 120, "step": 5, "default": 45,
+        "help": "The most words the voice may say over one section. Sent in the prompt.",
+        "expect": [["20", "One short sentence per section."], ["45", "Two or three sentences."]],
+    },
+    {
+        "key": "video_explanations", "group": "Video", "label": "Explanations in the model's own words",
+        "type": "bool", "default": True,
+        "help": "The voice may add one short explanation per section, such as an everyday example. It is shown on screen as AI added and listed for the lecturer's approval. Everything else the voice says is checked against the book.",
+        "expect": [
+            ["on", "More helpful narration. The lecturer approves each explanation."],
+            ["off", "The voice says only what is in the book."],
+        ],
+    },
+    {
+        "key": "narration_strictness", "group": "Video", "label": "Narration match strictness",
+        "type": "number", "min": 0.5, "max": 1, "step": 0.05, "default": 0.8,
+        "help": "Share of the content words of each spoken beat that must be in the book. Guiding words such as \"let us look at\" are always allowed. Numbers must match exactly.",
+        "expect": [
+            ["1.0", "Only words from the book. Most natural narration fails."],
+            ["0.8", "The default. Allows a linking phrase, catches an invented sentence."],
+        ],
+    },
+    {
+        "key": "video_animation", "group": "Video", "label": "Who writes the animation",
+        "type": "select", "default": "model",
+        "options": [["model", "The model writes code for the stage (Papermorph)"], ["code", "Code animates each section"],
+                    ["illustrated", "Illustrated explainer"]],
+        "help": "The model writes each beat's animation as JavaScript for the stage engine (video_code.py). It is linted, run and measured: theme colors only, text from the book, nothing overlapping. A beat that still fails after one repair plays the animation written by code.",
+        "expect": [
+            ["model", "Richer animation: flows drawn arrow by arrow, ideas connected, zooms. One more model call per chapter. Weak models fall back to code more often (counted on the chapter)."],
+            ["code", "Every section is built step by step on its marks. No extra call."],
+            ["illustrated", "Motion graphics, diagrams and an on-screen chapter number. No extra model call."],
+        ],
+    },
+    {
+        "key": "video_questions", "group": "Video", "label": "Questions that pause the video",
+        "type": "bool", "default": True,
+        "help": "The quiz questions of the chapter's lesson appear after their section, and the video waits for an answer. Left out of the MP4.",
+        "expect": [["on", "The student answers before going on."], ["off", "The video plays straight through."]],
+    },
+    {
+        "key": "video_fps", "group": "Video", "label": "MP4 frames per second",
+        "type": "int", "min": 10, "max": 30, "step": 1, "default": 24,
+        "help": "Every frame is drawn by seeking the stage, as Papermorph does. More frames: smoother motion, longer to make.",
+        "expect": [["15", "Faster to make, motion a little choppy."], ["24", "The default."], ["30", "Smoothest, about a quarter slower to make."]],
+    },
+    {
+        "key": "video_online_art", "group": "Video", "label": "Look up public illustrations",
+        "type": "bool", "default": False,
+        "help": "For Illustrated explainer. Search Wikimedia Commons using a fixed set of public topic terms.",
+        "expect": [
+            ["on", "Embed a verified public domain diagram when available. Draw an illustration when the lookup fails."],
+            ["off", "Use a suitable bundled SVG or draw one locally."],
+        ],
+    },
+    {
+        "key": "video_visuals", "group": "Video", "label": "How many beats show a picture",
+        "type": "select", "default": "balanced",
+        "options": [["few", "Few (about 3 in 10 beats)"], ["balanced", "Balanced (about 6 in 10)"],
+                    ["many", "Many (about 9 in 10)"]],
+        "help": "For Illustrated explainer. The share of beats that show a picture or diagram. Each beat takes the "
+                "first that fits: the book's own figure, a diagram drawn by code from the slide, a library "
+                "illustration the narration names, then an AI image (if AI images are on) until the share is reached.",
+        "expect": [
+            ["few", "Mostly text and drawn labels. Fewest AI images."],
+            ["balanced", "Most explained ideas get a picture."],
+            ["many", "Almost every beat has a picture. Most AI images, so the highest cost."],
+        ],
+    },
+    {
+        "key": "video_ai_images", "group": "Video", "label": "AI images",
+        "type": "bool", "default": True,
+        "help": "For Illustrated explainer. An image model draws a picture for a beat that has no book figure, "
+                "diagram or library illustration. Each image is captioned \"AI generated image\" and waits for the "
+                "lecturer's approval. The picture has no writing in it, so it can not misspell a label. It sends a "
+                "short description of the beat (never the slides) to the image provider, and each image is paid.",
+        "expect": [
+            ["on", "More pictures, about $0.03 each with Gemini Flash Lite Image. The chapter waits for review."],
+            ["off", "Only book figures, drawn diagrams and library illustrations."],
+        ],
+    },
+    {
+        "key": "video_director", "group": "Video", "label": "Visual director",
+        "type": "bool", "default": True,
+        "help": "For Illustrated explainer. One more model call per chapter reads the lesson and the narration and "
+                "plans the pictures: it groups sections under one picture, picks the book's figure or describes an "
+                "AI image, and says where the camera goes for each beat. Code checks the plan (video_director.py).",
+        "expect": [["on", "A picture for each part, with the camera following the voice. About half a cent more per chapter."],
+                   ["off", "Pictures chosen by code: book figures, drawings and AI images to fill the share."]],
+    },
+    {
+        "key": "video_storyboard", "group": "Video", "label": "Storyboard scenes",
+        "type": "bool", "default": True,
+        "help": "For Illustrated explainer, with the visual director on. The director plans each beat as a scene "
+                "template (A becomes B, compare, timeline, a picture with its parts named, a picture with the camera) "
+                "with icons, book figures or AI images and the book's words; code draws it (storyboard.py). Off: the "
+                "director only chooses one picture per part.",
+        "expect": [["on", "Scenes that argue the point, like the hand made C3 preview."],
+                   ["off", "A picture per part with the camera moving over it."]],
+    },
+    {
+        "key": "video_critic", "group": "Video", "label": "Scene critic",
+        "type": "bool", "default": True,
+        "help": "For Illustrated explainer with the director. A model that can see looks at a picture of every "
+                "scene and scores how clear it is from 1 to 5. Scenes scoring 2 or less are planned again once "
+                "with its words (video_critic.py). The scores are in the measurement report.",
+        "expect": [["on", "Weak scenes fixed, a quality score per chapter. One more call, about a cent."],
+                   ["off", "No score and no second plan."]],
+    },
+    {
+        "key": "video_director_model", "group": "Video", "label": "Visual director model",
+        "type": "text", "default": "",
+        "help": "The model of the director call, from the same provider. Empty: the run's model. Its plan matters "
+                "most, so a stronger model is worth it here: Gemini 3.8 Flash planned the atoms chapter well, "
+                "3.5 Flash Lite gave one picture for the whole chapter.",
+        "expect": [["empty", "The run's model."], ["models/gemini-3.8-flash", "Better plans, under a cent per chapter."]],
+    },
+    {
+        "key": "video_ai_image_limit", "group": "Video", "label": "AI images per chapter, at most",
+        "type": "int", "min": 0, "max": 20, "step": 1, "default": 10,
+        "help": "Keeps the cost of a chapter predictable. Book figures, diagrams and library illustrations do not count.",
+        "expect": [["3", "About $0.10 per chapter at most."], ["10", "The default, about $0.34 at most."],
+                   ["20", "About $0.68 at most."]],
+    },
+    {
+        "key": "video_mp4", "group": "Video", "label": "Also make an MP4",
+        "type": "bool", "default": True,
+        "help": "The player page is always made. The MP4 needs ffmpeg on the worker.",
+        "expect": [["on", "An MP4 and .srt captions per chapter."], ["off", "Only the player page. Faster."]],
+    },
     # ------------------------------------------------------- creative slides
     {
         "key": "creative", "group": "Creative slides", "label": "Creative slides",

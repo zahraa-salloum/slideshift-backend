@@ -251,7 +251,7 @@ class PatchIn(ApiModel):
     section: str | None = Field(default=None, pattern=r"^s\d{1,3}$")
 
 
-DownloadKind = Literal["pdf", "pptx", "html", "slide_pdf"]
+DownloadKind = Literal["pdf", "pptx", "pptx_template", "html", "slide_pdf"]
 
 
 class FigureChoiceIn(ApiModel):

@@ -1,0 +1,2 @@
+# Keep upstream SVG bytes identical to the catalog checksums on every platform.
+*.svg -text

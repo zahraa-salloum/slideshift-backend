@@ -75,3 +75,55 @@ def download(run: dict, repeat: int, kind: str) -> tuple[bytes, str, str]:
         return (deck_pptx(pages, browser),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 f"slides_{run['id']}.pptx")
+
+
+def _same(a: str, b: str) -> bool:
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def university_specs(entries: list[dict], slides: list) -> list[dict]:
+    """The specs for the university template. A slide whose spec has no title (a model that put every
+    line in the bullets) gets its first line as the title, since a slide's first line is its title, and
+    a first slide that is a cover (a title and a few words) becomes the template's cover. Nothing is
+    dropped but the cover's pictures: those are the old university logos, and the template has its own."""
+    from . import figures
+
+    by_number = {slide.number: slide for slide in slides}
+    first = min(by_number) if by_number else None
+    out: list[dict] = []
+    for entry in entries:
+        spec = {**entry["spec"], "figures": list(entry["spec"].get("figures") or [])}
+        lines = [item["text"] for item in spec.get("items") or [] if item.get("text")]
+        slide = by_number.get(entry["slide"])
+        if not spec.get("title") and spec["layout"] in ("bullets", "callout") and lines:
+            if entry["slide"] == first and slide is not None and figures.is_cover(slide):
+                out.append({"layout": "title", "title": lines[0], "subtitle": "  |  ".join(lines[1:])})
+                continue
+            spec["title"] = lines[0]
+            spec["items"] = [item for item in spec["items"] if item.get("text")][1:]
+            if not spec["items"] and spec["figures"]:
+                spec["layout"] = "figure"
+        elif spec.get("title"):       # the title is not also the first bullet
+            spec["items"] = [item for index, item in enumerate(spec.get("items") or [])
+                             if not (index == 0 and _same(item.get("text", ""), spec["title"]))]
+        out.append(spec)
+    return out
+
+
+def template_pptx(run: dict, repeat: int, info: dict, template: str = "aub") -> tuple[bytes, str, str]:
+    """The slides in a university's PowerPoint template, with the lecturer's details (pptx_template.py).
+
+    Built from each slide's spec, not its page: the template's layouts decide how it looks."""
+    from . import edits, pptx_template
+    from . import pipeline as pipe
+
+    entries = sorted((entry for entry in run["results"] if entry["repeat"] == repeat and entry.get("spec")
+                      and not entry.get("deleted")), key=lambda entry: entry["slide"])
+    if not entries:
+        raise ValueError("This run has no slides to download.")
+    _, slides, _, sources = edits._context(run)
+    sources, _ = edits.figure_choices(sources, [a for a in run.get("edits") or [] if a.get("repeat") == repeat],
+                                      run["knobs"]["show_original"], edits.image_loader(run))
+    data = pptx_template.build(university_specs(entries, slides), info, sources, template)
+    return (data, "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            f"slides_{run['id']}.pptx")

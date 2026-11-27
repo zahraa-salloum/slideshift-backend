@@ -288,6 +288,9 @@ def _is_marker(span: dict, following: dict | None) -> bool:
     return text == "o" and following is not None and following.get("font") != span.get("font")
 
 
+RADICALS = ("√", "∛", "∜")
+
+
 def _pdf_rows(page: pymupdf.Page) -> list[dict]:
     """One entry per visual line of text, in the order the PDF stores them. A line that shows
     nothing on the rendered page (covered by a shape, as on the earlier steps of an animated
@@ -305,14 +308,22 @@ def _pdf_rows(page: pymupdf.Page) -> list[dict]:
                 seen = figures.see(page)
             if figures.blank(seen, pymupdf.Rect(line["bbox"])):
                 continue
-            x0, y0, x1, _ = line["bbox"]
+            x0, y0, x1, y1 = line["bbox"]
             last = lines[-1] if lines else None
-            if last and abs(y0 - last["y0"]) < 2 and x0 >= last["x1"] - 1:
+            text = "".join(span["text"] for span in spans).strip()
+            # A root sign is drawn a few points above the number under it, so the PDF stores
+            # "√" and "25 = 4 × 5" as two lines. Read apart, "√ab = √a × √b" became "√ ab = √"
+            # and "a ×", and the video drew them as equations (powers deck, row R32).
+            radical = (last and 0 <= x0 - last["x1"] <= 3 and y0 < last["y1"] and y1 > last["y0"]
+                       and (last["text"].endswith(RADICALS) or text.startswith(RADICALS)))
+            if last and (radical or abs(y0 - last["y0"]) < 2 and x0 >= last["x1"] - 1):
                 # Justified text arrives as several pieces of the same line.
-                last["spans"] += [{"text": " "}] + spans
-                last["x1"] = x1
+                gap = not radical or last["text"].endswith(("×", "+", "−", "-", "=", "÷"))
+                last["spans"] += ([{"text": " "}] if gap else []) + spans
+                last["x1"], last["y1"] = x1, max(last["y1"], y1)
+                last["text"] += ("" if radical else " ") + text
             else:
-                lines.append({"spans": spans, "y0": y0, "x1": x1})
+                lines.append({"spans": spans, "y0": y0, "y1": y1, "x1": x1, "text": text})
 
     rows = []
     pending = None          # a bullet mark that PowerPoint stored as a line of its own
@@ -336,7 +347,12 @@ def _pdf_rows(page: pymupdf.Page) -> list[dict]:
             start = following       # "1." or a quote, then the text: a wrapped line starts under the text
         body = spans[spans.index(first) + 1:] if bullet else spans
         # A span the PDF marks as superscript (flag 1) keeps it (row 178).
-        text = _clean("".join(raised(symbol_text(span["text"], span.get("font")), True) if span.get("flags", 0) & 1
+        # A small digit right before a root sign is its index: "2√25" is the square root, ²√25.
+        index = {id(span) for span, after in zip(body, body[1:])
+                 if after["text"].startswith(RADICALS) and span["text"].strip().isdigit()
+                 and span.get("size", 0) < 0.75 * after.get("size", 0)}
+        text = _clean("".join(raised(symbol_text(span["text"], span.get("font")), True)
+                              if span.get("flags", 0) & 1 or id(span) in index
                               else symbol_text(span["text"], span.get("font")) for span in body))
         if not bullet and _BULLET_PREFIX.match(text):
             bullet, text = True, _BULLET_PREFIX.sub("", text)
@@ -960,6 +976,28 @@ def suggest_theme_from_images(image_paths: list[Path]) -> Theme | None:
     return Theme(primary=_hex(primary), accent=_hex(accent), background=_hex(background), text=_hex(text))
 
 
+# --------------------------------------------------------------------- OCR
+OCR_MISSING = ("The text inside pictures was not read: the OCR package is not installed on this server. The "
+               "slides' own text and figures were read as usual.")
+_OCR_MODULES = ("rapidocr_onnxruntime", "onnxruntime", "cv2", "numpy")
+
+
+def _ocr_installed() -> bool:
+    import importlib.util
+    return all(importlib.util.find_spec(name) is not None for name in _OCR_MODULES)
+
+
+def _without_ocr(step, default):
+    """Run an OCR step of the upload. Without the OCR package installed (a development machine that could
+    not download it), the step is skipped and the deck says so, instead of the whole upload failing."""
+    try:
+        return step()
+    except ModuleNotFoundError as error:
+        if error.name not in _OCR_MODULES:
+            raise
+        return default
+
+
 # ------------------------------------------------------------------- entry
 def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
     """Parse `source` (already saved inside the deck folder) into a Deck."""
@@ -989,13 +1027,15 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         lap("render_images")
         figures.extract(source, slides, deck_dir)
         lap("figures")
-        ocr_notes = ocr.read_slides(source, slides)
+        ocr_notes = _without_ocr(lambda: ocr.read_slides(source, slides), [])
         lap("ocr")
         # Pages that are only a picture of the slide: read at the first run, too slow for the upload (row 315).
         from . import scanned
-        marked = scanned.mark(source, slides)
+        marked = _without_ocr(lambda: scanned.mark(source, slides), [])
         if marked:
             ocr_notes.append(scanned.deck_note(marked, len(slides)))
+        if not _ocr_installed():
+            ocr_notes.append(OCR_MISSING)
     else:
         slides, left_out = _pptx_slides(source)
         if len(slides) > config.MAX_SLIDES:
@@ -1020,7 +1060,9 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
             lap("render_images")
             figures.extract(pdf_copy, slides, deck_dir)
             lap("figures")
-            ocr_notes = ocr.read_slides(pdf_copy, slides)
+            ocr_notes = _without_ocr(lambda: ocr.read_slides(pdf_copy, slides), [])
+            if not _ocr_installed():
+                ocr_notes.append(OCR_MISSING)
             lap("ocr")
 
     for slide, image in zip(slides, images):

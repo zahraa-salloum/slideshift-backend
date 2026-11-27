@@ -1,0 +1,16 @@
+{
+ "about": "The decks the video is measured on, with their subject. 'match' is a pattern for the deck name or the title of its first slide. Add a deck here when it is uploaded for the evaluation. Aim: every content kind (code, equation, table, diagram, picture, scanned, steps, comparison, definition, bullets) in several subjects.",
+ "decks": [
+  {"match": "powers|mathcentre", "subject": "mathematics", "kinds": "equations, worked examples"},
+  {"match": "agent|agentic|large language model|EECE 503", "subject": "computer science", "kinds": "bullets, diagrams, definitions"},
+  {"match": "atom|phys", "subject": "physics", "kinds": "definitions, diagrams, numbers"},
+  {"match": "sample_book", "subject": "sample (made for the tests)", "kinds": "mixed"}
+ ],
+ "wanted": [
+  {"subject": "healthcare", "why": "medical pictures and tables, where a wrong picture or number is dangerous"},
+  {"subject": "programming", "why": "code that must be shown exactly"},
+  {"subject": "scanned book", "why": "OCR text only"},
+  {"subject": "Arabic deck", "why": "right to left text"},
+  {"subject": "PPTX with animation steps", "why": "repeated content and shapes"}
+ ]
+}

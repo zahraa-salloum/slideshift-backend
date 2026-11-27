@@ -1,0 +1,731 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "math/superscript",
+      "file": "math/superscript.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "exponent notation",
+        "powers"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/superscript.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/superscript.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "8363fcf9e0359498a69b9756306971f56649e4e48749fc049868d27cc05c7f2d"
+    },
+    {
+      "id": "math/cube",
+      "file": "math/cube.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "volume",
+        "solid geometry",
+        "powers"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/cube.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/cube.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "f5fde0a39422fd609ffe6ffe14e227cf8609d471722486c018e24d7d53e66a21"
+    },
+    {
+      "id": "math/box-multiple",
+      "file": "math/box-multiple.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "repeated groups",
+        "multiplication"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/box-multiple.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/box-multiple.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "97dd0c17d78d38a76494f47c42226e66f9b5548b954d959cbe6c7400077aa427"
+    },
+    {
+      "id": "math/square",
+      "file": "math/square.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "area",
+        "square numbers"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/square.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/square.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "1ed807a9e51e10f97569bc6abaa4dc72c0d014ff00582cbc949d369228091cb2"
+    },
+    {
+      "id": "math/chart-pie",
+      "file": "math/chart-pie.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "parts of a whole",
+        "fractions"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/chart-pie.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/chart-pie.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "d92006fee8c7b33a807afba8825d4645efefd17a3b8604494c0a7642a7379e33"
+    },
+    {
+      "id": "math/math-function",
+      "file": "math/math-function.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "functions",
+        "input and output"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/math-function.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/math-function.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "b4fb1c5e5794130030d6a0dfa7a60990cd3372089db3b4339fc344e9a189a6b7"
+    },
+    {
+      "id": "math/axis-x",
+      "file": "math/axis-x.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "horizontal axis",
+        "coordinate plane"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/axis-x.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/axis-x.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "2283c68d13c26784e41b2629da2a6ef2b55cfab1761a6337ce1c80a42d86e3ce"
+    },
+    {
+      "id": "math/ruler-2",
+      "file": "math/ruler-2.svg",
+      "category": "math",
+      "kind": "icon",
+      "tags": [
+        "measurement",
+        "length"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/ruler-2.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/ruler-2.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "695bf060e57e5c9a7755b4e67204a4c77bb957b5a63a5119f1a6a5c8cc208d32"
+    },
+    {
+      "id": "healthcare/stethoscope",
+      "file": "healthcare/stethoscope.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "clinical examination"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/stethoscope.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/stethoscope.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "2efbfbc7e8e2426847aacbce6193dc46eb03b1bfd6496176ca3f7b3895fcd1e4"
+    },
+    {
+      "id": "healthcare/heart-rate-monitor",
+      "file": "healthcare/heart-rate-monitor.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "heart rhythm",
+        "vital signs"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/heart-rate-monitor.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/heart-rate-monitor.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "428935908e86f831a4ad99c68f8803d80272e6d30301f8484c151290d7719b6e"
+    },
+    {
+      "id": "healthcare/lungs",
+      "file": "healthcare/lungs.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "respiratory system",
+        "breathing"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/lungs.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/lungs.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "9e498b1e75cde01268d353ea6a8ec9370c39f029f8d8dfc2da8e903cdcd16aa5"
+    },
+    {
+      "id": "healthcare/bone",
+      "file": "healthcare/bone.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "skeleton",
+        "anatomy"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/bone.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/bone.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "ca64aeb49653d7e25929748623c2ebb652e4f66118f703e8579d97ae3b4c39d0"
+    },
+    {
+      "id": "healthcare/pill",
+      "file": "healthcare/pill.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "medicine",
+        "dosage concept"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/pill.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/pill.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "673a694d8369f3d99405dda247aa439535662d40d8adea3993aa647a21c238f8"
+    },
+    {
+      "id": "healthcare/bandage",
+      "file": "healthcare/bandage.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "wound care",
+        "first aid"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/bandage.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/bandage.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "1873e0bf84834e73b816840e3e52fa89d8ac929ca2e728cb2c608305b842b8aa"
+    },
+    {
+      "id": "healthcare/first-aid-kit",
+      "file": "healthcare/first-aid-kit.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "first aid equipment"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/first-aid-kit.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/first-aid-kit.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "be04acda03eaf4e465222125c61e0295685d585c76b09bb5ce16b2f73c530a0d"
+    },
+    {
+      "id": "healthcare/dental",
+      "file": "healthcare/dental.svg",
+      "category": "healthcare",
+      "kind": "icon",
+      "tags": [
+        "teeth",
+        "oral health"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/dental.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/dental.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "b33717c3b263c0607e3c99ee7b71899630c27ea8d8c49c79842a3c2168dc63e4"
+    },
+    {
+      "id": "science/atom",
+      "file": "science/atom.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "atomic structure",
+        "physics"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/atom.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/atom.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "e6182978d059e393c0d5c10accf1ea68cb8b4d42876d40b9ef7421cf7b9ceb6c"
+    },
+    {
+      "id": "science/microscope",
+      "file": "science/microscope.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "magnification",
+        "microscopy"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/microscope.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/microscope.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "903bbf67012608457a62887c7a2b1b818e997ebbc734e12d15a0fadeeb06d026"
+    },
+    {
+      "id": "science/flask",
+      "file": "science/flask.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "laboratory glassware",
+        "chemistry"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/flask.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/flask.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "f126c4fd5c9935e03f808bdfeec2a3ac3a505f0d26c4fa4a821adfaeb6b0d825"
+    },
+    {
+      "id": "science/test-pipe",
+      "file": "science/test-pipe.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "sampling",
+        "experiment"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/test-pipe.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/test-pipe.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "55658ef1a53833c54ae658380975949630c8e474954c872aa49603f5a1bd5c8e"
+    },
+    {
+      "id": "science/dna",
+      "file": "science/dna.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "genetics",
+        "DNA structure"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/dna.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/dna.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "1e10c89ec432bd71a87cf31605c006cff9ae707a9fdc4f34957eb38d7e30089c"
+    },
+    {
+      "id": "science/magnet",
+      "file": "science/magnet.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "magnetism",
+        "attraction"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/magnet.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/magnet.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "37c816852fccb28f4bdc8a28431bbed0d7e8f4979b634b46a05a78e1de93ae99"
+    },
+    {
+      "id": "science/plant",
+      "file": "science/plant.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "plant growth",
+        "life science"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/plant.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/plant.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "533f905afc30117c4bc1172c1e288a2af46afb6e29f13fda81baad0e27240750"
+    },
+    {
+      "id": "science/planet",
+      "file": "science/planet.svg",
+      "category": "science",
+      "kind": "icon",
+      "tags": [
+        "astronomy",
+        "planets"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/planet.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/planet.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "7692943eea46b34abb93b031fa73f4747a4ed28b3bf11363dc4b02f96b5186e4"
+    },
+    {
+      "id": "computing/code",
+      "file": "computing/code.svg",
+      "category": "computing",
+      "kind": "icon",
+      "tags": [
+        "software",
+        "source code"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/code.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/code.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "dcebc6b4a9ff0a4367624487b17bea6ac08468ae0a1b7eaf300243e780b5d119"
+    },
+    {
+      "id": "computing/robot",
+      "file": "computing/robot.svg",
+      "category": "computing",
+      "kind": "icon",
+      "tags": [
+        "agents",
+        "robotics"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/robot.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/robot.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "d1dbd329f869a168699a632f5469a42d4d1dca5b972e2c1fbf9572faefb9a991"
+    },
+    {
+      "id": "computing/database",
+      "file": "computing/database.svg",
+      "category": "computing",
+      "kind": "icon",
+      "tags": [
+        "storage",
+        "databases"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/database.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/database.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "cf6f390ac33cfa83f054547137ce20e1702f9cc69af10db314ee1dc879f86df7"
+    },
+    {
+      "id": "computing/network",
+      "file": "computing/network.svg",
+      "category": "computing",
+      "kind": "icon",
+      "tags": [
+        "nodes",
+        "networks"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/network.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/network.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "bc5ca95d7c1fdfb98dfb0cc91c87f3e2faccd9e8263c6d28f19120cd0fde8b3d"
+    },
+    {
+      "id": "computing/git-branch",
+      "file": "computing/git-branch.svg",
+      "category": "computing",
+      "kind": "icon",
+      "tags": [
+        "branching",
+        "choices",
+        "version control"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/git-branch.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/git-branch.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "485a7aef87bd8f711455cc5fad59e4b011b7f02aed9f1c6d5108bece5305b588"
+    },
+    {
+      "id": "computing/cpu",
+      "file": "computing/cpu.svg",
+      "category": "computing",
+      "kind": "icon",
+      "tags": [
+        "processes",
+        "hardware"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/cpu.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/cpu.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "c170af1d4cf01cd89ba05d88ba0cf236d217bb8a54d749fb7931b914700b197c"
+    },
+    {
+      "id": "computing/terminal-2",
+      "file": "computing/terminal-2.svg",
+      "category": "computing",
+      "kind": "icon",
+      "tags": [
+        "command line",
+        "programming"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/terminal-2.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/terminal-2.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "ad87e8361f3f1cf1fa64f0481edb24030d329a4656b0a970525a9355a150c2fe"
+    },
+    {
+      "id": "environment/droplet",
+      "file": "environment/droplet.svg",
+      "category": "environment",
+      "kind": "icon",
+      "tags": [
+        "water",
+        "precipitation"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/droplet.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/droplet.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "c5c43685cd44d30442361c2050777c6796f40bf25c7997d2573d05d6810cb2a9"
+    },
+    {
+      "id": "environment/cloud-rain",
+      "file": "environment/cloud-rain.svg",
+      "category": "environment",
+      "kind": "icon",
+      "tags": [
+        "weather",
+        "precipitation"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/cloud-rain.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/cloud-rain.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "feebc86f5770036f017170a3bf108b8df20ad23376c5bd670c5070c088345427"
+    },
+    {
+      "id": "environment/sun",
+      "file": "environment/sun.svg",
+      "category": "environment",
+      "kind": "icon",
+      "tags": [
+        "solar energy",
+        "heating"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/sun.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/sun.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "6d4dc625a54dea6c696e8320c35fcf7e235dc039f512ef2c30af9b0663a7ab3f"
+    },
+    {
+      "id": "environment/wind",
+      "file": "environment/wind.svg",
+      "category": "environment",
+      "kind": "icon",
+      "tags": [
+        "air movement",
+        "wind energy"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/wind.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/wind.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "7e9df842870b130fc745b71ec30a41360ab4cdfcb996c72474c654fbf5e7dd8e"
+    },
+    {
+      "id": "environment/recycle",
+      "file": "environment/recycle.svg",
+      "category": "environment",
+      "kind": "icon",
+      "tags": [
+        "material cycles",
+        "recycling"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/recycle.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/recycle.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "0f4a8638dcae5d0998929acce8a1ed111e315fcbcfc556db81108d36b51bb6fb"
+    },
+    {
+      "id": "environment/world",
+      "file": "environment/world.svg",
+      "category": "environment",
+      "kind": "icon",
+      "tags": [
+        "Earth",
+        "geography"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/world.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/world.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "ab71e6f58782ae4b2aa099ca869627c6051840f95e727d261f0d994c9fac7619"
+    },
+    {
+      "id": "processes/arrows-split",
+      "file": "processes/arrows-split.svg",
+      "category": "processes",
+      "kind": "icon",
+      "tags": [
+        "decision",
+        "branching"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/arrows-split.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/arrows-split.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "78baf808fe236a5d7045f96b30d7f7adf282211c2e777dc6f26837e92fae2bd1"
+    },
+    {
+      "id": "processes/arrow-loop-left",
+      "file": "processes/arrow-loop-left.svg",
+      "category": "processes",
+      "kind": "icon",
+      "tags": [
+        "feedback",
+        "iteration"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/arrow-loop-left.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/arrow-loop-left.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "c383b7cfc2cd1ca646e8e96131cca2c6f30cd26d9c6d784cc41a2894ae16bd97"
+    },
+    {
+      "id": "processes/layers-subtract",
+      "file": "processes/layers-subtract.svg",
+      "category": "processes",
+      "kind": "icon",
+      "tags": [
+        "layers",
+        "composition"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/layers-subtract.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/layers-subtract.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "3904ef39983791e4ebfffed9f693ab99ce7b61127e23cd28fb2e34bee2c08b61"
+    },
+    {
+      "id": "processes/timeline",
+      "file": "processes/timeline.svg",
+      "category": "processes",
+      "kind": "icon",
+      "tags": [
+        "sequence",
+        "chronology"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/timeline.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/timeline.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "b72fd22a6b3d5e814874a7527b807d767d89647539d0d6578e34be2c05632f0f"
+    },
+    {
+      "id": "processes/target",
+      "file": "processes/target.svg",
+      "category": "processes",
+      "kind": "icon",
+      "tags": [
+        "objective",
+        "outcome"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/target.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/target.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "86aeb93cca8fdd443836de446a3fc565c45f5af5e7312171c1d054f14da1388e"
+    },
+    {
+      "id": "processes/chart-line",
+      "file": "processes/chart-line.svg",
+      "category": "processes",
+      "kind": "icon",
+      "tags": [
+        "trends",
+        "change over time"
+      ],
+      "source": "https://github.com/tabler/tabler-icons/tree/v3.44.0/icons/outline/chart-line.svg",
+      "download": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.44.0/icons/outline/chart-line.svg",
+      "creator": "Paweł Kuna and Tabler contributors",
+      "license": "MIT",
+      "sha256": "0a2ec43a92e585dfc29e515cedaf1fc656c466bab5a6b9e0aa0a56f0c384f88a"
+    },
+    {
+      "id": "math/euclid-pythagorean-proof",
+      "file": "math/euclid-pythagorean-proof.svg",
+      "category": "math",
+      "kind": "diagram",
+      "tags": [
+        "Pythagorean theorem",
+        "geometric proof",
+        "area"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Pythagoras_Euclid.svg",
+      "download": "https://upload.wikimedia.org/wikipedia/commons/4/41/Pythagoras_Euclid.svg",
+      "creator": "Smjg",
+      "license": "Public-Domain",
+      "sha256": "d60833188373fb5fc91105737b7f56d0b01ad2ea35134d476a918a5f09bb2586"
+    },
+    {
+      "id": "math/three-set-venn",
+      "file": "math/three-set-venn.svg",
+      "category": "math",
+      "kind": "diagram",
+      "tags": [
+        "sets",
+        "intersections",
+        "three binary choices"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Intersection_of_3_circles_4.svg",
+      "download": "https://upload.wikimedia.org/wikipedia/commons/0/01/Intersection_of_3_circles_4.svg",
+      "creator": "JesperZedlitz",
+      "license": "Public-Domain",
+      "sha256": "cbcfbce19dc95cf56e4407e55c7ae05000c726d54d384c11db07a7ff9abb819e"
+    },
+    {
+      "id": "science/animal-cell",
+      "file": "science/animal-cell.svg",
+      "category": "science",
+      "kind": "diagram",
+      "tags": [
+        "animal cell",
+        "organelles",
+        "nucleus"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Animal_Cell.svg",
+      "download": "https://upload.wikimedia.org/wikipedia/commons/1/11/Animal_Cell.svg",
+      "creator": "Kelvinsong",
+      "license": "CC0-1.0",
+      "sha256": "50a596deb5c6a01c8f3f11fcb8068dfa8e5bc4a1d24f05bb5da752d4364d0971"
+    },
+    {
+      "id": "healthcare/heart-circulation",
+      "file": "healthcare/heart-circulation.svg",
+      "category": "healthcare",
+      "kind": "diagram",
+      "tags": [
+        "heart chambers",
+        "blood circulation",
+        "cardiovascular anatomy"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Heart_circulation_diagram.svg",
+      "download": "https://upload.wikimedia.org/wikipedia/commons/7/73/Heart_circulation_diagram.svg",
+      "creator": "Patrick J. Lynch, medical illustrator; C. Carl Jaffe, MD, cardiologist",
+      "license": "CC-BY-2.5",
+      "sha256": "47a9b0efc939f82c792604daa75a1ed37a6308ea3010bce997259768ad525836"
+    },
+    {
+      "id": "healthcare/circulatory-system",
+      "file": "healthcare/circulatory-system.svg",
+      "category": "healthcare",
+      "kind": "diagram",
+      "tags": [
+        "circulatory system",
+        "arteries",
+        "veins",
+        "blood flow"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Circulatory_System_en_edited.svg",
+      "download": "https://upload.wikimedia.org/wikipedia/commons/5/54/Circulatory_System_en_edited.svg",
+      "creator": "Mariana Ruiz Villarreal (LadyofHats), ZooFari, and Jinman11",
+      "license": "Public-Domain",
+      "sha256": "a55f2473959eaf910e6e86ea83d2a13cf60680eb8a8fa70573cad77c55728838"
+    }
+  ]
+}

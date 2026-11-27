@@ -14,16 +14,18 @@ class ThemePreference(StrEnum):
 
 class ProjectMode(StrEnum):
     """Slides is template mode (PDF or PowerPoint). Lesson is the interactive lecture. Creative is
-    template slides too, but new ones: written from the text of the deck, with AI pictures."""
+    template slides too, but new ones: written from the text of the deck, with AI pictures. Video is
+    a narrated video for each chapter of a book or deck, each chapter planned as a lesson first."""
 
     SLIDES = "slides"
     LESSON = "lesson"
     CREATIVE = "creative"
+    VIDEO = "video"
 
     @property
     def makes_slides(self) -> bool:
         """Slides and creative slides are both template slides: same editor, checks, downloads."""
-        return self is not ProjectMode.LESSON
+        return self in (ProjectMode.SLIDES, ProjectMode.CREATIVE)
 
 
 class ProjectStatus(StrEnum):

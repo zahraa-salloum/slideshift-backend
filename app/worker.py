@@ -44,6 +44,18 @@ logger = logging.getLogger("slideshift.worker")
 
 STALE_MESSAGE = "The run stopped unexpectedly. Start it again from the project."
 SHUTDOWN_MESSAGE = "The run was stopped because the worker shut down. Start it again."
+RESUME_MESSAGE = "The worker stopped. The video continues from the next unfinished chapter."
+# A video run whose worker stopped is queued again this many times at most, then it fails, so a
+# chapter that crashes the worker every time can not keep the run going forever (row R40).
+MAX_RESUMES = 2
+
+
+def resumable(run: Run) -> bool:
+    """A video run that started in the pipeline: its finished chapters are kept and it can go on."""
+    request = run.request or {}
+    knobs = request.get("knobs") or {}
+    return (bool(run.pipeline_run_id) and bool(knobs.get("video")) and knobs.get("output_mode") == "lesson"
+            and int(request.get("resumes") or 0) < MAX_RESUMES and not run.cancel_requested)
 
 
 def now() -> datetime:
@@ -99,8 +111,21 @@ class Worker:
                 .all()
             )
             for run in stale:
-                await self.finish(db, run, RunStatus.FAILED, STALE_MESSAGE, None)
+                if resumable(run):
+                    self.requeue(run)
+                else:
+                    await self.finish(db, run, RunStatus.FAILED, STALE_MESSAGE, None)
             await db.commit()
+
+    def requeue(self, run: Run) -> None:
+        """Queue a stopped video run again. The next worker resumes its pipeline run (execute)."""
+        run.request = {**(run.request or {}), "resumes": int((run.request or {}).get("resumes") or 0) + 1}
+        run.status = RunStatus.QUEUED
+        run.worker_id = None
+        run.heartbeat_at = None
+        run.error = ""
+        run.progress = {**(run.progress or {}), "message": RESUME_MESSAGE}
+        logger.info("run_requeued", extra={"run_id": str(run.id), "resumes": run.request["resumes"]})
 
     async def claim(self) -> Any:
         async with self.factory() as db:
@@ -140,7 +165,11 @@ class Worker:
                 await db.commit()
                 return
             try:
-                pipeline_id = await asyncio.to_thread(self.runner.start, run.request)
+                if run.pipeline_run_id:
+                    # Queued again after its worker stopped: go on from the first unfinished chapter.
+                    pipeline_id = await asyncio.to_thread(self.runner.resume, run.pipeline_run_id)
+                else:
+                    pipeline_id = await asyncio.to_thread(self.runner.start, run.request)
             except Exception as exc:
                 logger.exception("run_start_failed", extra={"run_id": str(run.id)})
                 await self.finish(db, run, RunStatus.FAILED, _readable(exc), None)
@@ -212,6 +241,13 @@ class Worker:
                     "allowed": int(creative.get("budget") or 0),
                 },
             }
+        video = state.get("video")
+        if isinstance(video, dict):
+            # Video mode: one row for each chapter. Its state counts as a slide's does, so the project
+            # is ready, needs review (an explanation waits for approval) or failed, as for slides.
+            chapters = video_progress(video)
+            run.progress["video"] = {"chapters": chapters}
+            run.progress["slides"] = {str(c["number"]): c["state"] for c in chapters}
         cost = (state.get("summary") or {}).get("cost") or state.get("cost")
         if cost is not None:
             run.cost_usd = Decimal(str(cost)).quantize(Decimal("0.0001"))
@@ -226,6 +262,10 @@ class Worker:
         state: dict[str, Any] | None,
     ) -> None:
         if status is RunStatus.CANCELLED and self.stopping.is_set() and not run.cancel_requested:
+            if resumable(run):
+                # The worker is shutting down, not the lecturer stopping it: the next worker goes on.
+                self.requeue(run)
+                return
             status, error = RunStatus.FAILED, SHUTDOWN_MESSAGE
         run.status = status
         run.error = error[:2000]
@@ -263,6 +303,28 @@ class Worker:
                 project.status = ProjectStatus.NEEDS_REVIEW
             else:
                 project.status = ProjectStatus.READY
+
+
+VIDEO_STAGES = ("plan", "script", "voice", "animation", "video", "done")
+
+
+def video_progress(video: dict[str, Any]) -> list[dict[str, Any]]:
+    """The chapters of a video run, for the processing page: only what it shows, never the script."""
+    rows = []
+    for chapter in video.get("chapters") or []:
+        state = str(chapter.get("state") or "waiting")
+        stage = str(chapter.get("stage") or "")
+        rows.append(
+            {
+                "number": int(chapter.get("number", 0)),
+                "title": str(chapter.get("title") or "")[:120],
+                "first": int(chapter.get("first", 0)),
+                "last": int(chapter.get("last", 0)),
+                "state": state if state in ("waiting", "working", "pass", "review", "fail") else "fail",
+                "stage": stage if stage in VIDEO_STAGES else "",
+            }
+        )
+    return rows
 
 
 def _summary(state: dict[str, Any]) -> dict[str, Any]:

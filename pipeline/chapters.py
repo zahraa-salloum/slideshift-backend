@@ -1,0 +1,144 @@
+"""Splitting a book (or a long deck) into chapters for Video mode, one video per chapter.
+
+Code only, no model call, in the order Papermorph uses:
+  1. the PDF's bookmarks (table of contents), at the level that gives chapters of a useful size;
+  2. pages whose title reads as a chapter start ("Chapter 3", "Unit 2", "Part I", "3 Sorting");
+  3. blocks of BLOCK pages.
+The lecturer sees the list in the wizard and can rename, merge or leave out chapters before the run.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from . import config
+from .schemas import Deck
+
+MIN_PAGES = 3
+MAX_PAGES = 60
+BLOCK = 15
+MAX_TITLE = 120
+_START = re.compile(r"^\s*(chapter|unit|part|lecture|module|section|week)\s+([0-9]+|[ivxlc]+)\b", re.IGNORECASE)
+_NUMBERED = re.compile(r"^\s*\d{1,2}(\.)?\s+[A-Z][A-Za-z]")
+
+
+def _clean(title: str, fallback: str) -> str:
+    title = " ".join(str(title or "").split())[:MAX_TITLE]
+    return title or fallback
+
+
+def ranges(starts: list[tuple[int, str]], last_page: int) -> list[dict]:
+    """[(first page, title)] in page order → [{"number", "title", "first", "last"}], each ending
+    before the next one starts. Pages before the first start join the first chapter."""
+    starts = sorted({page: title for page, title in starts if 1 <= page <= last_page}.items())
+    if not starts:
+        return []
+    chapters = []
+    for index, (page, title) in enumerate(starts):
+        first = 1 if index == 0 else page
+        end = starts[index + 1][0] - 1 if index + 1 < len(starts) else last_page
+        if end >= first:
+            chapters.append({"number": len(chapters) + 1, "title": _clean(title, f"Chapter {len(chapters) + 1}"),
+                             "first": first, "last": end})
+    return chapters
+
+
+def _sized(chapters: list[dict]) -> bool:
+    """Most chapters are a sensible size for one video."""
+    if len(chapters) < 2:
+        return False
+    good = sum(1 for c in chapters if MIN_PAGES <= c["last"] - c["first"] + 1 <= MAX_PAGES)
+    return good >= 0.6 * len(chapters)
+
+
+TARGET_PAGES = 20
+
+
+def from_toc(toc: list, last_page: int) -> list[dict]:
+    """The bookmarks [[level, title, page], ...] of PyMuPDF. Of the levels that give chapters of a
+    useful size, the one whose titles say "Chapter" (or "Unit", "Lecture"...), then the one closest to
+    TARGET_PAGES a chapter, so "Part I, Part II" gives way to the chapters inside them. With no such
+    level, the shallowest level with more than one entry."""
+    levels = sorted({entry[0] for entry in toc if len(entry) >= 3})
+    fallback: list[dict] = []
+    best: tuple | None = None
+    for level in levels:
+        chapters = ranges([(int(page), title) for lvl, title, page, *_ in toc if lvl == level], last_page)
+        if not fallback and len(chapters) > 1:
+            fallback = chapters
+        if not _sized(chapters):
+            continue
+        named = sum(1 for c in chapters if re.match(r"\s*(chapter|unit|lecture|module|week)\b", c["title"], re.I))
+        sizes = sorted(c["last"] - c["first"] + 1 for c in chapters)
+        score = (-named / len(chapters), abs(sizes[len(sizes) // 2] - TARGET_PAGES))
+        if best is None or score < best[0]:
+            best = (score, chapters)
+    return best[1] if best else fallback
+
+
+def from_titles(deck: Deck) -> list[dict]:
+    starts = [(slide.number, slide.title) for slide in deck.slides
+              if slide.title and (_START.match(slide.title) or _NUMBERED.match(slide.title))]
+    chapters = ranges(starts, len(deck.slides))
+    return chapters if len(chapters) > 1 else []
+
+
+def blocks(count: int, size: int = BLOCK) -> list[dict]:
+    return [{"number": index + 1, "title": f"Pages {first} to {min(first + size - 1, count)}",
+             "first": first, "last": min(first + size - 1, count)}
+            for index, first in enumerate(range(1, count + 1, size))]
+
+
+def _pdf_of(deck: Deck) -> Path | None:
+    folder = config.DECKS_DIR / deck.id
+    for name in ("source.pdf", "converted.pdf"):
+        if (folder / name).exists():
+            return folder / name
+    return None
+
+
+def detect(deck: Deck) -> tuple[list[dict], str]:
+    """(chapters, how they were found: "bookmarks", "titles" or "blocks")."""
+    count = len(deck.slides)
+    if count == 0:
+        return [], "blocks"
+    path = _pdf_of(deck)
+    if path is not None:
+        try:
+            import pymupdf
+            with pymupdf.open(path) as doc:
+                found = from_toc(doc.get_toc(simple=True), min(count, doc.page_count))
+            if found:
+                found[-1]["last"] = count
+                return found, "bookmarks"
+        except Exception:  # noqa: BLE001 - a damaged outline is the same as none
+            pass
+    found = from_titles(deck)
+    if found:
+        return found, "titles"
+    return blocks(count), "blocks"
+
+
+def clean(chapters: list, count: int) -> list[dict]:
+    """Chapters sent back by the wizard: only numbers in range, in page order, no overlaps, short titles.
+    Raises ValueError with a message for the lecturer."""
+    valid: list[tuple[int, int, object]] = []
+    for item in chapters or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            first, last = int(item.get("first")), int(item.get("last"))
+        except (TypeError, ValueError):
+            continue
+        first, last = max(1, first), min(count, last)
+        if last >= first:
+            valid.append((first, last, item))
+    kept: list[dict] = []
+    for first, last, item in sorted(valid, key=lambda entry: entry[0]):
+        if kept and first <= kept[-1]["last"]:
+            raise ValueError(f"Chapter \"{_clean(item.get('title'), '')}\" starts inside the chapter before it.")
+        kept.append({"number": len(kept) + 1, "title": _clean(item.get("title"), f"Chapter {len(kept) + 1}"),
+                     "first": first, "last": last})
+    if not kept:
+        raise ValueError("Choose at least one chapter.")
+    return kept

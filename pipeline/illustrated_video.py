@@ -1,0 +1,753 @@
+"""Motion graphics selected from the checked lesson content."""
+from __future__ import annotations
+
+import re
+
+from . import video_art, video_render as draw, video_visuals
+from .checks import equations
+from .checks.narration import MARK
+from .checks.text_source import tokens
+
+HELPERS_JS = r"""
+function SS_ICON(p, kind, x, y, size, start = 0, duration = 0) {
+  const g = SS_LIFT(G(p, {x, y, s: size}));
+  const circle = (cx,cy,r,fill) => mk('circle', {cx,cy,r,fill}, g);
+  const rect = (x,y,width,height,rx,fill) => mk('rect', {x,y,width,height,rx,fill}, g);
+  const stroke = (d, color = COL.task) => path(g,d,{fill:'none',stroke:color,'stroke-width':4,
+    'stroke-linecap':'round','stroke-linejoin':'round'});
+  circle(0,0,75,COL.whole).style.opacity = '.21';
+  if (kind === 'code' || kind === 'folder') {
+    rect(-54,-39,108,80,12,COL.chalk);
+    for (const x of [-40,-31,-22]) circle(x,-25,2.4,COL.whole);
+    if (kind === 'folder') { rect(-28,-9,26,12,4,COL.whole); rect(-28,-3,56,30,4,COL.whole); }
+    else stroke('M-20 -4L-31 6L-20 16M20 -4L31 6L20 16M7 -9L-7 22',COL.board);
+  } else if (kind === 'agent') {
+    stroke('M0 -40V-57');
+    circle(0,-57,6,COL.whole);
+    rect(-46,-25,92,53,13,COL.task); rect(-38,-40,76,77,21,COL.task);
+    rect(-30,-27,60,49,13,COL.chalk);
+    circle(-13,-10,5,COL.board); circle(13,-10,5,COL.board);
+    stroke('M-9 7Q0 17 9 7',COL.whole);
+  } else if (kind === 'book') {
+    stroke('M0 -24Q-19 -40 -46 -27V31Q-21 19 0 35Q19 19 46 31V-27Q20 -40 0 -24V35');
+    stroke('M-34 -14Q-21 -19 -10 -10M-34 -1Q-21 -6 -10 3M10 -10Q24 -19 34 -14M10 3Q24 -6 34 -1');
+  } else if (kind === 'atom' || kind === 'nucleus') {
+    const nucleus = G(g);
+    const nucleon = (cx, cy, fill) => mk('circle', {cx, cy, r:11, fill, stroke:COL.board, 'stroke-width':2}, nucleus);
+    if (kind === 'atom') {
+      for (const angle of [-32, 32, 90]) {
+        const orbit = G(g, {r:angle});
+        mk('ellipse', {cx:0, cy:0, rx:64, ry:24, fill:'none', stroke:COL.task, 'stroke-width':2}, orbit);
+        const moving = G(orbit);
+        mk('circle', {cx:-64, cy:0, r:6, fill:COL.whole, stroke:COL.board, 'stroke-width':2}, moving);
+        if (duration > 0) prog(q => put(moving,{x:64-64*Math.cos(q*2*Math.PI),y:24*Math.sin(q*2*Math.PI)}),
+                               start,duration,lin);
+      }
+    }
+    nucleon(-8,-7,COL.task); nucleon(8,-7,COL.whole); nucleon(0,8,COL.task);
+    g.append(nucleus);
+  } else if (kind === 'proton' || kind === 'neutron' || kind === 'electron') {
+    circle(0,0,kind === 'electron' ? 22 : 45,kind === 'proton' ? COL.task : COL.whole);
+    if (kind !== 'neutron') {
+      stroke(kind === 'proton' ? 'M-12 0H12M0 -12V12' : 'M-9 0H9',COL.board);
+    }
+  } else if (kind === 'dial') {
+    stroke('M-43 26A44 44 0 0 1 43 26');
+    for (const x of [-29, 0, 29]) circle(x, x ? 0 : -18, 4, COL.whole);
+    const needle = G(g, {y:22, r:-42});
+    path(needle, 'M0 0V-42', {stroke:COL.task,'stroke-width':5});
+    if (duration > 0) tw(needle, {r:42}, start, duration);
+    circle(0,22,6,COL.task);
+  } else if (kind === 'layers') {
+    stroke('M-46 -17L0 -40L46 -17L0 6ZM-46 1L0 24L46 1M-46 19L0 42L46 19');
+  } else if (kind === 'branch') {
+    stroke('M-40 0H-10L21 -24H40M-10 0L21 24H40');
+    circle(-41,0,6,COL.task); circle(41,-24,6,COL.whole); circle(41,24,6,COL.whole);
+  } else if (kind === 'target') {
+    stroke('M-42 0A42 42 0 1 1 42 0A42 42 0 1 1 -42 0M-22 0A22 22 0 1 1 22 0A22 22 0 1 1 -22 0');
+    circle(0,0,8,COL.whole);
+  } else if (kind === 'chart') {
+    stroke('M-43 -34V39H43');
+    rect(-32,9,15,23,3,COL.whole); rect(-9,-2,15,34,3,COL.task); rect(14,-18,15,50,3,COL.task);
+    stroke('M-30 -9L-8 -25L6 -22L33 -45M21 -45H33V-33');
+  } else {
+    circle(0,0,41,COL.board);
+    stroke('M0 -43A43 43 0 1 1 0 43A43 43 0 1 1 0 -43M-16 15L-7 -8L18 -19L7 6Z');
+    circle(0,0,4,COL.task);
+  }
+  return g;
+}
+function SS_CARD(p, str, opts) {
+  // An equation from the book on a light card, sized to its text, with the lift shadow.
+  const g = SS_LIFT(G(p, {o: opts.o || 0}));
+  const card = mk('rect', {rx: 22, fill: COL.board, stroke: COL.faint, 'stroke-width': 2, 'stroke-opacity': .3}, g);
+  const text = LINES(g, str, {...opts, o: 1});
+  const [x, y, w, h] = text._box, used = Math.min(w, Math.max(...[...text.querySelectorAll('text')]
+    .map(t => t.getComputedTextLength())) + 96);
+  const left = opts.anchor === 'middle' ? opts.x - used / 2 : x;
+  for (const [k, v] of Object.entries({x: left, y: y - 26, width: used, height: h + 52})) card.setAttribute(k, v);
+  g._box = [left, y - 26, used, h + 52];
+  return g;
+}
+function SS_EQ(p, pieces, { y = 420, size = 76, t0 = 0, dur = 2, from = pieces.length, error = false, o = 0 } = {}) {
+  // An equation built piece by piece on a card (row R44): "6²", then "= 6", "× 6", then the result
+  // "= 36" in the theme's colour. A common error is struck through and labelled once it is complete.
+  const g = SS_LIFT(G(p, {o})), maxW = 1340;
+  const widths = (k) => { SS_MEASURE.font = '700 ' + k + 'px ' + UI; return pieces.map(t => SS_MEASURE.measureText(t).width); };
+  let s = size;
+  const span = (k) => widths(k).reduce((a, b) => a + b, 0) + k * .32 * (pieces.length - 1);
+  while (s > 30 && span(s) > maxW) s -= 2;
+  const each = widths(s), gap = s * .32, total = span(s), left = 800 - total / 2;
+  mk('rect', {x: left - 48, y: y - s * 1.05, width: total + 96, height: s * 1.6, rx: 22, fill: COL.board,
+              stroke: COL.faint, 'stroke-width': 2, 'stroke-opacity': .3}, g);
+  const step = pieces.length > 1 ? dur / pieces.length : 0;
+  let x = left;
+  pieces.forEach((text, i) => {
+    const t = T(g, text, {x, y, size: s, weight: 700, fill: i >= from ? COL.task : COL.chalk, o: 0});
+    show(t, t0 + i * step, .3);
+    x += each[i] + gap;
+  });
+  g._box = [left - 48, y - s * 1.05, total + 96, s * 1.6];
+  if (error) {
+    const strike = path(g, 'M' + (left - 20) + ' ' + (y - s * .32) + 'H' + (left + total + 20),
+                        {stroke: COL.bad, 'stroke-width': 6}, {d: 0});
+    draw(strike, t0 + dur + .2, .5);
+    const label = T(g, 'Common error', {x: 800, y: y - s * 1.05 - 24, size: 30, weight: 700, fill: COL.bad,
+                                        anchor: 'middle', o: 0});
+    show(label, t0 + dur + .2, .3);
+  }
+  return g;
+}
+function SS_FOCUS(p, id, box, from, to, t0, dur) {
+  // A picture in a frame, the camera gliding from one region to another (row R45). from and to are
+  // [x share, y share, zoom]. The picture is cut to its frame (a nested svg), so it never leaves it.
+  const src = SS_FIGURES[id];
+  if (!src) throw new Error('no figure ' + String(id).slice(0, 20));
+  const [x, y, w, h] = box, g = SS_LIFT(G(p, {o: 0}));
+  g.setAttribute('data-clip', '1');           // the stage check measures what is inside the frame
+  mk('rect', {x, y, width: w, height: h, rx: 18, fill: COL.board, 'data-frame': '1'}, g);
+  const view = mk('svg', {x, y, width: w, height: h, viewBox: '0 0 ' + w + ' ' + h}, g);
+  view.style.overflow = 'hidden';
+  mk('image', {href: src, x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'xMidYMid meet'}, view);
+  const frame = (c) => {
+    const vw = w / c[2], vh = h / c[2];
+    return [Math.min(w - vw, Math.max(0, c[0] * w - vw / 2)), Math.min(h - vh, Math.max(0, c[1] * h - vh / 2)), vw, vh];
+  };
+  const a = frame(from), b = frame(to);
+  const set = (q) => view.setAttribute('viewBox', a.map((v, i) => (v + (b[i] - v) * q).toFixed(2)).join(' '));
+  set(0);
+  if (String(from) !== String(to)) prog(set, t0, dur);
+  g._box = box;
+  return g;
+}
+function SS_COLUMN(p, items, box, t0, D) {
+  // The book's points of a part, one by one in a column beside its picture, in pages that fit.
+  const [x, y, w, h] = box, gap = 18, pages = [];
+  let page = [], used = 0;
+  for (const text of items) {
+    const fit = SS_fit(text, w - 34, h, 30, 500), height = fit.lines.length * fit.step;
+    if (page.length && used + gap + height > h) { pages.push(page); page = []; used = 0; }
+    used += (page.length ? gap : 0) + height;
+    page.push({text, fit});
+  }
+  if (page.length) pages.push(page);
+  const slot = Math.max(.5, D - t0) / Math.max(1, pages.length);
+  pages.forEach((pg, i) => {
+    const g = G(p, {o: 0}), start = t0 + i * slot + (i ? .35 : 0);
+    let top = y;
+    pg.forEach(({text, fit}, j) => {
+      const item = SS_LIFT(G(g, {o: 0}), true);
+      mk('circle', {cx: x + 8, cy: top + fit.size * .62, r: 7, fill: COL.whole}, item);
+      LINES(item, text, {x: x + 34, y: top + fit.size, w: w - 34, h, size: fit.size, o: 1});
+      show(item, start + .1 + .6 * slot * j / pg.length, .35);
+      top += fit.lines.length * fit.step + gap;
+    });
+    show(g, start, .25);
+    if (i < pages.length - 1) hide(g, t0 + (i + 1) * slot, .25);
+  });
+}
+// ---------------------------------------------------------- storyboard templates (row R47)
+// Drawn by code from a storyboard the director writes: which template, which objects (an icon, an
+// AI image or a book figure, all pictures keyed in SS_FIGURES) and which words of the book. Styled
+// after the hand made C3 preview: big objects on soft circles, short labels in pills, drawn arrows.
+function SS_PILL(p, text, x, y, {size = 26, on = true, o = 0} = {}) {
+  SS_MEASURE.font = '700 ' + size + 'px ' + UI;
+  const w = Math.min(560, SS_MEASURE.measureText(text).width + size * 1.4), h = size * 1.7, g = G(p, {o});
+  mk('rect', {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: h / 2, fill: on ? COL.task : COL.board,
+              stroke: COL.task, 'stroke-width': 2}, g);
+  LINES(g, text, {x, y, w: w - size, h, size, weight: 700, anchor: 'middle', middle: true, fill: on ? COL.board : COL.task, o: 1});
+  g._box = [x - w / 2, y - h / 2, w, h];
+  return g;
+}
+function SS_OBJ(p, key, cx, cy, r, {o = 0} = {}) {
+  // An object on a soft circle: an icon fills most of it, a picture sits in a rounded frame on it.
+  const g = SS_LIFT(G(p, {o}));
+  mk('circle', {cx, cy, r, fill: COL.whole}, g).style.opacity = '.18';
+  const side = key.startsWith('icon:') ? Math.max(220, r * 1.35) : r * 1.62;
+  FIGURE(g, key, {x: cx - side / 2, y: cy - side / 2, w: side, h: side, o: 1});
+  g._box = [cx - r, cy - r, 2 * r, 2 * r];
+  return g;
+}
+function SS_TITLE(p, text) {
+  const t = LINES(p, text, {x: 800, y: 130, w: 1340, h: 90, size: 48, weight: 700, anchor: 'middle', middle: true,
+                            fill: COL.task});
+  show(t, 0, .3);
+  return t;
+}
+function SS_TRANSFORM(p, s, D) {
+  // A becomes B: A comes in, an arrow is drawn, B comes in on its cue; B's label may change with the voice.
+  SS_TITLE(p, s.title);
+  const a = SS_OBJ(p, s.a.key, 450, 410, 190), b = SS_OBJ(p, s.b.key, 1150, 410, 190);
+  show(a, s.a.at, .45);
+  const la = SS_PILL(p, s.a.label, 450, 650); show(la, s.a.at + .2, .3);
+  if (s.a.note) { const n = LINES(p, s.a.note, {x: 450, y: 735, w: 660, h: 110, size: 30, anchor: 'middle'}); show(n, s.a.at + .5, .3); }
+  const arrow = path(p, 'M680 410H900M872 384L904 410L872 436', {stroke: COL.task, 'stroke-width': 7, fill: 'none'}, {d: 0});
+  draw(arrow, Math.max(0, s.b.at - .5), .45);
+  show(b, s.b.at, .45);
+  const labels = [s.b.label, ...(s.b.cycle || []).map(c => c.label)], times = [s.b.at, ...(s.b.cycle || []).map(c => c.at)];
+  labels.forEach((text, i) => {
+    const pill = SS_PILL(p, text, 1150, 650); show(pill, times[i] + .2, .3);
+    if (i < labels.length - 1) hide(pill, times[i + 1] - .1, .2);
+  });
+  if (s.b.note) { const n = LINES(p, s.b.note, {x: 1150, y: 735, w: 660, h: 110, size: 30, anchor: 'middle'}); show(n, s.b.at + .5, .3); }
+}
+function SS_COMPARE(p, s, D) {
+  // Two sides, the left one first, the right one on its cue, a quiet line between them.
+  SS_TITLE(p, s.title);
+  const line = path(p, 'M800 240V830', {stroke: COL.faint, 'stroke-width': 3, fill: 'none'}, {d: 0});
+  draw(line, .3, .5);
+  [[s.left, 420], [s.right, 1180]].forEach(([side, x]) => {
+    const obj = SS_OBJ(p, side.key, x, 380, 170); show(obj, side.at, .4);
+    if (side.key.startsWith('ai:')) {
+      const caption = LINES(p, 'AI generated image', {x, y: 540, w: 340, h: 32, size: 20, anchor: 'middle',
+                                                    middle: true, fill: COL.dim});
+      show(caption, side.at, .4);
+    }
+    const pill = SS_PILL(p, side.label, x, 580); show(pill, side.at + .2, .3);
+    SS_COLUMN(p, side.points || [], [x - 350, 632, 700, 210], side.at + .5, D);
+  });
+}
+function SS_TIMELINE(p, s, D) {
+  // Steps on a track, numbered, one after the other; the current one ("You are here") stands out.
+  SS_TITLE(p, s.title);
+  const n = s.steps.length, left = 190, right = 1410, gap = (right - left) / Math.max(1, n - 1), y = 430;
+  const track = path(p, 'M' + left + ' ' + y + 'H' + right, {stroke: COL.faint, 'stroke-width': 6, fill: 'none'}, {d: 0});
+  draw(track, .2, .6);
+  s.steps.forEach((text, i) => {
+    const x = n > 1 ? left + i * gap : 800, here = i === s.here, at = .5 + i * Math.min(.45, D * .5 / n);
+    const dot = G(p, {o: 0});
+    // No step numbers: a number code adds is not in the book, and the stage check refuses it.
+    mk('circle', {cx: x, cy: y, r: here ? 34 : 20, fill: here ? COL.task : COL.board, stroke: COL.task, 'stroke-width': 4}, dot);
+    show(dot, at, .3);
+    const label = LINES(p, text, {x, y: y + 95, w: Math.min(220, gap - 16), h: 90, size: 24, weight: here ? 700 : 500,
+                                  anchor: 'middle', fill: here ? COL.task : COL.chalk});
+    show(label, at + .1, .3);
+  });
+  if (s.here !== null && s.here !== undefined) {
+    const x = n > 1 ? left + s.here * gap : 800, pill = SS_PILL(p, 'You are here', x, y - 95, {size: 22});
+    show(pill, s.here_at, .35);
+  }
+}
+function SS_ANATOMY(p, s, D) {
+  // A picture with its parts named: each label comes in on its cue, a line pointing to its region.
+  SS_TITLE(p, s.title);
+  const box = [140, 210, 820, 620], [bx, by, bw, bh] = box;
+  const pic = SS_FOCUS(p, s.subject.key, box, [.5, .5, 1], [.5, .5, 1], 0, .1);
+  show(pic, .1, .4);
+  if (s.subject.ai) { const c = LINES(p, 'AI generated image', {x: bx + bw / 2, y: by + bh + 30, w: 600, h: 34, size: 22, anchor: 'middle', middle: true, fill: COL.dim}); show(c, .1, .4); }
+  s.labels.forEach((item, i) => {
+    const y = 270 + i * Math.min(140, 540 / Math.max(1, s.labels.length)), px = bx + item.x * bw, py = by + item.y * bh;
+    const pill = SS_PILL(p, item.text, 1230, y, {size: 24, on: false});
+    const lead = path(p, 'M' + (pill._box[0] - 8) + ' ' + y + 'L' + px + ' ' + py, {stroke: COL.task, 'stroke-width': 3, fill: 'none'}, {d: 0});
+    const dot = mk('circle', {cx: px, cy: py, r: 9, fill: COL.task}, p);
+    put(dot, {o: 0});
+    show(pill, item.at, .3); draw(lead, item.at + .1, .4); show(dot, item.at + .4, .2);
+  });
+}
+function SS_POWER(p, base, exponent, duration) {
+  const cell = base === 2 ? 145 : base === 3 ? 110 : 82;
+  const levels = exponent === 3 ? base : 1;
+  for (let h = 0; h < levels; h++) {
+    for (let row = 0; row < base; row++) {
+      for (let col = 0; col < base; col++) {
+        const x = 800 + (col - row) * cell * .63;
+        const y = 510 + (row + col - base + 1) * cell * .31 - h * cell * .50 + (levels-1)*cell*.23;
+        const cube = G(p,{x,y,o:0});
+        const edge = {stroke:COL.board,'stroke-width':3, 'stroke-linejoin':'round'};
+        const a = cell * .63, b = cell * .31, z = exponent === 3 ? cell * .5 : 11;
+        const face = (points, fill) => mk('polygon',{points:points.join(' '),fill,...edge},cube);
+        face([[0,-b],[a,0],[0,b],[-a,0]],COL.whole);
+        face([[0,b],[a,0],[a,z],[0,b+z]],COL.task);
+        face([[-a,0],[0,b],[0,b+z],[-a,z]],COL.dim);
+        const progress = (h*base*base+row*base+col)/(levels*base*base);
+        show(cube, duration * (.10 + .65 * progress), .18);
+      }
+    }
+  }
+}
+function SS_TRACK(p, x, y, route, start, duration) {
+  path(p, 'M'+(x-170)+' '+y+'h340', {fill:'none',stroke:COL.faint,'stroke-width':7});
+  mk('rect',{x:x-18,y:y-21,width:36,height:42,rx:6,fill:COL.task},p);
+  const points = route ? [[-170,0],[-78,0],[-78,-41],[82,-41],[82,0],[170,0]] : [[-170,0],[-34,0]];
+  path(p, points.map(([dx,dy],i)=>(i?'L':'M')+(x+dx)+' '+(y+dy)).join(' '), {
+    fill:'none',stroke:COL.whole,'stroke-width':7,'stroke-linecap':'round','stroke-linejoin':'round'
+  });
+  const moving = G(p,{x:x+points[0][0],y:y+points[0][1]});
+  mk('circle',{cx:0,cy:0,r:10,fill:COL.chalk},moving);
+  for (let i=1;i<points.length;i++) {
+    const [dx,dy]=points[i];
+    tw(moving,{x:x+dx,y:y+dy},start+duration*(i-1)/(points.length-1),duration/(points.length-1),lin);
+  }
+}
+"""
+
+SCIENCE_MOTIFS = (
+    ("proton", r"^\s*proton\b"),
+    ("neutron", r"^\s*neutron\b"),
+    ("electron", r"^\s*electron\b"),
+    ("nucleus", r"\b(nucleus|nuclei|atomic number|mass number)\b"),
+    ("atom", r"\b(atoms?|atomic)\b"),
+)
+
+MOTIFS = (
+    ("dial", r"\b(temperature|configuration|settings|parameters?|thresholds?)\b"),
+    ("layers", r"\b(layers?|architecture|stack)\b"),
+    ("branch", r"\b(decisions?|choices?|routes?|reasoning)\b"),
+    ("target", r"\b(goals?|objectives?|targets?)\b"),
+    ("agent", r"\b(agents?|robots?|autonom\w*)\b"),
+    ("code", r"\b(code|program\w*|software|scripts?|algorithms?)\b"),
+    ("book", r"\b(book|courses?|reading|literature|references?)\b"),
+    ("chart", r"\b(data|results?|scalability|performance|metrics?|evaluation)\b"),
+)
+
+def motif(label: str) -> str:
+    return next((name for name, pattern in MOTIFS if re.search(pattern, label, re.I)), "compass")
+
+
+def choose_icon(label: str, suggested: str | None = None) -> str:
+    # Prefer a subject-specific drawing to a generic icon suggested for the same term.
+    return next((icon for icon, pattern in SCIENCE_MOTIFS if re.search(pattern, label, re.I)),
+                suggested or motif(label))
+
+
+def labels_of(section: dict) -> list[str]:
+    """Choose exact, concise source labels. Longer explanations stay in the narration."""
+    candidates = [group.get("label", "") for group in section.get("groups") or []]
+    candidates += [(item.get("title") or item.get("text") or "") if isinstance(item, dict) else item
+                   for item in section.get("items") or []]
+    labels = []
+    for item in candidates:
+        if isinstance(item, str):
+            label = " ".join(item.split())
+            if 1 <= len(label.split()) <= 6 and label not in labels:
+                labels.append(label)
+    return labels[:4]
+
+
+def reveal_time(beat: dict, label: str, index: int) -> str:
+    for mark, action in beat["marks"].items():
+        highlight = action.get("highlight", "")
+        if (highlight and label.lower() in highlight.lower()) or action.get("reveal") == index + 1:
+            return f"m({draw.js_string(mark)})"
+    return f"D * {index * .13:.2f}"
+
+
+POWER = re.compile(r"(?<![\w.])([2-4])(?:\s*\^\s*([23])|([²³]))(?![\w.])")
+
+def narrated_power(narration: str, source: str) -> tuple[int, int] | None:
+    # Illustrate only a power that occurs in both the source and narration.
+    def values(text: str) -> set[tuple[int, int]]:
+        return {(int(match[1]), int(match[2] or {"²": "2", "³": "3"}[match[3]]))
+                for match in POWER.finditer(text)}
+    matching = values(narration) & values(source)
+    return next(iter(matching)) if len(matching) == 1 else None
+
+
+def draw_scene(beat: dict, section: dict | None, title: str, figures: list[str]) -> str:
+    section = section or {}
+    heading = section.get("heading") or title
+    quoted = draw.js_string
+    lines = [
+        "const p = panel(0);",
+        f"LINES(p, {quoted(heading)}, {{x: 800, y: 180, w: 1320, h: 115, size: 57,"
+        " weight: 700, anchor: 'middle', middle: true, fill: COL.task, o: 1});",
+    ]
+    if power := beat.get("power"):
+        lines.append(f"SS_POWER(p, {power[0]}, {power[1]}, D);")
+        factors = " × ".join([str(power[0])] * power[1])
+        lines += [
+            f"const factors = LINES(p, {quoted(factors)}, {{x:800,y:785,w:900,h:72,size:49,"
+            "weight:700,anchor:'middle',middle:true,fill:COL.task});",
+            "show(factors, D * .38, .28);",
+        ]
+        return "\n".join(lines)
+    library = beat.get("library_asset")
+    if library:
+        width, height = (1040, 476) if library["kind"] == "diagram" else (300, 300)
+        x, y = (1600 - width) // 2, 325
+        if library["kind"] == "icon":
+            lines.append("mk('circle',{cx:800,cy:475,r:186,fill:COL.whole},p).style.opacity='.16';")
+        lines += [
+            f"const libraryArt = FIGURE(p, {quoted(library['key'])}, "
+            f"{{x:{x},y:{y},w:{width},h:{height}}});",
+            "show(libraryArt, .12, .34);",
+        ]
+        if library.get("ai"):
+            lines += [
+                f"const caption = LINES(p, {quoted(video_visuals.AI_CAPTION)}, "
+                "{x:800,y:835,w:600,h:34,size:22,anchor:'middle',middle:true,fill:COL.dim});",
+                "show(caption, .12, .34);",
+            ]
+        return "\n".join(lines)
+    source = f"{heading} {beat['say']}"
+    static = re.search(r"\bstatic code\b", source, re.I)
+    agents = re.search(r"\bintelligent agents\b", source, re.I)
+    repo = re.search(r"\bgithub repo(?:sitory)?\b", source, re.I)
+    if static and agents:
+        lines += [
+            "SS_ICON(p, 'code', 410, 405, 1.72);",
+            "const agent = SS_ICON(p, 'agent', 1190, 405, 1.72); put(agent, {o: 0}); show(agent, D * .1, .35);",
+            "SS_TRACK(p, 410, 680, false, D * .12, Math.max(.2, D * .42));",
+            "SS_TRACK(p, 1190, 680, true, D * .12, Math.max(.2, D * .55));",
+        ]
+        nodes = [(410, static.group(), "0"), (1190, agents.group(), "D * .1")]
+    elif repo:
+        marker = next((mark for mark, action in beat["marks"].items()
+                       if "github" in action.get("highlight", "").lower()), None)
+        at = f"m({quoted(marker)})" if marker else "D * .62"
+        lines += [
+            "SS_ICON(p, 'book', 410, 450, 2.05);",
+            f"const repo = SS_ICON(p, 'folder', 1190, 450, 2.05); put(repo, {{o: 0}}); show(repo, {at}, .4);",
+            "const route = path(p, 'M595 450H995L975 430M995 450L975 470', "
+            "{fill:'none',stroke:COL.whole,'stroke-width':8},{d:0});"
+            f"draw(route, Math.max(0, {at} - .35), .38);",
+        ]
+        nodes = [(1190, repo.group(), at)]
+    elif figures:
+        lines += [
+            f"const figure = FIGURE(p, {quoted(figures[0])}, {{x: 340, y: 260, w: 920, h: 545}});",
+            "show(figure, 0, .38);",
+        ]
+        return "\n".join(lines)
+    else:
+        plan = beat.get("visual") or {}
+        planned = plan.get("nodes") or []
+        labels = [node["label"] for node in planned] or labels_of(section)
+        palette = {node["label"]: node["icon"] for node in planned}
+        if len(labels) < 2 or plan.get("kind") == "concept":
+            lines += [
+                f"const icon = SS_ICON(p, {quoted(choose_icon(labels[0] if labels else source, palette.get(labels[0]) if labels else None))}, "
+                "800, 505, 2.75, D * .15, Math.max(.25, D * .48));",
+                "put(icon, {o: 0, y: 535}); show(icon, 0, .4); tw(icon, {y: 495}, 0, .48);",
+            ]
+            if labels and labels[0].casefold() != heading.casefold():
+                lines.append(f"LINES(p, {quoted(labels[0])}, {{x: 800, y: 748, w: 720, h: 85, size: 39, "
+                             "anchor: 'middle', middle: true, o: 1});")
+            return "\n".join(lines)
+        xs = [round(800 + (index - (len(labels) - 1) / 2) * 325) for index in range(len(labels))]
+        nodes = [(x, label, reveal_time(beat, label, index)) for index, (x, label) in enumerate(zip(xs, labels))]
+        for index, (x, label, at) in enumerate(nodes):
+            if index and (plan.get("kind") == "steps" or not planned and section.get("component") == "steps"):
+                lines.append(
+                    f"const link{index} = path(p, 'M{xs[index-1]+76} 460H{x-76}', "
+                    "{fill:'none',stroke:COL.whole,'stroke-width':7},{d:0});"
+                    f"draw(link{index}, {at}, .4);"
+                )
+            lines += [
+                f"const node{index} = SS_ICON(p, {quoted(choose_icon(label, palette.get(label)))}, {x}, 460, 1.06);",
+                f"put(node{index}, {{o: 0}}); show(node{index}, {at}, .38);",
+            ]
+    for index, (x, label, at) in enumerate(nodes):
+        lines += [
+            f"const label{index} = LINES(p, {quoted(label)}, {{x: {x}, y: 753, w: 288, h: 79,"
+            " size: 33, weight: 700, anchor: 'middle', middle: true, fill: COL.task});",
+            f"show(label{index}, {at}, .32);",
+        ]
+    return "\n".join(lines)
+
+def scene_of(beat: dict, section: dict | None, assets: list[dict]) -> dict:
+    """The scene draw_with_assets draws for this beat, named for the measurement report.
+    Follows the same branches as draw_scene, so a change there must change this too."""
+    section = section or {}
+    library = beat.get("library_asset") or {}
+    source = f"{section.get('heading') or ''} {beat['say']}"
+    plan = beat.get("visual") or {}
+    labels = [node["label"] for node in plan.get("nodes") or []] or labels_of(section)
+    if beat.get("power"):
+        scene = "power blocks"
+    elif library:
+        scene = "web image" if library["key"].startswith("web:") else f"library {library['kind']}"
+    elif (re.search(r"\bstatic code\b", source, re.I) and re.search(r"\bintelligent agents\b", source, re.I)
+          or re.search(r"\bgithub repo(?:sitory)?\b", source, re.I)):
+        scene = "topic motion"
+    elif len(labels) < 2 or plan.get("kind") == "concept":
+        scene = "icon and label"
+    elif plan.get("kind") == "steps" or not plan.get("nodes") and section.get("component") == "steps":
+        scene = "steps row"
+    else:
+        scene = "icon row"
+    extras = (["book figure"] * any("figure" in a for a in assets) + ["equation build"] * any("equation" in a for a in assets)
+              + ["callout"] * bool(beat.get("callout")))
+    return {"scene": scene, "extras": extras}
+
+
+def part_scene(heading: str, key: str, previous: tuple, region: tuple, ai: bool, points: list[str]) -> str:
+    """A beat of a part planned by the visual director (row R45): the part's picture, the camera moving
+    from the previous beat's region to this one's, and the book's points beside it. With no points the
+    picture takes the width of the stage."""
+    box = [200, 160, 1200, 640] if not points else [80, 160, 900, 640]
+    if not ai:
+        # A book figure is shown whole: its own labels were cut when the camera zoomed in ("usiness",
+        # "Plan Execut", C3 run caedeef22c1f). Only an AI image, which has no writing, is zoomed into.
+        previous = region = (0.5, 0.5, 1.0)
+    quoted = draw.js_string
+    lines = ["const p = panel(0);",
+             f"const t = LINES(p, {quoted(heading)}, {{x: 800, y: 95, w: 1360, h: 80, size: 46, weight: 700, "
+             "anchor: 'middle', middle: true, fill: COL.task});",
+             "show(t, 0, .3);",
+             f"const pic = SS_FOCUS(p, {quoted(key)}, {list(box)}, {list(previous)}, {list(region)}, .4, Math.max(.6, D * .5));",
+             "show(pic, .1, .4);"]
+    if ai:
+        lines += [f"const caption = LINES(p, {quoted(video_visuals.AI_CAPTION)}, {{x: {box[0] + box[2] // 2}, "
+                  f"y: {box[1] + box[3] + 30}, w: 600, h: 34, size: 22, anchor: 'middle', middle: true, fill: COL.dim}});",
+                  "show(caption, .1, .4);"]
+    if points:
+        lines.append(f"SS_COLUMN(p, {draw.js_json(points)}, [1020, 175, 500, 640], .6, D);")
+    return "\n".join(lines)
+
+
+VISUAL_KINDS = {"concept", "steps", "compare"}
+ICONS = {"agent", "code", "book", "chart", "compass", "dial", "layers", "branch", "target", "atom", "nucleus", "proton", "neutron", "electron"}
+
+def visual_plan(value: object) -> dict:
+    """Accept a tiny vocabulary of drawing instructions. Labels are checked against the source later."""
+    if not isinstance(value, dict) or not isinstance(value.get("kind"), str) or value["kind"] not in VISUAL_KINDS:
+        return {}
+    raw = value.get("nodes")
+    if not isinstance(raw, list):
+        return {}
+    nodes = []
+    for node in raw[:4]:
+        if not isinstance(node, dict) or not isinstance(node.get("label"), str):
+            continue
+        label = " ".join(node["label"].split())
+        icon = node.get("icon")
+        if label and len(label) <= 65 and len(label.split()) <= 6 and isinstance(icon, str) and icon in ICONS:
+            nodes.append({"label": label, "icon": icon})
+    plan = {"kind": value["kind"], "nodes": nodes}
+    callout = value.get("callout")
+    if isinstance(callout, dict) and isinstance(callout.get("text"), str):
+        text = " ".join(callout["text"].split())
+        mark = callout.get("mark")
+        if text and len(text) <= 100 and len(text.split()) <= 12:
+            plan["callout"] = {"text": text, "mark": mark if isinstance(mark, str) and MARK.fullmatch(f"[[{mark}]]") else ""}
+    asset_id = value.get("asset")
+    if isinstance(asset_id, str) and len(asset_id) <= 100 and video_art.ASSET_ID.fullmatch(asset_id):
+        plan["asset"] = asset_id
+    return plan if nodes or "callout" in plan or "asset" in plan else {}
+
+
+def checked_callout(beat: dict, source_words: str, heading: str) -> dict:
+    """Keep a short phrase grounded in this section. A verified highlight is a fallback."""
+    candidates = [(beat.get("visual") or {}).get("callout") or {}]
+    candidates += [{"text": value["highlight"], "mark": mark} for mark, value in beat["marks"].items()
+                   if value.get("highlight")]
+    heading_words = tokens(heading)
+    spoken_words = f" {' '.join(tokens(MARK.sub('', beat['say'])))} "
+    for candidate in candidates:
+        text = candidate.get("text", "")
+        parts = tokens(text)
+        phrase = f" {' '.join(parts)} "
+        mark = candidate.get("mark")
+        if (2 <= len(parts) <= 12 and parts != heading_words and phrase in source_words
+                and (mark in beat["marks"] or phrase in spoken_words)):
+            return {"text": text, "mark": mark if mark in beat["marks"] else ""}
+    return {}
+
+
+_MATH = re.compile(r"[=≈≠≤≥∝]")
+_MATH_LHS = re.compile(r"(?:^|[\s:])(?:[A-Za-zΑ-ω][\w′']{0,2})(?:\([^=]{1,30}\)|[₀-₉²³⁴⁵⁶⁷⁸⁹]*)\s*$")
+
+def equation_text(text: str) -> bool:
+    operator = _MATH.search(text)
+    if not operator or not text[operator.end():].strip():
+        return False
+    if not equations.sound(text):
+        return False        # a cut or false equation is never drawn large (row R32)
+    return bool(_MATH_LHS.search(text[:operator.start()]) or
+                re.search(r"[×÷∑∫√∞±²³⁰-⁹₀-₉]|\\(?:frac|sum|sqrt)\b", text))
+
+
+# ------------------------------------------------ equations out of book text (row R44)
+# A paragraph of the book was drawn whole when it held an equation, so the stage showed
+# "√79 = 8.8882, to four decimal places. Your calculator will" (powers rerun). Now the equation is
+# taken out on its own, and only complete sentences of the paragraph are shown beside it.
+_MATHY = re.compile(r"[\d√∛∜=≈×÷+−·()⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉]")
+_CLAUSE_END = re.compile(r"[,.;:!?]$")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_WRONG = re.compile(r"\bcommon (?:error|mistake)|\bcannot be right|\bnot true\b|\bis wrong\b|\bincorrect\b", re.I)
+MAX_EQUATION_PIECES = 9
+MAX_WORDS_BESIDE = 30
+
+
+def _math_token(token: str) -> bool:
+    bare = token.strip("‘’'\"“”")
+    bare = _CLAUSE_END.sub("", bare)
+    return bool(bare) and (bool(_MATHY.search(bare)) or (len(bare) == 1 and bare.isalpha()))
+
+
+def equation_parts(text: str) -> list[tuple[str, str]]:
+    """[(equation, words)] in a paragraph of the book: each run of maths with an "=" in it, and the
+    complete sentences of the paragraph that are not just the equation, at most 30 words. A sentence
+    cut off by the page ("…the cube root of 64 is 4, written") is never one of them."""
+    tokens_ = text.split()
+    found, run = [], []
+
+    def close() -> None:
+        while run and run[0] in "=≈×÷+−-":
+            run.pop(0)
+        while run and run[-1] in "=≈×÷+−-":
+            run.pop()
+        equation = " ".join(run)
+        if run and ("=" in run or "≈" in run) and run[0] not in "=≈" and equation not in found:
+            found.append(equation)
+        run.clear()
+
+    for token in tokens_:
+        if _math_token(token):
+            run.append(_CLAUSE_END.sub("", token.strip("‘’'\"“”")))
+            if _CLAUSE_END.search(token.strip("‘’'\"“”")):
+                close()                       # a comma or full stop ends the equation
+        else:
+            close()
+    close()
+    sentences = [s.strip() for s in _SENTENCE.split(text) if s.strip()]
+    whole = [s for s in sentences if s[-1] in ".!?"]
+    parts = []
+    for equation in found:
+        words, count = [], 0
+        for sentence in whole:
+            rest = sentence.replace(equation, " ")
+            if len(re.findall(r"[A-Za-z]{2,}", rest)) < 3:
+                continue                      # the sentence is only the equation
+            size = len(sentence.split())
+            if count + size > MAX_WORDS_BESIDE:
+                break
+            words.append(sentence)
+            count += size
+        parts.append((equation, " ".join(words)))
+    return parts
+
+
+def equation_pieces(equation: str) -> list[str]:
+    """The pieces an equation is built from on the stage, one after the other: "6² = 6 × 6 = 36" is
+    "6²", "= 6", "× 6", "= 36". More than nine pieces are joined at the end, so it stays readable."""
+    pieces = [piece for piece in re.split(r"\s+(?=[=≈×÷+−] )", equation.strip()) if piece.strip()]
+    if len(pieces) > MAX_EQUATION_PIECES:
+        pieces = pieces[:MAX_EQUATION_PIECES - 1] + [" ".join(pieces[MAX_EQUATION_PIECES - 1:])]
+    return pieces
+
+
+def book_equations(texts: list[str]) -> list[dict]:
+    """The equations of a slide's texts, as assets: sound ones only (row R37), each with the complete
+    sentences beside it and whether the book calls it a common error (the text next to it says so)."""
+    found: list[dict] = []
+    for index, text in enumerate(texts):
+        near = " ".join(texts[max(0, index - 1):index + 3])
+        for equation, words in equation_parts(text):
+            if not equations.sound(equation) or any(item["equation"] == equation for item in found):
+                continue
+            found.append({"equation": equation, "words": words, "error": bool(_WRONG.search(near))})
+    return found
+
+
+def source_assets(beats: list[dict], sections: list[dict], slides: list, figures: dict) -> list[list[dict]]:
+    """Assign extracted figures and plain source equations to narrated scenes, independently of model choices."""
+    if not beats:
+        return []
+    assets: list[list[dict]] = [[] for _ in beats]
+    for slide in slides:
+        matching = [index for index, beat in enumerate(beats) if beat["section"] and
+                    slide.number in (sections[beat["section"] - 1].get("source_slides") or [])]
+        own = [{"figure": figure.id} for figure in slide.figures
+               if figure.id in figures and not (figure.logo or figure.slot or figure.cover)]
+        # Text that is the text of a figure shown as the picture is left out, as before.
+        texts = [text for text in dict.fromkeys(slide.source_texts(False))
+                 if not any(e.figure and e.text == text and e.figure in figures for e in slide.elements)]
+        own += book_equations(texts)
+        if not own:
+            continue
+        # A plan can omit a slide. Its visuals still appear on the nearest narrated source section.
+        if not matching:
+            def distance(index: int) -> int:
+                number = beats[index]["section"]
+                sources = sections[number - 1].get("source_slides") or [] if number else []
+                return min((abs(slide.number - source) for source in sources), default=10_000)
+            matching = [min(range(len(beats)), key=distance)]
+        for item in own:
+            preferred = next((i for i in matching if beats[i]["section"] and item.get("figure") in
+                              (sections[beats[i]["section"] - 1].get("figures") or [])), None)
+            index = preferred if preferred is not None else min(matching, key=lambda i: len(assets[i]))
+            if item not in assets[index]:
+                assets[index].append(item)
+    return assets
+
+
+def draw_with_assets(beat: dict, section: dict | None, title: str, assets: list[dict]) -> str:
+    code = draw_scene(beat, section, title, [])
+    callout = beat.get("callout") or {}
+    if not assets and not callout:
+        return code
+    # Keep the callout above the drawing and visible as a source image takes its place.
+    code = code.replace("const p = panel(0);", "const root = panel(0); const p = G(root);", 1)
+    lines = [code]
+    if assets:
+        # The section's heading stays on top while its pictures and equations follow each other, so
+        # the student always sees what the scene is about (powers rerun: formulas floated alone).
+        heading = (section or {}).get("heading") or title
+        lines += ["const slot = Math.max(1.8, D / " + str(len(assets) + 1) + ");", "hide(p, slot, .13);",
+                  f"const topic = LINES(root, {draw.js_string(heading)}, {{x: 800, y: 95, w: 1300, h: 70, "
+                  "size: 40, weight: 700, anchor: 'middle', middle: true, fill: COL.task});",
+                  "show(topic, slot + .14, .2);"]
+    for index, asset in enumerate(assets, 1):
+        start = f"slot * {index}"
+        caption = ""
+        if "figure" in asset:
+            top, height = (300, 470) if callout else (165, 610)
+            visual = f"FIGURE(root, {draw.js_string(asset['figure'])}, {{x: 160, y: {top}, w: 1280, h: {height}}})"
+            if asset.get("ai"):
+                caption = (f"LINES(root, {draw.js_string(video_visuals.AI_CAPTION)}, {{x: 800, y: {top + height + 32}, "
+                           "w: 600, h: 36, size: 22, anchor: 'middle', middle: true, fill: COL.dim})")
+        else:
+            # Built piece by piece, then its complete sentences below it (row R44).
+            pieces = equation_pieces(asset["equation"])
+            last_equals = max((i for i, piece in enumerate(pieces) if piece[:1] in "=≈"), default=len(pieces))
+            y = 470 if callout else 420
+            build = "Math.max(.6, slot * .55)"
+            visual = (f"SS_EQ(root, {draw.js_json(pieces)}, {{y: {y}, t0: {start} + .14, dur: {build}, "
+                      f"from: {last_equals}, error: {'true' if asset.get('error') else 'false'}}})")
+            if asset.get("words"):
+                caption = (f"LINES(root, {draw.js_string(asset['words'])}, {{x: 800, y: {y + 120}, w: 1300, h: 150, "
+                           "size: 34, anchor: 'middle'})")
+                lines += [f"const asset{index} = {visual};", f"show(asset{index}, {start} + .14, .15);",
+                          f"const caption{index} = {caption};",
+                          f"show(caption{index}, {start} + .14 + {build} + .3, .3);"]
+                if index < len(assets):
+                    lines += [f"hide(asset{index}, slot * {index+1}, .13);", f"hide(caption{index}, slot * {index+1}, .13);"]
+                continue
+        lines += [f"const asset{index} = {visual};", f"show(asset{index}, {start} + .14, .15);"]
+        if caption:
+            lines += [f"const caption{index} = {caption};", f"show(caption{index}, {start} + .14, .15);"]
+        if index < len(assets):
+            lines.append(f"hide(asset{index}, slot * {index+1}, .13);")
+            if caption:
+                lines.append(f"hide(caption{index}, slot * {index+1}, .13);")
+    if callout:
+        at = f"m({draw.js_string(callout['mark'])})" if callout["mark"] else "D * .28"
+        lines += [f"const phraseAt = Math.min({at}, Math.max(0, D - .65));",
+                  f"const phrase = LINES(root, {draw.js_string(callout['text'])}, {{x: 800, y: 255, "
+                  "w: 1250, h: 46, size: 34, weight: 650, anchor: 'middle', middle: true, fill: COL.task});",
+                  "show(phrase, phraseAt, .18);",
+                  "hide(phrase, Math.min(D, phraseAt + 3.4), .15);"]
+    return "\n".join(lines)
+

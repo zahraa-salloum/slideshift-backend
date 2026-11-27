@@ -13,6 +13,7 @@ from app.api.v1 import (
     projects,
     search,
     templates,
+    video,
 )
 
 api_router = APIRouter()
@@ -25,6 +26,7 @@ for module in (
     looks,
     projects,
     editor,
+    video,
     search,
     templates,
     admin_templates,

@@ -22,6 +22,8 @@ class PipelineRunner(Protocol):
 
     def cancel(self, run_id: str) -> None: ...
 
+    def resume(self, run_id: str) -> str: ...
+
 
 class LabPipeline:
     """Runs the lab pipeline in this process. It starts its own thread per run."""
@@ -32,6 +34,13 @@ class LabPipeline:
 
         run = pipeline.start_run(RunRequest.model_validate(request))
         return str(run["id"])
+
+    def resume(self, run_id: str) -> str:
+        """Continue a video run from its first unfinished chapter (row R40)."""
+        from pipeline import pipeline
+
+        pipeline.resume_run(run_id)
+        return run_id
 
     def poll(self, run_id: str) -> dict[str, Any] | None:
         from pipeline import config, pipeline
@@ -53,6 +62,9 @@ class LabPipeline:
             cost = pipeline.cost_fields(provider, state["model"], tokens_in, tokens_out, 0)["cost"]
             pictures = (state.get("pictures") or {}).get("cost")
             state["cost"] = round(cost + pictures, 6) if cost is not None and pictures else cost
+            extra = state.get("extra_cost")         # the visual director's model (row R45)
+            if extra and state["cost"] is not None:
+                state["cost"] = round(state["cost"] + extra, 6)
         return state
 
     def cancel(self, run_id: str) -> None:

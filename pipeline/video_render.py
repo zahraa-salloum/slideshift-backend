@@ -1,0 +1,445 @@
+"""The interactive chapter page of Video mode, on Papermorph's engine and player
+(video_assets/papermorph, MIT, see NOTICE.md there).
+
+A chapter is Papermorph's chapter format: CHAPTER, TIMINGS (each beat's voice, marks and captions)
+and BEATS ([id, title, (m, D) => {...}, extra]), then boot(). This module writes that page:
+
+  * the palette is the theme: the board and ink settings and the six hues are all theme colours;
+  * each beat's voice is inside the page (TIMINGS[id].src), so the page is one sandboxed file;
+  * each beat has two pieces of code: the model's (video_code.py, linted and checked) and a fallback
+    written here from the beat's lesson section. A beat whose code throws plays its fallback;
+  * the chapter's quiz questions are Papermorph question cards (quiz, choice) after their section,
+    and the film waits for an answer;
+  * SlideShift helpers for things the model and the fallback both need: LINES (wrapped text),
+    BOX (a framed label), FIGURE (a picture of the book), LINK (an arrow between two boxes).
+Data is JSON in the page with no < > or &, and code is only embedded after checks/animation.py passed it.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import re
+from html import escape
+from pathlib import Path
+
+from .checks import equations
+from .checks.narration import MARK, spoken
+from .checks.text_source import tokens
+from .schemas import Theme
+
+ENGINE = Path(__file__).resolve().parent / "video_assets" / "papermorph"
+HOLD = 0.6                 # Papermorph's HOLD: the picture stays this long after a beat's voice and motion end
+
+
+def _rgb(hex_color: str) -> tuple[int, int, int]:
+    value = hex_color.lstrip("#")
+    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+
+
+def _mix(a: str, b: str, share: float) -> str:
+    """`share` of colour a over colour b, as #rrggbb (Papermorph's COL needs solid colours)."""
+    ra, rb = _rgb(a), _rgb(b)
+    return "#{:02x}{:02x}{:02x}".format(*(round(x * share + y * (1 - share)) for x, y in zip(ra, rb)))
+
+
+def palette(theme: Theme) -> dict[str, str]:
+    """Papermorph's palette from the four theme colours: a light board in the background colour, ink in
+    the text colour, tasks and questions in the primary and accent colours. Every other shade is a mix
+    of two theme colours, and the six hues alternate primary and accent."""
+    bg, text, primary, accent = theme.background, theme.text, theme.primary, theme.accent
+    return {
+        "page": bg, "board": bg, "panel": _mix(primary, bg, 0.05), "edge": _mix(text, bg, 0.18),
+        "chalk": text, "dim": _mix(text, bg, 0.7), "faint": _mix(text, bg, 0.4),
+        "task": primary, "quiz": accent, "good": primary, "bad": accent,
+        "nat": primary, "whole": accent, "int": primary, "rat": accent, "irr": primary, "real": accent,
+        "rule": _mix(text, bg, 0.12), "track": _mix(text, bg, 0.12), "track-ask": _mix(accent, bg, 0.3),
+        "bar-edge": _mix(text, bg, 0.12), "hover": _mix(text, bg, 0.08), "veil": _mix(text, bg, 0.85),
+        "on-fill": bg,
+    }
+
+
+def allowed_colors(theme: Theme) -> set[tuple[int, int, int]]:
+    """The colours a checked frame may show: the theme's and the mixes of them the palette makes."""
+    return {_rgb(value) for value in palette(theme).values()} | {_rgb(v) for v in theme.colors().values()}
+
+
+def theme_css(theme: Theme, font: str = "") -> str:
+    values = palette(theme)
+    css = "".join(f"--{name}:{value};" for name, value in values.items())
+    css += "--vignette:rgba(0,0,0,0);color-scheme:light;"
+    if font:
+        css += f"--ui:'{font}',system-ui,sans-serif;"
+    return css
+
+
+def js_json(value: object) -> str:
+    """A JavaScript value (string, list, object) with no < > or &, so it can never end or open a tag."""
+    return (json.dumps(value, ensure_ascii=True)
+            .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
+
+
+def js_string(value: str) -> str:
+    return js_json(str(value))
+
+
+# ------------------------------------------------------------------ marks
+def mark_times(say: str, explain: str, words: list[tuple[str, float, float]]) -> dict[str, float]:
+    """The time each [[mark]] of a beat is said: the start of the word after it, on the clip's clock."""
+    pieces = MARK.split(say)
+    said = len(spoken(say).split())
+    total = said + len(explain.split())
+    times: dict[str, float] = {}
+    before = 0
+    for index, piece in enumerate(pieces):
+        if index % 2 == 0:
+            before += len(piece.split())
+            continue
+        if not words:
+            times[piece] = 0.0
+            continue
+        position = min(len(words) - 1, before if len(words) == total else round(before * len(words) / max(total, 1)))
+        times[piece] = round(words[position][1], 3)
+    return times
+
+
+# ---------------------------------------------------- SlideShift helpers (JS)
+HELPERS_JS = r"""
+/* SlideShift helpers on Papermorph's engine. Fixed code, shared by the model's beats and the fallback. */
+const SS_FAILED = {};
+const SS_BEAT = {};
+const SS_MEASURE = document.createElement('canvas').getContext('2d');
+function SS_wrap(str, w, size, weight) {
+  SS_MEASURE.font = weight + ' ' + size + 'px ' + UI;
+  const lines = [];
+  let line = '';
+  for (const word of String(str).trim().split(/\s+/)) {
+    const next = line ? line + ' ' + word : word;
+    if (line && SS_MEASURE.measureText(next).width > w) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function SS_fit(str, w, h, size, weight) {
+  for (let font = size; font >= 8; font -= 1) {
+    const lines = SS_wrap(str, w, font, weight);
+    const step = Math.ceil(font * 1.3);
+    if (lines.length * step <= h && lines.every(line => SS_MEASURE.measureText(line).width <= w)) {
+      return { lines, size: font, step };
+    }
+  }
+  throw new Error('Text does not fit its drawing area');
+}
+function LINES(p, str, { x = 120, y = 300, w = 1360, size = 34, fill = COL.chalk, weight = 500, anchor = 'start', o = 0, middle = false, h = 300 } = {}) {
+  const fit = SS_fit(str, w, h, size, weight);
+  const height = fit.lines.length * fit.step;
+  const top = middle ? y - height / 2 : y - fit.size;
+  const g = G(p, { o });
+  fit.lines.forEach((text, i) => T(g, text, { x, y: top + fit.size + i * fit.step, size: fit.size, fill, weight, anchor }));
+  g._box = [anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x, top, w, height];
+  return g;
+}
+function STACK(p, items, w) {
+  const x = 170, top = 232, gap = 24, height = 580;
+  for (const size of [38, 34, 30, 26, 22, 18, 14]) {
+    const fits = items.map(text => SS_fit(text, w, height, size, 500));
+    if (fits.reduce((sum, fit) => sum + fit.lines.length * fit.step, 0) + gap * (items.length - 1) > height) continue;
+    let y = top;
+    return items.map((text, i) => {
+      const fit = fits[i], group = SS_LIFT(G(p, { o: 0 }), true);
+      mk('circle', { cx: x - 30, cy: y + fit.size * .62, r: 8, fill: COL.whole }, group);
+      LINES(group, text, { x, y: y + fit.size, w, h: height, size: fit.size, o: 1 });
+      y += fit.lines.length * fit.step + gap;
+      return group;
+    });
+  }
+  throw new Error('The section does not fit on the stage');
+}
+// A light shadow under each new item (a CSS class in the theme's text colour, never a colour of
+// the model's). It fades in with the item, so it is seen where something appears.
+function SS_LIFT(e, soft) { e.classList.add(soft ? 'ss-lift-soft' : 'ss-lift'); return e; }
+function BOX(p, label, { x = 640, y = 380, w = 320, h = 140, tone = 'task', size = 30, o = 0 } = {}) {
+  const ink = COL[tone] || COL.task, g = SS_LIFT(G(p, { x, y, o }));
+  mk('rect', { x: 0, y: 0, width: w, height: h, rx: 18, fill: COL.board, stroke: ink, 'stroke-width': 4 }, g);
+  LINES(g, label, { x: w / 2, y: h / 2, w: w - 36, h: h - 24, size, fill: ink, weight: 700, anchor: 'middle', o: 1, middle: true });
+  g._box = [x, y, w, h];
+  return g;
+}
+function FIGURE(p, id, { x = 400, y = 200, w = 800, h = 560, o = 0 } = {}) {
+  const src = SS_FIGURES[id];
+  if (!src) throw new Error('no figure ' + String(id).slice(0, 20));
+  const g = SS_LIFT(G(p, { x, y, o }));
+  mk('image', { href: src, x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'xMidYMid meet' }, g);
+  g._box = [x, y, w, h];
+  return g;
+}
+// The safe scene (row R39): a beat whose own scene failed the stage check is drawn again with this,
+// which can not overlap, clip or go blank. Lines are measured and grouped into pages that fit the area
+// below the heading; each figure is a page of its own. Pages follow each other over the beat, and a
+// page is gone before the next one comes in, so two pages are never on the stage together.
+function SS_SAFE(p, items, figs, D) {
+  const x = 170, top = 250, bottom = 850, w = 1260, gap = 22, height = bottom - top;
+  const pages = [];
+  let page = [], used = 0;
+  for (const text of items) {
+    const fit = SS_fit(text, w, height, 34, 500), h = fit.lines.length * fit.step;
+    if (page.length && used + gap + h > height) { pages.push(page); page = []; used = 0; }
+    used += (page.length ? gap : 0) + h;
+    page.push({ text, fit });
+  }
+  if (page.length) pages.push(page);
+  for (const id of figs) if (SS_FIGURES[id]) pages.push(id);
+  const slot = D / Math.max(1, pages.length);
+  pages.forEach((pg, i) => {
+    const g = G(p, { o: 0 }), start = i ? i * slot + .35 : 0;
+    if (typeof pg === 'string') FIGURE(g, pg, { x: 240, y: 240, w: 1120, h: 610, o: 1 });
+    else {
+      let y = top;
+      pg.forEach(({ text, fit }, j) => {
+        const item = SS_LIFT(G(g, { o: 0 }), true);
+        mk('circle', { cx: x - 30, cy: y + fit.size * .62, r: 8, fill: COL.whole }, item);
+        LINES(item, text, { x, y: y + fit.size, w, h: height, size: fit.size, o: 1 });
+        show(item, start + .1 + .45 * slot * j / pg.length, .4);
+        y += fit.lines.length * fit.step + gap;
+      });
+    }
+    show(g, start, .3);
+    if (i < pages.length - 1) hide(g, (i + 1) * slot, .3);
+  });
+  return pages.length;
+}
+function LINK(p, a, b, t0, { tone = 'task' } = {}) {
+  if (!a || !a._box || !b || !b._box) throw new Error('LINK needs two placed boxes');
+  const [ax, ay, aw, ah] = a._box, [bx, by, bw, bh] = b._box;
+  const ca = [ax + aw / 2, ay + ah / 2], cb = [bx + bw / 2, by + bh / 2];
+  const edge = (box, c, to) => { const dx = to[0] - c[0], dy = to[1] - c[1];
+    const k = Math.min(dx ? box[2] / 2 / Math.abs(dx) : 1e9, dy ? box[3] / 2 / Math.abs(dy) : 1e9) + 0.04; return [c[0] + dx * k, c[1] + dy * k]; };
+  const s = edge(a._box, ca, cb), e = edge(b._box, cb, ca), ang = Math.atan2(e[1] - s[1], e[0] - s[0]), q = 18;
+  const ink = COL[tone] || COL.task;
+  const line = path(p, `M${s[0]} ${s[1]}L${e[0]} ${e[1]}`, { stroke: ink, 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' }, { d: 0 });
+  const head = path(p, `M${e[0]} ${e[1]}L${e[0] - q * Math.cos(ang - .45)} ${e[1] - q * Math.sin(ang - .45)}L${e[0] - q * Math.cos(ang + .45)} ${e[1] - q * Math.sin(ang + .45)}Z`, { fill: ink }, { o: 0 });
+  draw(line, t0, .8); show(head, t0 + .7, .2);
+  return line;
+}
+"""
+
+
+# A light shadow in the theme's text colour. The colour check reads fills and strokes, and a shadow
+# is neither, so it stays a fixed rule here: code decides it, the model can not set or change it.
+LIFT_CSS = ("#scene .ss-lift{filter:drop-shadow(0 6px 12px color-mix(in srgb,var(--chalk) 16%,transparent))}"
+            "#scene .ss-lift-soft{filter:drop-shadow(0 3px 6px color-mix(in srgb,var(--chalk) 10%,transparent))}")
+
+QUIZ_CSS = """
+.card.band.quiz {
+  top: auto !important;
+  bottom: 16px;
+  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-areas: "pic head" "pic body" "pic fb" ". acts";
+  row-gap: 12px;
+  max-height: 610px;
+  overflow: auto;
+  animation-name: ss-quiz-in;
+}
+@keyframes ss-quiz-in { from { opacity: 0; transform: translateY(-10px); } }
+.band.quiz .body, .band.quiz .head, .band.quiz .opt { min-width: 0; overflow-wrap: anywhere; }
+.band.quiz .opt { max-width: 100%; text-align: start; }
+"""
+
+
+# --------------------------------------------------------------- fallback
+def _items(section: dict) -> list[str]:
+    items = []
+    for item in section.get("items") or []:
+        if isinstance(item, dict):
+            text = item.get("title") or item.get("text") or ""
+            if item.get("title") and item.get("text"):
+                text = f"{item['title']}: {item['text']}"
+            items.append(text)
+        elif isinstance(item, str):
+            items.append(item)
+    for row in section.get("rows") or []:
+        items.append(" · ".join(str(cell) for cell in row))
+    for group in section.get("groups") or []:
+        items.append(f"{group.get('label', '')}: {', '.join(group.get('items') or [])}")
+    if not items and section.get("text"):
+        # A full stop after an initial ("J. J. Thomson") or a short abbreviation ("e.g.") ends no sentence
+        # (atoms run 7f7e32ce4124 showed "…proposed by J." and "J." as two points).
+        sentences = [s.strip() for s in re.split(r"(?<![A-Z])(?<!\b[a-z]\.[a-z])(?<!\be\.g)(?<!\bi\.e)\.\s+(?=[A-Z0-9(‘\"])",
+                                                  str(section["text"]).replace("\n", " ")) if s.strip()]
+        items = [s if s.endswith(".") else s + "." for s in sentences[:5]]
+    return [" ".join(text.split())[:200] for text in items if text.strip()][:6]
+
+
+def fallback_code(beat: dict, section: dict | None, title: str, figures: list[str]) -> str:
+    """The beat's animation written by code from its lesson section, on Papermorph's engine: the heading
+    comes in, the parts build one by one on the beat's reveal marks (or spread over the beat), a
+    highlighted phrase pulses its part, and a figure is shown and slowly zoomed."""
+    if section is None:
+        return (f"const p = panel(0);\n"
+                f"const t = LINES(p, {js_string(title)}, {{x: 800, y: 440, w: 1300, size: 64, weight: 700, anchor: 'middle', middle: true, fill: COL.task}});\n"
+                "show(t, .3, .9);")
+    heading = section.get("heading") or title
+    lines = ["const p = panel(0);",
+             f"const t = LINES(p, {js_string(heading)}, {{x: 120, y: 110, w: 1360, h: 112, size: 52, weight: 700, fill: COL.task}});",
+             "show(t, 0, .3);",
+             "mk('rect', {x: 120, y: 190, width: 96, height: 6, rx: 3, fill: COL.whole}, p);"]
+    items = _items(section)
+    if figures and not items:
+        lines += [f"const f = FIGURE(p, {js_string(figures[0])}, {{x: 300, y: 210, w: 1000, h: 620}});",
+                  "show(f, .6, .8);", "tw(f, {s: 1.06}, D * .45, Math.max(1, D * .5));"]
+        return "\n".join(lines)
+    if not items:
+        return "\n".join(lines)
+    if figures:
+        lines += [f"const f = FIGURE(p, {js_string(figures[0])}, {{x: 890, y: 230, w: 600, h: 530}});",
+                  "show(f, .2, .5);"]
+    reveals = sorted((name, action["reveal"]) for name, action in beat["marks"].items() if "reveal" in action)
+    shown: dict[int, str] = {}
+    for name, count in reveals:
+        for index in range(count):
+            shown.setdefault(index, name)
+    lines.append(f"const ids = STACK(p, {js_json(items)}, {660 if figures else 1260});")
+    for index in range(len(items)):
+        name = shown.get(index)
+        when = f"m({js_string(name)})" if name else f"D * {min(0.85, 0.55 * index / len(items)):.3f}"
+        lines.append(f"show(ids[{index}], {when}, .5);")
+    for name, action in beat["marks"].items():
+        if "highlight" in action:
+            wanted = " ".join(tokens(action["highlight"]))
+            target = next((i for i, text in enumerate(items) if wanted and wanted in " ".join(tokens(text))), None)
+            if target is not None:
+                lines.append(f"pulse(ids[{target}], m({js_string(name)}), 1.04);")
+            elif wanted and wanted in " ".join(tokens(heading)):
+                lines.append(f"pulse(t, m({js_string(name)}), 1.04);")
+    return "\n".join(lines)
+
+
+def _drawn_equation_ok(text: str) -> bool:
+    # The same rule as the stage check: a short line with "=" must be a complete, true equation (row R37).
+    return not ("=" in text and len(re.findall(r"[A-Za-z]{3,}", text)) <= 6 and not equations.sound(text))
+
+
+def safe_code(section: dict | None, title: str, figures: list[str]) -> str:
+    """The safe scene of a beat (row R39): the heading, then the section's lines stacked in pages that
+    fit, then each figure alone. No motion but fading in and out, so nothing can overlap or leave the
+    stage. `section` must be the book version (video.book_section), so every line is the book's."""
+    heading = (section or {}).get("heading") or title
+    items = [text for text in (_items(section) if section else []) if _drawn_equation_ok(text)]
+    lines = ["const p = panel(0);",
+             f"const t = LINES(p, {js_string(heading)}, {{x: 120, y: 110, w: 1360, h: 112, size: 52, weight: 700, fill: COL.task}});",
+             "show(t, 0, .3);",
+             "mk('rect', {x: 120, y: 190, width: 96, height: 6, rx: 3, fill: COL.whole}, p);"]
+    if items or figures:
+        lines.append(f"SS_SAFE(p, {js_json(items)}, {js_json(list(figures))}, D);")
+    return "\n".join(lines)
+
+
+# -------------------------------------------------------------- questions
+def questions_of(spec: dict, beats: list[dict]) -> list[dict]:
+    """The quiz questions of the chapter's lesson plan, each placed after the last beat of a section at
+    or before its own. The lesson checks already passed them."""
+    found = []
+    for position, section in enumerate(spec.get("sections") or [], start=1):
+        if section.get("component") != "quiz":
+            continue
+        after = max((index for index, beat in enumerate(beats) if beat["section"] <= position), default=len(beats) - 1)
+        for number, q in enumerate(section.get("questions") or [], start=1):
+            options = [" ".join(str(o).split())[:200] for o in q.get("options") or []][:6]
+            if len(options) < 2:
+                continue
+            answer = int(q.get("answer_index") or 0)
+            found.append({"id": f"q{position}_{number}", "after": after, "question": str(q.get("question", ""))[:300],
+                          "options": options, "answer": answer if 0 <= answer < len(options) else 0,
+                          "explanation": str(q.get("explanation") or "")[:400]})
+    return found
+
+
+# -------------------------------------------------------------------- page
+def _uri(data: bytes, media: str) -> str:
+    return f"data:{media};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+BOOT_JS = r"""
+const BEATS = [];
+SS_DATA.beats.forEach((b, i) => {
+  const n = i + 1;
+  BEATS.push(['b' + n, b.title, (m, D) => {
+    const own = SS_BEAT['m' + n], spare = SS_BEAT['f' + n];
+    try { (own || spare)(m, D); }
+    catch (e) { SS_FAILED[i] = String(e && e.message || e).slice(0, 300); if (own && spare) spare(m, D); }
+  }, b.extra || {}]);
+  const q = SS_DATA.questions.filter((x) => x.after === i);
+  if (q.length) BEATS.push(['q' + n, 'Question', () => { const p = panel(0); }, {
+    dur: 1, lead: false,
+    ask: (done) => quiz(BAND, q.map((x) => ({ id: x.id, prompt: x.question,
+      build: choice(x.options, x.answer, x.explanation || 'Right.', x.options.map(() => x.explanation ? 'Not quite. ' + x.explanation : 'Not quite.')) })), done),
+  }]);
+});
+boot();
+"""
+
+
+def page(title: str, theme: Theme, beats: list[dict], codes: dict[int, str], fallbacks: dict[int, str],
+         figures: dict[str, str], questions: list[dict], font: str = "", capture: bool = False,
+         number: int = 1, illustrated: bool = False) -> str:
+    """One HTML file that plays the chapter on Papermorph's engine. `beats` hold audio, extension, voice
+    (seconds), marks, cues and title; `codes` the checked model code per beat (1 based), `fallbacks` the
+    code written by code; `figures` the pictures used, as data URIs. `capture`: no cover, for the checks
+    and the MP4 maker, which freeze frames with seek() and evalTo()."""
+    timings, data_beats = {}, []
+    for index, beat in enumerate(beats, start=1):
+        media = "audio/wav" if beat["extension"] == "wav" else "audio/mpeg"
+        timings[f"b{index}"] = {"dur": round(beat["voice"], 3), "marks": beat["marks"],
+                                "cues": [[c["at"], ("AI added · " if c.get("ai") else "") + c["text"], c["end"]]
+                                         for c in beat["cues"]],
+                                "src": _uri(beat["audio"], media)}
+        data_beats.append({"title": beat.get("title") or f"Part {index}"})
+    minutes = max(1, round(sum(b["voice"] for b in beats) / 60))
+    chapter = {"number": number, "title": title, "minutes": minutes, "film": not questions}
+    scripts = [f"<script>SS_BEAT['f{n}'] = (m, D) => {{\n{code}\n}};</script>" for n, code in sorted(fallbacks.items())]
+    # Each beat in its own script tag: a syntax error loses only that beat, which then plays its fallback.
+    scripts += [f"<script>SS_BEAT['m{n}'] = (m, D) => {{\n{code}\n}};</script>" for n, code in sorted(codes.items())]
+    css = (ENGINE / "engine.css").read_text(encoding="utf-8") + LIFT_CSS + QUIZ_CSS
+    illustration_js, chapter_badge = "", ""
+    if illustrated:
+        from .illustrated_video import HELPERS_JS as illustration_js
+
+        css += ("#chapter-badge{position:absolute;left:64px;top:46px;z-index:1;"
+                "border-radius:24px;background:var(--task);color:var(--board);"
+                "font:700 20px/1.2 var(--ui);padding:10px 18px;pointer-events:none}"
+                "#frame:has(#cover:not([hidden])) #chapter-badge{visibility:hidden}")
+        chapter_badge = (
+            "<script>document.getElementById('frame').append("
+            "Object.assign(document.createElement('span'),"
+            f"{{id:'chapter-badge',textContent:'Chapter {number:02d}'}}));</script>"
+        )
+    notice = ""
+    if any(key.startswith("library:") for key in figures):
+        from .video_art import ROOT
+
+        path = ROOT / "LICENSE-TABLER.txt"
+        if path.is_file():
+            notice = "<!-- " + path.read_text(encoding="utf-8").replace("--", "") + " -->\n"
+    capture_css = ("#cover,#bar,#caption,.paused-mark{display:none!important}"
+                   "#frame{left:0;top:0;transform:none;border-radius:0;box-shadow:none}" if capture else "")
+    return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            f"<title>{escape(title)}</title>"
+            f"<style>:root{{{theme_css(theme, font)}}}{css}#stage{{background:var(--board)}}#bHome{{display:none!important}}"
+            f"{capture_css}</style></head><body>"
+            "<script>window.SS_ERRORS = []; addEventListener('error', (e) => SS_ERRORS.push(String(e.message || e).slice(0, 300)));"
+            + ("window.SS_CAPTURE = true;" if capture else "") + "</script>"
+            f"<script>{(ENGINE / 'engine.js').read_text(encoding='utf-8')}</script>"
+            f"<script>const CHAPTER = {js_json(chapter)}; window.TIMINGS = {js_json(timings)};"
+            f" const SS_FIGURES = {js_json(figures)}; const SS_DATA = {js_json({'beats': data_beats, 'questions': questions})};"
+            f"{HELPERS_JS}{illustration_js}</script>"
+            + "".join(scripts)
+            + f"<script>{BOOT_JS}</script>{chapter_badge}{notice}</body></html>")
+
+
+def beat_index(beats_with_questions: list[str], beat: int) -> int:
+    """Where beat `beat` (0 based, of the narrated beats) is in the page's BEATS, which has question beats too."""
+    narrated = [i for i, name in enumerate(beats_with_questions) if name.startswith("b")]
+    return narrated[beat]

@@ -48,6 +48,22 @@ class FiguresProgress(OutModel):
     total: int
 
 
+class VideoChapterProgress(OutModel):
+    """One chapter of a video run: its pages, its state, and the step it is on (plan the lesson,
+    write the script, make the voice and frames, make the MP4)."""
+
+    number: int
+    title: str
+    first: int
+    last: int
+    state: Literal["waiting", "working", "pass", "review", "fail"]
+    stage: Literal["", "plan", "script", "voice", "animation", "video", "done"] = ""
+
+
+class VideoProgress(OutModel):
+    chapters: list[VideoChapterProgress]
+
+
 class RunOut(OutModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -69,6 +85,7 @@ class RunOut(OutModel):
     creative: CreativeProgress | None = None
     lesson: LessonProgress | None = None
     figures: FiguresProgress | None = None
+    video: VideoProgress | None = None
 
     @field_serializer("cost_usd")
     def _money(self, value: Decimal) -> str:

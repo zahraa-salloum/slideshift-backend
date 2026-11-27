@@ -5,6 +5,7 @@ everything else to the values the lab runs showed work best. This module is the 
 place where that mapping lives, so a change found in the lab lands here as one edit.
 """
 
+import json
 from typing import Any
 
 from app.core.config import Settings
@@ -186,7 +187,37 @@ def build_knobs(
             "lesson_template": data.look.lesson_template,
             "lesson_template_css": templates.lesson_css(data.look.lesson_template),
         }
+        if data.mode is ProjectMode.VIDEO:
+            knobs |= video_knobs(data, settings)
     return knobs
+
+
+def video_knobs(data: ProjectCreate, settings: Settings | None) -> dict[str, Any]:
+    """Video mode uses the worker voice unless the lecturer selects online narration."""
+    ai = data.video_ai
+    components = list(data.lesson_ai.components)
+    if ai.questions and "quiz" not in components:
+        components.append("quiz")  # the questions that pause the video come from each chapter's quiz
+    return {
+        "video": True,
+        "lesson_components": components,
+        "video_voice": "edge"
+        if ai.voice == "edge" or settings is None or (ai.animation == "illustrated" and settings.video_voice != "mock")
+        else settings.video_voice,
+        "video_minutes": ai.minutes,
+        "video_explanations": ai.explanations,
+        "video_questions": ai.questions,
+        "video_animation": ai.animation,
+        "video_online_art": ai.animation == "illustrated" and ai.online_art,
+        "video_visuals": ai.visuals,
+        "video_ai_images": ai.ai_images,
+        "video_ai_image_limit": ai.ai_image_limit,
+        "video_director": True,
+        "video_director_model": settings.video_director_model if settings is not None else "",
+        "video_mp4": ai.mp4 if ai.mp4 is not None else ai.animation != "illustrated",
+        # Empty: the chapters are found by code at the start of the run (pipeline/chapters.py).
+        "video_chapters": json.dumps([c.model_dump() for c in ai.chapters]) if ai.chapters else "",
+    }
 
 
 def build_request(

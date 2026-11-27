@@ -16,6 +16,7 @@ from app.schemas.run import (
     RunOut,
     RunSlide,
     SlideState,
+    VideoProgress,
 )
 from app.services import pipeline_runner
 
@@ -28,7 +29,7 @@ def finished_lesson_states(run: Run) -> dict[str, str] | None:
     editor showed most screens passed, so a finished lecture is read again with today's rule.
     None for anything else, or when the result can not be read."""
     knobs = (run.request or {}).get("knobs", {})
-    if run.status is not RunStatus.DONE or knobs.get("output_mode") != "lesson":
+    if run.status is not RunStatus.DONE or knobs.get("output_mode") != "lesson" or knobs.get("video"):
         return None
     if not run.pipeline_run_id:
         return None
@@ -43,7 +44,10 @@ def finished_lesson_states(run: Run) -> dict[str, str] | None:
 
 def slide_states(run: Run, known: dict[str, str] | None = None) -> list[RunSlide]:
     """Every selected slide with its state, for the grid on the processing page. Creative slides
-    show the new slides instead, none until the plan is made."""
+    show the new slides instead, none until the plan is made. A video run shows its chapters."""
+    video = (run.progress or {}).get("video")
+    if video:
+        return [RunSlide(number=c["number"], state=c["state"]) for c in video.get("chapters") or []]
     creative = bool((run.request or {}).get("knobs", {}).get("creative"))
     numbers: list[int] = list(
         (run.progress or {}).get("numbers", []) if creative else run.request.get("slides", [])
@@ -110,6 +114,7 @@ def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
         figures=FiguresProgress(**run.progress["figures"])
         if (run.progress or {}).get("figures")
         else None,
+        video=VideoProgress(**run.progress["video"]) if (run.progress or {}).get("video") else None,
     )
 
 

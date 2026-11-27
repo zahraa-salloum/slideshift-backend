@@ -28,7 +28,7 @@ RUN mkdir -p /app/data && chown app:app /app/data
 FROM base AS worker
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libreoffice-impress fonts-dejavu \
+    && apt-get install -y --no-install-recommends libreoffice-impress fonts-dejavu ffmpeg \
     && playwright install --with-deps chromium \
     && chmod -R a+rX /opt/browsers \
     && rm -rf /var/lib/apt/lists/*

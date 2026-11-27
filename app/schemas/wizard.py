@@ -74,6 +74,33 @@ class CreativeAiSettings(CreativeSettings):
     footer: SlidesFooter = "number"
 
 
+class VideoChapter(ApiModel):
+    """One chapter as the lecturer left it in the Chapters step: a title and a page range."""
+
+    title: str = Field(default="", max_length=120)
+    first: int = Field(ge=1, le=500)
+    last: int = Field(ge=1, le=500)
+
+
+class VideoAiSettings(ApiModel):
+    """Video mode. Each chapter is planned as a lecture with lesson_ai, then narrated (pipeline/video.py).
+    The chapter titles only name the videos: they never reach the model as an instruction."""
+
+    minutes: int = Field(default=6, ge=2, le=15)
+    explanations: bool = True
+    # Quiz questions from each chapter's lesson pause the video until the student answers.
+    questions: bool = True
+    animation: Literal["model", "code", "illustrated"] = "model"
+    voice: Literal["worker", "edge"] = "worker"
+    mp4: bool | None = None
+    online_art: bool = False
+    # How many beats show a picture, and AI images to fill the gap (pipeline/video_visuals.py).
+    visuals: Literal["few", "balanced", "many"] = "balanced"
+    ai_images: bool = True
+    ai_image_limit: int = Field(default=10, ge=0, le=20)
+    chapters: list[VideoChapter] = Field(default_factory=list, max_length=100)
+
+
 class ProjectCreate(ApiModel):
     course_id: uuid.UUID
     deck_id: uuid.UUID
@@ -84,6 +111,7 @@ class ProjectCreate(ApiModel):
     slides_ai: SlidesAiSettings = Field(default_factory=SlidesAiSettings)
     lesson_ai: LessonAiSettings = Field(default_factory=LessonAiSettings)
     creative_ai: CreativeAiSettings = Field(default_factory=CreativeAiSettings)
+    video_ai: VideoAiSettings = Field(default_factory=VideoAiSettings)
     save_as_course_default: bool = False
 
     @model_validator(mode="after")

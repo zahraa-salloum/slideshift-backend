@@ -479,6 +479,7 @@ def _name_components(data: object) -> list[str]:
 def _untitled_cards(data: object, allowed: list[str]) -> list[str]:
     """Code fixes one common mistake: a "cards" section with a card that has no title. The whole plan
     of a 20 slide part was refused for one such card (CENG415 ch3 part 4, run 209f3d6c01c5, row 215).
+    A section with a single card needs the same repair (Powers #2, run 9d6451d1836d).
     The section becomes key points, which need no titles; a card's title leads its point, so every
     word stays on the page."""
     sections = data.get("sections") if isinstance(data, dict) else None
@@ -486,10 +487,12 @@ def _untitled_cards(data: object, allowed: list[str]) -> list[str]:
         return []
     changed = []
     for position, section in enumerate(sections if isinstance(sections, list) else [], start=1):
-        items = section.get("items") if isinstance(section, dict) else None
-        if section.get("component") != "cards" or not isinstance(items, list) or not items:
+        if not isinstance(section, dict) or section.get("component") != "cards":
             continue
-        if all(isinstance(item, dict) and str(item.get("title") or "").strip() for item in items):
+        items = section.get("items")
+        if not isinstance(items, list) or not items:
+            continue
+        if len(items) >= 2 and all(isinstance(item, dict) and str(item.get("title") or "").strip() for item in items):
             continue
         section["component"] = "key_points"
         for item in items:
@@ -517,6 +520,38 @@ def _empty_figure_sections(data: object) -> list[str]:
     gone = len(data["sections"]) - len(kept)
     data["sections"] = kept
     return [f"{EMPTY_FIGURE_NOTE}: {gone}."] if gone else []
+
+
+def code_plan(slides: list[SlideIR], allowed: list[str], include_notes: bool,
+              figure_ids: set[str] | frozenset[str] = frozenset()) -> dict:
+    """A plain lesson plan written by code: one section per slide, its title as the heading and its
+    lines as the points, its figures kept. Used when the model's plan still can not be read after the
+    repairs (video mode, row R42), so a chapter is never lost for want of a plan. Every word is the
+    slide's, so it passes the text checks; it is plain, not planned."""
+    points = "key_points" if "key_points" in allowed else "text"
+    sections = []
+    for slide in slides:
+        figures = [f.id for f in slide.figures if f.id in figure_ids and not (f.logo or f.cover or f.slot or f.scan)]
+        lines = [" ".join(text.split()) for text in slide.source_texts(include_notes) if text.strip()]
+        heading = " ".join(slide.title.split()) or (lines[0][:120] if lines else "")
+        body = [line for line in dict.fromkeys(lines) if line != heading]
+        section: dict = {"heading": heading, "source_slides": [slide.number],
+                         "reason": "Written by code from the slide: the model's plan could not be read."}
+        if body and points == "key_points":
+            section |= {"component": "key_points", "items": body}
+        elif body:
+            section |= {"component": "text", "text": "\n".join(body)}
+        elif figures and "figure" in allowed:
+            section |= {"component": "figure"}
+        elif heading:
+            section |= {"component": "text", "text": heading}
+        else:
+            continue
+        if figures:
+            section["figures"] = figures
+        sections.append(section)
+    title = next((" ".join(s.title.split()) for s in slides if s.title.strip()), "") or "Lesson"
+    return {"title": title, "subtitle": "", "sections": sections}
 
 
 def parse_plan(reply: str, allowed: list[str]) -> tuple[LessonPlan | None, list[str]]:

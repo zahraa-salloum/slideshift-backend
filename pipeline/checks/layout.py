@@ -240,9 +240,15 @@ class LayoutChecker:
             java_script_enabled=True,
         )
         context.route("**/*", self._block)
+        self._context = context
         self._page = context.new_page()
         self.available = True
         return self
+
+    def _fresh_page(self):
+        """A new tab for one chapter page. Papermorph's engine declares top-level names (const $, BEATS...),
+        and loading a second page into the same tab keeps the first one's, so the engine would fail."""
+        return self._context.new_page()
 
     def _block(self, route) -> None:
         url = route.request.url
@@ -354,6 +360,54 @@ class LayoutChecker:
         finally:
             self._page.emulate_media(media="screen")
         return data, seen
+
+    def probe_page(self, html: str, script: str, argument: object) -> object:
+        """Load `html` at 1280 by 720 and return what the fixed `script` (our code) finds on it."""
+        if not self.available:
+            raise RuntimeError(self.reason or "No browser is available to check the page")
+        page = self._fresh_page()
+        try:
+            page.set_viewport_size({"width": 1600, "height": 960})
+            page.set_content(html, wait_until="load", timeout=30000)
+            return page.evaluate(script, argument)
+        finally:
+            page.close()
+
+    # Papermorph's engine (video_assets/papermorph): rebuild beat b, then draw the frame at time t.
+    SEEK_JS = "([b, t]) => { if (window.__beat !== b) { seek(b, false); window.__beat = b; } P.t = t; evalTo(t); }"
+
+    def film(self, html: str, frames, on_frame) -> None:
+        """Draw the chapter page's stage (1600 by 900) at each (beat, time) of `frames` with the engine's
+        seek() and evalTo(), and hand each picture (JPEG) to `on_frame`, for the MP4 of a chapter (video.py).
+        The times of one beat go forward, so the beat is built once and its tweens run on."""
+        if not self.available:
+            raise RuntimeError(self.reason or "No browser is available to film the video")
+        page = self._fresh_page()
+        try:
+            page.set_viewport_size({"width": 1600, "height": 960})
+            page.set_content(html, wait_until="load", timeout=30000)
+            page.evaluate("() => { window.__beat = -1; const c = document.getElementById('cover'); if (c) c.hidden = true; }")
+            # The capture page puts the stage unscaled at the top left (video_render.page, capture=True).
+            # A screenshot of the element waited for it to stand still, and the engine's own CSS animations
+            # made that time out while filming a real chapter: a fixed area, CSS animations off, no waiting.
+            stage = {"x": 0, "y": 0, "width": 1600, "height": 900}
+            for beat, at in frames:
+                page.evaluate(self.SEEK_JS, [beat, at])
+                on_frame(page.screenshot(type="jpeg", quality=90, clip=stage, animations="disabled"))
+        finally:
+            page.close()
+
+    def shoot(self, html: str, script: str, argument: object) -> tuple[bytes, object]:
+        """The page at 1280 by 720 after the fixed `script` (code, never model output) ran on it with
+        `argument`: (PNG of the screen, what the script returned). Used for the frames of a chapter
+        video (video.py), which checks the returned data for blank frames. Raises RuntimeError with no browser."""
+        if not self.available:
+            raise RuntimeError(self.reason or "No browser is available to draw the frames")
+        self._page.set_viewport_size({"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT})
+        self._page.set_content(html, wait_until="load", timeout=15000)
+        seen = self._page.evaluate(script, argument)
+        self._page.wait_for_timeout(60)
+        return self._page.screenshot(type="png"), seen
 
 
 PRINT_PROBE = r"""

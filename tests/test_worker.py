@@ -37,6 +37,7 @@ class FakeRunner:
         self.fail_start = fail_start
         self.cancelled: list[str] = []
         self.started: list[dict[str, Any]] = []
+        self.resumed: list[str] = []
 
     def start(self, request: dict[str, Any]) -> str:
         if self.fail_start:
@@ -49,6 +50,11 @@ class FakeRunner:
 
     def cancel(self, run_id: str) -> None:
         self.cancelled.append(run_id)
+
+    def resume(self, run_id: str) -> str:
+        self.resumed.append(run_id)
+        return run_id
+
 
 
 def state(status: str, results: list[dict[str, Any]], **summary: Any) -> dict[str, Any]:
@@ -229,6 +235,77 @@ async def test_runs_of_a_dead_worker_are_failed(
     assert run.status is RunStatus.FAILED
     assert run.error == STALE_MESSAGE
     assert project.status is ProjectStatus.FAILED
+
+
+async def _stopped_video_run(factory: async_sessionmaker[AsyncSession], run_id: str, resumes: int = 0) -> None:
+    async with factory() as db:
+        run = await db.get(Run, uuid.UUID(run_id))
+        assert run is not None
+        run.request = {**run.request, "knobs": {**run.request.get("knobs", {}), "video": True,
+                                                "output_mode": "lesson"}, "resumes": resumes}
+        run.pipeline_run_id = "abcdef123456"
+        run.status = RunStatus.RUNNING
+        run.heartbeat_at = datetime.now(UTC) - timedelta(hours=1)
+        await db.commit()
+
+
+async def test_a_video_run_of_a_dead_worker_goes_on_from_its_next_chapter(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    fast: Settings,
+) -> None:
+    """Row R40: the worker was restarted during a book and its last chapters were never made."""
+    created = await queued_run(client, auth)
+    await _stopped_video_run(session_factory, created["run_id"])
+    runner = FakeRunner([state("done", [PASS, PASS])])
+    assert await Worker(session_factory, fast, runner).run_once() is True
+    run, project = await load(session_factory, created["run_id"])
+    assert runner.resumed == ["abcdef123456"] and runner.started == []   # the same pipeline run, not a new one
+    assert run.status is RunStatus.DONE
+    assert run.request["resumes"] == 1
+    assert project.status is ProjectStatus.READY
+
+
+async def test_a_video_run_that_keeps_stopping_fails_after_two_resumes(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    fast: Settings,
+) -> None:
+    created = await queued_run(client, auth)
+    await _stopped_video_run(session_factory, created["run_id"], resumes=2)
+    runner = FakeRunner([])
+    await Worker(session_factory, fast, runner).run_once()
+    run, _ = await load(session_factory, created["run_id"])
+    assert run.status is RunStatus.FAILED and run.error == STALE_MESSAGE
+    assert runner.resumed == []
+
+
+async def test_a_worker_shutting_down_queues_its_video_run_again(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    fast: Settings,
+) -> None:
+    created = await queued_run(client, auth)
+    async with session_factory() as db:
+        run = await db.get(Run, uuid.UUID(created["run_id"]))
+        assert run is not None
+        run.request = {**run.request, "knobs": {**run.request.get("knobs", {}), "video": True,
+                                                "output_mode": "lesson"}}
+        await db.commit()
+
+    class Shutdown(FakeRunner):
+        def poll(self, run_id: str) -> dict[str, Any] | None:
+            worker.stopping.set()
+            return state("cancelled" if self.cancelled else "running", [PASS])
+
+    worker = Worker(session_factory, fast, Shutdown([]))
+    await worker.run_once()
+    run, project = await load(session_factory, created["run_id"])
+    assert run.status is RunStatus.QUEUED and run.pipeline_run_id == "abcdef123456"
+    assert project.status is not ProjectStatus.FAILED
 
 
 async def test_two_workers_never_take_the_same_run(

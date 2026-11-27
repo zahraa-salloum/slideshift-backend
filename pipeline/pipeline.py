@@ -20,7 +20,8 @@ import pymupdf
 from pydantic import ValidationError
 
 from . import config, creative, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, math_text, prompts, replies
-from . import logo as logo_tools, tools as tool_defs
+from . import logo as logo_tools, tools as tool_defs, video
+from . import chapters as chapter_tools
 from .checks import LayoutChecker, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
 from .llm import LLMError, LLMResult, call_llm, call_with_tools
@@ -951,6 +952,15 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
     """Lesson mode: plan, render, check and repair the selected slides as one lesson. With Slides per
     lesson part above 0 a long selection is planned part by part, then the parts are joined into
     one page and the whole page is checked again."""
+    best, attempts, error, records = _lesson_outcome(run, deck, provider, theme, slides, repeat, browser, figures)
+    _store_result(run, LESSON_SLIDE, repeat, best, attempts, error=error, parts=records)
+
+
+def _lesson_outcome(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR], repeat: int,
+                    browser: LayoutChecker, figures: dict[str, dict]
+                    ) -> tuple[dict | None, list[dict], LLMError | None, list[dict]]:
+    """The planned, rendered and checked lesson of `slides`: (best outcome, attempts, error, part records).
+    Shared by lesson mode (one lesson) and video mode (one lesson for each chapter)."""
     knobs = run["knobs"]
     parts = lesson.split_parts(slides, knobs["lesson_part_size"], knobs["lesson_part_split"])
     with _LOCK:
@@ -960,8 +970,7 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
         best, attempts, error = _plan_lesson(run, deck, provider, theme, slides, repeat, browser, figures)
         with _LOCK:
             _lesson_progress(run, done=1, stage="done")
-        _store_result(run, LESSON_SLIDE, repeat, best, attempts, error=error)
-        return
+        return best, attempts, error, []
     attempts: list[dict] = []
     specs: list[dict | None] = []
     records: list[dict] = []
@@ -1005,7 +1014,180 @@ def _process_lesson(run: dict, deck: Deck, provider: dict, theme: Theme, slides:
         _lesson_progress(run, stage="done")
     attempts.append(_attempt_record("join", final, None,
                                     note=f"{len(specs)} parts joined into one page and checked again as a whole."))
-    _store_result(run, LESSON_SLIDE, repeat, final, attempts, parts=records)
+    return final, attempts, None, records
+
+
+# -------------------------------------------------------------------- video
+# Checks of the chapter's lesson page that do not apply to its video: the video draws its own stage, and
+# the stage has its own overlap check (checks/animation.py). A screen too tall to show without scrolling
+# failed every chapter of a real deck (run 2cad1514aff7), though nothing in the video was wrong.
+VIDEO_IGNORES = frozenset({"layout"})
+
+
+def lesson_check(failed: list[dict]) -> dict:
+    """The chapter lesson's failed checks, shown on the video as a warning: the video is checked on its own."""
+    findings = [{"kind": check["name"], "detail": f"{check['label']}: {finding['detail']}"}
+                for check in failed for finding in (check.get("findings") or [])[:3]]
+    return {"name": "lesson", "label": "Chapter lesson plan", "status": "warn",
+            "summary": "The lesson plan failed " + ", ".join(check["label"] for check in failed[:3])
+                       + ". The video's own words and stage were checked against the book again.",
+            "findings": findings[:12]}
+
+
+def video_on(knobs: dict) -> bool:
+    return knobs["output_mode"] == "lesson" and bool(knobs.get("video"))
+
+
+def video_chapters(run: dict, deck: Deck, slides: list[SlideIR]) -> list[dict]:
+    """The chapters of a video run, cut to the selected slides: the wizard's list, else found by code."""
+    raw = run["knobs"].get("video_chapters") or ""
+    found = None
+    if raw.strip():
+        try:
+            found = chapter_tools.clean(json.loads(raw), len(deck.slides))
+        except (ValueError, TypeError):
+            found = None
+    if found is None:
+        found, _ = chapter_tools.detect(deck)
+    selected = {slide.number for slide in slides}
+    return [chapter for chapter in found
+            if any(chapter["first"] <= number <= chapter["last"] for number in selected)]
+
+
+def _chapter_finished(chapter: dict | None) -> bool:
+    """A chapter that reached its end: made, waiting for review, or failed for a reason of its own."""
+    return bool(chapter) and chapter.get("stage") == "done" and chapter.get("state") in ("pass", "review", "fail")
+
+
+def resume_run(run_id: str) -> dict:
+    """Continue a video run that stopped part way (the worker was restarted or the machine went down,
+    row R40). Chapters are independent, so the finished ones are kept and the run goes on from the
+    first unfinished chapter, in the same run folder. Only a video run can be resumed."""
+    if not config.ID_PATTERN.match(run_id):
+        raise KeyError("Bad run id")
+    with _LOCK:
+        if run_id in RUNS and RUNS[run_id]["status"] == "running":
+            return get_run(run_id) or {}            # still going in this process
+    path = _run_dir(run_id) / "run.json"
+    if not path.exists():
+        raise KeyError("Run not found")
+    run = json.loads(path.read_text(encoding="utf-8"))
+    if run["knobs"].get("output_mode") != "lesson" or not video_on(run["knobs"]):
+        raise ValueError("Only a video run can be resumed.")
+    deck = load_deck(run["deck_id"])
+    logo_tools.mark(deck, run.get("logo_figures") or [])
+    provider = config.get_provider(run["provider"])
+    run.update(status="running", error="", resumed=int(run.get("resumed") or 0) + 1)
+    run["progress"]["message"] = "Resuming"
+    with _LOCK:
+        RUNS[run_id] = run
+    _save(run)
+    threading.Thread(target=_execute, args=(run, deck, provider, Theme(**run["theme"])), daemon=True).start()
+    return get_run(run_id) or {}
+
+
+def _video_progress(run: dict, index: int, **values: object) -> None:
+    """Call it holding _LOCK."""
+    run["video"]["chapters"][index].update(values)
+
+
+def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR], repeat: int,
+                   browser: LayoutChecker, figures: dict[str, dict]) -> None:
+    """Video mode: for each chapter, a checked lesson page, then its narrated video (video.py).
+    A chapter that fails does not stop the others. Each lesson is stored as result `slide` = chapter number."""
+    knobs = run["knobs"]
+    chapters = video_chapters(run, deck, slides)
+    # A resumed run (resume_run, row R40) keeps the chapters it finished and makes only the others.
+    before = {c.get("number"): c for c in (run.get("video") or {}).get("chapters") or [] if _chapter_finished(c)}
+    with _LOCK:
+        run["video"] = {"chapters": [before.get(chapter["number"])
+                                     or {**chapter, "state": "waiting", "stage": "", "note": ""} for chapter in chapters]}
+        run["progress"]["total"] = len(chapters) * knobs["repeats"]
+        done = {c["number"] for c in run["video"]["chapters"] if _chapter_finished(c)}
+        # A chapter cut off half way may have stored its lesson already: it is made again from the start.
+        run["results"] = [r for r in run["results"] if r.get("repeat") != repeat or r.get("slide") in done]
+        run["progress"]["done"] = len([r for r in run["results"] if r.get("repeat") == repeat])
+    for index, chapter in enumerate(chapters):
+        if run["id"] in _CANCELLED:
+            raise InterruptedError
+        if chapter["number"] in done:
+            continue
+        part = [slide for slide in slides if chapter["first"] <= slide.number <= chapter["last"]]
+        with _LOCK:
+            run["progress"]["message"] = f"Chapter {chapter['number']} of {len(chapters)}: planning the lesson"
+            _video_progress(run, index, state="working", stage="plan")
+        best, attempts, error, records = _lesson_outcome(run, deck, provider, theme, part, repeat, browser, figures)
+        planned_by_code = False
+        if not error and not (best and best.get("spec")):
+            # Row R42: the plan could not be read even after its repairs, and the chapter made no video
+            # (run 9d6451d1836d). Code writes a plain plan from the slides instead: one section per slide.
+            plan = lesson.code_plan(part, knobs["lesson_components"], knobs["include_notes"], set(figures))
+            coded = lesson.evaluate(json.dumps(plan), part, theme, knobs, browser, False, figures)
+            if coded.get("spec"):
+                best, planned_by_code = coded, True
+        _store_result(run, SlideIR(number=chapter["number"]), repeat, best, attempts, error=error, parts=records)
+        if error or not best or not best.get("spec"):
+            with _LOCK:
+                _video_progress(run, index, state="fail", stage="done",
+                                note=f"The chapter could not be planned ({error or 'the plan could not be read'}), "
+                                     "so no video was made.")
+            _save(run)
+            continue
+        # The lesson's own checks do not stop the video: what the video says and shows is checked against
+        # the book again, beat by beat (narration_source, stage). Gemini's lesson plans reworded a line or
+        # added "Slide 25" and every chapter of a 77 slide deck made no video (run 07dd30801b71). Their
+        # findings are kept on the chapter as a warning.
+        lesson_findings = [check for check in best["checks"]
+                           if check["status"] == "fail" and check["name"] not in VIDEO_IGNORES]
+
+        def stage(name: str, index: int = index, chapter: dict = chapter) -> None:
+            words = {"script": "writing the script", "voice": "making the voice", "animation": "animating it",
+                     "video": "making the MP4"}
+            with _LOCK:
+                run["progress"]["message"] = f"Chapter {chapter['number']} of {len(chapters)}: {words[name]}"
+                _video_progress(run, index, stage=name)
+
+        def ask(system: str, user: str, context: dict) -> LLMResult:
+            # The visual director may use its own model and a low thinking effort (row R45): Gemini
+            # 3.8 Flash spent its whole answer thinking at the default effort and the plan was cut.
+            model = context.get("use_model") or run["model"]
+            call_knobs = {**knobs, "effort": context["effort"]} if context.get("effort") else knobs
+            pictures = list(context.get("images") or [])      # the scene critic looks at frames (row R48)
+            if model == run["model"]:
+                return _ask(run, provider, model, system, user, pictures, call_knobs, context, None)
+            result = call_llm(provider, model, system, user, pictures, call_knobs, context)
+            price = cost_fields(provider, model, result.input_tokens, result.output_tokens, 0)["cost"] or 0.0
+            with _LOCK:                       # priced at its own model's rates, not the run's
+                run["extra_cost"] = round(float(run.get("extra_cost") or 0) + price, 6)
+            return result
+
+        folder = _run_dir(run["id"]) / "chapters" / f"ch{chapter['number']:02d}"
+        try:
+            record = video.make_chapter(folder, chapter["title"], best["spec"], part, theme, knobs, figures,
+                                        browser, ask, stage, number=chapter["number"])
+        except LLMError as error:
+            record = {"status": "fail", "note": f"The model call for the script failed: {error}", "checks": [],
+                      "beats": None, "attempts": [], "ai_texts": [], "has_player": False, "has_mp4": False}
+        if lesson_findings:
+            record["checks"] = [lesson_check(lesson_findings)] + list(record.get("checks") or [])
+        if record.get("ai_images") or record.get("image_cost"):
+            # AI images of the video (row R43) are paid per picture, counted like AI pictures of slides.
+            with _LOCK:
+                pictures = run.setdefault("pictures", {"wanted": 0, "made": 0, "failed": 0, "cost": 0.0, "reasons": []})
+                pictures["made"] += len(record.get("ai_images") or [])
+                pictures["cost"] = round(pictures["cost"] + float(record.get("image_cost") or 0), 6)
+        if planned_by_code:
+            record["checks"] = [{"name": "plan", "label": "Lesson plan", "status": "warn",
+                                 "summary": "The model's plan could not be read after its repairs, so the lesson "
+                                            "was written by code from the slides, one section per slide.",
+                                 "findings": []}] + list(record.get("checks") or [])
+        with _LOCK:
+            _video_progress(run, index, state=record["status"], stage="done", note=record.get("note", ""),
+                            **{key: record.get(key) for key in ("checks", "beats", "ai_texts", "seconds", "voice",
+                                                                "has_player", "has_mp4", "attempts", "animation",
+                                                                "questions", "input_tokens", "output_tokens",
+                                                                "measure", "ai_images", "image_cost")})
+        _save(run)
 
 
 # -------------------------------------------------------------------- tools
@@ -1455,7 +1637,8 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 if knobs["output_mode"] == "lesson":
                     if run["id"] in _CANCELLED:
                         raise InterruptedError
-                    _process_lesson(run, deck, provider, theme, slides, repeat, browser, figures)
+                    process = _process_video if video_on(knobs) else _process_lesson
+                    process(run, deck, provider, theme, slides, repeat, browser, figures)
                     _save(run)
                     continue
                 for batch in batches:
@@ -1536,6 +1719,8 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
     pictures = run.get("pictures")
     if pictures and pictures.get("cost") and money["cost"] is not None:
         money["cost"] = round(money["cost"] + pictures["cost"], 6)      # AI pictures are paid per picture
+    if run.get("extra_cost") and money["cost"] is not None:
+        money["cost"] = round(money["cost"] + run["extra_cost"], 6)     # calls on another model (the visual director)
 
     consistency: dict[str, float] = {}
     by_slide: dict[int, list[dict]] = {}

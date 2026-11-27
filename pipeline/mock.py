@@ -157,6 +157,28 @@ def generate(context: dict, knobs: dict, system: str, user_text: str) -> str:
     if context.get("mode") == "creative_plan":
         from .creative import mock_plan          # the plan of creative slides (creative.py)
         return mock_plan(context)
+    if context.get("mode") == "video_script":
+        from .video import mock_reply as video_reply      # the narration script of a chapter (video.py)
+        salt = seed if seed is not None else time.time_ns()
+        return video_reply(context, sloppy, random.Random(f"{salt}-video-{context.get('attempt', 0)}"))
+    if context.get("mode") == "video_critic":
+        from .video_critic import mock_reply as critic_reply    # the scores of a chapter's scenes
+        return critic_reply(context)
+    if context.get("mode") == "video_anchors":
+        return json.dumps({"sections": {
+            str(n): {"figure": figures[0]["id"]}
+            for n, figures in context["fallback_figures"].items() if figures
+        }})
+    if context.get("mode") == "video_storyboard":
+        from .storyboard import mock_reply as storyboard_reply    # the storyboard of a chapter
+        return storyboard_reply(context)
+    if context.get("mode") == "video_director":
+        from .video_director import mock_reply as director_reply    # the visual plan of a chapter
+        return director_reply(context)
+    if context.get("mode") == "video_code":
+        from .video_code import mock_reply as code_reply    # the animation code of a chapter (video_code.py)
+        salt = seed if seed is not None else time.time_ns()
+        return code_reply(context, sloppy, random.Random(f"{salt}-code-{context.get('attempt', 0)}"))
     if context.get("mode") == "diagram":
         from .diagrams import mock_reply   # imported here, as for lesson mode
         return mock_reply(context, knobs, sloppy)

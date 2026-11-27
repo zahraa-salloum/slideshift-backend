@@ -59,6 +59,12 @@ class Settings(BaseSettings):
     # Image model for "New picture with AI" on a figure. "mock" draws offline, for free.
     image_provider: Literal["mock", "gemini"] = "mock"
     image_model: str = "mock-image"
+    # Voice of Video mode (pipeline/tts.py): "edge" needs the network on the worker, "windows" a
+    # Windows worker, "mock" is silent and offline, like the mock model.
+    video_voice: Literal["mock", "edge", "windows"] = "mock"
+    # Model of the visual director call of Video mode (pipeline/video_director.py). Empty: the
+    # pipeline model. A stronger model plans the pictures much better, for under a cent a chapter.
+    video_director_model: str = ""
     worker_poll_seconds: float = Field(default=2.0, ge=0.1, le=60)
     # A running run whose worker has not reported for this long is marked as failed.
     run_stale_seconds: int = Field(default=180, ge=30, le=3600)
