@@ -1040,6 +1040,10 @@ def _still_works(before: dict, edited: dict, where: dict) -> None:
         except ValidationError:
             return ["what is left is not a complete page"]
 
+    # Removing the last text leaves only the title, which the lecturer may want (a slide kept for its
+    # picture, or to fill in later): what the layout needs no longer applies.
+    if text_edits.only_title(edited):
+        return
     issues = [issue for issue in problems(edited) if issue not in problems(before)]
     if issues:
         reason = issues[0].split(": ", 1)[-1].split(". ")[0].rstrip(".")

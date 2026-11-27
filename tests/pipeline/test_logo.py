@@ -107,3 +107,17 @@ def test_the_lesson_header_shows_the_logo():
     header = html.split('<header class="hero">', 1)[1].split("</header>", 1)[0]
     assert header.startswith('<img class="hero-logo"')
     assert 'class="hero-logo"' not in render_lesson(plan, THEME, lambda text: True, False)
+
+
+def test_the_footer_text_is_centred_on_the_footer_logo():
+    """The course text and page number sat 5 px higher than the footer logo (EENG798S run d841e66224f6)."""
+    from pipeline.checks import LayoutChecker
+
+    html = render_slide(CONTENT, THEME, 2, 9, footer="EENG798S · Chapter 1", logo=LOGO, logo_place="footer")
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip("no browser")
+        browser._page.set_content(html, wait_until="load")
+        middles = browser._page.evaluate("""() => ['img.foot-logo', 'div.foot-course', 'div.pageno'].map(s => {
+            const r = document.querySelector(s).getBoundingClientRect(); return (r.top + r.bottom) / 2; })""")
+    assert max(middles) - min(middles) <= 1, middles
