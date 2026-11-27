@@ -16,7 +16,10 @@ import base64
 import struct
 
 PLACES = ("cover_footer", "cover", "footer", "none")
-FOOT_HEIGHT = 32            # the logo in the footer, pixels on the 1280 by 720 slide
+# The logo in the footer, pixels on the 1280 by 720 slide. It fits the footer band under the slide's
+# content (the last 34 px): 32 px tall it reached 8 px into it, and every figure that filled the
+# slide failed "overlaps img.foot-logo" (40 of 82 slides of run 9db95dd785f7, row 328).
+FOOT_HEIGHT = 26
 FOOT_MAX_WIDTH = 140
 FOOT_LEFT = 28
 FOOT_GAP = 12

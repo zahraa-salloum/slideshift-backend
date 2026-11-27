@@ -51,6 +51,7 @@ from app.schemas.editor import (
     AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
+    FigureCutIn,
     FigureNumbersIn,
     FigurePictureIn,
     LineIn,
@@ -1120,6 +1121,15 @@ class EditorService:
         }
         return await self._figure_edit(project_id, action)
 
+    async def cut_figure(
+        self, project_id: uuid.UUID, figure_id: str, body: FigureCutIn
+    ) -> EditorOut:
+        """Cut the figure again from its original slide (row 350): the box is a part of the slide.
+        Kept as a new version and shown on the page. No model call."""
+        return await self._figure_edit(
+            project_id, {"action": "figure_cut", "figure": figure_id, "box": body.box}
+        )
+
     async def figure_background(
         self, project_id: uuid.UUID, figure_id: str, body: FigureBackgroundIn
     ) -> EditorOut:
@@ -1168,6 +1178,7 @@ class EditorService:
                     str(a.get("prompt") or "")
                     for a in reversed(state.get("edits") or [])
                     if a.get("action") == "figure_image" and a.get("figure") == figure_id
+                    and not a.get("cut")
                 ),
                 "",
             )

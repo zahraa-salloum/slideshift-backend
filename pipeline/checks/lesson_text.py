@@ -26,7 +26,7 @@ from __future__ import annotations
 from html.parser import HTMLParser
 
 from .closeness import closeness, describe, number_set, numbers
-from .text_source import _COMPOUND, BLOCK_TAGS, SKIP_TAGS, flat, tokens
+from .text_source import _COMPOUND, BLOCK_TAGS, SKIP_TAGS, flat, glued_share, tokens
 
 STOPWORDS = frozenset(
     "a an the of and or to in on at by for with as is are was were be been it its this that these those "
@@ -146,12 +146,13 @@ MAX_LABEL_WORDS = 6      # a card title the model wrote must stay this short, so
 
 def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str],
                       max_heading_words: int, title_texts: list[str] | None = None,
-                      slide_of: dict[str, int] | None = None) -> list[dict]:
+                      slide_of: dict[str, int] | None = None, glued: str = "") -> list[dict]:
     """Return three check results: added text, lost text and AI written text.
 
     `title_texts` are the slide titles. The model replaces them with its own headings, so a
     title that did not survive is reported but does not fail the check.
     `slide_of` gives the slide each source text is from, so lost text can say where it belongs.
+    `glued` is the text read from the slide's pictures with no spaces (text_source.glued_share).
     Added text names the lesson section it is in, when the page numbers its sections.
     """
     slide_of = slide_of or {}
@@ -220,6 +221,8 @@ def check_lesson_text(html: str, source_texts: list[str], strictness: float, ui_
         elif role == "ai":
             ai_blocks += 1
             written.append({"kind": "ai", "detail": f'New text, labelled AI added: "{text[:180]}"'})
+        elif glued and glued_share(text, glued) >= strictness:
+            continue                    # read from a picture, whose words lost their spaces (row 346)
         else:
             if section:
                 added_in.add(int(section))

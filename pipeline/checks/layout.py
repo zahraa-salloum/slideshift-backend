@@ -180,7 +180,11 @@ MEASURE_JS = r"""
       const a = items[i], b = items[j];
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
       if (a.block && a.block === b.block) continue;
-      const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+      // An accent sits on its letter by design: the hat of y-hat "overlapped" the y (EECE 490 C4
+      // slides 96, 114 and 119, row 319).
+      const accent = a.el.closest('mover, munder, munderover');
+      if (accent && accent === b.el.closest('mover, munder, munderover')) continue;
+      const w =Math.min(a.r, b.r) - Math.max(a.l, b.l);
       const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
       if (w <= 1 || h <= 1) continue;
       const shared = w * h;

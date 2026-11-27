@@ -35,8 +35,10 @@ def test_the_background_around_the_drawing_becomes_transparent():
 
 def test_a_photo_or_a_plain_picture_is_refused_with_a_reason():
     noise = np.random.default_rng(1).integers(0, 255, (200, 300, 3), dtype=np.uint8)
-    with pytest.raises(background.NotFlat, match="no single background colour"):
+    with pytest.raises(background.NotFlat, match="no plain background"):
         background.remove(_png(noise))
+    with pytest.raises(background.NotFlat, match="no single background colour"):
+        background.remove(_png(noise), uneven=False)
     with pytest.raises(background.NotFlat, match="one colour"):
         background.remove(_png(np.full((200, 300, 3), 240, dtype=np.uint8)))
 
@@ -128,3 +130,45 @@ def test_a_logo_on_white_keeps_its_colours():
     out = _rgba(background.remove(_png(image), logo=True)[0])
     assert out[100, 100, 3] == 0 and out[100, 30, 3] == 255
     assert np.abs(out[100, 30, :3].astype(int) - (160, 80, 30)).max() <= 4
+
+
+# ---------------------------------------------------------------- row 332
+def _mind_map_on_paper() -> np.ndarray:
+    """Like EECE 503P C0 slide 4: pencil bubbles and teal arrows on paper photographed under uneven
+    light, white in the middle and grey in the corners, tinted and noisy, with one solid ink blob
+    bigger than a stroke."""
+    height, width = 300, 480
+    ys, xs = np.mgrid[0:height, 0:width]
+    r = np.hypot((xs - width / 2) / width, (ys - height / 2) / height)
+    paper = 248 - 140 * r ** 2
+    image = np.repeat(paper[..., None], 3, axis=2)
+    image[..., 2] -= 14 * (1 - ys / height)                       # a cool tint at the top, as photographed
+    image += np.random.default_rng(4).normal(0, 12, image.shape)  # camera noise
+    image = image.clip(0, 255).astype(np.uint8)
+    cv2.ellipse(image, (240, 150), (90, 45), 0, 0, 360, (60, 60, 60), 3)         # a pencil bubble
+    cv2.ellipse(image, (90, 60), (50, 25), 0, 0, 360, (60, 60, 60), 3)
+    cv2.arrowedLine(image, (300, 160), (420, 240), (170, 160, 40), 3)           # a teal arrow (BGR)
+    cv2.circle(image, (400, 70), 28, (40, 40, 40), -1)                           # a solid blob
+    return image
+
+
+def test_a_drawing_on_unevenly_lit_paper_loses_its_paper():
+    image = _mind_map_on_paper()
+    with pytest.raises(background.NotFlat):                       # before: the corners are grey
+        background.remove(_png(image), uneven=False)
+    png, _, _ = background.remove(_png(image))
+    alpha = _alpha(png)
+    assert alpha[0, 0] == 0 and alpha[5, 470] == 0 and alpha[150, 30] == 0     # paper in the corners
+    assert alpha[150, 240] == 0                                     # and inside the bubble
+    assert alpha[150, 150] > 200 and alpha[60, 40] > 200            # the pencil strokes stay
+    assert alpha[70, 400] == 255                                    # the solid blob stays whole
+    teal = cv2.imdecode(np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_UNCHANGED)[200, 360]
+    assert teal[3] > 200 and teal[0] > teal[2] + 60                 # the arrow keeps its colour
+
+
+def test_a_picture_with_two_backgrounds_is_still_refused():
+    image = np.full((200, 300, 3), 250, dtype=np.uint8)
+    image[:, :150] = (40, 20, 10)                                   # dark left half, white right half
+    cv2.circle(image, (220, 100), 30, (0, 120, 255), -1)
+    with pytest.raises(background.NotFlat, match="no plain background"):
+        background.remove(_png(image))

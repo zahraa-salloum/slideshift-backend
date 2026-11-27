@@ -569,9 +569,12 @@ def _build_pdf_slide(part: dict, number: int) -> SlideIR:
 
     # The title is the topmost paragraph in the biggest font, plus the lines right under it in that font.
     title: list[int] = []
-    plain = [i for i, paragraph in enumerate(paragraphs) if not paragraph["bullet"]]
+    # A title has letters: the big plus signs of EECE 503P C0 slide 24 ("+ + +") were taken for its
+    # title, and the real one became body text (run e968b3975bea, row 341).
+    worded = [paragraph for paragraph in paragraphs if re.search(r"[^\W\d_]", paragraph["text"])]
+    plain = [i for i, paragraph in enumerate(paragraphs) if not paragraph["bullet"] and paragraph in worded]
     if plain:
-        top_size = max(paragraph["size"] for paragraph in paragraphs)
+        top_size = max(paragraph["size"] for paragraph in worded)
         candidates = [i for i in plain if paragraphs[i]["size"] >= top_size - 0.5]
         if candidates:
             title = [min(candidates, key=lambda i: paragraphs[i]["top"])]

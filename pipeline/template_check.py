@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-from . import template_examples
+from . import template_examples, templates
 from .checks import LayoutChecker
 from .checks.colors import check_colors
 from .schemas import Theme
@@ -36,6 +36,9 @@ MAX_CSS = 40_000
 _COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 _WRAPPER = re.compile(r"@(media|supports)[^{]*\{", re.I)
+_FIGURE = re.compile(r"\.figs?\b(?![-\w])|\bimg\b|\bfigure\.fig\b")
+_FRAME = re.compile(r"(?<![-\w])(border(-(top|right|bottom|left))?(-(width|style|color))?|outline|box-shadow)\s*:"
+                    r"(?!\s*(0|none)\s*(;|$))", re.I)
 _HIDE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])", re.I)
 _SHAPE = re.compile(r"::?(before|after|marker)\s*$", re.I)
 # .strip, .rule and .bar are empty decorations wherever they are: ".hero .rule", the line under a
@@ -58,6 +61,9 @@ def lint(css: str, kind: str) -> list[str]:
     problems: list[str] = []
     if len(css) > MAX_CSS:
         problems.append(f"The CSS is longer than {MAX_CSS:,} characters.")
+    if templates.closed(css).strip() != css.strip():
+        # Field Notes was published ending in "top:" (row 324).
+        problems.append("The CSS is cut off: its last rule is not closed.")
     text = _COMMENT.sub("", css)
     values = ";".join(body for _, body in _RULE.findall(_WRAPPER.sub("", text)))
     if re.search(r"#[0-9a-fA-F]{3,8}\b", values):
@@ -95,6 +101,11 @@ def lint(css: str, kind: str) -> list[str]:
     if unknown:
         problems.append("Unknown variable: " + ", ".join(f"--{name}" for name in unknown[:3])
                         + ". Use the theme colours and their tints only.")
+    framed = [s.strip() for selectors, body in _RULE.findall(_WRAPPER.sub("", text))
+              if _FRAME.search(body) for s in selectors.split(",") if _FIGURE.search(s)]
+    if framed:
+        # The page takes the frame off again, so it would only differ from the check (row 326).
+        problems.append("Figures get no frame (border, outline or box-shadow): " + ", ".join(framed[:3]) + ".")
     if kind == "slides" and re.search(r"position\s*:\s*fixed", values, re.I):
         problems.append("position:fixed is not allowed on slides.")
     if kind == "slides" and re.search(r"animation|@keyframes", text, re.I):

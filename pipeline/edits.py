@@ -32,7 +32,11 @@ from .schemas import NO_FIGURE_LAYOUTS, Figure, SlideIR, Theme
 
 ACTIONS = ("delete_section", "delete_slide", "delete_question", "figure", "figure_data", "figure_image", "figure_check",
            "figure_crop", "figure_background", "figure_size", "figure_place", "text", "add_line", "leave_line",
-           "accept_check")
+           "accept_check", "figure_cut")
+# Cut from the slide (row 350): the lecturer draws a box on the original slide and that part of the page
+# becomes a new version of the figure, kept as a figure_image edit marked "cut" and shown at once. Only
+# code cuts it, so it is not marked as AI generated.
+CUT_MODEL = "cut from the slide"
 # Accept anyway (row 261): the lecturer accepts what a check found on one slide or screen (or the
 # whole lecture page, "page"), so it no longer fails or waits for review. The page is not changed.
 # A lecture's title screen (row 276): its title and subtitle are edited as the section "title".
@@ -351,12 +355,21 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
             if not figure or not image or image["figure"] != figure_id or load_image is None:
                 raise EditError(f"There is no such new picture for figure {figure_id}.")
             png, width, height = images.clean_picture(load_image(image["image"]))
+            base = {key: value for key, value in figure.items() if key not in ("diagram", "ai_image", "cut")}
+            src = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+            if image.get("cut"):
+                # Cut from the slide by the lecturer (row 350): their own picture, checked by them.
+                record = {"figure": figure_id, "slide": 0, "kind": "", "labels": "", **(figure.get("record") or {}),
+                          "status": "kept", "seen": True, "reason": "the lecturer cut it from the slide"}
+                updated[figure_id] = {**base, "src": src, "width": width, "height": height, "cut": image["image"],
+                                      "record": record}
+                notes.append((figure_id, f"Figure {figure_id} cut from the slide by the lecturer."))
+                continue
             record = {"figure": figure_id, "slide": 0, "kind": "", "labels": "", **(figure.get("record") or {}),
                       "status": "image", "image_model": image["model"],
                       "reason": f"the lecturer chose a new picture made by {image['model']}"}
-            updated[figure_id] = {**{key: value for key, value in figure.items() if key != "diagram"},
-                                  "src": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
-                                  "width": width, "height": height, "ai_image": True, "record": record}
+            updated[figure_id] = {**base, "src": src, "width": width, "height": height, "ai_image": True,
+                                  "record": record}
             notes.append((figure_id, f"Figure {figure_id} shown as a new picture made by {image['model']} "
                                      "(AI generated, not checked)."))
             continue
@@ -379,7 +392,8 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
         figure = updated.get(figure_id)
         if not figure or figure.get("diagram"):
             continue
-        chosen_image = chosen.get(figure_id, {}).get("image") if figure.get("ai_image") else None
+        chosen_image = (chosen.get(figure_id, {}).get("image")
+                        if figure.get("ai_image") or figure.get("cut") else None)
         shown = f"image:{chosen_image}" if chosen_image else "original"
         box, version = cut.get(figure_id, (FULL_BOX, ""))
         crop = box if version == shown and box != FULL_BOX else None
@@ -482,7 +496,7 @@ def auto_background(run: dict, made: dict) -> list[dict]:
         return []
     path = pipeline._run_dir(run["id"]) / IMAGES_DIR / made["image"]
     try:
-        background.remove(path.read_bytes())
+        background.remove(path.read_bytes(), uneven=False)
     except (background.NotFlat, OSError):
         return []
     return [{"action": "figure_background", "repeat": made["repeat"], "at": made.get("at", ""),
@@ -763,7 +777,10 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
                     only: set[int] | None = None) -> None:
     deleted = set()
     for action in actions:
-        if action["action"] in FIGURE_ACTIONS or action["action"] == "leave_line":
+        # An accepted check changes no slide (row 261). Here it was refused as a delete, so every edit
+        # after an Accept anyway failed "can only delete a whole slide" (run 9db95dd785f7, row 331), as
+        # in a lecture before row 275.
+        if action["action"] in FIGURE_ACTIONS or action["action"] in ("leave_line", "accept_check"):
             continue
         if action["action"] in ("patch", "text", "add_line"):
             if all(entry["slide"] != action["slide"] for entry in entries) or action["slide"] in deleted:
@@ -893,6 +910,10 @@ def add(run_id: str, action: dict) -> dict:
         run["edits"] = list(run.get("edits") or []) + [made] + auto_background(run, made)
         _save(run)                          # a new picture changes no page until it is chosen
         return run
+    elif clean["action"] == "figure_cut":
+        made = _cut_from_slide(run, action, clean)
+        run["edits"] = list(run.get("edits") or []) + [made]
+        clean = {**clean, "action": "figure", "figure": made["figure"], "choice": "image", "image": made["image"]}
     elif clean["action"] == "figure_data":
         values = action.get("values")
         if not isinstance(action.get("figure"), str) or not isinstance(values, list) or len(values) > 6 \
@@ -1102,6 +1123,43 @@ def _new_image(run: dict, action: dict, clean: dict) -> dict:
     return {**clean, "figure": figure_id, "image": name, "prompt": result.sent["prompt"], "provider": provider["id"],
             "model": result.sent["model"], "width": result.width, "height": result.height, "cost": result.cost,
             "latency": result.latency, **({"slot": True, "alt": owner.title} if slot else {})}
+
+
+def _cut_from_slide(run: dict, action: dict, clean: dict) -> dict:
+    """figure_cut: the part `box` ([left, top, right, bottom] as shares of the slide) of the original
+    slide's page, drawn from the deck's PDF as it is (its text too), saved as a new picture of the figure.
+    Returns the figure_image edit that keeps it. A creative slide or a picture place has no slide part."""
+    import pymupdf
+
+    figure_id = str(action.get("figure") or "")[:40]
+    box = _crop_box(action.get("box"))
+    if run.get("creative"):
+        raise EditError("Creative slides keep only the text of your slides, so nothing is cut from them.")
+    deck, slides, _, _ = _context(run)
+    owner = next((slide for slide in slides for item in slide.figures if item.id == figure_id), None)
+    figure = next((item for item in owner.figures if item.id == figure_id), None) if owner else None
+    if figure is None or figure.slot or NEW_PLACE.match(figure_id) or not figure_id.isalnum():
+        raise EditError(f"Figure {figure_id} has no original slide to cut from.")
+    index = next((i for i, slide in enumerate(deck.slides) if slide.number == owner.number), None)
+    pdf = diagrams.source_pdf(config.DECKS_DIR / deck.id)
+    if index is None or not pdf.exists():
+        raise EditError("The original slide was not found.")
+    with pymupdf.open(pdf) as doc:
+        if index >= doc.page_count:
+            raise EditError("The original slide was not found.")
+        page = doc[index]
+        whole = page.rect
+        area = pymupdf.Rect(whole.x0 + box[0] * whole.width, whole.y0 + box[1] * whole.height,
+                            whole.x0 + box[2] * whole.width, whole.y0 + box[3] * whole.height)
+        zoom = max(1.0, min(4.0, (figure_tools.MAX_WIDTH_PX - 1) / area.width))
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=area, alpha=False)
+        png, width, height = pixmap.tobytes("png"), pixmap.width, pixmap.height
+    name = f"{figure_id}_{uuid.uuid4().hex[:8]}.png"
+    folder = pipeline._run_dir(run["id"]) / IMAGES_DIR
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_bytes(png)
+    return {**clean, "action": "figure_image", "figure": figure_id, "image": name, "cut": True, "box": box,
+            "model": CUT_MODEL, "width": width, "height": height, "cost": 0.0}
 
 
 def undo(run_id: str, repeat: int) -> dict:

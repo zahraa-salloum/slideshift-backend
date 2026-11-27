@@ -142,7 +142,7 @@ class CreativeSettings(ApiModel):
     # None: the AI decides, about one slide per idea.
     slide_count: int | None = Field(default=None, ge=3, le=200)
     # The most AI pictures the AI may add. 0: none.
-    pictures: int = Field(default=8, ge=0, le=20)
+    pictures: int = Field(default=8, ge=0, le=100)           # up to 100 (row 349)
     theme: CreativeTheme = "match"
     theme_text: Annotated[str, BeforeValidator(_theme_text)] = ""
     # The new pictures wait in the editor, and the slide has no picture until approved.
@@ -150,7 +150,7 @@ class CreativeSettings(ApiModel):
     # As PictureSettings.remove_background.
     remove_background: bool = False
     # The deck's own photos, charts and diagrams: kept with their text, or left out.
-    own_pictures: Literal["keep", "drop"] = "keep"
+    own_pictures: Literal["keep", "drop"] = "drop"          # always left out (row 348)
 
 
 class CourseDefaults(ApiModel):

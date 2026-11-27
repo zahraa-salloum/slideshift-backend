@@ -136,11 +136,19 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 versions.append(
                     FigureVersion(key="diagram", label="Diagram", on_page=on_page == "diagram")
                 )
-            made_images = images.get(figure.id, [])
+            every_made = images.get(figure.id, [])
+            # Cut from the slide (row 350) are the lecturer's own pictures, not AI pictures.
+            made_images = [m for m in every_made if not m.get("cut")]
+            cuts = [m for m in every_made if m.get("cut")]
             for index, made in enumerate(made_images, start=1):
                 key = f"image:{made['image']}"
                 label = "AI picture" if len(made_images) == 1 else f"AI {index}"
                 versions.append(FigureVersion(key=key, label=label, on_page=on_page == key))
+            for index, made in enumerate(cuts, start=1):
+                key = f"image:{made['image']}"
+                label = "Cut" if len(cuts) == 1 else f"Cut {index}"
+                versions.append(FigureVersion(key=key, label=label, on_page=on_page == key, cut=True))
+            cut_on_page = any(on_page == f"image:{m['image']}" for m in cuts)
             if not figure.slot:
                 # Leave the figure off the slide or screen (row 228). A creative picture place has
                 # "No picture" as its original already.
@@ -148,7 +156,9 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     FigureVersion(key="none", label="No picture", on_page=on_page == "none")
                 )
 
-            if on_page.startswith("image:"):
+            if cut_on_page:
+                status = "picture"
+            elif on_page.startswith("image:"):
                 status = "ai_image"
             elif figure.id in auto and choice is None and made_images:
                 status = "waiting"
@@ -194,6 +204,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     status=status,
                     versions=versions,
                     can_new_picture=bool(edits.can_have_image(source)),
+                    can_cut=not figure.slot and not state.get("creative")
+                    and not edits.NEW_PLACE.match(figure.id),
                     chart=chart,
                     prompt=_prompt(state, figure.id, made_images),
                     too_tall=too_tall,

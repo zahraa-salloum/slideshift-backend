@@ -182,6 +182,30 @@ def flat(text: str) -> str:
     return re.sub(r"\s+", "", text).replace("−", "-").lower()
 
 
+_ENUMERATOR = re.compile(r"^\s*(\d{1,2})[.)]\s+")
+
+
+def without_counting(texts: list[str]) -> list[str]:
+    """The texts with their "1.", "2.", ... taken off when the lines that start with a number count 1, 2,
+    3 ... in order: a list's numbers are its markers, not its content. A lecture shows the chapter
+    objectives of EECE 503P C0 slide 8 as key points with no numbers, and all eight were reported
+    lost (run f0957adaa226, row 346). Numbers that do not count up stay."""
+    found = [_ENUMERATOR.match(text) for text in texts]
+    counted = [int(match.group(1)) for match in found if match]
+    if len(counted) < 2 or counted != list(range(1, len(counted) + 1)):
+        return texts
+    return [text[match.end():] if match else text for text, match in zip(texts, found)]
+
+
+def glued_share(text: str, glued: str) -> float:
+    """The share of the words of `text` (two letters or more) found in `glued`, text read from a picture
+    with its spaces gone: "manusreceivesaclearobjective" holds "Manus receives a clear objective". The
+    text reader joins the words of small print in a screenshot (EECE 503P C0 slides 53 and 57, run
+    f0957adaa226, row 346), and their words written out were all "added"."""
+    words = [word for word in re.findall(r"[^\W_]+", text.lower()) if len(word) >= 2]
+    return sum(word in glued for word in words) / len(words) if words and glued else 0.0
+
+
 _ORDERED = re.compile(r"<ol\b([^>]*)>(.*?)</ol>", re.IGNORECASE | re.DOTALL)
 
 
@@ -198,15 +222,20 @@ def list_numbers(html: str) -> set[str]:
     return found
 
 
-def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str]) -> list[dict]:
-    """Return two check results: added text and lost text. Lost text also carries the closeness score."""
+def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str],
+               allowed_texts: list[str] | None = None) -> list[dict]:
+    """Return two check results: added text and lost text. Lost text also carries the closeness score.
+    `allowed_texts` is text the page may show but need not: the text of a picture the page shows. The
+    model showed the picture of slide 25 of EECE 490 C4 and wrote its text out too, and each line was
+    "added" (run 2d1f2fcecb5d, row 320)."""
     if not any(tokens(text) for text in source_texts):
         return read_from_picture()
-    source = _Source(source_texts, strictness, ui_words)
+    known = list(dict.fromkeys([*source_texts, *(allowed_texts or [])]))
+    source = _Source(known, strictness, ui_words)
     segments = visible_segments(html)
     output_set: set[str] = set()
     added: list[dict] = []
-    source_flat = flat(" ".join(source_texts))
+    source_flat = flat(" ".join(known))
     page_flat = flat(" ".join(text for text, _ in segments))
     for text, place in segments:
         output_set.update(tokens(text))
@@ -219,6 +248,9 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
 
     lost: list[dict] = []
     total = kept = 0
+    # The numbers a numbered list draws are on the page too: "2. Describe what makes LLMs powerful",
+    # shown as step 2, lost its "2" and kept only 83% of its words (EECE 503P C0 slide 8, row 344).
+    output_set |= list_numbers(html)
     for text in source_texts:
         src_tokens = tokens(text)
         if not src_tokens:

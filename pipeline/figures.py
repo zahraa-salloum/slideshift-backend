@@ -30,7 +30,8 @@ from .schemas import Figure, SlideElement, SlideIR
 
 MIN_SIDE_PT = 40          # smaller pictures are icons or bullets
 MIN_AREA = 0.02           # share of the page a picture must cover to count as a figure
-MAX_AREA = 0.9            # a picture covering more than this is a background or a scan
+MAX_AREA = 0.9            # a picture covering more than this, edge to edge, is a background or a scan
+EDGE_PT = 12              # ... edge to edge: this close to all four edges of the page
 REPEAT_SHARE = 0.5        # a picture on more than this share of the pages is a logo
 MAX_WIDTH_PX = 1400       # figures are saved at most this wide
 MIN_SHAPE_PT = 20         # a drawn shape shorter than this on both sides is a bullet mark, not part of a diagram
@@ -51,6 +52,11 @@ EDGE_SHARE = 0.15         # the bottom band of the page, where a lone number is 
 LABEL_LINE_WORDS = 5      # a label has short lines ...
 LABEL_WORDS = 12          # ... and few words, unlike a paragraph or a bullet
 DRAWN_PX_PER_PT = 2.5     # drawn diagrams are saved this many pixels per point of the slide
+BOX_SIDE_PT = 15          # a piece this big both ways can be a box around text...
+BOX_TEXT = 0.05           # ...and is one when this share of it is under labels
+RULE_PT = 2               # a line this thin...
+RULE_SHARE = 0.4          # ...and this share of the page wide, touching no shape, is a rule between parts
+HEADER_PAD = 14           # shapes ending this close under the title are the header (its box, its line)
 SCAN_AREA = 0.5          # on a slide with no text, a picture this big is the scanned page itself
 LOOSE_SHAPES_WARN = 6    # this many shapes that show, outside every figure, is a diagram not cut out (row 310)
 _LINK = re.compile(r"\S+://\S+|www\.\S+")
@@ -143,35 +149,64 @@ def _content_key(doc: pymupdf.Document, xref: int) -> str:
         return f"xref{xref}"
 
 
-def find_areas(doc: pymupdf.Document) -> list[list[tuple[pymupdf.Rect, int]]]:
-    """For each page, the areas of its figures as (rect, picture width in pixels), top to bottom."""
+def _flat_picture(doc: pymupdf.Document, xref: int) -> bool:
+    """Whether a picture shows nothing: its transparency hides almost all of it. The reflections
+    PowerPoint draws under the photos of EECE 503P C0 slide 63 are black pictures under a see-through
+    mask; cut out, they showed the words and dashes over them as two more figures (run e968b3975bea,
+    row 343). A one-colour icon (the black funnel of slide 47) has its shape in its mask, and stays; a
+    picture in one plain colour with no mask is still a figure (row 77)."""
+    import numpy as np
+    try:
+        mask = doc.extract_image(xref).get("smask") or 0
+        if not mask:
+            return False
+        alpha = pymupdf.Pixmap(doc, mask)
+        return float((np.frombuffer(alpha.samples, np.uint8) > 16).mean()) < 0.01
+    except Exception:  # noqa: BLE001 - a picture that can not be read is kept as it was
+        return False
+
+
+def find_areas(doc: pymupdf.Document, bare: set[int] | frozenset[int] = frozenset()
+               ) -> list[list[tuple[pymupdf.Rect, int]]]:
+    """For each page, the areas of its figures as (rect, picture width in pixels), top to bottom.
+
+    `bare`: the pages (from 0) whose slide has no text of its own. There, a picture filling the page
+    is the slide itself, not a background, as long as the page has some text in the PDF (its footer):
+    a page with none is a picture of the slide, read by scanned.py. EECE 503P C0 slide 75 is one
+    illustration with the course footer over it, and had an empty page (run e968b3975bea, row 337)."""
     placed: list[list[tuple[int, int, pymupdf.Rect]]] = []
     pages_with = Counter()
     # A picture counts as repeated by what it shows, not by its id in the PDF: the textured title
     # font of EENG447 Lecture 3 is one picture stored under two ids, and the one on fewer pages was
     # cut out as a figure ("UES - EFF", row 263).
     content: dict[int, str] = {}
+    flat: dict[int, bool] = {}
     for page in doc:
         found = []
         for image in page.get_images(full=True):
             xref, pixel_width = image[0], image[2]
             if xref not in content:
                 content[xref] = _content_key(doc, xref)
+                flat[xref] = _flat_picture(doc, xref)
+            if flat[xref]:
+                continue
             for rect in page.get_image_rects(xref):
                 found.append((xref, pixel_width, rect & page.rect))
         placed.append(found)
         pages_with.update({content[xref] for xref, _, _ in found})
 
     areas = []
-    for page, found in zip(doc, placed):
+    for index, (page, found) in enumerate(zip(doc, placed)):
         page_area = page.rect.width * page.rect.height
+        whole_slide = index in bare and bool(page.get_text().strip())
         kept: list[tuple[pymupdf.Rect, int]] = []
         seen = background = None
         log = page.get_bboxlog() if found else []
         clear = see_through(page) if found else []
         shown = [item for item in found if _covered(log, item[2], clear) <= MAX_COVERED]
         for xref, pixel_width, rect in _join_strips(shown):
-            if rect.is_empty or rect.width * rect.height > MAX_AREA * page_area:
+            if rect.is_empty or (rect.width * rect.height > MAX_AREA * page_area and _edge_to_edge(rect, page.rect)
+                                 and not whole_slide):
                 continue
             if not _strip(rect) and (min(rect.width, rect.height) < MIN_SIDE_PT
                                      or rect.width * rect.height < MIN_AREA * page_area):
@@ -221,6 +256,14 @@ def _join_stacked(pictures: list[tuple[pymupdf.Rect, int]]) -> list[tuple[pymupd
             if merged:
                 break
     return joined
+
+
+def _edge_to_edge(rect: pymupdf.Rect, page: pymupdf.Rect) -> bool:
+    """Whether a picture reaches all four edges of the page, as a background or a scan does. The
+    infographic of EECE 503P C0 slide 66 covers 91% of the page but starts under the title, and was
+    left out as a background: the slide lost its only picture (run 9db95dd785f7, row 329)."""
+    return (rect.x0 - page.x0 <= EDGE_PT and rect.y0 - page.y0 <= EDGE_PT
+            and page.x1 - rect.x1 <= EDGE_PT and page.y1 - rect.y1 <= EDGE_PT)
 
 
 def _in_corner(rect: pymupdf.Rect, page: pymupdf.Rect) -> bool:
@@ -304,9 +347,14 @@ def _inside_bands(rect: pymupdf.Rect, top: float, bottom: float) -> pymupdf.Rect
 
 
 def _blank_pictures(page: pymupdf.Page, xrefs: set[int]) -> None:
-    """Blank the pixels of these pictures (the logo) on the page in memory, so no crop shows them."""
+    """Blank the pixels of these pictures (the logo) on the page in memory, so no crop shows them.
+
+    Blanking a box blanks every picture under it, so a repeated picture covering most of the page (the
+    slide master's background, taken off by _hide_backgrounds) is not blanked: its box blanked the
+    Go-back-N picture of CENG415 ch3 slide 39, cut out black (found re-reading older decks, row 345)."""
+    page_area = page.rect.width * page.rect.height
     boxes = [rect for image in page.get_images(full=True) if image[0] in xrefs
-             for rect in page.get_image_rects(image[0])]
+             for rect in page.get_image_rects(image[0]) if (rect & page.rect).get_area() < 0.5 * page_area]
     if not boxes:
         return
     for box in boxes:
@@ -411,6 +459,10 @@ def _is_label(text: str, lines: list[str], title_words: set[str]) -> bool:
     if (text[0] in _BULLET_MARKS and not starred) or any(0xE000 <= ord(char) <= 0xF8FF or char in "•▪❖➢►" for char in text):
         return False
     words = _words(text)
+    # Signs alone belong to a drawing: the "+ + +" between the icons of EECE 503P C0 slide 24 crossed
+    # its whole diagram as slide text, so it was never cut out (row 341).
+    if not words and re.fullmatch(r"[+=×÷→←↑↓⇒⇐<>*·\s]+", text):
+        return True
     if not words or (title_words and set(words) >= title_words):
         return False
     # A link counts as one word: "Get http://www.awl.com/kurose-ross" is a two word label (slide 11).
@@ -440,6 +492,11 @@ def _body_text(letters: str, elements: list[SlideElement] | None) -> bool:
     interconnect ..." into short lines, which look like labels (slide 29)."""
     if not elements or not letters:
         return False
+    # A cell of the slide's table is its text too. The cells of EECE 503P C0 slide 25 ("Cry", "Paris",
+    # "n!") are short, so they were labels, the table's drawn lines a diagram, and the table showed
+    # twice: as a table and as its picture (run 9db95dd785f7, row 335).
+    if any(letters in "".join(_words(element.text)) for element in elements if element.kind == "table"):
+        return True
     texts = [element for element in elements if element.kind == "text"]
     boxes = ["".join(_words(element.text)) for element in texts]
     labels = [box for box, element in zip(boxes, texts) if label_box(element)]
@@ -556,7 +613,28 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
     # Small groups (one arrow, a lone line) are kept until the labels have joined: "Get http://..."
     # and the time arrow link the parts of the diagram on slide 11 (row 169). The size rule is applied
     # to the joined diagram. A label joins every group it touches, so it can link two of them.
-    groups = [[rect, count] for rect, count in _group(_shape_rects(page, repeated, pages), DRAWN_GAP)]
+    # The title's box and the line under it are the header, never part of a diagram. Drawn a little
+    # differently on each slide, they are not repeated shapes, and a heading box 2 pt under the line
+    # chained the whole slide into one group, so no diagram of EECE 503P C0 slides 22 and 24 was cut
+    # out (run e968b3975bea, row 341). The title is the highest text in the top band.
+    band = page.rect.y0 + EDGE_SHARE * page.rect.height
+    heads = [rect for rect, text, _ in blocks
+             if title_words and set(_words(text)) >= title_words and rect.y0 < band and rect.y1 <= 2 * band]
+    header = max(head.y1 for head in heads) + HEADER_PAD if heads else page.rect.y0
+    shapes = [rect for rect in _shape_rects(page, repeated, pages) if rect.y1 > header]
+    # Neither is a piece of a diagram, and each chained the parts around it into one group that held
+    # the slide's text (row 341): a long rule touching no other shape, as the line between "Software
+    # 2.0" and "Software 3.0" on slide 24 (a chart's axis touches its bars and ticks), and the box
+    # behind a paragraph of the slide, as "Examples: electricity, ..." under the pictures of slide 22.
+    def rule(rect: pymupdf.Rect) -> bool:
+        return (min(rect.width, rect.height) <= RULE_PT and max(rect.width, rect.height) >= RULE_SHARE * page.rect.width
+                and not any(other is not rect and (other + (-2, -2, 2, 2)).intersects(rect) for other in shapes))
+
+    def frame(rect: pymupdf.Rect) -> bool:
+        return any(_is_inside(other, rect) for other in others)
+
+    kept = [rect for rect in shapes if not rule(rect) and not frame(rect)]
+    groups = [[rect, count] for rect, count in _group(kept, DRAWN_GAP)]
     for rect, _ in labels:
         for group in groups:
             if (pymupdf.Rect(group[0]) + (-DRAWN_GAP, -DRAWN_GAP, DRAWN_GAP, DRAWN_GAP)).intersects(rect):
@@ -591,6 +669,15 @@ def drawn_areas(page: pymupdf.Page, repeated: Counter, pages: int, title: str = 
         # CENG415 ch1 slide 48 (Encapsulation) is one diagram, refused for its size, and the model
         # wrote its 57 labels as a list (row 179).
         if crossed or share > DRAWN_MAX_AREA:
+            continue
+        # Text laid out in boxes is the slide's text, not a diagram: every shape a box around a label,
+        # nothing joining them (a line, an arrow, a picture). The chapter outline in eight boxes of EECE
+        # 503P C0 slide 9 and the seven capability boxes of slide 44 stay text (row 341).
+        # An icon in a box's corner is part of that box (the globe on a card of slide 43).
+        inside = [rect for rect in kept if _is_inside(rect, area)]
+        boxes = [rect for rect in inside if min(rect.width, rect.height) >= BOX_SIDE_PT
+                 and sum((label & rect).get_area() for label, _ in labels) >= BOX_TEXT * rect.get_area()]
+        if boxes and all(any(_is_inside(rect, box) for box in boxes) for rect in inside):
             continue
         # The crop's edge would cut through a label. Other text it reaches is cleared from the crop
         # (_strays), as half of "d_prop = d/s" under an arrow on slide 36 would be.
@@ -788,6 +875,35 @@ def take_all_labels(slide: SlideIR, diagrams: list[list[str]]) -> list[list[str]
     return taken
 
 
+def _clear_crossing(page: pymupdf.Page, pictures: list[pymupdf.Rect], diagrams: list[pymupdf.Rect]) -> None:
+    """Remove from the page in memory the text and drawn shapes that cross the edge of a picture: they
+    stand beside it, not on it. The funnel of EECE 503P C0 slide 47 reaches over the top of the dashed
+    boxes under it, and its crop showed their dashes and half words, "sents" and "Mak" (run
+    e968b3975bea, row 338). What lies inside a picture stays (its labels, an arrow on it), so does a
+    frame around it, and so does anything in a drawn diagram of the page, which is cut out as it is."""
+    def crosses(rect: pymupdf.Rect, crops: list[pymupdf.Rect]) -> bool:
+        return any(rect.intersects(crop) and not _is_inside(rect, crop) and not _is_inside(crop, rect) for crop in crops)
+
+    def in_diagram(rect: pymupdf.Rect) -> bool:
+        return any(rect.intersects(diagram) for diagram in diagrams)
+
+    # Text crossing the edge of any crop goes, a diagram's too: its labels never cross it (drawn_areas
+    # refuses such a crop), and the line above the pictures of slide 78 was cut to "e is new category".
+    texts = [rect for rect, _, _ in _text_blocks(page) if crosses(rect, pictures + diagrams)]
+    # Only shapes smaller than the picture: clearing a panel behind several pictures would clear all in it.
+    smallest = min(picture.get_area() for picture in pictures)
+    shapes = [rect for rect in (pymupdf.Rect(drawing["rect"]) for drawing in page.get_drawings())
+              if crosses(rect, pictures) and not in_diagram(rect) and rect.get_area() < 0.5 * smallest]
+    # Shapes and text in two passes: with a text box first in one pass, PyMuPDF kept the shape.
+    for boxes, graphics, text in ((shapes, pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, pymupdf.PDF_REDACT_TEXT_NONE),
+                                  (texts, pymupdf.PDF_REDACT_LINE_ART_NONE, pymupdf.PDF_REDACT_TEXT_REMOVE)):
+        if not boxes:
+            continue
+        for box in boxes:
+            page.add_redact_annot(box + (-1, -1, 1, 1), fill=False)
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=graphics, text=text)
+
+
 def _clear_text(page: pymupdf.Page, boxes: list[pymupdf.Rect]) -> None:
     """Remove the text in `boxes` from the page in memory, leaving its shapes and pictures, so the
     crops show no piece of the slide's own text. The file on disk is not changed."""
@@ -884,7 +1000,7 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
     with pymupdf.open(pdf_path) as doc:
         repeated = repeated_drawings(doc)
         running = running_texts(doc)
-        found_areas = find_areas(doc)
+        found_areas = find_areas(doc, {index for index, slide in enumerate(slides) if not slide.elements})
         logos = repeated_pictures(doc)
         _hide_backgrounds(doc)
         for slide, page, areas in zip(slides, doc, found_areas):
@@ -913,7 +1029,11 @@ def extract(pdf_path: Path, slides: list[SlideIR], out_dir: Path) -> None:
             if pictures:
                 top, bottom = _bands(page, repeated, doc.page_count, slide.title)
                 _clear_text(page, _text_over(page, pictures, slide.title))
-                _blank_pictures(page, logos)
+                _clear_crossing(page, pictures, [rect for rect, _, labels in found if labels is not None])
+                # On a slide that is one picture, the logo over it stays, as on the original: blanked, it
+                # left a white box in the illustration of EECE 503P C0 slide 75 (row 337).
+                if slide.elements:
+                    _blank_pictures(page, logos)
                 # A picture reaching into the header or footer band is cut at its edge, unless that
                 # would leave little of it (a full page picture, a cover).
                 found = [(_inside_bands(rect, top, bottom), width, labels) if labels is None else (rect, width, labels)
@@ -985,12 +1105,26 @@ def prompt_line(slide: SlideIR) -> str:
     if scans:
         line += (f" ({', '.join(scans)} {'is' if len(scans) == 1 else 'are'} the scanned slide itself: "
                  "leave it out when you write its text)")
-    written = [figure.id for figure in offered if not figure.scan
+    alone = only_content(slide)
+    shown = [figure.id for figure in offered if figure.id in alone]
+    if shown:
+        line += (f" ({', '.join(shown)} {'is a picture' if len(shown) == 1 else 'are pictures'} of text and all the "
+                 "slide has: show it, and do not write its text, which is below only to say what it shows)")
+    written = [figure.id for figure in offered if not figure.scan and figure.id not in alone
                and any(element.figure == figure.id for element in slide.elements)]
     if written:
         line += (f" ({', '.join(written)} {'is a picture' if len(written) == 1 else 'are pictures'} of text, "
                  "written out below: show the picture or write its text, not both)")
     return line
+
+
+def only_content(slide: SlideIR) -> set[str]:
+    """The pictures of text that are all a slide has: every text of the slide was read from them, and
+    none is the scanned page. They must show, their text is no stand-in for them: the tweet of EECE 503P
+    C0 slide 21 became a callout of its two lines (run 9db95dd785f7, row 330)."""
+    if not slide.elements or any(not element.from_picture or not element.figure for element in slide.elements):
+        return set()
+    return {element.figure for element in slide.elements}
 
 
 def drop_unknown(ids: list[str], slides: list[SlideIR]) -> tuple[list[str], list[str]]:
@@ -1071,6 +1205,7 @@ def check_figures(placed: list[tuple[str, list[int]]], slides: list[SlideIR], ke
     # picture on a creative slide, and a picture of text whose text is written out (the text check
     # then asks for that text, ocr.py).
     written = {element.figure for slide in slides for element in slide.elements if element.figure}
+    written -= {figure_id for slide in slides for figure_id in only_content(slide)}        # row 330
     scans = {figure.id for slide in slides for figure in slide.figures
              if figure.scan or figure.cover or figure.logo or figure.slot or figure.id in written}
     scans |= removed or set()      # the lecturer chose no picture for these (row 228)

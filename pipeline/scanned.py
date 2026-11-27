@@ -46,7 +46,10 @@ GRAPHIC_SHARE = 0.001   # a figure has at least this share of the page drawn bes
 LABEL_GAP_PT = 8        # how close a label stands to its figure
 FIGURE_ZOOM = 2.0       # the saved figure pictures, in pixels per point
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 3))
-THREADS = 2             # OCR threads in each worker: one engine with every core was slower than this
+THREADS = 2
+# Raise it with every change to what is read from a page: the slides read by an older version are read
+# again at their deck's next run (row 321). 1: rows 315 and 316.
+VERSION = 1             # OCR threads in each worker: one engine with every core was slower than this
 
 
 def is_picture_page(page: pymupdf.Page) -> bool:
@@ -189,7 +192,7 @@ def read(pdf_path: Path, deck_dir: Path, slides: list[SlideIR],
          progress: Callable[[int, int], None] | None = None,
          cancelled: Callable[[], bool] = lambda: False) -> list[int]:
     """Read the text and figures of the picture-only slides not read yet. Returns their numbers."""
-    todo = [slide for slide in slides if slide.picture_page and not slide.picture_read]
+    todo = [slide for slide in slides if slide.picture_page and slide.picture_read < VERSION]
     if not todo:
         return []
     found: dict[int, list[Line]] = {}
@@ -231,7 +234,7 @@ def read(pdf_path: Path, deck_dir: Path, slides: list[SlideIR],
             figures = [rect for rect in drawn[slide.number]
                        if region_keys[_key(rect)] < need or len(found) < 3]
             _build(slide, page, lines, figures, deck_dir)
-            slide.picture_read = True
+            slide.picture_read = VERSION
     return [slide.number for slide in todo]
 
 

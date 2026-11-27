@@ -84,8 +84,8 @@ def test_the_logo_goes_where_the_course_asks(place, cover_logo, cover_foot, cont
     assert ('class="foot-logo"' in cover) is cover_foot
     assert ('class="foot-logo"' in content) is content_foot
     if content_foot:
-        # The footer text moves right of the logo: 28 + 32 px wide (a square logo) + 12.
-        assert 'class="foot-course" style="left:72px"' in content
+        # The footer text moves right of the logo: 28 + 26 px wide (a square logo) + 12 (row 328).
+        assert 'class="foot-course" style="left:66px"' in content
 
 
 def test_no_logo_or_a_bad_one_draws_nothing():

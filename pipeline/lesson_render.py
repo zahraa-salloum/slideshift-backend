@@ -21,7 +21,7 @@ from .figures import figure_html, on_fixed_slides
 from .fonts import font_css
 from .logo import hero_html as hero_logo
 from .schemas import Theme
-from .templates import lesson_css
+from .templates import NO_FIGURE_FRAME, closed, lesson_css
 
 AI_TAG = '<span class="tag" data-role="ui">AI added</span>'
 AI_ROLE = ' data-role="ai"'
@@ -30,6 +30,8 @@ NAV = ('<nav class="nav" data-role="ui" aria-label="Slides">'
        '<button id="prev" type="button">Previous</button><span class="count" id="count"></span>'
        '<button id="next" type="button">Next</button></nav><div class="bar" id="bar"></div>')
 
+# A picture has no frame, as on template slides: a frame around every picture framed screenshots and
+# boxed diagrams twice and boxed charts and icons that need none (row 322).
 CSS = """
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -67,7 +69,7 @@ button{font:inherit;color:inherit;text-align:left;cursor:pointer}
 
 .fig{margin-top:16px}
 .fig:has(>.ai-image){position:relative;width:fit-content;max-width:100%;margin-left:auto;margin-right:auto}.fig>.ai-image{position:absolute;right:8px;bottom:8px;margin:0;padding:2px 8px;border-radius:999px;background:var(--text);color:var(--background);font-size:12px;font-weight:600;line-height:1.4;opacity:.85}
-.fig img{display:block;width:auto;height:auto;max-width:100%;margin:0 auto;border-radius:12px;border:1px solid var(--line)}
+.fig img{display:block;width:auto;height:auto;max-width:100%;margin:0 auto}
 .slides .fig img{max-height:56vh}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;align-items:center}
 .slides .figs .fig img{max-height:46vh}
@@ -681,7 +683,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
         f'<html lang="en"{class_attribute}><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(plan.title or 'Lesson')}</title>"
-        f"<style>:root{{{theme_variables(theme)}}}{CSS}{template_css if template_css is not None else lesson_css(template)}{diagram_css}"
+        f"<style>:root{{{theme_variables(theme)}}}{CSS}{closed(template_css if template_css is not None else lesson_css(template))}{NO_FIGURE_FRAME}{diagram_css}"
         f"{READABLE_ANSWER}{font_css(font_name)}{zoom_css}</style>{early}</head>"
         f'<body><main class="wrap">{body}</main>{NAV if layout == "slides" else ""}'
         f"<script>{SCRIPT}{diagram_script}</script></body></html>"

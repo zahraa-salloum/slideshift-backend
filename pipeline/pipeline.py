@@ -25,7 +25,7 @@ from . import chapters as chapter_tools
 from .checks import LayoutChecker, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
 from .llm import LLMError, LLMResult, call_llm, call_with_tools
-from .render import fit_scales, render_slide
+from .render import counted_steps, fit_scales, render_slide
 from .schemas import NO_FIGURE_LAYOUTS, Deck, RunRequest, SlideElement, SlideIR, SlideSpec, Theme
 from .tools import Toolbox
 
@@ -427,6 +427,17 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         if spec:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
+            # A figure layout with no figure is an empty page under a title: EECE 503P C0 slide 38, one
+            # sentence and no picture, became that (run e968b3975bea, row 340). It is a title slide.
+            if spec.layout == "figure" and not spec.figures and not any(f.slot for f in slide.figures) \
+                    and "title" in knobs["components"]:
+                spec = spec.model_copy(update={"layout": "title", "subtitle": spec.subtitle or spec.text, "text": ""})
+                problems.append("A figure layout with no figure was shown as a title slide by code.")
+            # Points numbered 1, 2, 3 ... are steps: the template's numbered badges, not bullets before
+            # typed numbers (run 7403ef9683e2, slides 2 and 8, row 344).
+            steps = counted_steps(spec)
+            if steps is not None and (spec.layout == "steps" or "steps" in knobs["components"]):
+                spec = steps
             # The place for an AI picture on a creative slide is placed by code, never by the model.
             # A cover or a quiz shows no figures, so it gets no picture place either (row 247).
             if spec.layout not in NO_FIGURE_LAYOUTS:
@@ -449,7 +460,8 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         outcome["checks"] = [_format_check(problems, fatal=True)]
         return outcome
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures) if spec else set()),
-                                    theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide))
+                                    theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide),
+                                    allowed_texts=slide.source_texts(knobs["include_notes"]))
     outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures)
     outcome["screenshot"] = screenshot
     return outcome
@@ -500,7 +512,8 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
                            font_name=knobs.get("font", ""))
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
-                                    theme.colors(), knobs, browser, outline, timings, _tables(slide))
+                                    theme.colors(), knobs, browser, outline, timings, _tables(slide),
+                                    allowed_texts=slide.source_texts(knobs["include_notes"]))
     return {**outcome, "html": html, "spec": spec.model_dump(), "screenshot": screenshot,
             "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "note": note,
             "timings": timings}
@@ -528,7 +541,7 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
-                                        _tables(slide))
+                                        _tables(slide), allowed_texts=slide.source_texts(knobs["include_notes"]))
         best = {**outcome, "html": html, "scale": scale, "screenshot": screenshot,
                 "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "timings": timings}
         layout = next(check for check in checks if check["name"] == "layout")
@@ -809,6 +822,15 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
         else:
             attempts[-1]["note"] = (attempts[-1]["note"] + " " if attempts[-1]["note"] else "") + \
                 "Worse than the earlier version, so the earlier one was kept."
+    # No reply could be used: the slide still gets a page, built by code from its own text (row 336).
+    if not best.get("html") and knobs["output_mode"] == "template":
+        from . import fallback
+        spec = fallback.source_spec(slide, knobs["components"])
+        built = evaluate(spec.model_dump_json(), slide, total, theme, knobs, browser, False, figures,
+                         [fallback.NOTE], shown) if spec else {}
+        if built.get("html"):
+            best = consider(built, "source_fallback", None)
+            attempts[-1]["note"] = fallback.NOTE
     _store_result(run, slide, repeat, best, attempts)
 
 
@@ -1576,7 +1598,7 @@ def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> bool:
     deck_dir = config.DECKS_DIR / deck.id
     if any(not slide.elements and not slide.picture_page for slide in slides):
         scanned.mark(diagrams.source_pdf(deck_dir), deck.slides)     # a deck uploaded before row 315
-    if not any(slide.picture_page and not slide.picture_read for slide in slides):
+    if not any(slide.picture_page and slide.picture_read < scanned.VERSION for slide in slides):
         return False
 
     def progress(done: int, total: int) -> None:
@@ -1598,6 +1620,31 @@ def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> bool:
     return bool(read)
 
 
+def _read_text_pictures(run: dict, deck: Deck, slides: list[SlideIR]) -> None:
+    """The pictures of text the upload had no time for, read before planning (ocr.read_left, row 320).
+    A failure leaves them read from the slide picture by the AI, as before."""
+    from . import ocr
+    if creative_on(run["knobs"]) or all(slide.pictures_read >= ocr.VERSION or slide.picture_page
+                                        for slide in slides):
+        return
+    deck_dir = config.DECKS_DIR / deck.id
+
+    def progress(done: int, total: int) -> None:
+        with _LOCK:
+            run["progress"]["message"] = f"Reading the text in the slide pictures: {done} of {total}"
+
+    try:
+        ocr.read_left(diagrams.source_pdf(deck_dir), slides, progress, lambda: run["id"] in _CANCELLED)
+    except Exception as error:  # noqa: BLE001 - the run goes on with the pictures, as before
+        with _LOCK:
+            run["progress"]["message"] = f"The text in the slide pictures could not be read: {error}"
+        return
+    (deck_dir / "deck.json").write_text(deck.model_dump_json(indent=1), encoding="utf-8")
+    with _LOCK:
+        run["slide_input"] = {str(slide.number): slide_input(slide, run["knobs"]["input_mode"])
+                              for slide in deck.slides if slide.number in run["slides"]}
+
+
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
     knobs = run["knobs"]
     started = time.perf_counter()
@@ -1616,6 +1663,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
             with _LOCK:
                 run["slides"] = kept
             slides = [slide for slide in slides if slide.number in kept]
+    _read_text_pictures(run, deck, slides)
     size = knobs["slides_per_call"]
     batches = [slides[i:i + size] for i in range(0, len(slides), size)]
     consecutive_errors = 0

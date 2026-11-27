@@ -24,6 +24,7 @@ from app.schemas.editor import (
     AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
+    FigureCutIn,
     FigureNumbersIn,
     FigurePictureIn,
     LineIn,
@@ -336,6 +337,19 @@ async def crop_figure(
 ) -> EditorOut:
     """Keep a part of one picture of a figure. Rebuilt and checked again, no model call."""
     return await EditorService(db, user, settings).crop_figure(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/cut", response_model=EditorOut)
+async def cut_figure(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigureCutIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """Cut the figure again from its original slide (row 350). Rebuilt, no model call."""
+    return await EditorService(db, user, settings).cut_figure(project_id, figure_id, body)
 
 
 @router.post("/editor/figures/{figure_id}/background", response_model=EditorOut)
