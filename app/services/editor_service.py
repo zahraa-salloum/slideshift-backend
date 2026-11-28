@@ -63,7 +63,7 @@ from app.schemas.editor import (
     TextFitOut,
     TextIn,
 )
-from app.services import editor_creative, editor_figures
+from app.services import editor_creative, editor_figures, editor_look
 from app.services.model_service import ModelService
 from app.services.pipeline_runner import lesson_trace, result_state
 from app.services.usage_service import UsageService
@@ -751,16 +751,38 @@ def export_deck(
     return bytes(data), str(media), str(name)
 
 
-def original_image(storage_id: str, number: int) -> Path:
-    """The picture of an original slide, made when the deck was read."""
-    from pipeline import pipeline
+def original_image(
+    storage_id: str, number: int, pipeline_run_id: str | None = None
+) -> Path:
+    """The picture of an original slide, made when the deck was read.
 
+    For a split PDF run (`pdf_slides`), slide `number` (e.g. slide 5 of a 3-page PDF) maps back
+    to its source PDF page so every split slide shows its original page instead of 404.
+    """
+    from pipeline import config, pipeline
+
+    if pipeline_run_id:
+        try:
+            state = _get_run(pipeline_run_id)
+            derived_id = str(state.get("deck_id") or "")
+            if derived_id and derived_id != storage_id:
+                derived = pipeline.load_deck(derived_id)
+                slide = next((s for s in derived.slides if s.number == number), None)
+                if slide is not None and slide.image:
+                    candidate = Path(str(config.DECKS_DIR)) / derived_id / str(slide.image)
+                    if candidate.exists():
+                        return candidate
+            became = (state.get("split") or {}).get("became") or {}
+            for page, outputs in became.items():
+                if number in outputs:
+                    number = int(page)
+                    break
+        except (FileNotFoundError, NotFoundError, OSError, ValueError):
+            pass
     deck = pipeline.load_deck(storage_id)
     slide = next((s for s in deck.slides if s.number == number), None)
     if slide is None or not slide.image:
         raise NotFoundError("No picture of this slide.", code="slide_image_not_found")
-    from pipeline import config
-
     return Path(str(config.DECKS_DIR)) / storage_id / str(slide.image)
 
 
@@ -819,7 +841,11 @@ class EditorService:
                 source_slides=[int(n) for n in patch.get("slides") or []],
                 has_after=bool(patch.get("has_after")),
             )
-        figures, _ = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
+        figures, context = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
+        suggested_look = (
+            await anyio.to_thread.run_sync(editor_look.suggest, state, figures, context["sources"])
+            if project.mode.makes_slides else None
+        )
         approved = await self._approved(project.id)
         texts = editor_figures.ai_texts(state, project.mode is ProjectMode.LESSON, approved)
         by_item: dict[str, int] = {}
@@ -891,6 +917,7 @@ class EditorService:
             title_texts=_title_texts(state) if project.mode is ProjectMode.LESSON else [],
             page_token=create_page_token(self.settings, self.user.id, project.id),
             creative=editor_creative.creative_out(state),
+            suggested_look=suggested_look,
             # A deck's closing slide, or a lecture's last screen (row 237: the lecture had it too).
             thank_you=bool(state.get("knobs", {}).get("thank_you")),
         )
@@ -1144,6 +1171,23 @@ class EditorService:
         }
         return await self._figure_edit(project_id, action)
 
+    async def redraw_figure(self, project_id: uuid.UUID, figure_id: str) -> EditorOut:
+        """Make a comparison version of the figure and record any model cost."""
+        project, _run, pid = await self._project_run(project_id)
+        await UsageService(self.db, self.settings).ensure_within_limit(self.user)
+        async with _LOCKS[pid]:
+            state, attempt = await anyio.to_thread.run_sync(
+                _call_any, edits_module().redraw_figure, pid, figure_id
+            )
+        if attempt["input_tokens"] or attempt["output_tokens"]:
+            self.db.add(UsageEvent(
+                user_id=self.user.id, project_id=project.id, kind=UsageKind.PATCH,
+                model=attempt["model"][:80], input_tokens=attempt["input_tokens"],
+                output_tokens=attempt["output_tokens"],
+                cost_usd=Decimal(str(attempt["cost"] or 0)).quantize(Decimal("0.0001")),
+            ))
+        return await self._out(project, state)
+
     async def figure_look(
         self, project_id: uuid.UUID, figure_id: str, body: FigureLookIn
     ) -> EditorOut:
@@ -1153,6 +1197,36 @@ class EditorService:
         else:
             action = {"action": "figure_place", "figure": figure_id, "place": body.place}
         return await self._figure_edit(project_id, action)
+
+    async def explain_slide(self, project_id: uuid.UUID, number: int) -> EditorOut:
+        """Explain with an animation: the run's model plans an explanation of one slide (one call, one repair
+        at most), code checks it, lays it out and draws it as a GIF, which then takes the whole slide (its
+        title stays). The editor offers Keep, Try again and Discard (two undos)."""
+        project, _run, pid = await self._project_run(project_id)
+        await UsageService(self.db, self.settings).ensure_within_limit(self.user)
+        async with _LOCKS[pid]:
+            state = await anyio.to_thread.run_sync(
+                _edit, pid, {"action": "slide_explain", "slide": number, "repeat": REPEAT})
+            made = next((a for a in reversed(state.get("edits") or []) if a.get("explain")), None)
+            if made:
+                # Shown on the slide at once, so the lecturer sees it where it will be: Keep, Try again or
+                # Discard (two undos: this choice, then the version).
+                state = await anyio.to_thread.run_sync(
+                    _edit, pid, {"action": "explain_show", "slide": number, "image": made["image"],
+                                 "repeat": REPEAT})
+        if made and made.get("cost"):
+            self.db.add(
+                UsageEvent(
+                    user_id=self.user.id,
+                    project_id=project.id,
+                    kind=UsageKind.PATCH,
+                    model=str(made.get("model", ""))[:80],
+                    input_tokens=int(made.get("input_tokens") or 0),
+                    output_tokens=int(made.get("output_tokens") or 0),
+                    cost_usd=Decimal(str(made["cost"])).quantize(Decimal("0.0001")),
+                )
+            )
+        return await self._out(project, state)
 
     async def animate_figure(
         self, project_id: uuid.UUID, figure_id: str, body: FigureAnimateIn

@@ -32,11 +32,17 @@ from .schemas import NO_FIGURE_LAYOUTS, Figure, SlideIR, Theme
 
 ACTIONS = ("delete_section", "delete_slide", "delete_question", "figure", "figure_data", "figure_image", "figure_check",
            "figure_crop", "figure_background", "figure_size", "figure_place", "text", "add_line", "leave_line",
-           "accept_check", "figure_cut", "figure_animate")
+           "accept_check", "figure_cut", "figure_animate", "slide_explain", "explain_show")
+# explain_show: the explanation of a slide (slide_explain) takes the WHOLE slide: its title stays, and the
+# animation, which draws everything the slide says, takes the place of its text and pictures. Nothing moves on
+# a slide until the lecturer presses Explain with an animation; undo (Discard) brings the slide back as it was.
 # Animate (the figure editor): code makes a looping GIF of one picture of a figure, its parts shown one by
 # one (animate.py). Kept as a figure_image edit marked "animated", a version to choose, like a new picture.
 # No model is called, so it is not marked as AI generated unless the picture it moves is an AI picture.
 ANIMATE_MODEL = "animated by code"
+# Explain with an animation (explain.py): the run's model plans a short explanation of one slide (a structure
+# only), code checks it, lays it out, runs any algorithm and draws it as a GIF. Kept like an animation, as a
+# version of the slide's figure or of a new picture place, marked as AI because the model chose what it shows.
 # Cut from the slide (row 347): the lecturer draws a box on the original slide and that part of the page
 # becomes a new version of the figure, kept as a figure_image edit marked "cut" and shown at once. Only
 # code cuts it, so it is not marked as AI generated.
@@ -282,7 +288,8 @@ def can_have_image(figure: dict) -> bool:
 
 
 def figure_choices(sources: dict[str, dict], actions: list[dict], show_original: bool = True,
-                   load_image: Callable[[str], bytes] | None = None) -> tuple[dict[str, dict], list[tuple[str, str]]]:
+                   load_image: Callable[[str], bytes] | None = None,
+                   include_drafts: bool = False) -> tuple[dict[str, dict], list[tuple[str, str]]]:
     """(sources, notes) with the lecturer's edits to each figure. A note is (figure id, text).
 
     figure_data gives a chart new numbers: the diagram is drawn again from the edited spec, and its
@@ -394,6 +401,10 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
             notes.append((figure_id, f"Figure {figure_id} shown as the original picture."))
         else:
             notes.append((figure_id, f"Figure {figure_id} shown as the rebuilt diagram."))
+    if not include_drafts:
+        for figure_id, figure in updated.items():
+            if (figure.get("record") or {}).get("draft") and figure_id not in chosen:
+                updated[figure_id] = {key: value for key, value in figure.items() if key not in ("diagram", "record")}
     # Crops and removed backgrounds change the picture on the page, crop first. Each belongs to one
     # version (the original or one new picture) and waits while another version is shown.
     cut, cleared = crops(actions), backgrounds(actions)
@@ -708,13 +719,18 @@ def add_place(run: dict, number: int, figure_id: str, repeat: int, section_id: s
     run["picture_places"] = list(run.get("picture_places") or []) + [{"slide": number, "figure": figure_id}]
 
 
-def _context(run: dict) -> tuple:
+def _context(run: dict, *, include_drafts: bool = False) -> tuple:
     deck = pipeline.load_deck(run["deck_id"])
     logo.mark(deck, run.get("logo_figures") or [])
     slides = with_places(run, [slide for slide in deck.slides if slide.number in run["slides"]])
     sources = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
-    if run.get("diagrams"):
-        sources = diagrams.restore(sources, run["diagrams"], run["knobs"])
+    chosen = {action["figure"]: action["choice"] for action in run.get("edits") or []
+              if action["action"] == "figure" and action.get("repeat", 1) == 1}
+    draft_records = [record for figure_id, record in (run.get("figure_drafts") or {}).items()
+                     if record.get("status") == "rebuilt" and (include_drafts or chosen.get(figure_id) == "generated")]
+    records = [*(run.get("diagrams") or []), *draft_records]
+    if records:
+        sources = diagrams.restore(sources, records, run["knobs"])
     return deck, slides, Theme(**run["theme"]), sources
 
 
@@ -791,7 +807,7 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         # in a lecture before row 275.
         if action["action"] in FIGURE_ACTIONS or action["action"] in ("leave_line", "accept_check"):
             continue
-        if action["action"] in ("patch", "text", "add_line"):
+        if action["action"] in ("patch", "text", "add_line", "explain_show"):
             if all(entry["slide"] != action["slide"] for entry in entries) or action["slide"] in deleted:
                 raise EditError(f"Slide {action['slide']} is not in this run.")
             continue
@@ -816,6 +832,10 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         original, pairs, changed = edited_template(entry, actions)
         if not original:                    # nothing to build again, the slide had no usable reply
             continue
+        shown_explanation = explanation_on(actions, entry["slide"])
+        if shown_explanation:
+            original = {"layout": "figure", "title": original.get("title") or by_number[entry["slide"]].title,
+                        "text": "", "figures": [shown_explanation["figure"]]}
         _snapshot(run, entry)
         # The slide keeps its deck number, which its figures belong to. Only the footer uses `number`.
         # Text the lecturer wrote is the source now, so the checks read the slide with it.
@@ -858,7 +878,7 @@ def touched(run: dict, action: dict) -> set[int] | None:
         deck = pipeline.load_deck(run["deck_id"])
         found |= {slide.number for slide in deck.slides for figure in slide.figures if figure.id == figure_id}
         return found & set(run["slides"]) or None
-    if action["action"] in ("text", "patch", "add_line") and isinstance(action.get("slide"), int):
+    if action["action"] in ("text", "patch", "add_line", "explain_show") and isinstance(action.get("slide"), int):
         return {action["slide"]}
     return None
 
@@ -874,6 +894,7 @@ def _rebuild(run: dict, repeat: int, only: set[int] | None = None) -> None:
         raise EditError("Raw HTML mode has no plan to edit. It is only the baseline.")
     deck, slides, theme, sources = _context(run)
     sources, figure_notes = figure_choices(sources, every, run["knobs"]["show_original"], image_loader(run))
+    sources = explained_sources(run, sources, every)
     with LayoutChecker() as browser:
         if run["knobs"]["output_mode"] == "lesson":
             for entry in entries:
@@ -919,6 +940,17 @@ def add(run_id: str, action: dict) -> dict:
         run["edits"] = list(run.get("edits") or []) + [made] + auto_background(run, made)
         _save(run)                          # a new picture changes no page until it is chosen
         return run
+    elif clean["action"] == "slide_explain":
+        made = _explain(run, action, clean)
+        run["edits"] = list(run.get("edits") or []) + [made]
+        _save(run)                          # an explanation changes no page until it is chosen
+        return run
+    elif clean["action"] == "explain_show":
+        made = next((a for a in run.get("edits") or [] if a["action"] == "figure_image" and a.get("explain")
+                     and a["image"] == action.get("image")), None)
+        if made is None:
+            raise EditError("There is no such explanation to show.")
+        clean.update(slide=int(action.get("slide") or 0), figure=made["figure"], image=made["image"])
     elif clean["action"] == "figure_animate":
         made = _animate(run, action, clean)
         run["edits"] = list(run.get("edits") or []) + [made]
@@ -1150,17 +1182,75 @@ def _animation_on_page(figure: dict, figure_id: str, image: dict, made: dict, gi
         raise EditError(f"The animation of figure {figure_id} could not be read. Animate it again.")
     source = str(image.get("source") or "original")
     moved = made.get(source[6:]) if source.startswith("image:") else None
-    ai = bool(moved and not moved.get("cut"))
+    # An explanation was planned by the model: it is marked as AI like a new picture.
+    ai = bool(moved and not moved.get("cut")) or bool(image.get("explain"))
     base = {key: value for key, value in figure.items() if key not in ("diagram", "ai_image", "cut", "animated")}
     record = {"figure": figure_id, "slide": 0, "kind": "", "labels": "", **(figure.get("record") or {}),
               "status": "image" if ai else "kept", "seen": True,
               "reason": "the lecturer chose an animation made by code"}
     if ai:
-        record["image_model"] = str(moved.get("model") or "")
+        record["image_model"] = str((moved or image).get("model") or "")
+        if image.get("explain"):
+            record["reason"] = "the lecturer chose an explanation planned by the model from the slide and drawn by code"
     return {**base, "src": "data:image/gif;base64," + base64.b64encode(gif).decode("ascii"),
             "width": int(image.get("width") or figure.get("width") or 1),
             "height": int(image.get("height") or figure.get("height") or 1),
             "animated": image["image"], **({"ai_image": True} if ai else {}), "record": record}
+
+
+def explanation_on(actions: list[dict], slide: int) -> dict | None:
+    """The explanation shown on `slide` (the last explain_show for it), or None."""
+    return next((a for a in reversed(actions) if a["action"] == "explain_show" and a.get("slide") == slide), None)
+
+
+def explained_sources(run: dict, sources: dict, every: list[dict]) -> dict:
+    """The figures of slides shown as their explanation: the explanation's GIF in the figure's place."""
+    shows = {a["slide"]: a for a in every if a["action"] == "explain_show"}
+    if not shows:
+        return sources
+    made = {a["image"]: a for a in every if a["action"] == "figure_image"}
+    load = image_loader(run)
+    updated = dict(sources)
+    for show in shows.values():
+        image = made.get(show["image"])
+        if image is None:
+            continue
+        base = updated.get(show["figure"]) or {"alt": "", "width": 1, "height": 1}
+        base = {key: value for key, value in base.items() if key not in ("diagram", "hidden")}
+        updated[show["figure"]] = _animation_on_page(base, show["figure"], image, made, load(image["image"]))
+    return updated
+
+
+def _explain(run: dict, action: dict, clean: dict) -> dict:
+    """slide_explain: an animated explanation of slide `slide` (explain.py), kept as a version of its figure, or
+    of a new picture place when the slide has no figure. Returns the figure_image edit that keeps it."""
+    from . import explain
+
+    if run["knobs"].get("output_mode") != "template":
+        raise EditError("Explain with an animation works on slides for now, not on lectures.")
+    number = int(action.get("slide") or 0)
+    deck, slides, theme, sources = _context(run)
+    slide = next((s for s in slides if s.number == number), None)
+    if slide is None:
+        raise EditError(f"There is no slide {number}.")
+    figure = next((f for f in slide.figures if not f.slot and f.id in sources), None)
+    place = None
+    if figure is not None:
+        figure_id = figure.id
+    else:
+        figure_id = next((f.id for f in slide.figures if f.slot), "") or f"s{number}a1"
+        place = figure_id
+        if not any(f.id == figure_id for f in slide.figures):
+            add_place(run, number, figure_id, clean["repeat"])
+    try:
+        made = explain.make(run, slide, deck, theme, figure_id, pipeline._run_dir(run["id"]) / IMAGES_DIR)
+    except explain.ExplainError as error:
+        raise EditError(str(error)) from None
+    return {**clean, "action": "figure_image", "figure": figure_id, "image": made["image"], "animated": True, "explain": True,
+            "source": "explanation", "model": made["model"], "width": 960, "height": 540, "cost": made["cost"],
+            "input_tokens": made["input_tokens"], "output_tokens": made["output_tokens"], "visual": made["visual"],
+            "search": made["run"], "status": made["status"], "findings": made["findings"], "seconds": made["seconds"],
+            **({"slot": True, "alt": slide.title} if place else {})}
 
 
 def _animate(run: dict, action: dict, clean: dict) -> dict:
@@ -1225,9 +1315,9 @@ def _cut_from_slide(run: dict, action: dict, clean: dict) -> dict:
     figure = next((item for item in owner.figures if item.id == figure_id), None) if owner else None
     if figure is None or figure.slot or NEW_PLACE.match(figure_id) or not figure_id.isalnum():
         raise EditError(f"Figure {figure_id} has no original slide to cut from.")
-    index = next((i for i, slide in enumerate(deck.slides) if slide.number == owner.number), None)
-    pdf = diagrams.source_pdf(config.DECKS_DIR / deck.id)
-    if index is None or not pdf.exists():
+    pdf, source_number = diagrams.original_page(run, config.DECKS_DIR / deck.id, owner.number)
+    index = source_number - 1
+    if index < 0 or not pdf.exists():
         raise EditError("The original slide was not found.")
     with pymupdf.open(pdf) as doc:
         if index >= doc.page_count:
@@ -1245,6 +1335,48 @@ def _cut_from_slide(run: dict, action: dict, clean: dict) -> dict:
     (folder / name).write_bytes(png)
     return {**clean, "action": "figure_image", "figure": figure_id, "image": name, "cut": True, "box": box,
             "model": CUT_MODEL, "width": width, "height": height, "cost": 0.0}
+
+
+def redraw_figure(run_id: str, figure_id: str) -> tuple[dict, dict]:
+    """Make a review draft for an existing recovered chart or calculation."""
+    from . import figure_vision, llm
+
+    run = _load(run_id)
+    deck, slides, _, sources = _context(run, include_drafts=True)
+    slide = next((item for item in slides if any(f.id == figure_id for f in item.figures)), None)
+    figure = next((f for f in slide.figures if f.id == figure_id), None) if slide else None
+    if not figure or figure.vision_kind not in diagrams.REDRAW_KINDS:
+        raise EditError("Choose a recovered chart or calculation to redraw.")
+    if (sources.get(figure_id) or {}).get("diagram"):
+        raise EditError("This figure already has a diagram you can preview.")
+    deck_dir = config.DECKS_DIR / deck.id
+    pdf, page_number = diagrams.original_page(run, deck_dir, slide.number)
+    reference = figure_vision.redraw_reference(pdf, page_number, figure)
+    if reference is None:
+        raise EditError("The original PDF page was unavailable for the redraw.")
+    pictures, printed = reference
+    knobs = {**run["knobs"], "diagram_kinds": diagrams.REDRAW_KINDS[figure.vision_kind],
+             "unverified_diagrams": "show", "temperature": 0.1}
+    provider = config.get_provider(run["provider"])
+    model = run["model"]
+
+    def call(system, user, images, context):
+        user += (" The first image is the full figure area, including its visible labels. "
+                 "The second image is the original PDF page for context. "
+                 "Copy every series, label, value or complete equation in the first image. "
+                 "If any trace, operator or value is uncertain, return keep.")
+        return llm.call_llm(provider, model, system, user, images, knobs, context)
+
+    result, = diagrams.rebuild([slide.model_copy(update={"figures": [figure]})], dict(sources),
+                               provider, model, knobs, deck_dir, call,
+                               references={figure_id: pictures}, source_texts={figure_id: printed})
+    if result["status"] == "rebuilt":
+        # Text checks alone cannot prove that equation structure or all chart samples agree.
+        result.update(draft=True, labels="unverified")
+    run.setdefault("figure_drafts", {})[figure_id] = result
+    _save(run)
+    return run, {**result, "model": model, **pipeline.cost_fields(
+        provider, model, result["input_tokens"], result["output_tokens"], 1)}
 
 
 def undo(run_id: str, repeat: int) -> dict:

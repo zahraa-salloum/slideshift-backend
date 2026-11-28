@@ -76,8 +76,11 @@ SlidesLogo = Literal["cover_footer", "cover", "footer", "none"]
 
 # Layouts in Slides mode and components in an Interactive lecture, named as in the pipeline.
 SlideLayout = Literal[
-    "title", "bullets", "steps", "two_column", "table", "callout", "quiz", "cards", "key_point"
+    "title", "bullets", "steps", "two_column", "table", "callout", "quiz", "cards", "key_point",
+    # Diagram layouts, like SmartArt (pipeline/smart.py).
+    "process", "cycle", "hub", "pyramid", "timeline", "matrix",
 ]
+DIAGRAM_LAYOUTS: list[SlideLayout] = ["process", "cycle", "hub", "pyramid", "timeline", "matrix"]
 LessonComponent = Literal[
     "text",
     "key_points",
@@ -96,8 +99,10 @@ LessonComponent = Literal[
 DiagramKind = Literal["bar_chart", "line_chart", "equation", "flow", "function_plot", "code"]
 
 DEFAULT_LAYOUTS: list[SlideLayout] = ["title", "bullets", "steps", "two_column", "table", "callout"]
+# Slides and PDF to slides draw points as diagrams when they fit one (28 November 2026): the new default.
+SLIDES_LAYOUTS: list[SlideLayout] = [*DEFAULT_LAYOUTS, "cards", *DIAGRAM_LAYOUTS]
 # Creative slides make a new, designed deck: cards and key point too (row 251).
-CREATIVE_LAYOUTS: list[SlideLayout] = [*DEFAULT_LAYOUTS, "cards", "key_point"]
+CREATIVE_LAYOUTS: list[SlideLayout] = [*DEFAULT_LAYOUTS, "cards", "key_point", *DIAGRAM_LAYOUTS]
 DEFAULT_COMPONENTS: list[LessonComponent] = [
     "text",
     "key_points",
@@ -179,7 +184,7 @@ class CourseDefaults(ApiModel):
     # The rest of what each wizard asks, so a course can set every choice of its three modes and a
     # new project starts from them (row 217). Courses saved before have the wizard's defaults.
     slides_layouts: list[SlideLayout] = Field(
-        default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1
+        default_factory=lambda: list(SLIDES_LAYOUTS), min_length=1
     )
     lesson_components: list[LessonComponent] = Field(
         default_factory=lambda: list(DEFAULT_COMPONENTS), min_length=1

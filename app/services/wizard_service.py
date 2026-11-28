@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Course, Deck, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
+from app.models import Course, Deck, DeckKind, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
 from app.schemas.course import CourseDefaults, CreativeSettings
 from app.schemas.project import ProjectOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
@@ -171,6 +171,9 @@ class WizardService:
         unknown = sorted(set(data.slides) - known)
         if unknown:
             raise AppError(f"Slide {unknown[0]} is not in this deck.", code="slides_not_in_deck")
+        if data.mode is ProjectMode.PDF_SLIDES and deck.kind is not DeckKind.PDF:
+            # A PowerPoint slide was made as one slide: it is never split. Slides mode is for it.
+            raise AppError("PDF to slides needs a PDF. Use Slides for a PowerPoint.", code="pdf_slides_needs_pdf")
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         return course, deck
 
@@ -220,7 +223,7 @@ class WizardService:
             # Only the choices of this project's mode: saving from a slides project once reset
             # the lecture's slide structure, and a lecture the slides' change level (row 217).
             look = {"font": data.look.font}
-            if data.mode is ProjectMode.SLIDES:
+            if data.mode.slides_settings:
                 own = {
                     "slides_look": data.look.slides_look,
                     "slides_change_level": data.slides_ai.change_level,

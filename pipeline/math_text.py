@@ -16,8 +16,9 @@ SYMBOLS = {
     "eta": "η", "theta": "θ", "vartheta": "θ", "lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ", "pi": "π",
     "rho": "ρ", "sigma": "σ", "tau": "τ", "phi": "φ", "varphi": "φ", "chi": "χ", "psi": "ψ", "omega": "ω",
     "Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Pi": "Π", "Sigma": "Σ", "Phi": "Φ",
-    "Omega": "Ω", "times": "×", "cdot": "·", "pm": "±", "mp": "∓", "leq": "≤", "le": "≤", "geq": "≥",
-    "ge": "≥", "neq": "≠", "ne": "≠", "approx": "≈", "infty": "∞", "to": "→", "rightarrow": "→",
+    "Omega": "Ω", "ohm": "Ω", "times": "×", "cdot": "·", "pm": "±", "mp": "∓", "leq": "≤", "le": "≤", "geq": "≥",
+    "ge": "≥", "neq": "≠", "ne": "≠", "approx": "≈", "equiv": "≡", "propto": "∝", "therefore": "∴",
+    "gg": "≫", "ll": "≪", "infty": "∞", "to": "→", "rightarrow": "→",
     "leftarrow": "←", "Rightarrow": "⇒", "partial": "∂", "nabla": "∇", "int": "∫", "sum": "∑", "prod": "∏",
     "degree": "°", "circ": "°", "ldots": "...", "cdots": "...", "dots": "...",
 }
@@ -27,7 +28,11 @@ SPACES = re.compile(r"\\[,;:! ]|\\q?quad")
 COMMAND = re.compile(r"\\([A-Za-z]+)")
 # A $...$ part is math only with a math mark in it, so "$5 and $6" stays money.
 DOLLARS = re.compile(r"\$\$?([^$]*[\\^_={}][^$]*)\$\$?")
-LATEX = re.compile(r"\$[^$]*[\\^_={}][^$]*\$|\\(?:frac|sqrt|cos|sin|pi|theta|varphi|phi|lambda|omega|alpha|cdot|times|left|right)\b")
+LATEX = re.compile(
+    r"\$[^$]*[\\^_={}][^$]*\$|"
+    r"\\(?:frac|sqrt|cos|sin|pi|theta|varphi|phi|lambda|omega|Omega|alpha|beta|mu|Delta|"
+    r"approx|equiv|therefore|infty|propto|gg|ll|cdot|times|left|right|ohm)\b"
+)
 
 
 def _group(text: str) -> str:

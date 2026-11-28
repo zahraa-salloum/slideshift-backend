@@ -104,7 +104,11 @@ How a run flows:
 4. At the end it records the cost against the lecturer's month, and sets the project to Ready, Needs review or Failed.
 5. A run whose worker stopped reporting is marked failed by the next worker. A lecturer can stop a run at any time.
 
+In PDF to Slides, the worker checks selected pages with uncropped drawings before it splits the text. It sends at most nine page images to the configured vision model in groups of three and reuses cached detections. The worker crops figures from a copy of the PDF, matches short printed captions to their images, and removes plain backgrounds on light slide themes when the figure can be kept intact. Formula regions with broken text extraction stay as source crops. The original upload remains available in the editor.
+
 ## The editor
+
+For slide decks with pale source figure margins on a dark canvas, the editor can suggest a lighter template and show a side by side comparison of the same slide. It uses local image and contrast checks and leaves the saved deck intact.
 
 `/projects/{id}/editor` returns the finished result: slides (Slides mode) or screens (Interactive lecture), each with its layout or component, source slides and checks. Edits go through the lab's own edit code (`pipeline/edits.py`, `patches.py`, `export.py`), so the page is always rebuilt from the plan and checked again:
 

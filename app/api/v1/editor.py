@@ -34,7 +34,7 @@ from app.schemas.editor import (
     TextFitOut,
     TextIn,
 )
-from app.services import editor_service
+from app.services import editor_figures, editor_look, editor_service
 from app.services.editor_service import EditorService
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["editor"])
@@ -52,7 +52,7 @@ PAGE_HEADERS = {
     "Cache-Control": "private, no-store",
 }
 PAGE_NAME = re.compile(
-    r"^(lesson|slide-\d{1,3}|screen-s\d{1,3}|patch-before|patch-after|thank-you)$"
+    r"^(lesson|slide-\d{1,3}|look-slide-\d{1,3}|screen-s\d{1,3}|patch-before|patch-after|thank-you)$"
 )
 
 
@@ -190,6 +190,17 @@ async def page(
         if closing is None:
             raise NotFoundError("Not found.")
         return Response(closing, media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
+    if name.startswith("look-slide-"):
+        state = await anyio.to_thread.run_sync(editor_service._get_run, pid)
+        figures, context = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
+        look = await anyio.to_thread.run_sync(editor_look.suggest, state, figures, context["sources"])
+        if look is None:
+            raise NotFoundError("A suggested look is not available.")
+        number = int(name.removeprefix("look-slide-"))
+        html = await anyio.to_thread.run_sync(editor_look.preview, state, number, look)
+        if html is None:
+            raise NotFoundError("Not found.")
+        return Response(html, media_type="text/html; charset=utf-8", headers=PAGE_HEADERS)
     if name.startswith("screen-"):
         state = await anyio.to_thread.run_sync(editor_service._get_run, pid)
         html = await anyio.to_thread.run_sync(editor_service.screen_page, state, name[7:])
@@ -214,11 +225,13 @@ async def original(
     token: Annotated[str, Query(min_length=20, max_length=2000)],
 ) -> Response:
     """The picture of an original slide, for "Original slide" next to the result."""
-    project, _ = await _owned_run(project_id, token, db, settings)
+    project, run = await _owned_run(project_id, token, db, settings)
     deck = await db.get(Deck, project.deck_id) if project.deck_id else None
     if deck is None:
         raise NotFoundError("Not found.")
-    path = await anyio.to_thread.run_sync(editor_service.original_image, deck.storage_id, number)
+    path = await anyio.to_thread.run_sync(
+        editor_service.original_image, deck.storage_id, number, run.pipeline_run_id
+    )
     if not path.exists():
         raise NotFoundError("Not found.")
     return Response(
@@ -353,6 +366,19 @@ async def cut_figure(
     return await EditorService(db, user, settings).cut_figure(project_id, figure_id, body)
 
 
+@router.post("/editor/slides/{number}/explain", response_model=EditorOut)
+async def explain_slide(
+    project_id: uuid.UUID,
+    number: Annotated[int, Path(ge=1, le=2000)],
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """Explain with an animation: one call to the run's model plans an explanation of the slide, code checks
+    it and draws it. Kept as a version of the slide's figure (or a new picture place), not put on the page."""
+    return await EditorService(db, user, settings).explain_slide(project_id, number)
+
+
 @router.post("/editor/figures/{figure_id}/animate", response_model=EditorOut)
 async def animate_figure(
     project_id: uuid.UUID,
@@ -378,6 +404,13 @@ async def figure_background(
 ) -> EditorOut:
     """Remove the flat background of one picture, or put it back. Rebuilt, no model call."""
     return await EditorService(db, user, settings).figure_background(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/redraw", response_model=EditorOut)
+async def redraw_figure(
+    project_id: uuid.UUID, figure_id: FigureId, user: CurrentUser, db: DbDep, settings: SettingsDep
+) -> EditorOut:
+    return await EditorService(db, user, settings).redraw_figure(project_id, figure_id)
 
 
 @router.post("/editor/figures/{figure_id}/look", response_model=EditorOut)

@@ -102,6 +102,9 @@ def find_parts(picture: Image.Image, background: tuple[int, int, int]) -> tuple[
     blocks = _blocks(mask)
     if 2 <= len(blocks) <= MAX_PARTS:
         return "blocks", blocks
+    wire_blocks = _wire_blocks(mask)
+    if 2 <= len(wire_blocks) <= MAX_PARTS:
+        return "blocks", wire_blocks
     return "reveal", []
 
 
@@ -167,6 +170,16 @@ def _blocks(mask: np.ndarray) -> list[tuple[int, int, int, int]]:
         return []
     band = max(1, int(0.2 * h))
     return sorted(boxes, key=lambda b: ((b[1] + b[3]) // 2 // band, b[0]))
+
+
+def _wire_blocks(mask: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """In schematics, thin wires join distinct components into one blob. Break 1-3px wires before grouping."""
+    import cv2
+
+    opened = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    if not opened.any():
+        return []
+    return _blocks(opened.astype(bool))
 
 
 def _palette_frames(frames: list[Image.Image], full: Image.Image, background: tuple[int, int, int],
@@ -259,9 +272,10 @@ def animate(picture_bytes: bytes, accent: str, background: str = "#FFFFFF") -> A
 
 
 def still(gif: bytes) -> bytes:
-    """The whole figure as a PNG (the GIF's first frame), for a PDF or a print."""
+    """The whole picture as a PNG, for a PDF or a print: the GIF's last frame. A figure's animation ends on the
+    whole figure, and an explanation (explain.py) ends complete after building up from an empty frame."""
     image = Image.open(io.BytesIO(gif))
-    image.seek(0)
+    image.seek(getattr(image, "n_frames", 1) - 1)
     out = io.BytesIO()
     image.convert("RGB").save(out, "PNG")
     return out.getvalue()

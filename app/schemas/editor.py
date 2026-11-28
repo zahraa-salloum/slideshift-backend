@@ -43,6 +43,8 @@ class FigureVersion(OutModel):
     cut: bool = False
     # A looping GIF made by code from one picture of the figure (Animate).
     animated: bool = False
+    # Explain with an animation: a new explanation of the slide, planned by the model, drawn by code.
+    explained: bool = False
 
 
 class ChartSeries(OutModel):
@@ -59,6 +61,7 @@ class ChartData(OutModel):
 class FigureOut(OutModel):
     id: str
     slide: int
+    source_slide: int | None = None
     kind: str  # "picture", "photo" or "drawing", or the rebuilt kind such as bar_chart or flow
     status: FigureStatus
     versions: list[FigureVersion]
@@ -67,6 +70,8 @@ class FigureOut(OutModel):
     can_cut: bool = False
     # Animate: a looping GIF made by code from the original or a new picture. Not for a diagram.
     can_animate: bool = False
+    can_redraw: bool = False
+    redraw_note: str = ""
     chart: ChartData | None = None
     # The rebuilt diagram is too tall for a page that can not scroll (a template slide, a lecture
     # as slides), so the page shows the original picture and the diagram can not be chosen.
@@ -195,6 +200,14 @@ class PatchOut(OutModel):
     has_after: bool
 
 
+class SlideLookSuggestion(OutModel):
+    template_id: str
+    template_name: str
+    font: str
+    colors: list[str]
+    reason: str
+
+
 class EditorOut(OutModel):
     project_id: uuid.UUID
     mode: ProjectMode
@@ -213,6 +226,7 @@ class EditorOut(OutModel):
     title_texts: list[TextField] = Field(default_factory=list)
     page_token: str
     creative: CreativeOut | None = None
+    suggested_look: SlideLookSuggestion | None = None
     # Slides of a course that ends its decks with a Thank you: drawn by code after the last slide,
     # in the preview and the downloads (page "thank-you", row 222).
     thank_you: bool = False

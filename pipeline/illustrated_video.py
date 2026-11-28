@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from . import video_art, video_render as draw, video_visuals
+from . import board_math, video_art, video_render as draw, video_visuals
 from .checks import equations
 from .checks.narration import MARK
 from .checks.text_source import tokens
@@ -249,20 +249,157 @@ function SS_TIMELINE(p, s, D) {
   }
 }
 function SS_ANATOMY(p, s, D) {
-  // A picture with its parts named: each label comes in on its cue, a line pointing to its region.
+  // A picture with its parts named: pointer lines are drawn only when code located the part (row R54).
   SS_TITLE(p, s.title);
   const box = [140, 210, 820, 620], [bx, by, bw, bh] = box;
   const pic = SS_FOCUS(p, s.subject.key, box, [.5, .5, 1], [.5, .5, 1], 0, .1);
   show(pic, .1, .4);
   if (s.subject.ai) { const c = LINES(p, 'AI generated image', {x: bx + bw / 2, y: by + bh + 30, w: 600, h: 34, size: 22, anchor: 'middle', middle: true, fill: COL.dim}); show(c, .1, .4); }
   s.labels.forEach((item, i) => {
-    const y = 270 + i * Math.min(140, 540 / Math.max(1, s.labels.length)), px = bx + item.x * bw, py = by + item.y * bh;
+    const y = 270 + i * Math.min(140, 540 / Math.max(1, s.labels.length));
     const pill = SS_PILL(p, item.text, 1230, y, {size: 24, on: false});
-    const lead = path(p, 'M' + (pill._box[0] - 8) + ' ' + y + 'L' + px + ' ' + py, {stroke: COL.task, 'stroke-width': 3, fill: 'none'}, {d: 0});
-    const dot = mk('circle', {cx: px, cy: py, r: 9, fill: COL.task}, p);
-    put(dot, {o: 0});
-    show(pill, item.at, .3); draw(lead, item.at + .1, .4); show(dot, item.at + .4, .2);
+    show(pill, item.at, .3);
+    if (item.anchored) {
+      const px = bx + item.x * bw, py = by + item.y * bh;
+      const lead = path(p, 'M' + (pill._box[0] - 8) + ' ' + y + 'L' + px + ' ' + py, {stroke: COL.task, 'stroke-width': 3, fill: 'none'}, {d: 0});
+      const dot = mk('circle', {cx: px, cy: py, r: 9, fill: COL.task}, p);
+      put(dot, {o: 0});
+      draw(lead, item.at + .1, .4); show(dot, item.at + .4, .2);
+    }
   });
+}
+function SS_ANNOTATED(p, s, D) {
+  // Persistent figure that stays visible across beats while on-figure values and step equations layer on.
+  SS_TITLE(p, s.title);
+  const hasSide = (s.equations && s.equations.length) || (s.points && s.points.length);
+  const box = hasSide ? [70, 165, 860, 620] : [180, 165, 1240, 620];
+  const [fx, fy, fw, fh] = box;
+  const pic = SS_FOCUS(p, s.subject.key, box, [.5, .5, 1], [.5, .5, 1], 0, .1);
+  // Where the picture really is inside its frame (fitted with margins): marks are placed on the picture.
+  let [bx, by, bw, bh] = box;
+  if (s.aspect > 0) {
+    if (fw / fh > s.aspect) { bw = fh * s.aspect; bx = fx + (fw - bw) / 2; }
+    else { bh = fw / s.aspect; by = fy + (fh - bh) / 2; }
+  }
+  show(pic, 0, .25);
+  if (s.subject.ai) {
+    const c = LINES(p, 'AI generated image', {x: bx + bw / 2, y: by + bh + 30, w: 600, h: 34, size: 22, anchor: 'middle', middle: true, fill: COL.dim});
+    show(c, .05, .25);
+  }
+  // Nothing may cover the figure's own labels or another mark: each label is a small box to keep clear.
+  const placed = (s.avoid || []).map((a) => [bx + a.x * bw, by + a.y * bh, Math.max(20, (a.w || .05) * bw),
+                                              Math.max(16, (a.h || .04) * bh)]);
+  (s.rings || []).forEach((r) => placed.push([bx + r.x * bw, by + r.y * bh, 64, 64]));
+  const clear = (cx, cy, pw, ph) => !placed.some(([px, py, qw, qh]) =>
+    Math.abs(cx - px) < (pw + qw) / 2 + 6 && Math.abs(cy - py) < (ph + qh) / 2 + 6);
+  (s.badges || []).forEach((b) => {
+    const size = b.past ? 20 : 22;
+    SS_MEASURE.font = '700 ' + size + 'px ' + UI;
+    const pw = Math.min(340, SS_MEASURE.measureText(b.text).width + size * 1.4), ph = size * 1.65;
+    const ax = bx + b.x * bw, ay = by + b.y * bh;
+    // Beside its node, not on it: above, below, right, left, then further out, the first spot that is clear.
+    const spots = [[0, -48], [0, 48], [pw / 2 + 40, 0], [-pw / 2 - 40, 0], [0, -92], [0, 92],
+                   [pw / 2 + 40, -48], [-pw / 2 - 40, -48], [pw / 2 + 40, 48], [-pw / 2 - 40, 48]];
+    const fit = (dx, dy) => [Math.max(bx + pw / 2 + 8, Math.min(bx + bw - pw / 2 - 8, ax + dx)),
+                             Math.max(by + ph / 2 + 8, Math.min(by + bh - ph / 2 - 8, ay + dy))];
+    let [cx, cy] = fit(...spots[0]);
+    for (const [dx, dy] of spots) {
+      const [tx, ty] = fit(dx, dy);
+      if (clear(tx, ty, pw, ph)) { cx = tx; cy = ty; break; }
+    }
+    placed.push([cx, cy, pw, ph]);
+    const g = G(p, {o: 0});
+    g.setAttribute('data-overlay', '1');
+    if (!b.past) {
+      const ring = mk('circle', {cx: bx + b.x * bw, cy: by + b.y * bh, r: 16, fill: 'none', stroke: COL.task, 'stroke-width': 4}, g);
+      ring.style.opacity = '.65';
+    }
+    const pill = SS_PILL(g, b.text, cx, cy, {size, on: !b.past, o: 1});
+    if (b.past) pill.style.opacity = '.72';
+    show(g, b.past ? 0 : (b.at || .3), b.past ? .15 : .35);
+  });
+  // The parts this step uses, circled where their labels are on the figure (part_rings in Python).
+  (s.rings || []).forEach((r, i) => {
+    const ring = mk('circle', {cx: bx + r.x * bw, cy: by + r.y * bh, r: 30, fill: 'none', stroke: COL.task,
+                               'stroke-width': 5}, p);
+    ring.setAttribute('data-overlay', '1');
+    put(ring, {o: 0});
+    show(ring, .25 + i * .2, .3);
+  });
+  // A part the step takes out of the circuit ("treat the capacitor as an open circuit"): crossed out where it
+  // is, with the word "open" beside it, so the figure itself changes with the step.
+  (s.opens || []).forEach((o, i) => {
+    const ox = bx + o.x * bw, oy = by + o.y * bh + 28, r = 34;
+    const g = G(p, {o: 0});
+    g.setAttribute('data-overlay', '1');
+    mk('rect', {x: ox - r, y: oy - r, width: 2 * r, height: 2 * r, rx: 12, fill: COL.board, opacity: .82}, g);
+    mk('path', {d: `M${ox - r + 10} ${oy - r + 10}L${ox + r - 10} ${oy + r - 10}M${ox + r - 10} ${oy - r + 10}L${ox - r + 10} ${oy + r - 10}`,
+                stroke: COL.bad, 'stroke-width': 7, 'stroke-linecap': 'round'}, g);
+    placed.push([ox, oy, 2 * r, 2 * r]);
+    // The tag goes where it covers no label, circle or mark: below, above, left or right of the cross.
+    const tw = 72, th = 34;
+    const spot = [[0, r + 24], [0, -r - 24], [-r - 48, 0], [r + 48, 0]]
+      .map(([dx, dy]) => [ox + dx, oy + dy]).find(([tx, ty]) => clear(tx, ty, tw, th)) || [ox, oy + r + 24];
+    SS_PILL(g, 'open', spot[0], spot[1], {size: 20, on: true, o: 1});
+    placed.push([spot[0], spot[1], tw, th]);
+    show(g, .3 + i * .2, .35);
+  });
+  if (s.equations && s.equations.length) {
+    // The board, written as maths (MathML from board_math, else the plain line), no boxes: the lines written
+    // before stay, faded, and the new lines are written in one after another. Lines never overlap: each is
+    // measured and the next starts under it; a board taller than the room is scaled down as a whole.
+    const sx = 965, sw = 590, top = 195, room = 680, gap = 22;
+    const fresh = s.equations.filter((eq) => !eq.past);
+    const slot = Math.max(1.2, (D - .4) / Math.max(1, fresh.length));
+    const size = s.equations.length > 4 ? 26 : 32;
+    const board = G(p);
+    let y = top, k = 0, lastStep = -1;
+    // One block of the board (a step's title or its maths) at y: its real size is measured in the stage's own
+    // pixels (offsetWidth and offsetHeight), never on screen: the player shrinks the stage to the window, and
+    // a size measured on screen let the Vth fraction overlap the next line and run off the edge.
+    const block = (g, css, fill) => {
+      const fo = mk('foreignObject', {x: sx, y, width: sw, height: 400}, g);
+      const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+      div.style.cssText = css + ';width:max-content;white-space:nowrap';
+      fill(div);
+      fo.appendChild(div);
+      const px = parseFloat(div.style.fontSize || size);
+      const wide = div.offsetWidth || div.scrollWidth || 0;
+      if (wide > sw) div.style.fontSize = Math.max(15, Math.floor(px * sw / wide * .96)) + 'px';
+      div.style.width = sw + 'px';
+      div.style.whiteSpace = 'normal';
+      const high = div.offsetHeight || div.scrollHeight || px * 1.5;
+      fo.setAttribute('height', high + 8);
+      y += high + 8;
+      return fo;
+    };
+    s.equations.forEach((eq) => {
+      const g = G(board, {o: 0});
+      const at = eq.past ? 0 : .35 + k * slot * .6;
+      if (eq.step && eq.step !== lastStep) {
+        // The book's own step, written above its maths.
+        y += lastStep === -1 ? 0 : 10;
+        const title = block(g, `font: 700 ${Math.round(size * .66)}px 'Segoe UI', sans-serif; font-size: ${Math.round(size * .66)}px;` +
+                               `color: ${COL.dim}`,
+                            (div) => { div.textContent = eq.step_text ? `Step ${eq.step} · ${eq.step_text}` : `Step ${eq.step}`; });
+        if (eq.past) title.style.opacity = '.55';
+        lastStep = eq.step;
+      }
+      const fo = block(g, `font: ${eq.past ? 400 : 600} ${size}px 'Cambria Math', 'Cambria', serif; font-size: ${size}px;` +
+                          `line-height: 1.25; color: ${eq.error ? COL.bad : (eq.past ? COL.dim : COL.task)}`,
+                       (div) => { if (eq.mathml) div.innerHTML = eq.mathml; else div.textContent = eq.equation; });
+      if (eq.past) fo.style.opacity = '.5';
+      show(g, at, eq.past ? .15 : .35);
+      if (!eq.past) k += 1;
+      y += gap - 8;
+    });
+    if (y - top > room) {
+      const scale = room / (y - top);
+      board.setAttribute('transform', `translate(${sx} ${top}) scale(${scale.toFixed(3)}) translate(${-sx} ${-top})`);
+    }
+  } else if (s.points && s.points.length) {
+    SS_COLUMN(p, s.points, [965, 185, 565, 600], .4, D);
+  }
 }
 function SS_POWER(p, base, exponent, duration) {
   const cell = base === 2 ? 145 : base === 3 ? 110 : 82;
@@ -582,18 +719,48 @@ def equation_text(text: str) -> bool:
 # A paragraph of the book was drawn whole when it held an equation, so the stage showed
 # "√79 = 8.8882, to four decimal places. Your calculator will" (powers rerun). Now the equation is
 # taken out on its own, and only complete sentences of the paragraph are shown beside it.
-_MATHY = re.compile(r"[\d√∛∜=≈×÷+−·()⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉]")
+_MATHY = re.compile(r"[\d√∛∜=≈×÷+−·*()/\[\]|⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉βΩπμµωα]")
 _CLAUSE_END = re.compile(r"[,.;:!?]$")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 _WRONG = re.compile(r"\bcommon (?:error|mistake)|\bcannot be right|\bnot true\b|\bis wrong\b|\bincorrect\b", re.I)
+_OP_CHARS = set("=≈×÷+−-*/|()[]")
+_MATH_FUNCS = {"sin", "cos", "tan", "log", "ln", "exp", "sqrt"}
+_PROSE_SHORT = {
+    "a", "an", "as", "at", "be", "by", "do", "go", "he", "if", "in", "is", "it", "me", "my", "no", "of",
+    "on", "or", "so", "to", "up", "us", "we", "and", "are", "but", "can", "for", "get", "has", "not",
+    "now", "one", "our", "out", "put", "see", "set", "the", "two", "use", "via", "was", "why", "you",
+    "find", "from", "give", "here", "into", "next", "only", "over", "show", "step", "that", "then",
+    "this", "uses", "when", "with", "where", "since", "note", "notice", "volts", "ohms",
+}
+_VAR_IDENT = re.compile(r"^[A-Za-zΑ-ω][A-Za-z0-9_′']{0,6}$")
 MAX_EQUATION_PIECES = 9
 MAX_WORDS_BESIDE = 30
 
 
-def _math_token(token: str) -> bool:
-    bare = token.strip("‘’'\"“”")
-    bare = _CLAUSE_END.sub("", bare)
-    return bool(bare) and (bool(_MATHY.search(bare)) or (len(bare) == 1 and bare.isalpha()))
+def _strip_quote_punct(token: str) -> str:
+    return _CLAUSE_END.sub("", token.strip("‘’'\"“”"))
+
+
+def _has_op(token: str) -> bool:
+    bare = _strip_quote_punct(token)
+    return bool(bare) and (any(ch in _OP_CHARS for ch in bare) or bare in ("||",))
+
+
+def _math_token(token: str, prev_token: str = "", next_token: str = "") -> bool:
+    bare = _strip_quote_punct(token)
+    if not bare:
+        return False
+    if bool(_MATHY.search(bare)) or bare in _MATH_FUNCS or bare == "-":
+        return True
+    if len(bare) == 1 and bare.isalpha():
+        return True
+    # Multi-letter engineering variables (VE, VB, VCC, VRC, Vth, Rth, gm, re, IC, IE) when adjacent
+    # to a math operator, so "VE = VB - 0.7V = 0.66V" never loses its left-hand variables.
+    if not _VAR_IDENT.fullmatch(bare) or bare.lower() in _PROSE_SHORT:
+        return False
+    if bare.islower() and len(bare) >= 3:
+        return False
+    return _has_op(prev_token) or _has_op(next_token)
 
 
 def equation_parts(text: str) -> list[tuple[str, str]]:
@@ -604,18 +771,22 @@ def equation_parts(text: str) -> list[tuple[str, str]]:
     found, run = [], []
 
     def close() -> None:
-        while run and run[0] in "=≈×÷+−-":
+        while run and run[0] in "=≈×÷+−-*/":
             run.pop(0)
-        while run and run[-1] in "=≈×÷+−-":
+        while run and run[-1] in "=≈×÷+−-*/":
             run.pop()
         equation = " ".join(run)
-        if run and ("=" in run or "≈" in run) and run[0] not in "=≈" and equation not in found:
+        if (run and any("=" in t or "≈" in t for t in run)
+                and run[0] not in "=≈" and equation not in found
+                and not equations.cut(equation)):
             found.append(equation)
         run.clear()
 
-    for token in tokens_:
-        if _math_token(token):
-            run.append(_CLAUSE_END.sub("", token.strip("‘’'\"“”")))
+    for idx, token in enumerate(tokens_):
+        prev_tok = tokens_[idx - 1] if idx > 0 else ""
+        next_tok = tokens_[idx + 1] if idx + 1 < len(tokens_) else ""
+        if _math_token(token, prev_tok, next_tok):
+            run.append(_strip_quote_punct(token))
             if _CLAUSE_END.search(token.strip("‘’'\"“”")):
                 close()                       # a comma or full stop ends the equation
         else:
@@ -654,15 +825,189 @@ def book_equations(texts: list[str]) -> list[dict]:
     found: list[dict] = []
     for index, text in enumerate(texts):
         near = " ".join(texts[max(0, index - 1):index + 3])
-        for equation, words in equation_parts(text):
+        parts = equation_parts(text) or [(equation, "") for equation in plain_equations(text)]
+        for equation, words in parts:
+            equation = EQUATION_TAG.sub("", equation).strip()
             if not equations.sound(equation) or any(item["equation"] == equation for item in found):
                 continue
-            found.append({"equation": equation, "words": words, "error": bool(_WRONG.search(near))})
+            found.append({"equation": equation, "words": words, "error": bool(_WRONG.search(near)),
+                          **step_of(text, equation)})
     return found
 
 
+# A book's equation numbers after a formula: "(5.93), (4)", "(5.98),(10)", "(5)". Not part of the maths.
+EQUATION_TAG = re.compile(r"(\s*,?\s*\(\d{1,2}(\.\d{1,3})?\))+\s*$")
+PROSE_AFTER = re.compile(r"\s+(?:as|which|where|so|then|and|since|because|with|for|is|are|this|that|from|using)\s+[a-z]{2,}")
+_QUANTITY_FIRST = re.compile(r"^[A-Za-zα-ωΑ-Ω][\w,πα-ω]{0,8}(\([A-Za-z,]{1,8}\))?\s*=")
+
+
+def plain_equations(text: str) -> list[str]:
+    """Equations of a book line in any notation, when the stricter reader found none: "(1) i_B = i_C/β = ...",
+    "rπ = vbe / ib (5.92), (3)", "g_m = I_C / V_T ⇒ V_T / I_E = α / g_m" (a BJT derivation, run bjtvideo01).
+    A leading step number "(1)" is the step, not the maths; "⇒" starts another equation. Only a line whose left
+    side is one quantity is kept, so a sentence with "=" in it ("then v_e = −v_be and") is left out."""
+    body = re.sub(r"^\s*\(\d{1,2}\)\s*", "", str(text))
+    out = []
+    for piece in re.split(r"\s*⇒\s*", body):
+        # The sentence after a formula is not maths: "i_c = g_m v_be as required by" became "a_s r_required b_y".
+        piece = PROSE_AFTER.split(piece, 1)[0]
+        piece = EQUATION_TAG.sub("", piece).strip(" ,;:")
+        if _QUANTITY_FIRST.match(piece) and len(piece) <= 160 and not re.search(r"\b(and|then|so|where|is)\s*$", piece):
+            out.append(piece)
+    return out
+
+
+def step_of(text: str, equation: str) -> dict:
+    """The book's own step before an equation on its line, for the board: "(2) Determine the Open-Circuit
+    (Thevenin) Voltage of the divider: Vth = ..." -> step 2, "Determine the Open-Circuit (Thevenin) Voltage of
+    the divider". Nothing when the line does not start with a numbered step."""
+    lhs = re.split(r"[=≈]", equation, 1)[0].strip()
+    start = re.search(re.escape(lhs) + r"\s*[=≈]", text) if lhs else None
+    head = text[:start.start()] if start else ""
+    bare = re.fullmatch(r"\s*\((\d{1,2})\)\s*", head)
+    if bare:            # "(1) i_B = ...": a numbered step that is only its equation
+        return {"step": int(bare.group(1)), "step_text": ""}
+    found = re.match(r"\s*\((\d{1,2})\)\s*(.+)", head)
+    if not found:
+        return {}
+    words = re.split(r"(?<=[.?!])\s", found.group(2).strip())[0].strip(" :;,")
+    words = re.sub(r"\s*(If so|so)\s*,?\s*$", "", words).strip(" :;,")
+    return {"step": int(found.group(1)), "step_text": words[:90]} if len(words) >= 4 else {}
+
+
+def _eq_match_score(item: dict, beat: dict, section: dict) -> int:
+    """How closely an equation matches a specific beat's narration (variables, numbers, words)."""
+    eq = item.get("equation") or ""
+    say = MARK.sub("", beat.get("say") or "")
+    say_low = say.casefold()
+    score = 0
+    # Match engineering identifiers (VE, VRC, Vth, Rth, gm, re, VOUT, IC, IE, etc.)
+    eq_vars = {v.casefold() for v in re.findall(r"\b[A-Za-z][A-Za-z0-9_]{1,8}\b", eq)}
+    say_vars = {v.casefold() for v in re.findall(r"\b[A-Za-z][A-Za-z0-9_]{1,8}\b", say)}
+    score += 6 * len(eq_vars & say_vars)
+    # Match LHS specifically (highest signal: "Determine VE" -> "VE = ...")
+    lhs = eq.split("=", 1)[0].strip()
+    lhs_base = re.sub(r"\([^)]*\)", "", lhs).strip().casefold()
+    if lhs_base and len(lhs_base) >= 2 and re.search(rf"\b{re.escape(lhs_base)}\b", say_low):
+        score += 12
+    # Match exact numbers appearing in both equation and narration.
+    eq_nums = set(re.findall(r"\d+(?:\.\d+)?", eq))
+    say_nums = set(re.findall(r"\d+(?:\.\d+)?", say))
+    score += 4 * len(eq_nums & say_nums)
+    # Match nearby explanatory words (e.g. "Thevenin", "voltage across RC").
+    eq_words = set(tokens(item.get("words") or ""))
+    say_words = set(tokens(say))
+    score += 2 * len(eq_words & say_words)
+    return score
+
+
+def extract_figure_badges(equations_list: list[dict], say_text: str,
+                          label_map: dict[str, tuple[float, float]]) -> list[dict]:
+    """Build compact on-figure badges ('VE = 0.66V', 'VOUT(DC) = 8.5V') anchored to located nodes."""
+    if not label_map:
+        return []
+    norm_map = {k.strip().casefold(): (k, pos) for k, pos in label_map.items() if k.strip()}
+
+    def find_pos(lhs: str) -> tuple[float, float] | None:
+        clean = lhs.strip().casefold()
+        base = re.sub(r"\([^)]*\)", "", clean).strip()
+        for cand in (clean, base):
+            if cand in norm_map:
+                return norm_map[cand][1]
+        # Fallback: e.g. VRC -> RC, VBE -> VB, IC -> T1/RC if prefix matches
+        for cand in (base, base[1:] if len(base) >= 3 and base[0] in "vi" else ""):
+            if cand and cand in norm_map:
+                return norm_map[cand][1]
+        for klow, (_, pos) in norm_map.items():
+            if len(klow) >= 2 and (klow == base or (base and base.startswith(klow))):
+                return pos
+        return None
+
+    badges: list[dict] = []
+    seen_text: set[str] = set()
+    for idx, item in enumerate(equations_list):
+        eq = str(item.get("equation") or "").strip()
+        if "=" not in eq:
+            continue
+        parts = [p.strip() for p in eq.split("=") if p.strip()]
+        if len(parts) < 2:
+            continue
+        lhs, rhs = parts[0], parts[-1]
+        # A badge is a value of a named quantity ("VE = 0.66V"): "DC (ω = 0)" landed on the words "2. DC
+        # Analysis" printed under the circuit (run boardvideo03).
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,5}(\([A-Za-z]{1,4}\))?", lhs) or \
+                not re.fullmatch(r"[−-]?\d+(\.\d+)?\s*[a-zA-ZΩµ/]{0,4}", rhs):
+            continue
+        pos = find_pos(lhs)
+        if not pos:
+            continue
+        compact = f"{lhs} = {rhs}"
+        if len(compact) > 26:
+            compact = rhs[:26]
+        if compact in seen_text:
+            continue
+        seen_text.add(compact)
+        badges.append({"text": compact, "x": round(pos[0], 3), "y": round(pos[1], 3),
+                       "at": round(0.35 + idx * 0.6, 2), "past": False})
+    return badges
+
+
+def opened_parts(text: str, label_map: dict[str, tuple[float, float]]) -> list[dict]:
+    """The capacitors a step takes out of the circuit: "treat the capacitor as an open-circuit" (DC analysis)
+    crosses out C1, C2... at their labels. Only what the step says, and only parts named on the figure."""
+    if not (re.search(r"capacitor|\bC\d\b", text, re.I) and re.search(r"\bopen", text, re.I)):
+        return []
+    return [{"x": round(x, 3), "y": round(y, 3), "name": name} for name, (x, y) in label_map.items()
+            if re.fullmatch(r"C\d{1,2}", name)][:4]
+
+
+def part_rings(eqs: list[dict], label_map: dict[str, tuple[float, float]]) -> list[dict]:
+    """Where to circle the parts a step's equations use (R1, R2, RC, C1...), at their labels on the figure."""
+    names = {k.strip().casefold(): pos for k, pos in label_map.items() if len(k.strip()) >= 2 and not k.startswith("__")}
+    rings, seen = [], set()
+    for item in eqs:
+        for name in re.findall(r"\b[A-Za-z][A-Za-z0-9]{1,5}\b", str(item.get("equation") or "")):
+            # A part (R1, C1, T1) or a node (VB, Vcc, Vout); not "DC", which circled the words "2. DC Analysis".
+            if name.upper() in ("DC", "AC") or not re.fullmatch(r"[A-Z][A-Za-z]?\d{1,2}|[VvIi][A-Za-z]{1,4}", name):
+                continue
+            pos = names.get(name.casefold())
+            if pos and name.casefold() not in seen:
+                seen.add(name.casefold())
+                rings.append({"x": round(pos[0], 3), "y": round(pos[1], 3)})
+    return rings[:6]
+
+
+def annotated_figure_scene(heading: str, key: str, ai: bool, badges: list[dict],
+                           eqs: list[dict], points: list[str], rings: list[dict] | None = None,
+                           aspect: float = 0.0, opens: list[dict] | None = None,
+                           avoid: list[dict] | None = None) -> str:
+    """Persistent figure with on-figure value badges and matched step equations beside it: the lines written
+    before (past, faded) stay above the new ones, and the parts the new lines use are circled."""
+    data = {
+        "title": heading,
+        "subject": {"key": key, "ai": ai},
+        "badges": badges,
+        "rings": rings or [],
+        "aspect": round(aspect, 4),
+        # Parts the step takes out of the circuit ("treat the capacitor as an open circuit"), crossed out.
+        "opens": opens or [],
+        # The figure's own labels: a value badge is never put on one.
+        "avoid": avoid or [],
+        # Written as maths is written: fractions, subscripts, units (board_math); the plain line, with a
+        # centred dot for "*", when it can not be written as maths.
+        # Only equations of quantities: "DC (ω = 0)" is a condition the book writes, not a step of the board.
+        "equations": [{"equation": re.sub(r"\s*\*\s*", " · ", e["equation"]), "mathml": board_math.mathml(e["equation"]),
+                       "error": bool(e.get("error")), "past": bool(e.get("past")),
+                       # The book's own step above its maths: "Step 2 · Determine the ... of the divider".
+                       "step": e.get("step") or 0, "step_text": e.get("step_text") or ""}
+                      for e in [e for e in eqs if not re.match(r"\s*(DC|AC)\b", e["equation"])][-6:]],
+        "points": [] if eqs else points[:5],
+    }
+    return f"const p = panel(0);\nSS_ANNOTATED(p, {draw.js_json(data)}, D);"
+
+
 def source_assets(beats: list[dict], sections: list[dict], slides: list, figures: dict) -> list[list[dict]]:
-    """Assign extracted figures and plain source equations to narrated scenes, independently of model choices."""
+    """Assign extracted figures and plain source equations to narrated scenes, matched to each beat."""
     if not beats:
         return []
     assets: list[list[dict]] = [[] for _ in beats]
@@ -685,9 +1030,18 @@ def source_assets(beats: list[dict], sections: list[dict], slides: list, figures
                 return min((abs(slide.number - source) for source in sources), default=10_000)
             matching = [min(range(len(beats)), key=distance)]
         for item in own:
-            preferred = next((i for i in matching if beats[i]["section"] and item.get("figure") in
-                              (sections[beats[i]["section"] - 1].get("figures") or [])), None)
-            index = preferred if preferred is not None else min(matching, key=lambda i: len(assets[i]))
+            if "figure" in item:
+                preferred = next((i for i in matching if beats[i]["section"] and item.get("figure") in
+                                  (sections[beats[i]["section"] - 1].get("figures") or [])), None)
+                index = preferred if preferred is not None else min(matching, key=lambda i: len(assets[i]))
+            else:
+                scored = [(i, _eq_match_score(item, beats[i], sections[beats[i]["section"] - 1] if beats[i]["section"] else {}))
+                          for i in matching]
+                best_idx, best_score = max(scored, key=lambda pair: (pair[1], -len(assets[pair[0]])))
+                if best_score > 0 or len(matching) == 1:
+                    index = best_idx
+                else:
+                    index = min(matching, key=lambda i: len(assets[i]))
             if item not in assets[index]:
                 assets[index].append(item)
     return assets

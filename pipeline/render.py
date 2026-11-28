@@ -14,6 +14,7 @@ from .diagram_render import SLIDE_PRINT, page_assets
 from .figures import figure_html, on_fixed_slides
 from .fonts import font_css
 from .logo import slide_parts as logo_parts
+from . import board_math, smart
 from .schemas import Item, SlideSpec, Theme
 from .templates import NO_FIGURE_FRAME, closed, slide_css
 
@@ -61,7 +62,9 @@ table.dense th,table.dense td{padding:0.25em 0.6em}
 .callout{border-left:12px solid var(--accent);padding:6px 0 6px 28px;font-size:1.3em;margin-bottom:24px}
 ul.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 ul.cards.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-ul.cards>li{margin:0;padding:18px 22px;border-top:6px solid var(--accent);background:var(--primary-soft);border-radius:10px}
+.withfig ul.cards.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+.withfig ul.cards:has(.math-eq){grid-template-columns:1fr;gap:14px}
+ul.cards>li{margin:0;padding:18px 22px;border-top:6px solid var(--accent);background:var(--primary-soft);border-radius:10px;min-width:0;overflow:hidden;overflow-wrap:anywhere}
 ul.cards>li::before{content:none}
 ul.cards>li>.head{display:block;font-weight:700;color:var(--primary)}
 ul.key>li{padding-left:0;font-size:1.35em;font-weight:700;color:var(--primary);margin-bottom:0}
@@ -112,6 +115,11 @@ ol.own>li::before{content:none}
 /* The course logo (logo.py), placed by code: big on the cover, small in the footer. */
 .cover-logo{display:block;align-self:flex-start;width:auto;height:auto;max-width:360px;max-height:150px;margin-bottom:28px;position:relative;z-index:1}
 .foot-logo{position:absolute;left:28px;bottom:8px;height:26px;object-fit:contain;object-position:left center}
+.math-eq{display:inline-flex;align-items:center;vertical-align:middle;margin:0 0.08em;max-width:100%%;overflow:hidden}
+.math-eq math{font-family:"Cambria Math","STIX Two Math","Latin Modern Math","Segoe UI Symbol",serif;font-size:1.02em}
+.math-eq.block{display:inline-flex;margin:0.18em 0 0.06em 0;padding:0.14em 0.45em;border-left:4px solid var(--accent);background:var(--primary-soft);border-radius:6px;max-width:100%%;overflow:hidden}
+.cards .math-eq math{font-size:0.9em}
+.eq-ref{font-size:0.86em;opacity:0.78;margin-left:0.25em;white-space:nowrap}
 @media print{html{height:%(h)dpx;overflow:hidden}}
 """
 
@@ -157,7 +165,7 @@ def fit_scales(min_font_px: int) -> list[float]:
 def _lines(text: str) -> str:
     """Text with its own line breaks kept (run 27ac8a2e6150, slide 1: a name, an email and a course
     code on separate lines ran into one line). Blank and wrapped lines are left to the browser."""
-    return "<br>".join(escape(line.strip()) for line in text.splitlines() if line.strip())
+    return "<br>".join(board_math.inline_html(line.strip()) for line in text.splitlines() if line.strip())
 
 
 # A long list of short lines (the 25 shifted lines of a Caesar cipher on ch02 slide 16) is shown in two
@@ -177,8 +185,8 @@ def _list(items: list[Item], tag: str = "ul") -> str:
         cls = f' class="{" ".join(names)}"' if names else ""
         sub = ""
         if item.sub:
-            sub = '<ul class="sub">' + "".join(f"<li>{escape(entry)}</li>" for entry in item.sub) + "</ul>"
-        parts.append(f"<li{cls}>{escape(item.text)}{sub}</li>")
+            sub = '<ul class="sub">' + "".join(f"<li>{board_math.inline_html(entry)}</li>" for entry in item.sub) + "</ul>"
+        parts.append(f"<li{cls}>{board_math.inline_html(item.text)}{sub}</li>")
     cls = ' class="two"' if two else ""
     return f"<{tag}{cls}>{''.join(parts)}</{tag}>"
 
@@ -279,10 +287,20 @@ def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str
     slide after slide (row 248)."""
     shown = [figures[figure_id] for figure_id in spec.figures if figure_id in figures]
     if spec.layout == "figure":
+        if len(shown) == 1 and shown[0].get("vision_place") and len(spec.text.splitlines()) > 3:
+            return "right" if number % 2 else "left"
         return "below"
     chosen = next((f.get("place") for f in shown if f.get("place") in PLACES), None)
     if chosen:
         return chosen
+    if len(shown) == 1:
+        hint = shown[0].get("vision_place")
+        if hint in ("left", "right") and spec.layout not in smart.DIAGRAMS:
+            return hint
+        if hint == "below" and _room_left(spec) >= MIN_BELOW and spec.layout not in smart.DIAGRAMS:
+            return hint
+    if spec.layout in smart.DIAGRAMS and len(shown) <= MAX_SIDE_FIGURES:
+        return "right" if number % 2 else "left"
     if all(f["width"] >= WIDE * f["height"] for f in shown) and _room_left(spec) >= MIN_BELOW:
         return "below"
     # One very wide figure among others goes under the text too: beside it, stacked with a tall one,
@@ -332,6 +350,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
         side = "side many" if len(set(spec.figures)) > 1 else "side"
         sizes = _side_heights(spec.figures, figures) if side == "side many" else ""
         where = "withfig left" if place == "left" else "withfig"
+        if spec.layout in smart.DIAGRAMS:
+            where += " diagram-content"
         content = (f'<div class="{where}"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')
     return f'<div class="strip"></div><div class="content{_untitled(spec)}">{_heading(spec)}{content}</div>', script
 
@@ -345,7 +365,8 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
     if spec.layout == "bullets":
         # The lead in sentence above the points: "The entropy of ... is a number that ..." of EECE 490 C4
         # slide 201 had no place, both replies were refused and the slide had no page (row 318).
-        return _lead(spec) + _list(spec.items), ""
+        rows = smart.icon_rows(spec.items)
+        return _lead(spec) + (rows or _list(spec.items)), ""
 
     if spec.layout == "steps":
         # Every step shows: a template slide is printed or exported, so nothing is revealed by clicking.
@@ -397,18 +418,22 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
     if spec.layout == "cards":
         # Each point is a card, its sub-points inside: still one list with its levels (row 251).
         cards = []
-        for item in spec.items:
-            sub = ('<ul class="sub">' + "".join(f"<li>{escape(entry)}</li>" for entry in item.sub) + "</ul>"
+        for item, mark in zip(spec.items, smart.icon_names(spec.items)):
+            sub = ('<ul class="sub">' + "".join(f"<li>{board_math.inline_html(entry)}</li>" for entry in item.sub) + "</ul>"
                    if item.sub else "")
-            cards.append(f'<li><span class="head">{escape(item.text)}</span>{sub}</li>')
+            attrs = ' class="plain"' if not item.bullet else ""
+            cards.append(f'<li{attrs}>{smart.icons.inline_svg(mark)}<span class="head">{board_math.inline_html(item.text)}</span>{sub}</li>')
         three = " three" if len(spec.items) in (3, 5, 6) else ""
         return _lead(spec) + f'<ul class="cards{three}">{"".join(cards)}</ul>', ""
 
     if spec.layout == "key_point":
         # The main point as a large first-level item, its sub-points under it (row 251).
-        sub = "".join(f"<li>{escape(item.text)}</li>" for item in spec.items)
-        return (f'<ul class="key"><li>{escape(spec.text)}<div class="rule"></div>'
+        sub = "".join(f"<li>{board_math.inline_html(item.text)}</li>" for item in spec.items)
+        return (f'<ul class="key"><li>{board_math.inline_html(spec.text)}<div class="rule"></div>'
                 f'<ul class="sub">{sub}</ul></li></ul>'), ""
+
+    if spec.layout in smart.DIAGRAMS:
+        return smart.html(spec), ""
 
     if spec.layout == "figure":
         return caption, ""
@@ -462,6 +487,10 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     cover = is_cover(spec, number) if as_cover is None else as_cover and spec.layout == "title"
     cover_logo, foot_logo, foot_left = logo_parts(logo, logo_place, cover)
     inner, script = _body(spec, figures or {}, cover_logo, number, cover)
+    if spec.layout in smart.DIAGRAMS:
+        css += smart.CSS
+    elif spec.layout in ("bullets", "cards") and '<svg class="icon"' in inner:
+        css += smart.ICON_CSS
     diagram_css, diagram_script = page_assets(inner)
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")
     # The course or project font (knob font), built into the page: last, so it is the one used.

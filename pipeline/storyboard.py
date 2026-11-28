@@ -284,7 +284,23 @@ def cue(words: list, phrase: str, default: float) -> float:
     return default
 
 
-def scene_code(scene: dict, keys: dict, words: list, length: float, points: list[str], previous: dict) -> str:
+def _match_anchor(label: str, anchors: dict[str, tuple[float, float]]) -> tuple[float, float] | None:
+    if not anchors:
+        return None
+    low = label.strip().casefold()
+    for key, pos in anchors.items():
+        if key.strip().casefold() == low:
+            return pos
+    words = [w for w in tokens(label) if len(w) >= 2]
+    for key, pos in anchors.items():
+        klow = key.strip().casefold()
+        if klow and (klow in low or any(w == klow for w in words)):
+            return pos
+    return None
+
+
+def scene_code(scene: dict, keys: dict, words: list, length: float, points: list[str], previous: dict,
+               figure_anchors: dict[str, dict[str, tuple[float, float]]] | None = None) -> str:
     """The beat's code: one template call with every key and time worked out here."""
     def key_of(obj: dict) -> str:
         return keys[("icon", obj["icon"])] if "icon" in obj else keys[("figure", obj["figure"])] if "figure" in obj \
@@ -323,10 +339,17 @@ def scene_code(scene: dict, keys: dict, words: list, length: float, points: list
     else:
         region = lambda name: {"x": REGIONS[name][0], "y": REGIONS[name][1]}
         key = key_of(scene["subject"])
-        data["subject"] = {"key": key, "ai": key.startswith("ai:")}
-        data["labels"] = [{"text": item["text"], **region(item["region"]),
-                           "at": cue(words, item["at"], spread(i, len(scene["labels"])))}
-                          for i, item in enumerate(scene["labels"])]
+        is_ai = key.startswith("ai:")
+        known = {} if is_ai else (figure_anchors or {}).get(key, {})
+        data["subject"] = {"key": key, "ai": is_ai}
+        labels_out = []
+        for i, item in enumerate(scene["labels"]):
+            found = None if is_ai else _match_anchor(item["text"], known)
+            pos = {"x": round(found[0], 3), "y": round(found[1], 3)} if found else region(item["region"])
+            # Row R54: never draw a guessed pointer on an AI image or an unlocated part of a figure.
+            labels_out.append({"text": item["text"], **pos, "anchored": bool(found),
+                               "at": cue(words, item["at"], spread(i, len(scene["labels"])))})
+        data["labels"] = labels_out
         call = "SS_ANATOMY"
     return f"const p = panel(0);\n{call}(p, {video_render.js_json(data)}, D);"
 

@@ -56,6 +56,37 @@ def shortlist(text: str, limit: int = 25) -> list[str]:
     return [name for _, _, name in sorted(scored)[:limit]]
 
 
+ALLOWED_TAGS = {"path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}
+ALLOWED_ATTRS = re.compile(r"(d|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2|width|height|points)")
+
+
+def inline_svg(name: str, css_class: str = "icon") -> str:
+    """The icon as inline SVG drawn in the text's colour (stroke currentColor), so a slide template's colours
+    apply; empty when there is no such icon. Only plain shapes and their geometry are written, escaped; it is a
+    picture, never text (aria-hidden), so the text checks do not read it."""
+    info = pack().get(name) if NAME.fullmatch(name or "") else None
+    if not info:
+        return ""
+    shapes = "".join(f"<{tag} " + " ".join(f'{key}="{escape(str(value))}"' for key, value in attrs.items()
+                                            if ALLOWED_ATTRS.fullmatch(key)) + "/>"
+                     for tag, attrs in info["shapes"] if tag in ALLOWED_TAGS)
+    return (f'<svg class="{escape(css_class)}" aria-hidden="true" viewBox="0 0 24 24" fill="none" '
+            f'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{shapes}</svg>')
+
+
+def pick(name: str, text: str) -> str:
+    """The model's icon when it exists, otherwise the best match for the point's own words, or none."""
+    if exists(name):
+        return name
+    # Code's own pick only when a word of the point names the icon ("atom", "robot"): a match on a tag alone
+    # drew a leaf for "Perceive the environment".
+    words = {_stem(w) for w in tokens(text) if len(w) > 2 and w not in _STOP}
+    for found in shortlist(text, 5):
+        if words & {_stem(part) for part in found.split("-")}:
+            return found
+    return ""
+
+
 def data_uri(name: str, color: str) -> str | None:
     """The icon as an SVG picture with a `color` stroke, or None when there is no such icon."""
     info = pack().get(name) if NAME.fullmatch(name or "") else None

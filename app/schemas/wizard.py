@@ -17,7 +17,7 @@ from app.schemas.course import (
     DEFAULT_COMPONENTS,
     DEFAULT_DIAGRAMS,
     CREATIVE_LAYOUTS,
-    DEFAULT_LAYOUTS,
+    SLIDES_LAYOUTS,
     CreativeSettings,
     DiagramKind,
     Font,
@@ -47,7 +47,7 @@ class LookSettings(ApiModel):
 
 class SlidesAiSettings(ApiModel):
     change_level: ChangeLevel = "light"
-    layouts: list[SlideLayout] = Field(default_factory=lambda: list(DEFAULT_LAYOUTS), min_length=1)
+    layouts: list[SlideLayout] = Field(default_factory=lambda: list(SLIDES_LAYOUTS), min_length=1)
     figure_mode: FigureMode = "keep"
     pictures: PictureSettings = Field(default_factory=PictureSettings)
     footer: SlidesFooter = "number"

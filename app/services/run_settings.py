@@ -10,9 +10,9 @@ from typing import Any
 
 from app.core.config import Settings
 from app.models import Deck, ProjectMode
-from app.schemas.course import CREATIVE_LAYOUTS, DEFAULT_LAYOUTS, PictureSettings
+from app.schemas.course import PictureSettings
 from app.schemas.wizard import ProjectCreate
-from pipeline import templates
+from pipeline import split, templates
 
 # Fixed for every product run. The values are the winners of the lab's settings sweep on
 # ch01 with Gemini 3.5 Flash Lite (slideshift-lab data/sweeps/ch01/report.md, 2026-10-29):
@@ -46,6 +46,8 @@ FIXED_KNOBS: dict[str, Any] = {
 # cut off twice and the part's slides were lost (run 18f44f9f4c28, slides 1 to 20). Gemini
 # 3.5 Flash Lite allows 65536, and only the tokens written are paid for.
 LESSON_MAX_TOKENS = 16384
+# PDF to slides: a PDF page with more words than this becomes several slides (pipeline/split.py).
+SPLIT_WORDS = split.DEFAULT_LIMIT
 
 UNVERIFIED = {"keep_original": "fallback", "show_with_warning": "show"}
 
@@ -75,7 +77,7 @@ def footer_text(data: ProjectCreate, course_code: str) -> str:
     (the course code and the project title). Empty means the slide number alone, on the right."""
     footer = (
         data.slides_ai.footer
-        if data.mode is ProjectMode.SLIDES
+        if data.mode.slides_settings
         else data.creative_ai.footer
         if data.mode is ProjectMode.CREATIVE
         else "number"
@@ -91,13 +93,6 @@ def creative_slide_target(selected: int) -> int:
     lecturer no longer chooses it: the wizard's "How many slides" choice was removed on 17 November
     2026, and the count is always this target."""
     return max(3, min(200, round(selected * 0.8)))
-
-
-def creative_layouts(layouts: list[str]) -> list[str]:
-    """The layouts of a creative run. A course saved before cards and key point existed holds the
-    old default list, which the lecturer never chose against them, so it gets the new default (row 251).
-    Any list the lecturer changed is kept as it is."""
-    return list(CREATIVE_LAYOUTS) if list(layouts) == list(DEFAULT_LAYOUTS) else list(layouts)
 
 
 def creative_knobs(
@@ -126,7 +121,7 @@ def creative_knobs(
         "figure_mode": "keep",
         # A new, designed deck: layouts vary from slide to slide (row 251).
         "enhancement": "varied",
-        "components": [*creative_layouts(ai.layouts), "figure"],
+        "components": [*ai.layouts, "figure"],
         "footer_text": footer_text(data, ""),
         "slide_template": data.look.slides_look,
         "slide_template_css": templates.slide_css(data.look.slides_look),
@@ -156,16 +151,22 @@ def build_knobs(
             | creative_knobs(data, settings, image_model)
             | {"footer_text": footer_text(data, course_code)}
         )
-    ai = data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
+    ai = data.slides_ai if data.mode.slides_settings else data.lesson_ai
     if settings is not None:
         knobs |= picture_knobs(ai.pictures, settings, image_model or settings.image_model)
-    if data.mode is ProjectMode.SLIDES:
+    if data.mode.slides_settings:
         ai = data.slides_ai
         knobs |= {
+            # PDF to slides: a page too full for one slide becomes several (pipeline/split.py).
+            "split_dense_words": SPLIT_WORDS if data.mode is ProjectMode.PDF_SLIDES else 0,
+            "find_missing_figures": data.mode is ProjectMode.PDF_SLIDES,
+            # PDF to slides keeps full-deck outline awareness so consecutive slides stay coherent.
+            "deck_context": "outline" if data.mode is ProjectMode.PDF_SLIDES else FIXED_KNOBS["deck_context"],
             "output_mode": "template",
-            # Always light: "How much may change" is no longer offered, and a draft or course default
-            # saved with faithful or rich is light too. Runs made before keep theirs.
-            "enhancement": "light",
+            # Diagrams (28 November 2026): points drawn as a process, cycle, hub, pyramid, timeline or matrix
+            # when they form one, bullets only when nothing else fits (pipeline/smart.py). "How much may
+            # change" is no longer offered; every word is still the slide's. Runs made before keep theirs.
+            "enhancement": "diagrams",
             # Figures are always allowed: kept pictures need a place on the slide.
             "components": [*ai.layouts, "figure"],
             "figure_mode": ai.figure_mode,
@@ -207,6 +208,9 @@ def video_knobs(data: ProjectCreate, settings: Settings | None) -> dict[str, Any
         components.append("quiz")  # the questions that pause the video come from each chapter's quiz
     return {
         "video": True,
+        "find_missing_figures": True,
+        # The voice explains like a teacher, numbers and names from the book, each beat approved (R71).
+        "narration_style": "teacher",
         "lesson_components": components,
         "video_voice": "edge"
         if ai.voice == "edge" or settings is None or (ai.animation == "illustrated" and settings.video_voice != "mock")

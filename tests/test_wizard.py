@@ -243,7 +243,8 @@ async def test_slides_are_always_light_changes(
     auth: dict[str, str],
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """The "How much may change" choice is gone; faithful or rich saved before is light."""
+    """The "How much may change" choice is gone; faithful or rich saved before is diagrams (smart.py), the
+    level every Slides run uses since 28 November 2026."""
     course = await create_course(client, auth)
     deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
     for level in ("faithful", "rich"):
@@ -252,7 +253,7 @@ async def test_slides_are_always_light_changes(
         async with session_factory() as db:
             run = await db.get(Run, uuid.UUID(created["run_id"]))
             assert run is not None
-            assert run.request["knobs"]["enhancement"] == "light"
+            assert run.request["knobs"]["enhancement"] == "diagrams"
 
 
 async def test_wizard_rejects_bad_choices(client: httpx.AsyncClient, auth: dict[str, str]) -> None:

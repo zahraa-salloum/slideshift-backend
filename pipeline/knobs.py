@@ -219,13 +219,15 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "enhancement", "group": "What the model produces", "label": "Enhancement level",
         "type": "select", "default": "light",
-        "options": [["faithful", "Faithful"], ["light", "Light"], ["rich", "Rich"], ["varied", "Varied"]],
+        "options": [["faithful", "Faithful"], ["light", "Light"], ["diagrams", "Diagrams"], ["rich", "Rich"],
+                    ["varied", "Varied"]],
         "help": "How far the model may go beyond a plain copy of the slide.",
         "expect": [
             ["faithful", "Closest to the original. Almost no interactivity."],
             ["light", "Step by step reveal for sequences and two columns for comparisons. All text kept."],
             ["rich", "Quizzes and more interactive layouts. A quiz adds new sentences, so the added text check will flag them for lecturer approval."],
             ["varied", "Creative slides: a different layout from slide to slide (cards, key point, steps ...). All text kept."],
+            ["diagrams", "Slides as diagrams, like SmartArt: process, cycle, hub, pyramid, timeline, 2 by 2 matrix, each point with an icon (smart.py). Bullets only when nothing else fits. All text kept."],
         ],
     },
     {
@@ -332,6 +334,14 @@ KNOBS: list[dict[str, Any]] = [
             ["rebuild", "Each figure is sent on its own to the model, which says what it shows. Charts, equations, flows and function plots are drawn again by code, interactive and in the theme colors. One extra call per figure (cached, so a rerun is free). Any figure that fails a check keeps its picture, and the reason is listed."],
         ],
         "note": "The model must accept images. The figure is the only picture sent, with the slide title.",
+    },
+    {
+        "key": "find_missing_figures", "group": "Figures", "label": "Find missed PDF figures",
+        "type": "bool", "default": False,
+        "help": "Before planning, inspect selected PDF pages with uncropped drawings. Recover the original "
+                "figures in a run copy and try safe background removal for line art.",
+        "expect": [["on", "A bounded vision pass for likely missed figures."],
+                   ["off", "Use the figures extracted at upload."]],
     },
     {
         "key": "diagram_kinds", "group": "Figures", "label": "Diagram types to rebuild",
@@ -481,6 +491,18 @@ KNOBS: list[dict[str, Any]] = [
             ["on", "More helpful narration. The lecturer approves each explanation."],
             ["off", "The voice says only what is in the book."],
         ],
+    },
+    {
+        "key": "narration_style", "group": "Video", "label": "Narration style",
+        "type": "select", "default": "book",
+        "options": [["book", "Read the book's words"], ["teacher", "Explain like a teacher"]],
+        "help": "book: the voice says the book's own words, guiding words allowed (80% of its words from the book). "
+                "teacher: the voice explains each step in its own words, why it is done and how the numbers come, "
+                "while every number and every symbol or part name (R1, VB, 2N3904) must be the book's; at least 40% "
+                "of its words are still the book's, and each beat in its own words is listed for the lecturer's "
+                "approval (checks/narration.py).",
+        "expect": [["book", "Faithful but reads like headings on worked examples."],
+                   ["teacher", "Sounds like a lecturer; more to approve."]],
     },
     {
         "key": "narration_strictness", "group": "Video", "label": "Narration match strictness",
@@ -697,6 +719,22 @@ KNOBS: list[dict[str, Any]] = [
         "expect": [
             ["on", "Most overflow problems are fixed for free and deterministically."],
             ["off", "Every overflow goes to the repair loop, or stays as a failure."],
+        ],
+    },
+    {
+        "key": "split_dense_words", "group": "Template slides", "label": "Split PDF pages with more words than",
+        "type": "int", "min": 0, "max": 1000, "step": 10, "default": 0,
+        "help": "Template mode, PDF only (a PowerPoint slide always stays one slide), not creative. Off in Slides "
+                "mode (one slide per page); the PDF to slides mode sets 150. A PDF page with "
+                "more words than this (or more than 14 lines) is too full for one slide, as the pages of a book or "
+                "of lecture notes are. One model call per such page plans its slides, each filled to about 120 "
+                "words, and code checks that every line is on one of them. Every planned slide, and every other "
+                "page, is then measured in the browser: one that does not fit at a readable size is cut in two "
+                "by code (split.py). 0: never split.",
+        "expect": [
+            ["0", "One slide per page, however full: dense pages shrink to tiny text or run off the slide."],
+            ["150", "Slide PDFs are not touched; a book page of 300 words becomes about 3 full slides."],
+            ["80", "Splits ordinary dense slides too. More slides, larger text."],
         ],
     },
     {

@@ -83,6 +83,22 @@ def text_share(page: pymupdf.Page, rect: pymupdf.Rect) -> float:
     return min(1.0, covered / area) if area else 0.0
 
 
+def read_bytes(png: bytes) -> list[str]:
+    """The text lines read from raw PNG/JPEG bytes, in reading order (local RapidOCR, no model)."""
+    import io
+    import numpy as np
+    from PIL import Image
+
+    arr = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
+    found, _ = _get_engine()(arr, use_cls=False)
+    lines = []
+    for box, text, confidence in found or []:
+        xs, ys = [point[0] for point in box], [point[1] for point in box]
+        lines.append(Line(text=" ".join(str(text).split()), confidence=float(confidence),
+                          box=pymupdf.Rect(min(xs), min(ys), max(xs), max(ys))))
+    return [line.text for line in _reading_order([line for line in lines if line.text])]
+
+
 def read(page: pymupdf.Page, rect: pymupdf.Rect) -> list[Line]:
     """The text lines in `rect`, in reading order, with their boxes in page points."""
     # No angle classifier: slide text is upright, and the classifier turned good lines upside down

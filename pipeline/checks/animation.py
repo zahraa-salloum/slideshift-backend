@@ -123,6 +123,8 @@ PROBE_JS = r"""
   const cover = document.getElementById('cover'); if (cover) cover.hidden = true;
   const measure = () => {
     const box = stage.getBoundingClientRect(), sx = W / box.width, sy = H / box.height, seen = [];
+    const lineGroups = new Map();
+    let nextGroup = 1;
     for (const el of document.querySelectorAll('#scene text, #scene image, #scene rect, #scene circle, #scene ellipse, #scene path, #scene line, #scene polygon, #scene polyline')) {
       let o = 1;
       for (let n = el; n && n.id !== 'stage'; n = n.parentNode) {
@@ -145,8 +147,18 @@ PROBE_JS = r"""
         if (cs.fill !== 'none' && tag !== 'line') colors.push(cs.fill);
         if (cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0) colors.push(cs.stroke);
       }
+      let lineGroup = 0;
+      if (tag === 'text' && el.closest) {
+        const lg = el.closest('[data-lines]');
+        if (lg) {
+          if (!lineGroups.has(lg)) lineGroups.set(lg, nextGroup++);
+          lineGroup = lineGroups.get(lg);
+        }
+      }
+      const overlay = Boolean(el.closest && el.closest('[data-overlay]'));
       seen.push({ kind: tag, textual: tag === 'text' || tag === 'image',
                   text: tag === 'text' ? el.textContent.replace(/\s+/g, ' ').trim() : '',
+                  lineGroup, overlay,
                   box: [(r.left - box.left) * sx, (r.top - box.top) * sy, r.width * sx, r.height * sy], colors });
     }
     return seen;
@@ -214,6 +226,7 @@ def check_frames(probe: dict, model_beats: set[int], source_texts: list[str], st
         textual = [o for o in objects if o.get("textual")]
         if frame.get("end") and not textual:
             found[beat].append({"kind": "blank", "detail": f"Nothing is on the stage {at}."})
+        grouped_lines: dict[int, list[str]] = {}
         for o in objects:
             wrong = [c for c in o.get("colors") or [] if not _color_ok(c, allowed)]
             if wrong:
@@ -230,10 +243,19 @@ def check_frames(probe: dict, model_beats: set[int], source_texts: list[str], st
             elif len(words) > MAX_LABEL_WORDS and not source.covers(text):
                 found[beat].append({"kind": "added_text", "detail": f'"{text[:120]}" {at} is not from the book '
                                                                     f"({source.coverage(text):.0%} of its words match)."})
-            # Words of the book, so the text check passes them: "√ ab = √" and "25 = 4 × 5 = 20" (row R32).
-            # Only a short line with "=" is taken as an equation, so a wrapped paragraph line is not.
-            if "=" in text and len(re.findall(r"[A-Za-z]{3,}", text)) <= 6 and not equations.sound(text):
-                found[beat].append({"kind": "equation", "detail": f'"{text[:120]}" {at} is a cut or false '
+            lg = o.get("lineGroup") or 0
+            if lg:
+                grouped_lines.setdefault(lg, []).append(text)
+            else:
+                # Words of the book, so the text check passes them: "√ ab = √" and "25 = 4 × 5 = 20" (row R32).
+                # Only a short line with "=" is taken as an equation, so a wrapped paragraph line is not.
+                if "=" in text and len(re.findall(r"[A-Za-z]{3,}", text)) <= 6 and not equations.sound(text):
+                    found[beat].append({"kind": "equation", "detail": f'"{text[:120]}" {at} is a cut or false '
+                                                                      "equation."})
+        for parts in grouped_lines.values():
+            joined = " ".join(parts)
+            if "=" in joined and len(re.findall(r"[A-Za-z]{3,}", joined)) <= 6 and not equations.sound(joined):
+                found[beat].append({"kind": "equation", "detail": f'"{joined[:120]}" {at} is a cut or false '
                                                                   "equation."})
         for o in textual:
             x, y, width, height = o["box"]
@@ -242,6 +264,8 @@ def check_frames(probe: dict, model_beats: set[int], source_texts: list[str], st
                                                                f'extends outside the stage {at}.'})
         for i, a in enumerate(textual):
             for b in textual[i + 1:]:
+                if (a.get("overlay") and b["kind"] == "image") or (b.get("overlay") and a["kind"] == "image"):
+                    continue
                 if _overlap(a["box"], b["box"]) > OVERLAP_SHARE:
                     found[beat].append({"kind": "overlap", "detail": f"Two parts overlap {at}: "
                                         f'"{(a.get("text") or a["kind"])[:50]}" and "{(b.get("text") or b["kind"])[:50]}".'})

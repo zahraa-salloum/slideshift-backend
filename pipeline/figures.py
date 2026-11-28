@@ -1090,6 +1090,10 @@ def sources(deck_dir: Path, slides: list[SlideIR]) -> dict[str, dict]:
             # else would be text that is not on the slide.
             found[figure.id] = {"src": "data:image/png;base64," + data, "alt": slide.title,
                                 "width": figure.width, "height": figure.height}
+            if figure.vision_place:
+                found[figure.id]["vision_place"] = figure.vision_place
+            if figure.vision_kind:
+                found[figure.id]["vision_kind"] = figure.vision_kind
     return found
 
 
@@ -1100,7 +1104,9 @@ def prompt_line(slide: SlideIR) -> str:
     offered = [figure for figure in slide.figures if not figure.cover and not figure.logo and not figure.slot]
     if not offered:
         return ""
-    line = "[figures] " + ", ".join(figure.id for figure in offered)
+    line = "[figures] " + ", ".join(
+        f"{figure.id} ({figure.vision_kind}: {figure.vision_name})" if figure.vision_kind else figure.id
+        for figure in offered)
     scans = [figure.id for figure in offered if figure.scan]
     if scans:
         line += (f" ({', '.join(scans)} {'is' if len(scans) == 1 else 'are'} the scanned slide itself: "

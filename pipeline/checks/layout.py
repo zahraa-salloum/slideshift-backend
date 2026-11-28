@@ -89,6 +89,11 @@ MEASURE_JS = r"""
       if (parseFloat(style.strokeWidth) > 0) addColor('stroke', style.stroke, el);
     }
 
+    // The lines joining the boxes of a diagram slide (smart.py: a cycle's ring, a hub's spokes) lie under
+    // the boxes, drawn by code; the whole drawing is one box as big as the diagram, so it "overlapped"
+    // every point. Its colours are checked above; where its boxes go is tested in Python (no two meet).
+    if (tag === 'SVG' && el.classList.contains('connectors')) continue;
+
     // clipped or scrolling boxes. A box the page made to scroll sideways on purpose (data-scroll="x",
     // a wide equation on a phone) is reported apart, as long as nothing is cut off from top to bottom.
     if (el !== document.body && !svgChild && ['hidden', 'clip', 'auto', 'scroll'].some(

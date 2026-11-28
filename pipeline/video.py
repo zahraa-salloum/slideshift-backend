@@ -19,15 +19,16 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import config, icons, illustrated_video, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, replies, tts, video_code, video_render
+from . import config, icons, illustrated_video, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, tts, video_code, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
-from .checks.closeness import numbers as numbers_in
+from .checks.closeness import number_set, numbers as numbers_in
 from .checks.lesson_text import Source
 from .checks.text_source import tokens
 from .checks.narration import MARK, check_script, spoken
@@ -48,7 +49,7 @@ Return one JSON object and nothing else:
 {"beats": [{"section": 1, "say": "First, [[a]]the three stages of sleep. [[b]]Light sleep comes first.", "marks": {"a": {"highlight": "three stages of sleep"}, "b": {"reveal": 1}}, "explain": ""}]}
 
 section  the number of a section, as numbered below. Section 0 is the title screen. Keep the sections in order. Leave out quiz sections: the video asks those questions itself.
-say      what the voice says, one to three short sentences, at most {scene_words} words. Every fact, name and number in it comes from that section. Short guiding words such as "Let us look at", "Next" and "Notice" are welcome.
+say      {say_rule}
 marks    put [[name]] right before the word where something should happen on screen, and give each name one action:
          {"highlight": "a phrase copied exactly from that section"} lights the phrase up while it is said;
          {"reveal": n} shows the first n parts of the section's list, so a list is built step by step.
@@ -60,6 +61,17 @@ EXPLAIN_ON = ("optional, at most one short sentence in your own words that helps
               "such as an everyday example. It is shown as AI added and checked by the lecturer. Use it in at most 3 "
               "beats of the whole chapter, only where it helps most, and leave it empty everywhere else.")
 EXPLAIN_OFF = "always empty. Explanations are switched off."
+# Teacher narration (knob narration_style "teacher"): "say" explains like a teacher, its numbers and names the book's
+# (checks/narration.py). Replaces the "say" rule of SYSTEM_VIDEO.
+SAY_BOOK = ('what the voice says, one to three short sentences, at most {scene_words} words. Every fact, name and number '
+            'in it comes from that section. Short guiding words such as "Let us look at", "Next" and "Notice" are welcome.')
+SAY_TEACHER = ("what the voice says, at most {scene_words} words: explain the section like a teacher at the board, to a "
+               "student seeing it for the first time. Say what this step does, why it is done, and how it connects to "
+               "the step before. The screen writes each equation of the section beside its figure, so do not read the "
+               "arithmetic out: name what is found, why, and from which parts, then its result (\"the divider R1 and R2 "
+               "sets the base voltage, so we find Vth first: 1.36V\"). Use your own sentences, but every number, "
+               "symbol and part name (R1, VB, 2N3904, 1kHz) exactly as the section writes it, in digits, and no fact "
+               "the section does not give. Never read a heading or a list of labels aloud.")
 
 USER_VIDEO = """The chapter "{title}", as numbered sections of its lesson:
 
@@ -75,6 +87,10 @@ Your previous reply:
 {previous}
 
 Fix it and return the corrected JSON in exactly the same format. Return nothing else."""
+# Teacher narration: a refused beat is fixed by using the book's numbers and names, never by copying the page.
+REPAIR_TEACHER = ("\n\nKeep explaining like a teacher in your own sentences: fix only the numbers and names the checks "
+                  "name, using the section's own. Code cuts a long beat into shorter ones itself. Do not read the "
+                  "equations or the page out.")
 
 
 class VideoError(RuntimeError):
@@ -89,7 +105,8 @@ def values_of(knobs: dict) -> dict:
             "online_art": bool(knobs.get("video_online_art", False)),
             "ai_images": bool(knobs.get("video_ai_images", True)),
             "visuals": knobs.get("video_visuals", "balanced"),
-            "questions": bool(knobs.get("video_questions", True))}
+            "questions": bool(knobs.get("video_questions", True)),
+            "teacher": knobs.get("narration_style", "book") == "teacher"}
 
 
 # -------------------------------------------------------------- the script
@@ -110,8 +127,20 @@ def parse_script(reply: str, last_section: int) -> tuple[list[dict] | None, list
     """The beats in a reply, each {"section", "say", "marks", "explain"}. Anything else is dropped.
     None and the problems when the reply can not be used."""
     from .pipeline import _strip_fences      # pipeline imports this module
+    def joined(pairs):
+        # Gemini wrote {"beats": [...], "beats": [...], ...}, one key per section: plain JSON keeps only the
+        # last, and a chapter of 8 beats became 1 (run boardvideo02). Lists under one key are joined in order.
+        out: dict = {}
+        for key, value in pairs:
+            out[key] = out[key] + value if isinstance(value, list) and isinstance(out.get(key), list) else value
+        return out
+
     try:
-        data, _ = replies.read_object(_strip_fences(reply or ""))
+        text = _strip_fences(reply or "")
+        start = text.find("{")
+        if start < 0:
+            raise ValueError("no JSON object")
+        data, _ = json.JSONDecoder(object_pairs_hook=joined).raw_decode(text, start)
     except json.JSONDecodeError as error:
         return None, [f"The JSON is not valid: {error.msg} at character {error.pos}."]
     except ValueError:
@@ -171,7 +200,29 @@ def check_beats(beats: list[dict], spec: dict, source_texts: list[str], page_htm
     return check_script(beats, source_texts, page_html, steps_of(spec), values["strictness"],
                         values["minutes"] * 60, tts.MOCK_SECONDS_PER_WORD, values["explanations"],
                         headings=[s.get("heading") or "" for s in sections],
-                        unspoken={n for n, s in enumerate(sections, start=1) if s.get("component") == "quiz"})
+                        unspoken={n for n, s in enumerate(sections, start=1) if s.get("component") == "quiz"},
+                        teacher=bool(values.get("teacher")), beat_words=int(values["scene_words"]))
+
+
+def split_long(beats: list[dict], words: int) -> list[dict]:
+    """Teacher narration: a beat longer than `words` cut into beats of whole sentences, in order, in the same
+    section; each mark stays with its sentence and the explanation with the first part. A worked example needs
+    130 words, and Gemini, told to shorten it, dropped the explaining and listed the steps (run 009334b07075)."""
+    out = []
+    for beat in beats:
+        if len(tokens(spoken(beat["say"]))) <= words:
+            out.append(beat)
+            continue
+        parts: list[str] = [""]
+        for sentence in re.split(r"(?<=[.!?])\s+", beat["say"]):
+            if parts[-1] and len(tokens(spoken(parts[-1] + " " + sentence))) > words:
+                parts.append("")
+            parts[-1] = (parts[-1] + " " + sentence).strip()
+        for k, part in enumerate(p for p in parts if p):
+            names = set(MARK.findall(part))
+            out.append({**beat, "say": part, "marks": {n: a for n, a in beat["marks"].items() if n in names},
+                        "explain": beat["explain"] if k == 0 else ""})
+    return out
 
 
 def evaluate(reply: str, spec: dict, source_texts: list[str], page_html: str, values: dict) -> dict:
@@ -179,26 +230,42 @@ def evaluate(reply: str, spec: dict, source_texts: list[str], page_html: str, va
     beats, problems = parse_script(reply, last)
     if beats is None:
         return {"raw": reply, "beats": None, "checks": [format_check(problems)]}
+    if values.get("teacher"):
+        beats = split_long(beats, int(values["scene_words"]))
     checks, cleaned = check_beats(beats, spec, source_texts, page_html, values)
     return {"raw": reply, "beats": cleaned, "checks": [format_check([])] + checks}
 
 
-def book_narration(beat: dict, spec: dict, slides: list, title: str, words: int, include_notes: bool) -> dict:
+def book_narration(beat: dict, spec: dict, slides: list, title: str, words: int, include_notes: bool,
+                   used: set[str] | None = None) -> dict:
     """A beat narrated by code: the words of the slides its section came from, read as they are in the
     book. Used for a beat whose own narration still failed the book check after the repair (run
-    72e01563: Gemini paraphrased 11 beats of a chapter and the whole chapter made no video)."""
+    72e01563: Gemini paraphrased 11 beats of a chapter and the whole chapter made no video).
+
+    Only lines a person would read out (readable.speakable): the labels of a drawn circuit and the pieces of a
+    formula were read as "V. 1. Circuit: Vcc Vcc. Vcc. V1 15..." (run c87547d00f88). The lines that share most
+    words with the section come first, and a line already read by an earlier beat (`used`) is not read again:
+    two sections of one slide both read its first lines. With nothing left, the section's heading alone."""
+    used = used if used is not None else set()
+    section = {} if beat["section"] == 0 else (_section(spec, beat["section"]) or {})
+    heading = readable.clean(section.get("heading") or "") if section else ""
     if beat["section"] == 0:
         texts = [spec.get("title") or title]
     else:
-        section = _section(spec, beat["section"]) or {}
         numbers = set(section.get("source_slides") or [])
-        texts = [text for slide in slides if slide.number in numbers for text in slide.source_texts(include_notes)]
-        texts = texts or [section.get("heading") or title]
+        lines = [readable.clean(text) for slide in slides if slide.number in numbers
+                 for text in slide.source_texts(include_notes)]
+        lines = [line for line in dict.fromkeys(lines) if readable.speakable(line) and line not in used]
+        about = set(re.findall(r"[a-z]{4,}", " ".join([heading, *video_render._items(section)]).lower()))
+        share = [len(about & set(re.findall(r"[a-z]{4,}", line.lower()))) for line in lines]
+        ranked = sorted((k for k in range(len(lines)) if share[k]), key=lambda k: -share[k])[:6] or list(range(len(lines)))[:3]
+        texts = [lines[k] for k in sorted(ranked)] or [heading or title]
     said = []
     for text in texts:
         line = " ".join(str(text).split())
         if not line:
             continue
+        used.add(line)
         said.append(line if line[-1] in ".!?:" else line + ".")
         if sum(len(s.split()) for s in said) >= words:
             break
@@ -223,8 +290,10 @@ def book_section(section: dict | None, slides: list, book: Source, include_notes
     kept = [text for text in texts if book.covers(text) and set(numbers_in(text)) <= book.numbers]
     if texts and len(kept) == len(texts):
         return section
-    lines = [text for slide in slides if slide.number in numbers
-             for text in slide.source_texts(include_notes) if text != slide.title]
+    # Only lines a person would read: a drawn circuit's labels and the pieces of a formula are not drawn as
+    # points ("R1 27k", "V. mA. mV."; run c87547d00f88). The slide's picture shows them where they belong.
+    lines = [readable.clean(text) for slide in slides if slide.number in numbers
+             for text in slide.source_texts(include_notes) if text != slide.title and readable.speakable(text)]
     return {**section, "text": "", "rows": [], "groups": [],
             "items": [{"title": text} for text in (lines or kept)]}
 
@@ -249,8 +318,9 @@ def read_failing_beats(best: dict, spec: dict, slides: list, title: str, source_
     if best["beats"] is None or [check["name"] for check in failing] != ["narration_source"]:
         return best
     wrong = set(failing[0].get("beats") or [])
-    beats = [book_narration(beat, spec, slides, title, values["scene_words"], include_notes) if n in wrong else beat
-             for n, beat in enumerate(best["beats"], start=1)]
+    used: set[str] = set()              # a line read by one beat is not read again by the next (one slide, two sections)
+    beats = [book_narration(beat, spec, slides, title, values["scene_words"], include_notes, used) if n in wrong
+             else beat for n, beat in enumerate(best["beats"], start=1)]
     checks, cleaned = check_beats(beats, spec, source_texts, page_html, values)
     for beat, before in zip(cleaned, beats):
         if before.get("narrated_by"):
@@ -268,8 +338,9 @@ def write_script(spec: dict, title: str, source_texts: list[str], page_html: str
     context)` makes one model call and returns its LLMResult; LLMError is left to the caller."""
     from .llm import LLMError
     total_words = int(values["minutes"] * 60 / tts.MOCK_SECONDS_PER_WORD)
+    say_rule = (SAY_TEACHER if values.get("teacher") else SAY_BOOK).replace("{scene_words}", str(values["scene_words"]))
     system = prompts.fill(SYSTEM_VIDEO, {"scene_words": str(values["scene_words"]), "seconds": str(values["minutes"] * 60),
-                                         "total_words": str(total_words),
+                                         "total_words": str(total_words), "say_rule": say_rule,
                                          "explain_rule": EXPLAIN_ON if values["explanations"] else EXPLAIN_OFF})
     if values.get("animation") == "illustrated":
         system += """
@@ -305,11 +376,16 @@ Leave it out for a scene whose section has its own figure."""
     result = ask(system, user, context)
     best = evaluate(result.text, spec, source_texts, page_html, values)
     attempts = [_attempt(result, "generate", best["checks"])]
-    while _fails(best["checks"]) and repair_loops > 0:
-        repair_loops -= 1
+    unreadable_retry = True        # a reply that is not valid JSON gets one more try (a teacher script broke twice)
+    while _fails(best["checks"]) and (repair_loops > 0 or (unreadable_retry and best["beats"] is None)):
+        if repair_loops > 0:
+            repair_loops -= 1
+        else:
+            unreadable_retry = False
         findings = "\n".join(f"- [{c['label']}] {f['detail']}" for c in best["checks"] if c["status"] == "fail"
                              for f in c["findings"][:6])
-        repair = prompts.fill(REPAIR_VIDEO, {"findings": findings, "previous": best["raw"][:12000]})
+        repair = prompts.fill(REPAIR_VIDEO, {"findings": findings, "previous": best["raw"][:12000]}) + (
+            REPAIR_TEACHER if values.get("teacher") else "")
         try:
             result = ask(system, user + "\n\n" + repair, {**context, "repair": True, "attempt": len(attempts)})
         except LLMError as error:
@@ -320,7 +396,36 @@ Leave it out for a scene whose section has its own figure."""
         attempts.append(_attempt(result, "repair", candidate["checks"]))
         if _fails(candidate["checks"]) <= _fails(best["checks"]) and candidate["beats"] is not None:
             best = candidate
+    # Sections the script left out: Gemini narrated 12 of the 21 sections of a BJT chapter and stopped (run
+    # bjtvideo01). It is asked once for the missing ones; the new script is kept when it covers more and fails
+    # no more checks than before.
+    missing = skipped_sections(best)
+    if missing and best["beats"] is not None:
+        heads = [f"{n} ({(spec.get('sections') or [])[n - 1].get('heading', '')})" for n in missing[:20]
+                 if 0 < n <= len(spec.get("sections") or [])]
+        repair = prompts.fill(REPAIR_VIDEO, {
+            "findings": f"- Sections {', '.join(heads)} have no narration. Keep every beat you wrote and add beats "
+                        "for these sections, in order, so the video covers the whole chapter.",
+            "previous": best["raw"][:12000]}) + (REPAIR_TEACHER if values.get("teacher") else "")
+        try:
+            result = ask(system, user + "\n\n" + repair, {**context, "repair": True, "attempt": len(attempts)})
+            candidate = evaluate(result.text, spec, source_texts, page_html, values)
+            attempts.append(_attempt(result, "coverage", candidate["checks"]))
+            if (candidate["beats"] is not None and len(skipped_sections(candidate)) < len(missing)
+                    and _fails(candidate["checks"]) <= _fails(best["checks"])):
+                best = candidate
+        except LLMError as error:
+            attempts.append({"kind": "coverage", "note": f"Coverage call failed: {error}", "input_tokens": 0,
+                             "output_tokens": 0, "latency": 0.0, "raw": "", "checks": {}})
     return best, attempts
+
+
+def skipped_sections(outcome: dict) -> list[int]:
+    """The sections the script has no beat for, from its sections_covered check."""
+    check = next((c for c in outcome.get("checks") or [] if c["name"] == "sections_covered"), None)
+    if not check or check["status"] == "pass":
+        return []
+    return sorted({int(n) for f in check.get("findings") or [] for n in re.findall(r"Section (\d+)", f.get("detail", ""))})
 
 
 def _attempt(result, kind: str, checks: list[dict]) -> dict:
@@ -590,6 +695,12 @@ def direct_pictures(spec: dict, beats: list[dict], slides: list, figures: dict[s
     return done
 
 
+def circuit_ids(slides: list) -> set[str]:
+    """The book's circuits and drawn diagrams: what a worked example is about, shown instead of any AI picture."""
+    return {f.id for slide in slides for f in slide.figures
+            if (f.vision_kind == "circuit" or f.drawn) and not (f.logo or f.cover or f.slot or f.scan)}
+
+
 def section_anchors(spec: dict, beats: list[dict], slides: list, figures: dict[str, str], knobs: dict,
                     theme: Theme, ask) -> tuple[dict, dict]:
     """Resolve section pictures once, before any storyboard or critic requests."""
@@ -631,6 +742,28 @@ def section_anchors(spec: dict, beats: list[dict], slides: list, figures: dict[s
                 chosen[n] = matches.get(n, [])
         except LLMError:
             pass
+    # A worked example keeps the book's own circuit: the director left the DC steps of the amplifier without it,
+    # and they got an AI picture of a different, made-up circuit ("RTH", "OPEN CIRCUIT"; run teachvideo01).
+    circuits = circuit_ids(slides)
+    for n, options in offered.items():
+        if not chosen.get(n):
+            circuit = [f for f in options if f["id"] in circuits]
+            if circuit:
+                chosen[n] = circuit[:1]
+    # A derivation is written on the board beside the circuit it is about, not beside a picture of the same
+    # equations: "Determining rπ" showed a crop of its own equations (BJT run bjtvideo02). A section with
+    # equations whose picture is not a circuit gets the chapter's latest circuit up to its own pages.
+    order = [(slide.number, f.id) for slide in slides for f in slide.figures if f.id in circuits and f.id in figures]
+    by_number = {slide.number: slide for slide in slides}
+    for n, section in enumerate(sections, 1):
+        pages = section.get("source_slides") or []
+        if not pages or (chosen.get(n) and chosen[n][0]["id"] in circuits):
+            continue
+        has_equations = any(illustrated_video.book_equations(by_number[p].source_texts(False))
+                            for p in pages if p in by_number)
+        earlier = [fid for number, fid in order if number <= max(pages)]
+        if has_equations and earlier:
+            chosen[n] = [{"id": earlier[-1], "about": "the circuit this derivation is about"}]
     limit = int(knobs.get("video_ai_image_limit", 10)) if knobs.get("video_ai_images", True) else 0
     requests = video_visuals.anchor_requests(spec, beats, chosen, limit, briefs)
     anchors = {}
@@ -660,10 +793,158 @@ def section_anchors(spec: dict, beats: list[dict], slides: list, figures: dict[s
     return anchors, info
 
 
-def draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes, safe) -> None:
-    """Use a section's image for all its beats while preserving source equations and additional figures."""
+# Every word printed on a figure, (x, y, width, height) as shares of the figure: the marks of a worked example
+# keep clear of all of them. Filled by _locate_figure_anchors for the chapter being made.
+FIGURE_WORDS: dict[str, list[tuple[float, float, float, float]]] = {}
+
+
+DRAWN_KINDS = ("circuit", "chart", "illustration")       # a picture of equations is not re-cropped: it grew into text
+
+
+def _clear_of_cut_text(page, rect):
+    """The box with each edge that cuts through printed words moved in past them ("-signal equivalent circuit
+    above", "(Fi", "Version A." sliced at the top), by at most a quarter of the box, so no half-cut text shows."""
+    import pymupdf
+
+    words = [pymupdf.Rect(w[:4]) for w in page.get_text("words")]
+    for _ in range(3):
+        moved = False
+        for word in words:
+            if not word.intersects(rect) or word in rect:
+                continue
+            if word.y0 < rect.y0 <= word.y1 and word.y1 - rect.y0 < rect.height * .25:
+                rect.y0, moved = word.y1 + 1, True
+            elif word.y0 <= rect.y1 < word.y1 and rect.y1 - word.y0 < rect.height * .25:
+                rect.y1, moved = word.y0 - 1, True
+            elif word.x0 < rect.x0 <= word.x1 and word.x1 - rect.x0 < rect.width * .25:
+                rect.x0, moved = word.x1 + 1, True
+            elif word.x0 <= rect.x1 < word.x1 and rect.x1 - word.x0 < rect.width * .25:
+                rect.x1, moved = word.x0 - 1, True
+        if not moved or rect.is_empty:
+            break
+    return rect
+
+
+def refine_crop(page, box: list[float], rounds: int = 4) -> tuple[list[float], str] | None:
+    """(a better box, its picture as a data URI) for a drawing on a PDF page, or None when the crop is fine or
+    the area is a photo. A side with ink on its edge grows by 4% of the page (up to `rounds` times); then the box
+    is trimmed to the ink with a small margin, so the drawing fills its frame instead of sitting small in it."""
+    import pymupdf
+    from PIL import Image
+
+    def ink(rect) -> "Image.Image":
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), clip=rect, alpha=False)
+        return Image.frombytes("RGB", (pix.width, pix.height), pix.samples).convert("L")
+
+    page_rect = page.rect
+    rect = pymupdf.Rect(*box) & page_rect
+    if rect.is_empty or rect.width < 20 or rect.height < 20:
+        return None
+    step_x, step_y = page_rect.width * 0.04, page_rect.height * 0.04
+    rect = _clear_of_cut_text(page, rect)          # cut text first, so it never blocks growing a side
+    for _ in range(rounds):
+        gray = ink(rect)
+        w, h = gray.size
+        dark = gray.point(lambda v: 255 if v < 200 else 0)
+        if sum(dark.histogram()[255:]) > 0.45 * w * h:
+            return None                                   # mostly dark: a photo, left as it is
+        edges = {"left": dark.crop((0, 0, 3, h)), "right": dark.crop((w - 3, 0, w, h)),
+                 "top": dark.crop((0, 0, w, 3)), "bottom": dark.crop((0, h - 3, w, h))}
+        touching = {side for side, strip in edges.items() if strip.getbbox() is not None}
+        # Grow only where a drawing is cut, never into a paragraph: a side crossed by a printed word stays.
+        words = [pymupdf.Rect(w[:4]) for w in page.get_text("words")]
+        # The strip each side would add: a side grows only when no printed word is in it.
+        lines = {"left": pymupdf.Rect(rect.x0 - step_x, rect.y0, rect.x0 + 1, rect.y1),
+                 "right": pymupdf.Rect(rect.x1 - 1, rect.y0, rect.x1 + step_x, rect.y1),
+                 "top": pymupdf.Rect(rect.x0, rect.y0 - step_y, rect.x1, rect.y0 + 1),
+                 "bottom": pymupdf.Rect(rect.x0, rect.y1 - 1, rect.x1, rect.y1 + step_y)}
+        touching = {side for side in touching if not any(word.intersects(lines[side]) for word in words)}
+        if not touching:
+            break
+        rect = pymupdf.Rect(rect.x0 - (step_x if "left" in touching else 0), rect.y0 - (step_y if "top" in touching else 0),
+                            rect.x1 + (step_x if "right" in touching else 0), rect.y1 + (step_y if "bottom" in touching else 0)) & page_rect
+    rect = _clear_of_cut_text(page, rect)
+    if rect.is_empty or rect.width < 20 or rect.height < 20:
+        return None
+    gray = ink(rect)
+    found = gray.point(lambda v: 255 if v < 200 else 0).getbbox()
+    if not found:
+        return None
+    scale = rect.width / gray.size[0]
+    pad = 8
+    tight = pymupdf.Rect(rect.x0 + found[0] * scale - pad, rect.y0 + found[1] * scale - pad,
+                         rect.x0 + found[2] * scale + pad, rect.y0 + found[3] * scale + pad) & page_rect
+    tight = _clear_of_cut_text(page, tight)        # the margin must not bring a sliver of text back
+    if all(abs(a - b) < 3 for a, b in zip(tight, box)):
+        return None
+    zoom = min(3.0, 1400 / max(tight.width, tight.height))
+    png = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=tight, alpha=False).tobytes("png")
+    return [tight.x0, tight.y0, tight.x1, tight.y1], "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def _locate_figure_anchors(slides: list, figures: dict[str, str], deck_dir: Path | None = None) -> dict[str, dict[str, tuple[float, float]]]:
+    """Locate printed labels inside each book figure as normalized (x, y) coordinates (0..1) via PDF/OCR."""
+    located: dict[str, dict[str, tuple[float, float]]] = {}
+    pdf_doc = None
+    try:
+        if deck_dir is not None:
+            import pymupdf
+            from . import diagrams
+
+            pdf = diagrams.source_pdf(deck_dir)
+            if pdf.is_file():
+                pdf_doc = pymupdf.open(pdf)
+        for slide in slides:
+            page = pdf_doc[slide.number - 1] if (pdf_doc is not None and 1 <= slide.number <= len(pdf_doc)) else None
+            for fig in slide.figures:
+                if fig.id not in figures or fig.id.startswith("ai:"):
+                    continue
+                anchors_map: dict[str, tuple[float, float]] = {}
+                box = list(fig.box)
+                if page is not None and len(box) == 4 and page.rotation == 0 and (fig.drawn or fig.vision_kind in DRAWN_KINDS):
+                    # A drawing cut at an edge or lost in white space (BJT run bjtvideo01): the crop is made
+                    # again from the page, grown where lines run out of it and trimmed to the drawing.
+                    better = refine_crop(page, box)
+                    if better is not None:
+                        box, figures[fig.id] = better
+                if page is not None and len(box) == 4 and page.rotation == 0:
+                    x0, y0, x1, y1 = box
+                    fw, fh = max(1.0, x1 - x0), max(1.0, y1 - y0)
+                    words: list[tuple[float, float, float, float]] = []
+                    for wx0, wy0, wx1, wy1, word, *_ in page.get_text("words"):
+                        cx, cy = (wx0 + wx1) / 2, (wy0 + wy1) / 2
+                        if x0 <= cx <= x1 and y0 <= cy <= y1:
+                            # Every word printed on the figure, with its size: marks keep clear of all of them
+                            # (the third "Vcc" of the amplifier was covered, only the first was known).
+                            words.append(((cx - x0) / fw, (cy - y0) / fh, (wx1 - wx0) / fw, (wy1 - wy0) / fh))
+                            clean = readable.clean(word).strip(".,:;()")
+                            if clean and clean not in anchors_map:
+                                anchors_map[clean] = ((cx - x0) / fw, (cy - y0) / fh)
+                    if words:
+                        FIGURE_WORDS[fig.id] = words     # kept apart: label maps hold (x, y) pairs only
+                if anchors_map:
+                    # The picture's width over height: the stage fits it in its frame with margins, and the
+                    # circles and badges must land on the picture, not on the frame (run boardvideo01).
+                    if len(box) == 4:
+                        ratio = max(1.0, box[2] - box[0]) / max(1.0, box[3] - box[1])
+                        anchors_map["__aspect__"] = (ratio, ratio)
+                    located[fig.id] = anchors_map
+    except Exception:  # noqa: BLE001 - optional grounding; unanchored labels fall back cleanly
+        pass
+    finally:
+        if pdf_doc is not None:
+            pdf_doc.close()
+    return located
+
+
+def draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes, safe,
+                         figure_anchors: dict[str, dict[str, tuple[float, float]]] | None = None) -> None:
+    """Use a section's image persistently across its beats, layering on-figure badges and step equations."""
+    carried_by_section: dict[int, list[dict]] = {}
+    board_by_anchor: dict[str, list[dict]] = {}       # the equations written so far beside this figure
     for n, beat in enumerate(beats, 1):
-        anchor = anchors.get(beat["section"])
+        sec_num = beat["section"]
+        anchor = anchors.get(sec_num)
         if not anchor:
             continue
         key = anchor["figure"]
@@ -671,15 +952,39 @@ def draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes
         heading = (section or {}).get("heading") or title
         prior = assets[n - 1]
         extras = [art for art in prior if art.get("figure") != key]
+        eq_extras = [art for art in extras if "equation" in art]
+        fig_extras = [art for art in extras if "figure" in art]
         points = [line for line in video_render._items(section or {}) if video_render._drawn_equation_ok(line)]
         ai = anchor["kind"] == "image"
         whole = video_director.REGIONS["whole"]
+        label_map = anchor.get("labels") or (figure_anchors or {}).get(key) or {}
+        new_badges = illustrated_video.extract_figure_badges(eq_extras, spoken(beat["say"]), label_map)
+        prev_badges = [{**b, "past": True} for b in carried_by_section.get(sec_num, [])
+                       if all(b["text"] != nb["text"] for nb in new_badges)]
+        all_badges = prev_badges + new_badges
+        if new_badges:
+            carried_by_section[sec_num] = (carried_by_section.get(sec_num, []) + new_badges)[-6:]
         if checked.get("power"):
             fallbacks[n] = illustrated_video.draw_with_assets(
                 checked, section, title, [{"figure": key, "ai": ai}, *extras])
-        elif extras:
+        elif fig_extras:
             use = {**checked, "library_asset": {"key": key, "kind": "diagram", "ai": ai}}
             fallbacks[n] = illustrated_video.draw_with_assets(use, section, title, extras)
+        elif eq_extras or all_badges:
+            # Keep the circuit/figure persistently visible instead of hiding it before equations. The board
+            # beside it keeps the lines already written for this figure (faded), so a student sees the whole
+            # derivation build up, and the parts the new lines use are circled on the circuit.
+            past = [{**e, "past": True} for e in board_by_anchor.get(key, [])
+                    if all(e["equation"] != c["equation"] for c in eq_extras)][-4:]
+            board_by_anchor[key] = (board_by_anchor.get(key, []) + eq_extras)[-8:]
+            rings = illustrated_video.part_rings(eq_extras, label_map)
+            said = " ".join([spoken(beat["say"]), *[e["equation"] for e in eq_extras], *points])
+            fallbacks[n] = illustrated_video.annotated_figure_scene(
+                heading, key, ai, all_badges, past + eq_extras, points, rings,
+                aspect=(label_map.get("__aspect__") or (0.0, 0.0))[0],
+                opens=illustrated_video.opened_parts(said, label_map),
+                avoid=[{"x": round(x, 3), "y": round(y, 3), "w": round(w, 3), "h": round(h, 3)}
+                       for x, y, w, h in FIGURE_WORDS.get(key) or []])
         else:
             fallbacks[n] = illustrated_video.part_scene(heading, key, whole, whole, ai, points)
         safe[n] = video_render.safe_code(section, title, [key] + [a["figure"] for a in extras if "figure" in a])
@@ -712,7 +1017,8 @@ def direct_storyboard(spec: dict, beats: list[dict], slides: list, figures: dict
                       knobs: dict, theme: Theme, title: str, ask, fallbacks: dict, scenes: dict, media: list[dict],
                       only: set[int] | None = None, critique: str = "", image_limit: int | None = None,
                       anchors: dict[int, dict] | None = None, keep: set[int] = frozenset(),
-                      reviewed: set[int] = frozenset()) -> dict:
+                      reviewed: set[int] = frozenset(),
+                      figure_anchors: dict[str, dict[str, tuple[float, float]]] | None = None) -> dict:
     """The storyboard director (row R47): one call plans each beat as a template with its objects and
     the book's words, code checks it and draws it. Changes `figures`, `fallbacks` and `scenes`."""
     done = {"beats": [], "images": 0, "cost": 0.0, "failed": [], "ai_images": [], "attempts": [], "check": None}
@@ -801,7 +1107,7 @@ def direct_storyboard(spec: dict, beats: list[dict], slides: list, figures: dict
         points = ([text for text in video_render._items(section) if video_render._drawn_equation_ok(text)]
                   if section else [])
         fallbacks[n] = storyboard.scene_code(scene, keys, media[n - 1].get("words") or [], media[n - 1]["voice"],
-                                             points, previous)
+                                             points, previous, figure_anchors=figure_anchors)
         visual = ("AI image" if any("image" in o for o in objects) else
                   "AI image" if any(str(o.get("figure", "")).startswith("ai:") for o in objects) else
                   "book figure" if any("figure" in o for o in objects) else
@@ -897,14 +1203,41 @@ def critic_pass(beats: list[dict], media: list[dict], scenes: dict, render_page,
             "attempts": attempts}
 
 
+def printed_text(deck_dir: Path | None, slides: list) -> list[str]:
+    """The text printed on the chapter's PDF pages, read by OCR (local, no model): the numbers of a worked
+    example live in its equations, which the PDF stores as symbol pieces ("0.65mA" came out as \\x03 \\x04 \\x05),
+    so a teacher's "IC is 0.65mA" was refused as a number not in the book (run 009334b07075). Empty when the
+    deck has no PDF or OCR is not available."""
+    if deck_dir is None:
+        return []
+    try:
+        import pymupdf
+
+        from . import diagrams, ocr
+
+        pdf = diagrams.source_pdf(deck_dir)
+        if not pdf.exists():
+            return []
+        lines: list[str] = []
+        with pymupdf.open(pdf) as doc:
+            for slide in slides:
+                if 1 <= slide.number <= doc.page_count:
+                    page = doc[slide.number - 1]
+                    lines += [line.text for line in ocr.read(page, page.rect) if line.text.strip()]
+        return lines
+    except Exception:  # noqa: BLE001 - without OCR the slides' own text is still the book
+        return []
+
+
 def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Theme, knobs: dict, sources: dict,
                  browser, ask: Callable[[str, str, dict], object],
-                 stage: Callable[[str], None] = lambda name: None, *, number: int = 1) -> dict:
+                 stage: Callable[[str], None] = lambda name: None, *, number: int = 1,
+                 deck_dir: Path | None = None) -> dict:
     """Script, voice, animation, checks and files of one chapter whose lesson passed its checks.
     Returns the chapter's video record. Raises LLMError when the model can not be reached.
     `stage(name)` is told when "script", "voice", "animation" and "video" start, for the progress page."""
     values = values_of(knobs)
-    source_texts = lesson.source_texts(slides, knobs["include_notes"])
+    source_texts = lesson.source_texts(slides, knobs["include_notes"]) + printed_text(deck_dir, slides)
     font = knobs.get("font", "")
     folder.mkdir(parents=True, exist_ok=True)
     for name in FILES:
@@ -931,14 +1264,18 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     def voice_all(voice: str) -> list[dict]:
         media = []
         for beat in beats:
-            text = spoken(beat["say"]) + (" " + beat["explain"] if beat["explain"] else "")
+            # The voice hears formulas in words and no broken symbols (readable.py); the script keeps the
+            # book's text, which the checks compared.
+            say = readable.for_voice(beat["say"])
+            explain = readable.for_voice(beat["explain"]) if beat["explain"] else ""
+            text = spoken(say) + (" " + explain if explain else "")
             speech = tts.speak(text, voice)
             section = _section(spec, beat["section"]) or {}
             media.append({"audio": speech.audio, "extension": speech.extension, "voice": speech.duration,
                           "length": round(speech.duration + video_render.HOLD, 3),
                           "title": (section.get("heading") or title)[:60],
-                          "marks": video_render.mark_times(beat["say"], beat["explain"], speech.words),
-                          "cues": beat_cues(speech.words, spoken(beat["say"]), beat["explain"], speech.duration),
+                          "marks": video_render.mark_times(say, explain, speech.words),
+                          "cues": beat_cues(speech.words, spoken(say), explain, speech.duration),
                           "words": speech.words})
         return media
 
@@ -970,6 +1307,11 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                    for slide in slides for figure in slide.figures if figure.id in sources
                    and str(sources[figure.id].get("src", "")).startswith("data:image/")}
         assets = illustrated_video.source_assets(beats, sections, slides, figures)
+        # An equation goes on the board only when every number in it is printed on the page (its text or OCR):
+        # the clean lines of a calculation are a vision model's transcription of the page (figure_vision).
+        printed = number_set(source_texts)
+        assets = [[a for a in group if "equation" not in a or set(numbers_in(a["equation"])) <= printed]
+                  for group in assets]
     fallbacks = {}
     safe: dict[int, str] = {}        # the safe scene of each beat, used when its own scene fails (row R39)
     scenes: dict[int, dict] = {}
@@ -1039,6 +1381,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     anchors = None
     protected = set()
     reviewed = set()
+    figure_anchors = _locate_figure_anchors(slides, figures, deck_dir) if illustrated else {}
     if illustrated:
         # Row R43: a chapter of text cards is dull. Beats with no visual get an AI image until the
         # chapter reaches the share the Visuals setting asks for, within its AI image limit.
@@ -1063,13 +1406,15 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                 scenes[n] = {**illustrated_video.scene_of(checked, section, relevant),
                              "visual": video_visuals.visual_of(checked, relevant)}
                 safe[n] = video_render.safe_code(section, title, [asset["figure"] for asset in relevant if "figure" in asset])
-            draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes, safe)
+            draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes, safe,
+                                 figure_anchors=figure_anchors)
             # Keep intact equations and extra source figures when a storyboard would replace them.
             protected = {n for n, beat in enumerate(beats, 1)
                          if drawn[n][0].get("power") or any("equation" in asset or ("figure" in asset and asset["figure"] !=
                                 (anchors.get(beat["section"]) or {}).get("figure")) for asset in assets[n - 1])}
             directed = direct_storyboard(spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks,
-                                         scenes, media, anchors=anchors, keep=protected, reviewed=reviewed)
+                                         scenes, media, anchors=anchors, keep=protected, reviewed=reviewed,
+                                         figure_anchors=figure_anchors)
             curtailed = limit_icon_runs(beats, drawn, title, fallbacks, scenes)
             if curtailed and directed["check"]:
                 directed["check"]["findings"] += curtailed
@@ -1134,8 +1479,8 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         critic = critic_pass(beats, media, scenes, render_page, browser, ask, knobs, record,
                              lambda only, notes, left: direct_storyboard(
                                  spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks, scenes,
-                                 media, only=only, critique=notes, image_limit=left, anchors=anchors, keep=protected,
-                                 reviewed=reviewed),
+                                 media, only=only, critique=notes, image_limit=left, anchors=anchors, keep=set(),
+                                 reviewed=reviewed, figure_anchors=figure_anchors),
                              fallbacks)
         attempts = attempts + critic.pop("attempts")
     probe = measure_stage()
@@ -1182,6 +1527,11 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                        for n, (beat, m) in enumerate(zip(beats, media), start=1)]
     record["ai_texts"] = [{"id": f"b{index}", "beat": index, "text": beat["explain"], "approved": False}
                           for index, beat in enumerate(beats, start=1) if beat["explain"]]
+    # Teacher narration in the AI's own words (its numbers and names checked against the book): one approval
+    # each, in the same list, so nothing new reaches students unread.
+    taught = next((set(c.get("taught") or []) for c in best["checks"] if c["name"] == "ai_text"), set())
+    record["ai_texts"] += [{"id": f"t{index}", "beat": index, "text": spoken(beat["say"]), "approved": False,
+                            "teacher": True} for index, beat in enumerate(beats, start=1) if index in taught]
     # An AI image waits for the lecturer's approval like an AI explanation, in the same list.
     record["ai_texts"] += record.get("ai_images") or []
     record["attempts"] = attempts + [{**a, "kind": "animation_" + a["kind"]} for a in made["attempts"]]

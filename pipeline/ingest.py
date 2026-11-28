@@ -12,6 +12,7 @@ import subprocess
 import time
 import zipfile
 from collections import Counter
+from itertools import combinations
 from pathlib import Path
 
 import pymupdf
@@ -365,7 +366,7 @@ def _pdf_rows(page: pymupdf.Page) -> list[dict]:
         text_x = start["bbox"][0] + (start["bbox"][2] - start["bbox"][0]) * lead / len(start["text"])
         rows.append({
             "text": text, "bullet": bullet, "x": (mark or first)["bbox"][0], "text_x": text_x,
-            "size": max(span["size"] for span in visible), "y": line["y0"], "x1": line["x1"],
+            "size": max(span["size"] for span in visible), "y": line["y0"], "x1": line["x1"], "y1": line["y1"],
             "first_word": first_word,
             # "1." or "2)" in front: a numbered item starts here, so it never continues the line above.
             "numbered": not bullet and start is not first and first["text"].strip()[:1].isalnum(),
@@ -423,6 +424,11 @@ def _pdf_tables(page: pymupdf.Page) -> list[dict]:
              for block in page.get_text("dict")["blocks"] for line in block.get("lines", [])
              for span in line["spans"] if span["text"].strip()]
     for table in found:
+        # Decorative boxes can form a false grid whose smaller cells sit inside a larger cell.
+        # A real grid can have merged cells, but its distinct cells have disjoint interiors.
+        rects = [pymupdf.Rect(cell) for cell in dict.fromkeys(cell for row in table.rows for cell in row.cells if cell)]
+        if any((a & b).get_area() > 0.1 * min(a.get_area(), b.get_area()) for a, b in combinations(rects, 2)):
+            continue
         cells = _table_cells(table, spans)
         # A real table has two or more columns with text in two or more rows. The frame lines of a
         # slide layout (EECE 490 C3: a box around the title, a line under it) made the finder see the

@@ -17,21 +17,44 @@ _SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 _SUPERS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁻"
 _TRAILING = " .,;:"
 _ENDS_OPEN = ("×", "÷", "+", "−", "-", "=", "*", "/", "^")
+_BROKEN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff\ufffd]")
+_LIST_PREFIX = re.compile(r"^\(?\d{1,2}\)\s+")
+_SI_SCALE = {"G": 1e9, "M": 1e6, "k": 1e3, "K": 1e3, "m": 1e-3, "u": 1e-6, "µ": 1e-6, "μ": 1e-6, "n": 1e-9, "p": 1e-12}
+_UNIT = re.compile(
+    r"(?<![A-Za-z_])(\d+(?:\.\d+)?)\s*"
+    r"(?:(G|M|k|K)(?:Ω|ohms?|Hz|V|A|W|F|H|m)?(?![A-Za-z_])"
+    r"|(m)(?:A|V|W|s|F|H|m|Ω|ohms?|Hz)(?![A-Za-z_])"
+    r"|(u|µ|μ|n|p)(?:A|V|W|s|F|H|m|Ω|ohms?|Hz)?(?![A-Za-z_])"
+    r"|(?:Volts?|ohms?|Hz|Ω|V|A|W|F|H)(?![A-Za-z_]))",
+)
 
 
 def cut(text: str) -> bool:
-    """True when the line stops inside an equation."""
-    body = text.rstrip(_TRAILING)
+    """True when the line stops inside an equation or holds broken symbol-font bytes."""
+    if _BROKEN.search(text):
+        return True
+    body = _LIST_PREFIX.sub("", text.strip()).rstrip(_TRAILING)
     if not body or body.endswith(tuple(RADICAL)) or body.endswith(_ENDS_OPEN):
+        return True
+    if body.count("(") != body.count(")"):
         return True
     # A root sign must have a number, a letter or a bracket right after it.
     return bool(re.search(rf"[{RADICAL}](?![\s]*[\w(])", body)) or bool(re.search(rf"[{RADICAL}]\s+=", body))
+
+
+def _unit_value(match: re.Match) -> str:
+    num = match.group(1)
+    prefix = match.group(2) or match.group(3) or match.group(4) or ""
+    if prefix:
+        return f"({num}*{_SI_SCALE[prefix]})"
+    return num
 
 
 def _python(side: str) -> str | None:
     """`side` as a Python arithmetic expression, or None when it is not plain arithmetic."""
     expr = side.strip().rstrip(_TRAILING).replace("−", "-").replace("×", "*").replace("÷", "/").replace("·", "*")
     expr = expr.replace("∛", "³√").replace("∜", "⁴√")
+    expr = _UNIT.sub(_unit_value, expr)
 
     def root(match: re.Match) -> str:
         index = match[1].translate(_SUPER) if match[1] else "2"
@@ -39,7 +62,9 @@ def _python(side: str) -> str | None:
     expr = re.sub(rf"([{_SUPERS}]*)√\s*(\d+(?:\.\d+)?|\([^()]*\))", root, expr)
     expr = re.sub(rf"([\d)])([{_SUPERS}]+)", lambda m: f"{m[1]}**({m[2].translate(_SUPER)})", expr)
     expr = re.sub(r"(\d|\))\s*(R\(|\()", r"\1*\2", expr)       # 4√3 is 4 × √3
-    if re.search(r"[^\d\s.+\-*/(),R]", expr) or not re.search(r"\d", expr):
+    if re.search(r"[^\d\s.+\-*/(),ReE]", expr) or not re.search(r"\d", expr):
+        return None
+    if re.search(r"(?<!\d)[eE]|[eE](?![+-]?\d)", expr):
         return None
     return expr
 

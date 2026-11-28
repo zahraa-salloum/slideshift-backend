@@ -23,7 +23,7 @@ PLAYER_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "private, no-store",
 }
-TEXT_ID = r"^(?:b|img)\d{1,4}$"   # an AI explanation (b3) or an AI image (img3) of a beat
+TEXT_ID = r"^(?:b|t|img)\d{1,4}$"   # an AI explanation (b3), teacher narration (t3) or an AI image (img3)
 
 
 @router.get("/decks/{deck_id}/chapters", response_model=ChaptersOut)

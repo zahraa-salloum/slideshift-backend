@@ -20,7 +20,7 @@ import pymupdf
 from pydantic import ValidationError
 
 from . import config, creative, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, math_text, prompts, replies
-from . import logo as logo_tools, tools as tool_defs, video
+from . import logo as logo_tools, smart, tools as tool_defs, video
 from . import chapters as chapter_tools
 from .checks import LayoutChecker, diagram_trouble, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
@@ -286,6 +286,8 @@ def deck_context(deck: Deck, slides: list[SlideIR], knobs: dict) -> str:
 def build_prompt(deck: Deck, slides: list[SlideIR], theme: Theme, knobs: dict) -> tuple[str, str, list[bytes]]:
     """Return (system prompt, user prompt, images) for one model call."""
     slides_text, images = slides_block(deck, slides, knobs)
+    if knobs["output_mode"] == "template" and set(knobs["components"]) & {"cards", *smart.DIAGRAMS}:
+        slides_text += smart.icon_block(slides)          # the icons a diagram's points may name (smart.py)
     outline = deck_context(deck, slides, knobs)
 
     values = {
@@ -424,9 +426,22 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
     elif knobs["output_mode"] == "template":
         spec, found = parse_template(chunk, knobs["components"])
         problems += found
+        if spec and not smart.has_arrow_evidence(spec.layout, slide):
+            problems.append(f"The source does not establish the order or repetition required by {spec.layout}.")
+            spec = smart.without_arrows(spec, slide, knobs["components"])
         if spec:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
+            recovered = [figure.id for figure in slide.figures if figure.vision_kind]
+            if recovered and "figure" in knobs["components"]:
+                visual_only = not any(element.kind in ("text", "table") and element.text.strip()
+                                      for element in slide.elements)
+                if visual_only:
+                    spec = SlideSpec(layout="figure", title=slide.title, figures=spec.figures)
+                elif spec.layout == "title":
+                    spec = spec.model_copy(update={"layout": "figure", "text": spec.subtitle or spec.text, "subtitle": ""})
+            if spec.layout not in NO_FIGURE_LAYOUTS:
+                spec.figures.extend(figure_id for figure_id in recovered if figure_id not in spec.figures)
             # A figure layout with no figure is an empty page under a title: EECE 503P C0 slide 38, one
             # sentence and no picture, became that (run e968b3975bea, row 340). It is a title slide.
             if spec.layout == "figure" and not spec.figures and not any(f.slot for f in slide.figures) \
@@ -498,9 +513,14 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
     spec = SlideSpec.model_validate(outcome["spec"])
     counts = [nest_items(column.items, outline) for column in (spec, spec.left, spec.right) if column is not None]
     moved, unbulleted, bulleted = (sum(count[i] for count in counts) for i in range(3))
-    if not moved and not unbulleted and not bulleted:
+    use_callout = spec.layout == "key_point" and "callout" in knobs["components"] and (
+        moved or any(finding["kind"] == "extra_bullet" for finding in structure["findings"]))
+    if use_callout:
+        spec.layout = "callout"
+    if not (use_callout or moved or unbulleted or bulleted) or spec.problems(knobs["components"]):
         return None
     note = "; ".join(part for part in (
+        "shown as a callout to keep the paragraph and bullet levels" if use_callout else "",
         f"{moved} sub-bullet(s) moved under their bullet" if moved else "",
         f"bullet removed from {unbulleted} plain line(s)" if unbulleted else "",
         f"bullet put back on {bulleted} line(s)" if bulleted else "") if part)
@@ -548,6 +568,26 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
         if not has_overflow(layout):
             break
     return best
+
+
+def diagram_fallback(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dict,
+                     browser: LayoutChecker | None, figures: dict[str, dict] | None,
+                     shown: int | None = None) -> dict | None:
+    """A diagram slide (smart.py) that still runs off or is cut after automatic fit, drawn again by code as
+    steps or bullets with every word kept (no model call). None when it fits or is not a diagram."""
+    spec = outcome.get("spec") or {}
+    if spec.get("layout") not in smart.DIAGRAMS or not (browser and browser.available):
+        return None
+    layout = next((check for check in outcome["checks"] if check["name"] == "layout"), None)
+    if not layout or not (has_overflow(layout) or any(
+            finding["kind"] in ("overlap", "small_text") for finding in layout["findings"])):
+        return None
+    candidate = evaluate(json.dumps(smart.plain(spec, knobs["components"]), ensure_ascii=False), slide, total, theme,
+                         knobs, browser, False, figures, shown=shown)
+    candidate = auto_fit(candidate, slide, total, theme, knobs, browser, figures, shown) or candidate
+    if not candidate.get("html") or worse(candidate["checks"], outcome["checks"]):
+        return None
+    return {**candidate, "raw": outcome.get("raw", candidate.get("raw"))}
 
 
 def picture_fallback(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dict,
@@ -769,7 +809,7 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
     def consider(outcome: dict, kind: str, llm_result: LLMResult | None, part: float = 1.0) -> dict:
         attempts.append(_attempt_record(kind, outcome, llm_result, part))
         nested = auto_nest(outcome, slide, total, theme, knobs, browser, figures, shown)
-        if nested is not None:
+        if nested is not None and not worse(nested["checks"], outcome["checks"]):
             attempts.append(_attempt_record("auto_nest", nested, None, note=nested["note"]))
             outcome = nested
         fitted = auto_fit(outcome, slide, total, theme, knobs, browser, figures, shown)
@@ -784,6 +824,12 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
             attempts.append(_attempt_record("picture_fallback", outcome, None,
                                             note=f"{', '.join(figure_ids)} shown as the original picture, "
                                                  "since the slide did not fit with the rebuilt version"))
+        flat = diagram_fallback(outcome, slide, total, theme, knobs, browser, figures, shown)
+        if flat is not None:
+            attempts.append(_attempt_record("diagram_fallback", flat, None,
+                                            note=f"the {outcome['spec']['layout']} diagram did not fit: "
+                                                 f"shown as {flat['spec']['layout']}"))
+            outcome = flat
         return outcome
 
     first = evaluate(chunk, slide, total, theme, knobs, browser, result.truncated, figures, notes, shown)
@@ -1186,7 +1232,8 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
         folder = _run_dir(run["id"]) / "chapters" / f"ch{chapter['number']:02d}"
         try:
             record = video.make_chapter(folder, chapter["title"], best["spec"], part, theme, knobs, figures,
-                                        browser, ask, stage, number=chapter["number"])
+                                        browser, ask, stage, number=chapter["number"],
+                                        deck_dir=config.DECKS_DIR / deck.id)
         except LLMError as error:
             record = {"status": "fail", "note": f"The model call for the script failed: {error}", "checks": [],
                       "beats": None, "attempts": [], "ai_texts": [], "has_player": False, "has_mp4": False}
@@ -1473,6 +1520,93 @@ def creative_on(knobs: dict) -> bool:
     return bool(knobs.get("creative")) and knobs["output_mode"] == "template"
 
 
+def split_on(knobs: dict) -> bool:
+    """Dense pages become several slides (split.py). Slides mode only; creative slides plan their own."""
+    return knobs["output_mode"] == "template" and int(knobs.get("split_dense_words") or 0) > 0
+
+
+FIT_SCALE = 0.85    # a split slide must fit with its text at 85% of the template's size (auto fit goes lower)
+
+
+def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
+    """Pages that hold more than a slide can show are planned into several slides by the model and checked
+    by code (split.py). The run is then about the new deck; a deck with no dense page is kept as it is."""
+    from . import split
+
+    knobs = run["knobs"]
+    with _LOCK:
+        run["progress"]["message"] = "Looking for pages too full for one slide"
+
+    def ask(system: str, user: str, context: dict) -> LLMResult:
+        return spend(run, call_llm(provider, run["model"], system, user, [], knobs, context))
+
+    from .checks.layout import check_layout
+    from .render import min_scale
+
+    page_figures = figure_tools.sources(config.DECKS_DIR / deck.id, [s for s in deck.slides if s.number in run["slides"]])
+    scale = max(FIT_SCALE, min_scale(knobs["min_font_px"]))
+    with LayoutChecker() as browser:
+        def fits(title: str, texts: list[str], figure_ids: list[str]) -> bool:
+            """The slide's lines as plain points, with its figure, fit at a readable size (no model call)."""
+            if not browser.available:
+                return True
+            spec = SlideSpec(layout="bullets", title=title, items=texts, figures=figure_ids)
+            html = render_slide(spec, theme, 1, 1, scale, knobs["min_font_px"], page_figures,
+                                template=knobs.get("slide_template", "classic"),
+                                template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""))
+            data, _, blocked = browser.measure(html, knobs["min_font_px"])
+            return not has_overflow(check_layout(data, blocked))
+
+        new, record = split.split(deck, run["slides"], int(knobs["split_dense_words"]), ask, fits)
+    if new is None:
+        return deck
+    numbers = [slide.number for slide in new.slides]
+    logo_figures = logo_tools.find(new, numbers, knobs.get("logo", ""))
+    logo_tools.mark(new, logo_figures)
+    with _LOCK:
+        run.update(deck_id=new.id, slides=numbers, logo_figures=logo_figures, split=record,
+                   slide_input={str(slide.number): slide_input(slide, knobs["input_mode"]) for slide in new.slides})
+        run["progress"]["total"] = knobs["repeats"] * len(numbers)
+        pages = len(record["pages"])
+        run["progress"]["message"] = f"Split {pages} full page{'s' if pages != 1 else ''}: {len(numbers)} slides"
+    _save(run)
+    return new
+
+
+def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
+    """PDF to slides: review the whole ordered deck with memory of earlier figures and steps, and attach
+    progressive annotated or reference-edited visuals to figure-less slides explaining what changed."""
+    from . import visual_progress
+
+    knobs = run["knobs"]
+    if not split_on(knobs) or provider["type"] == "mock" or creative_on(knobs):
+        return deck
+    with _LOCK:
+        run["progress"]["message"] = "Planning progressive visuals across slides"
+
+    def ask(system: str, user: str, context: dict) -> LLMResult:
+        return spend(run, call_llm(provider, run["model"], system, user, [],
+                                   {**knobs, "temperature": 0.2, "max_tokens": 3200}, context))
+
+    image_provider = None
+    image_model = str(knobs.get("image_model") or "")
+    if knobs.get("image_provider") and image_model:
+        try:
+            cand = config.get_provider(knobs["image_provider"])
+            if cand.get("type") != "mock" and cand.get("api_key"):
+                image_provider = cand
+        except KeyError:
+            image_provider = None
+
+    updated, report = visual_progress.enrich(deck, theme, ask, image_provider, image_model)
+    with _LOCK:
+        run["visual_progress"] = report
+        if report.get("cost"):
+            run["extra_cost"] = round(float(run.get("extra_cost") or 0.0) + float(report["cost"]), 6)
+    _save(run)
+    return updated
+
+
 def _plan_creative(run: dict, deck: Deck, provider: dict) -> Deck:
     """Creative slides: plan the new slides from the deck's text and save them as a deck of their
     own. From here on the run is about the new deck: its slides are the ones written and checked."""
@@ -1645,12 +1779,43 @@ def _read_text_pictures(run: dict, deck: Deck, slides: list[SlideIR]) -> None:
                               for slide in deck.slides if slide.number in run["slides"]}
 
 
+def _recover_figures(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
+    from . import figure_vision
+
+    knobs = run["knobs"]
+    if not knobs.get("find_missing_figures") or provider["type"] == "mock" or creative_on(knobs):
+        return deck
+    with _LOCK:
+        run["progress"]["message"] = "Inspecting PDF pages for missed figures"
+
+    def ask(system, user, images):
+        return _ask(run, provider, run["model"], system, user, images,
+                    {**knobs, "temperature": 0.1, "max_tokens": 3600}, {}, None)
+
+    color = theme.background.lstrip("#")
+    light_background = sum(int(color[i:i+2], 16) * weight for i, weight in zip((0, 2, 4), (0.21, 0.72, 0.07))) >= 170
+    updated, report = figure_vision.recover(deck, run["slides"], ask, lambda slide: _slide_image(deck, slide, 1050),
+                                            provider["id"] + ":" + run["model"], light_background,
+                                            # A video writes a worked example's equations on its board too
+                                            # (video.draw_section_anchors): clean lines, numbers checked there.
+                                            include_calculations=True)
+    with _LOCK:
+        run["vision_figures"] = report
+        if updated.id != deck.id:
+            run.update(deck_id=updated.id, vision_source_deck_id=deck.id)
+    return updated
+
+
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
     knobs = run["knobs"]
     started = time.perf_counter()
     try:
+        deck = _recover_figures(run, deck, provider, theme)
         if creative_on(knobs):
             deck = _plan_creative(run, deck, provider)
+        elif split_on(knobs):
+            deck = _split_dense(run, deck, provider, theme)
+            deck = _enrich_visual_progression(run, deck, provider, theme)
     except Exception as error:  # noqa: BLE001 - a failed plan is a failed run, reported like any other
         _finish(run, provider, started, "error", str(error) or type(error).__name__)
         return
@@ -1758,10 +1923,19 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
     # The figure reading calls are part of the run, so their tokens are part of its cost.
     # Creative slides: the planning call is part of the run too.
     planning = (run.get("creative") or {}).get("plan") or {}
+    visual = run.get("vision_figures") or {}
+    split_plan = run.get("split") or {}
+    progress_plan = run.get("visual_progress") or {}
+    plan_calls = (visual.get("calls", 0) + sum(page.get("calls", 0) for page in split_plan.get("pages", []))
+                  + (1 if progress_plan.get("input_tokens") else 0))
     input_tokens = (sum(entry["input_tokens"] for entry in results) + figure_step["input_tokens"]
-                    + sorting["input_tokens"] + int(planning.get("input_tokens") or 0))
+                    + sorting["input_tokens"] + int(planning.get("input_tokens") or 0)
+                    + visual.get("input_tokens", 0) + split_plan.get("input_tokens", 0)
+                    + int(progress_plan.get("input_tokens") or 0))
     output_tokens = (sum(entry["output_tokens"] for entry in results) + figure_step["output_tokens"]
-                     + sorting["output_tokens"] + int(planning.get("output_tokens") or 0))
+                     + sorting["output_tokens"] + int(planning.get("output_tokens") or 0)
+                     + visual.get("output_tokens", 0) + split_plan.get("output_tokens", 0)
+                     + int(progress_plan.get("output_tokens") or 0))
     passed = sum(1 for entry in results if entry["status"] == "pass")
     money = cost_fields(provider, run["model"], input_tokens, output_tokens, passed)
     pictures = run.get("pictures")
@@ -1844,7 +2018,7 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
         "repair_input_tokens": sum(attempt["input_tokens"] for attempt in attempts if attempt["kind"] == "repair"),
         "repairs_with_hidden_sections": sum(1 for attempt in attempts if attempt.get("hidden_sections")),
         # Use tools: model requests (a call with tools is several), and the tool calls by name.
-        "model_requests": sum(attempt.get("rounds") or 1 for attempt in attempts
+        "model_requests": plan_calls + sum(attempt.get("rounds") or 1 for attempt in attempts
                               if attempt["kind"] in ("generate", "repair") and attempt.get("input_tokens")),
         "tool_calls": len(tool_calls),
         "tool_calls_by_name": {name: sum(1 for call in tool_calls if call["name"] == name) for name in tool_defs.NAMES},

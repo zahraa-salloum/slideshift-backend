@@ -68,6 +68,10 @@ class Figure(BaseModel):
     # inside it: they are part of the figure, so they are not slide text the model must write again.
     drawn: bool = False
     labels: list[str] = Field(default_factory=list)
+    vision_kind: str = ""
+    vision_name: str = ""
+    vision_caption: str = ""
+    vision_place: str = ""
     # The scanned page itself: a picture over most of a slide with no text. The AI reads its text from
     # the slide picture, so showing it too repeats the text, and it is optional (row 177).
     scan: bool = False
@@ -214,6 +218,9 @@ class Item(BaseModel):
     text: str = ""
     sub: list[str] = Field(default_factory=list)
     bullet: bool = True
+    # A Tabler icon name for the point in a diagram layout or a card (smart.py). Code checks it exists and
+    # draws it; an unknown name is replaced by the best match for the point's words, or no icon.
+    icon: str = ""
 
     model_config = {"extra": "ignore"}
 
@@ -251,7 +258,7 @@ class Column(BaseModel):
 
 
 Layout = Literal["title", "bullets", "steps", "two_column", "table", "callout", "quiz", "figure", "cards",
-                 "key_point"]
+                 "key_point", "process", "cycle", "hub", "pyramid", "timeline", "matrix"]
 
 
 def uneven_rows(headers: list[str], rows: list[list[str]]) -> bool:
@@ -273,6 +280,14 @@ SHOWN_FIELDS: dict[str, set[str]] = {
     # Row 251: points as a grid of cards, and one main point shown large with its sub-points.
     "cards": {"items", "text"},
     "key_point": {"text", "items"},
+    # Diagram layouts (smart.py): the points drawn as shapes; text is the lead line, or the middle of a
+    # cycle or a hub.
+    "process": {"items", "text"},
+    "cycle": {"items", "text"},
+    "hub": {"items", "text"},
+    "pyramid": {"items", "text"},
+    "timeline": {"items", "text"},
+    "matrix": {"items", "text"},
     "figure": {"text"},
     "quiz": {"question", "options", "explanation"},
 }
@@ -325,6 +340,9 @@ class SlideSpec(BaseModel):
                 issues.append(f"layout '{self.layout}' does not show '{name}', so that text would be lost. "
                               f"Put it in a field this layout shows ({', '.join(sorted(shown))}) or choose "
                               "another layout")
+        if self.layout in ("process", "cycle", "hub", "pyramid", "timeline", "matrix"):
+            from .smart import problems as diagram_problems
+            issues += diagram_problems(self)
         if self.layout == "cards" and not 2 <= len(self.items) <= MAX_CARDS:
             issues.append(f"layout 'cards' needs 2 to {MAX_CARDS} items. Use 'bullets' for more points")
         if self.layout == "key_point" and not (self.text.strip() and self.items):

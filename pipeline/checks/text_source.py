@@ -89,7 +89,12 @@ class _TextCollector(HTMLParser):
             self._skip_depth += 1
         if tag in BLOCK_TAGS:
             self._flush()
-        if tag not in ("br", "img", "hr", "meta", "link", "input"):
+        # Keep token boundaries around MathML operators and between numerator/denominator of <mfrac>.
+        if tag in ("mo", "math"):
+            self._buffer.append(" ")
+        elif self._stack and self._stack[-1][0] == "mfrac":
+            self._buffer.append(" ")
+        if tag not in ("br", "img", "hr", "meta", "link", "input", "mspace"):
             self._stack.append((tag, self._marks(tag, attrs)))
         for name, value in attrs:
             if (name in ("alt", "title", "aria-label", "placeholder") and value and not self._skip_depth
@@ -97,6 +102,8 @@ class _TextCollector(HTMLParser):
                 self.segments.append((" ".join(value.split()), f"{name} attribute"))
 
     def handle_endtag(self, tag):
+        if tag in ("mo", "math"):
+            self._buffer.append(" ")
         if tag in BLOCK_TAGS:
             self._flush()
         if tag in SKIP_TAGS and self._skip_depth:
@@ -104,6 +111,8 @@ class _TextCollector(HTMLParser):
         if any(entry[0] == tag for entry in self._stack):
             while self._stack and self._stack.pop()[0] != tag:
                 pass
+        if self._stack and self._stack[-1][0] == "mfrac":
+            self._buffer.append(" ")
 
     def handle_data(self, data):
         if not self._skip_depth and not self._in_figure():

@@ -127,6 +127,38 @@ async def test_pages_open_only_with_a_page_token_for_that_project(
     assert as_bearer.status_code == 401
 
 
+
+async def test_suggested_look_is_a_protected_read_only_preview(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.schemas.editor import SlideLookSuggestion
+    from app.services import editor_look
+
+    pid = await finished_project(client, auth, session_factory, settings)
+    look = SlideLookSuggestion(
+        template_id="classic", template_name="Classic", font="Inter",
+        colors=["#112D4E", "#9DBAD7", "#172538", "#FFFFFF"], reason="An easier look for figures.",
+    )
+    monkeypatch.setattr(editor_look, "suggest", lambda *args: look)
+    editor = await view(client, auth, pid)
+    assert editor["suggested_look"]["template_id"] == "classic"
+    token = editor["page_token"]
+    original = f"/projects/{pid}/pages/slide-1"
+    recommended = f"/projects/{pid}/pages/look-slide-1"
+    before = await client.get(original, params={"token": token})
+    page = await client.get(recommended, params={"token": token})
+    assert page.status_code == 200
+    assert "Sorting" in page.text
+    assert "sandbox allow-scripts" in page.headers["content-security-policy"]
+    assert (await client.get(recommended, params={"token": "x" * 40})).status_code == 401
+    assert (await client.get(original, params={"token": token})).content == before.content
+    assert (await view(client, auth, pid))["edit_count"] == editor["edit_count"]
+
+
 async def test_page_tokens_do_not_open_other_projects(
     client: httpx.AsyncClient,
     auth: dict[str, str],

@@ -137,6 +137,7 @@ function LINES(p, str, { x = 120, y = 300, w = 1360, size = 34, fill = COL.chalk
   const height = fit.lines.length * fit.step;
   const top = middle ? y - height / 2 : y - fit.size;
   const g = G(p, { o });
+  g.setAttribute('data-lines', '1');
   fit.lines.forEach((text, i) => T(g, text, { x, y: top + fit.size + i * fit.step, size: fit.size, fill, weight, anchor }));
   g._box = [anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x, top, w, height];
   return g;
@@ -249,7 +250,15 @@ QUIZ_CSS = """
 
 
 # --------------------------------------------------------------- fallback
+PAGE_FOOTER = re.compile(r"^\s*(page\s*)?\d{1,3}\s*(of|/)\s*\d{1,3}\s*$", re.IGNORECASE)
+
+
 def _items(section: dict) -> list[str]:
+    """The section's points, without a page footer the lesson plan copied ("Page 1 of 9", run bjtvideo02)."""
+    return [item for item in _all_items(section) if not PAGE_FOOTER.match(str(item))]
+
+
+def _all_items(section: dict) -> list[str]:
     items = []
     for item in section.get("items") or []:
         if isinstance(item, dict):

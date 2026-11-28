@@ -297,6 +297,9 @@ class Worker:
             states = list((run.progress.get("slides") or {}).values())
             project.failed_count = states.count("fail")
             project.review_count = states.count("review")
+            if project.mode.makes_slides and states:
+                # The slides made, not the pages chosen: a full PDF page becomes several slides (split.py).
+                project.slide_count = len(states)
             if status is not RunStatus.DONE or project.failed_count:
                 project.status = ProjectStatus.FAILED
             elif project.review_count:

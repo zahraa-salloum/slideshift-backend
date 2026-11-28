@@ -31,7 +31,19 @@ SOURCE_LEGEND_POSITIVE = ('How to read the slides: a line starting with "- " is 
 # Added to {components}: how an item with sub-bullets, or with no bullet, is written.
 ITEMS_NOTE = ('In every "items" list an item is a plain string, or {"text": "the bullet", "sub": ["a sub-bullet", '
               '"another sub-bullet"]} when the source slide shows sub-bullets under that bullet, or '
-              '{"text": "a plain line", "bullet": false} when the source line has no bullet.')
+              '{"text": "a plain line", "bullet": false} when the source line has no bullet. Any item may also '
+              'carry "icon": exactly one name from the icons listed for its slide.')
+DIAGRAM_RULE = ("Diagrams before lists: choose the shape that expresses a relationship already in the slide. "
+                "Use a process when the source states the order of its steps, a cycle when it describes a "
+                "repeating sequence, a hub for short parts or properties of a single main idea, a pyramid for "
+                "explicit levels, a timeline for dated or chronological events, and a matrix for four related "
+                "cases. Keep steps and events in source order and use short source labels for a cycle or hub. "
+                "For a hub, its center names the topic shared by every point, using the source title or heading "
+                "if it names that topic. Use a diagram over cards or steps when the same short source items "
+                "already describe that diagram's relationship. "
+                "Keep each source paragraph in one item, including any numbered objective and its continuation. "
+                "Use sub only for actual source sub-bullets. Give each diagram or card point a relevant icon "
+                "from the list for that slide when one fits.")
 
 COMPONENT_DOCS = {
     "title": '{"layout": "title", "title": "...", "subtitle": "..."}  (for the cover or a section divider: a title and a few short lines. A slide with bullets or a paragraph uses a content layout)',
@@ -42,6 +54,12 @@ COMPONENT_DOCS = {
     "callout": '{"layout": "callout", "title": "...", "text": "one key statement", "items": ["optional supporting point"]}',
     "cards": '{"layout": "cards", "title": "...", "text": "optional lead in sentence from the slide, shown above the cards", "items": ["first point", {"text": "second point", "sub": ["its sub-point"]}]}  (2 to 6 points of equal weight, each shown as a card with its own sub-points)',
     "key_point": '{"layout": "key_point", "title": "...", "text": "the one main point", "items": ["its sub-point", "another sub-point"]}  (a slide with one main bullet and sub-points under it: the main bullet is shown large)',
+    "process": '{"layout": "process", "title": "...", "text": "optional lead in sentence from the slide", "items": [{"text": "first step, a few words", "sub": ["its detail from the slide"], "icon": "an icon name"}]}  (2 to 6 steps in order, drawn as boxes joined by arrows)',
+    "cycle": '{"layout": "cycle", "title": "...", "text": "optional short name of the loop, from the slide, shown in the middle", "items": [{"text": "a stage", "icon": "an icon name"}]}  (3 to 6 stages that repeat, drawn round a ring with arrows)',
+    "hub": '{"layout": "hub", "title": "...", "text": "the one main idea, from the slide, shown in the middle", "items": [{"text": "a part of it", "sub": ["its detail"], "icon": "an icon name"}]}  (2 to 6 parts, needs or properties of one idea, drawn around it)',
+    "pyramid": '{"layout": "pyramid", "title": "...", "text": "optional lead in sentence", "items": [{"text": "the top level", "sub": ["its detail"], "icon": "..."}, {"text": "the level under it"}]}  (2 to 5 levels, the first item at the top and narrowest)',
+    "timeline": '{"layout": "timeline", "title": "...", "text": "optional lead in sentence", "items": [{"text": "the first event or name", "sub": ["what happened"], "icon": "..."}]}  (2 to 6 events in time order along a line)',
+    "matrix": '{"layout": "matrix", "title": "...", "text": "optional lead in sentence", "items": [{"text": "case 1", "sub": ["its detail"], "icon": "..."}, "case 2", "case 3", "case 4"]}  (exactly 4 related cases in a 2 by 2 grid)',
     "figure": '{"layout": "figure", "title": "...", "text": "optional caption line from the slide", "figures": ["s3f1"]}  (a slide whose only content besides its title is figures. Any other layout but title and quiz may also carry "figures")',
     "quiz": '{"layout": "quiz", "title": "...", "question": "...", "options": ["...", "..."], "answer_index": 0, "explanation": "..."}',
 }
@@ -49,9 +67,10 @@ COMPONENT_DOCS = {
 ENHANCEMENT_TEXT = {
     "faithful": "Faithful. Keep the slide as it is. Choose the layout closest to the original. Do not add interactivity unless the original clearly lists ordered steps.",
     "light": "Light. You may use the steps layout when the content is a sequence, or two_column when the slide compares two things. Keep every piece of text from the source.",
+    "diagrams": "Diagrams. " + DIAGRAM_RULE + " Render a source table as a table and place its figures by ID. Use two_column for comparisons, cards for short independent points, and a text layout for long paragraphs or dense slides with figures. Keep every piece of text from the source.",
     "rich": "Rich. Prefer interactive layouts (steps, two_column, quiz) when they help a student learn. A quiz may be written from the slide content, but every fact in it must come from the slide.",
     # Creative slides (row 251): the deck was all bullets, since "light" keeps the closest layout.
-    "varied": "Varied. These slides make a new, designed deck, so choose the layout that shows each slide's content best and vary the layouts from slide to slide: cards for points of equal weight, key_point for one main point with sub-points, steps for a sequence, two_column for a comparison, table for data, callout for a single statement. Use bullets for a long or mixed list, and use the same layout on at most two slides in a row. Keep every piece of text from the source.",
+    "varied": "Varied. These slides make a new, designed deck, so choose the layout that shows each slide's content best and vary the layouts from slide to slide. " + DIAGRAM_RULE + " Render a source table as a table. Use cards for short independent points, key_point for one main point with sub-points, two_column for a comparison and callout for a single statement. Use bullets for a long or mixed list, and use the same layout on at most two slides in a row. Keep every piece of text from the source.",
 }
 ENHANCEMENT_TEXT_POSITIVE = {
     **ENHANCEMENT_TEXT,

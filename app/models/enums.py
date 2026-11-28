@@ -21,11 +21,19 @@ class ProjectMode(StrEnum):
     LESSON = "lesson"
     CREATIVE = "creative"
     VIDEO = "video"
+    # PDF to slides: Slides, but a PDF page too full for one slide (a book, lecture notes) becomes several
+    # slides, planned by the model and checked by code (pipeline/split.py). Slides keeps one slide a page.
+    PDF_SLIDES = "pdf_slides"
 
     @property
     def makes_slides(self) -> bool:
-        """Slides and creative slides are both template slides: same editor, checks, downloads."""
-        return self in (ProjectMode.SLIDES, ProjectMode.CREATIVE)
+        """Slides, PDF to slides and creative slides are all template slides: same editor, checks, downloads."""
+        return self in (ProjectMode.SLIDES, ProjectMode.PDF_SLIDES, ProjectMode.CREATIVE)
+
+    @property
+    def slides_settings(self) -> bool:
+        """Slides and PDF to slides share the lecturer's Slides choices (slides_ai) and course defaults."""
+        return self in (ProjectMode.SLIDES, ProjectMode.PDF_SLIDES)
 
 
 class ProjectStatus(StrEnum):

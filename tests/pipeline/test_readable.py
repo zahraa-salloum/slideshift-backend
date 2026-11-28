@@ -1,0 +1,49 @@
+"""What a voice reads (readable.py) and the beats code narrates (video.book_narration). Run c87547d00f88, an
+amplifier PDF: the voice read a circuit's labels and a formula's pieces ("V. 1. Circuit: Vcc Vcc. Vcc. V1 15...")
+and two beats of one slide read the same lines."""
+from pipeline import readable, video
+from pipeline.schemas import SlideElement, SlideIR
+
+
+def test_labels_and_pieces_of_formulas_are_not_read():
+    for soup in ("V. 1. Circuit: Vcc Vcc. Vcc. V1 15. Vout.", "R1 27k", "\x03 = 100", "V. mA. mV. (1). I. g. T.",
+                 "Vth 36 .1 15 7.2 27", "0.00 500.00u 1.00m 1.50m 2.00m", "VB"):
+        assert not readable.speakable(soup), soup
+    for line in ("(1) Treat the capacitor as an open-circuit", "(4) Solve for ic:", "Notice that IC IE!",
+                 "(6) Determine IE: IE = VE/RE = 0.66V/1k\x01 = 0.66mA", "Vin = 0.5 sin(2 πft)"):
+        assert readable.speakable(line), line
+
+
+def test_the_voice_says_formulas_in_words_and_no_broken_symbols():
+    said = readable.for_voice("(6) Determine IE: IE = VE/RE = 0.66V/1k\x01 = 0.66mA")
+    assert said == "Determine IE: IE equals VE over RE equals 0.66 volts over 1 k equals 0.66 milliamps"
+    assert readable.for_voice("Rth = R1||R2, (β+1)RE >> Rth, f = 1kHz") == (
+        "Rth equals R1 in parallel with R2, ( beta plus 1)RE much greater than Rth, f equals 1 kilohertz")
+    assert readable.for_voice("Vin = 0.5 sin(2 πft)") == "Vin equals 0.5 sine(2 pi ft)"
+    assert "\x01" not in readable.for_voice("a\x01b") and readable.for_voice("its reactance ( ) is") == "its reactance is"
+    assert readable.for_voice("Go [[a]]here = there") == "Go [[a]]here equals there"           # marks stay
+
+
+def _slide():
+    lines = ["V1 15", "Vout", "R1 27k", "(1) Treat the capacitor as an open-circuit for DC",
+             "(2) Determine the Thevenin voltage of the divider", "(3) Determine the Thevenin resistance of the divider",
+             "(4) Solve for the small signal gain of the amplifier", "(5) Find the output of the amplifier"]
+    return SlideIR(number=1, title="Amplifier", elements=[SlideElement(id=f"e{k}", kind="text", text=t) for k, t in enumerate(lines)])
+
+
+def test_two_sections_of_one_slide_read_different_lines_and_never_labels():
+    spec = {"title": "Amplifier", "sections": [
+        {"heading": "DC analysis: Thevenin divider", "source_slides": [1], "items": [{"title": "Thevenin voltage of the divider"}]},
+        {"heading": "Small signal amplifier output", "source_slides": [1], "items": [{"title": "gain of the amplifier"}]}]}
+    used: set[str] = set()
+    first = video.book_narration({"section": 1}, spec, [_slide()], "Amplifier", 60, False, used)
+    second = video.book_narration({"section": 2}, spec, [_slide()], "Amplifier", 60, False, used)
+    assert "Thevenin" in first["say"] and "Thevenin" not in second["say"] and "gain" in second["say"]
+    assert not any(label in first["say"] + second["say"] for label in ("V1 15", "R1 27k", "Vout"))
+    assert first["narrated_by"] == second["narrated_by"] == "code"
+
+
+def test_a_section_with_nothing_readable_says_its_heading():
+    spec = {"title": "Amplifier", "sections": [{"heading": "Circuit", "source_slides": [2], "items": []}]}
+    slide = SlideIR(number=2, title="", elements=[SlideElement(id="x", kind="text", text="R1 27k")])
+    assert video.book_narration({"section": 1}, spec, [slide], "Amplifier", 60, False)["say"] == "Circuit."
