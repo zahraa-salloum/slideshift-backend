@@ -1,5 +1,5 @@
 """Row 286: the lecturer removes a text in the Edit text panel. Its item leaves its list, so the
-numbers after it follow; the title, a quiz question and one text at least stay."""
+numbers after it follow; the title and a quiz question stay. The last text may go too."""
 import pytest
 
 from pipeline import edits, text_edits
@@ -46,11 +46,16 @@ def test_a_removed_answer_moves_the_right_answer():
         text_edits.apply(spec, {"options.2": ""})
 
 
-def test_the_title_a_question_and_the_last_text_stay():
+def test_the_title_and_a_question_stay_but_the_last_text_may_go():
     spec = {"layout": "callout", "title": "T", "text": "Only text"}
-    for wrong in ({"title": ""}, {"text": ""}):
-        with pytest.raises(text_edits.TextEditError):
-            text_edits.apply(spec, wrong)
+    with pytest.raises(text_edits.TextEditError):
+        text_edits.apply(spec, {"title": ""})
+    # The last text was refused ("Keep at least one text besides the title").
+    edited, _ = text_edits.apply(spec, {"text": ""})
+    assert edited["text"] == "" and text_edits.only_title(edited)
+    before = {"layout": "steps", "title": "T", "items": [{"text": "One"}, {"text": "Two"}]}
+    emptied, _ = text_edits.apply(before, {"items.0.text": "", "items.1.text": ""})
+    edits._still_works(before, emptied, {"slide": 3})      # only the title left: not a broken layout
     assert not text_edits.removable("questions.0.question") and not text_edits.removable("heading")
     assert text_edits.removable("left.heading") and text_edits.removable("subtitle")
 

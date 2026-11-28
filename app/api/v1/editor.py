@@ -349,7 +349,7 @@ async def cut_figure(
     db: DbDep,
     settings: SettingsDep,
 ) -> EditorOut:
-    """Cut the figure again from its original slide (row 350). Rebuilt, no model call."""
+    """Cut the figure again from its original slide (row 347). Rebuilt, no model call."""
     return await EditorService(db, user, settings).cut_figure(project_id, figure_id, body)
 
 

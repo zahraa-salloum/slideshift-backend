@@ -1125,7 +1125,7 @@ class EditorService:
     async def cut_figure(
         self, project_id: uuid.UUID, figure_id: str, body: FigureCutIn
     ) -> EditorOut:
-        """Cut the figure again from its original slide (row 350): the box is a part of the slide.
+        """Cut the figure again from its original slide (row 347): the box is a part of the slide.
         Kept as a new version and shown on the page. No model call."""
         return await self._figure_edit(
             project_id, {"action": "figure_cut", "figure": figure_id, "box": body.box}

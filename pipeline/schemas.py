@@ -294,6 +294,9 @@ class SlideSpec(BaseModel):
     answer_index: int = 0
     explanation: str = ""
     figures: list[str] = Field(default_factory=list)     # ids of the slide's figures, placed by code
+    # The lecturer removed every text but the title in Edit text: the slide is kept with only
+    # its title, so what the layout needs no longer applies. Set by code (text_edits), never by the model.
+    emptied: bool = False
 
     model_config = {"extra": "ignore"}
 
@@ -312,6 +315,8 @@ class SlideSpec(BaseModel):
         issues: list[str] = []
         if self.layout not in allowed_layouts:
             issues.append(f"layout '{self.layout}' is not in the allowed list {allowed_layouts}")
+        if self.emptied:
+            return issues
         # A field the layout does not show would vanish from the slide with no check noticing it
         # (run 5e0fc2abf03c, slide 12: a caption put in "items" of a figure slide).
         shown = SHOWN_FIELDS[self.layout]

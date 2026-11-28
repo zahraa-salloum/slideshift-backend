@@ -4,12 +4,12 @@ from __future__ import annotations
 import time
 
 from .colors import check_colors
-from .layout import LayoutChecker, check_layout, has_overflow
+from .layout import LayoutChecker, check_layout, diagram_trouble, has_overflow
 from .structure import check_structure
 from ..figures import AI_IMAGE_LABEL
 from .text_source import check_footer, check_text, visible_text
 
-__all__ = ["run_checks", "LayoutChecker", "has_overflow", "visible_text"]
+__all__ = ["run_checks", "LayoutChecker", "diagram_trouble", "has_overflow", "visible_text"]
 
 
 def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs: dict,

@@ -463,6 +463,14 @@ def check_layout(data: dict | None, blocked: list[str], reason: str = "") -> dic
 _FOOTER = ("div.foot-course", "div.pageno", "img.foot-logo")
 
 
+def diagram_trouble(check: dict) -> bool:
+    """Whether a rebuilt diagram does not fit its place: it covers other text, or its labels shrank below
+    the smallest font. EENG798S C2 slide 90 had a flow below two columns that covered the line above it
+    (run e73dd14f7b4e, row 350). The diagram's own picture shrinks to fit instead."""
+    return any(finding["kind"] in ("overlap", "small_text") and ".dg-" in finding["detail"]
+               for finding in check.get("findings", []))
+
+
 def has_overflow(check: dict) -> bool:
     """Whether the content is too big for the slide, so auto fit should shrink it. Text that runs into
     the footer is reported as an overlap with it, not as overflow, so auto fit stopped at 90% and the

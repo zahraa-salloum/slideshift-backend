@@ -39,7 +39,7 @@ class FigureVersion(OutModel):
     key: str  # "original", "diagram" or "image:<name>"
     label: str
     on_page: bool
-    # Cut from the slide by the lecturer (row 350): their own picture, not an AI picture.
+    # Cut from the slide by the lecturer (row 347): their own picture, not an AI picture.
     cut: bool = False
     # A looping GIF made by code from one picture of the figure (Animate).
     animated: bool = False
@@ -63,7 +63,7 @@ class FigureOut(OutModel):
     status: FigureStatus
     versions: list[FigureVersion]
     can_new_picture: bool
-    # Cut from the slide (row 350): a figure of an original slide, not a creative or added place.
+    # Cut from the slide (row 347): a figure of an original slide, not a creative or added place.
     can_cut: bool = False
     # Animate: a looping GIF made by code from the original or a new picture. Not for a diagram.
     can_animate: bool = False

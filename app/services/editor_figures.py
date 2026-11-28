@@ -137,7 +137,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     FigureVersion(key="diagram", label="Diagram", on_page=on_page == "diagram")
                 )
             every_made = images.get(figure.id, [])
-            # Cut from the slide (row 350) are the lecturer's own pictures, not AI pictures. An
+            # Cut from the slide (row 347) are the lecturer's own pictures, not AI pictures. An
             # animation is made by code from one of the pictures: not an AI picture either.
             made_images = [m for m in every_made if not m.get("cut") and not m.get("animated")]
             cuts = [m for m in every_made if m.get("cut")]

@@ -103,9 +103,11 @@ ol.own>li::before{content:none}
 .figs{flex:1;min-height:0;display:grid;gap:24px;margin-top:18px}
 .figs .fig{min-height:0;min-width:0;height:100%%;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .figs .fig img{max-height:100%%;min-height:0}
-.pageno{position:absolute;right:28px;bottom:16px;font-size:%(foot)dpx;color:var(--text)}
+/* The footer texts share the logo's line: 26 px tall, 8 px from the bottom, so all three are centred on
+   it (the text sat higher than the logo). */
+.pageno{position:absolute;right:28px;bottom:8px;line-height:26px;font-size:%(foot)dpx;color:var(--text)}
 .cover-pageno{color:var(--background)}
-.foot-course{position:absolute;left:28px;bottom:16px;max-width:60%%;font-size:%(foot)dpx;color:var(--text)}
+.foot-course{position:absolute;left:28px;bottom:8px;line-height:26px;max-width:60%%;font-size:%(foot)dpx;color:var(--text)}
 .foot-course.cover-pageno{color:var(--background)}
 /* The course logo (logo.py), placed by code: big on the cover, small in the footer. */
 .cover-logo{display:block;align-self:flex-start;width:auto;height:auto;max-width:360px;max-height:150px;margin-bottom:28px;position:relative;z-index:1}

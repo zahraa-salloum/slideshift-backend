@@ -102,6 +102,9 @@ def register_error_handlers(app: FastAPI) -> None:
             {"loc": [str(p) for p in err.get("loc", ())], "msg": err.get("msg", "")}
             for err in exc.errors()
         ]
+        # Logged too (locations and messages only): the UI shows one line, so a refused form was
+        # otherwise impossible to trace from the server.
+        logger.warning("validation_error", extra={"errors": errors})
         return problem(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Invalid request",

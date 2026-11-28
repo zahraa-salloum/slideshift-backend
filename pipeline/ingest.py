@@ -408,6 +408,9 @@ def _pdf_paragraphs(rows: list[dict], page_width: float) -> list[dict]:
     return paragraphs
 
 
+MIN_FILLED_CELLS = 0.2     # a grid with fewer cells holding text is a drawing, not a table
+
+
 def _pdf_tables(page: pymupdf.Page) -> list[dict]:
     """Tables drawn on the page, as {"bbox", "top", "rows"}. Cells are joined with " | ", the way
     PowerPoint tables are read, so the model sees the columns instead of loose lines."""
@@ -429,6 +432,13 @@ def _pdf_tables(page: pymupdf.Page) -> list[dict]:
         filled = sum(1 for column in range(width)
                      if sum(1 for row in cells if column < len(row) and _clean(row[column] or "")) >= 2)
         if filled < 2:
+            continue
+        # A drawn diagram of boxes and lines (rows of a matrix, EENG798S C1 slide 103) is read as a big
+        # grid with a few labels in it: 18 of 207 cells had text, and the slide failed "1 table lost" and
+        # "11 blocks lost" for text that was never a table (run d841e66224f6, row 348). Real tables in
+        # the uploaded decks have at least a quarter of their cells filled.
+        total = sum(len(row) for row in cells)
+        if sum(1 for row in cells for cell in row if _clean(cell or "")) < MIN_FILLED_CELLS * total:
             continue
         rows = [" | ".join(_clean((cell or "").replace("\n", " ")) for cell in row) for row in cells]
         rows = [row for row in rows if row.replace("|", "").strip()]

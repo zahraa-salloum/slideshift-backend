@@ -283,6 +283,9 @@ class Section(BaseModel):
     rows: list[list[str]] = Field(default_factory=list)
     questions: list[Question] = Field(default_factory=list)
     figures: list[str] = Field(default_factory=list)     # ids of figures from the slides, placed by code
+    # The lecturer removed every text but the title in Edit text: the slide is kept with only
+    # its title, so what the layout needs no longer applies. Set by code (text_edits), never by the model.
+    emptied: bool = False
     # The section's place in the plan, from 1. Set by lesson_render.number_sections and put on the page
     # as data-section, so a finding can say which section it is about and a repair can patch only that one.
     _number: int = PrivateAttr(default=0)
@@ -306,6 +309,8 @@ class Section(BaseModel):
         issues: list[str] = []
         if self.component not in allowed:
             issues.append(f"{where}: this component is not in the allowed list {allowed}.")
+        if self.emptied:
+            return issues
         needs_items = {"key_points": 1, "reveal": 1, "cards": 2, "flip_cards": 2, "steps": 2}
         if self.component in needs_items and len(self.items) < needs_items[self.component]:
             hint = (" The points were written in 'text' instead. Move each point into 'items'."

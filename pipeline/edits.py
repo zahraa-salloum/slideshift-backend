@@ -37,7 +37,7 @@ ACTIONS = ("delete_section", "delete_slide", "delete_question", "figure", "figur
 # one (animate.py). Kept as a figure_image edit marked "animated", a version to choose, like a new picture.
 # No model is called, so it is not marked as AI generated unless the picture it moves is an AI picture.
 ANIMATE_MODEL = "animated by code"
-# Cut from the slide (row 350): the lecturer draws a box on the original slide and that part of the page
+# Cut from the slide (row 347): the lecturer draws a box on the original slide and that part of the page
 # becomes a new version of the figure, kept as a figure_image edit marked "cut" and shown at once. Only
 # code cuts it, so it is not marked as AI generated.
 CUT_MODEL = "cut from the slide"
@@ -367,7 +367,7 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
             base = {key: value for key, value in figure.items() if key not in ("diagram", "ai_image", "cut", "animated")}
             src = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
             if image.get("cut"):
-                # Cut from the slide by the lecturer (row 350): their own picture, checked by them.
+                # Cut from the slide by the lecturer (row 347): their own picture, checked by them.
                 record = {"figure": figure_id, "slide": 0, "kind": "", "labels": "", **(figure.get("record") or {}),
                           "status": "kept", "seen": True, "reason": "the lecturer cut it from the slide"}
                 updated[figure_id] = {**base, "src": src, "width": width, "height": height, "cut": image["image"],
@@ -1054,6 +1054,10 @@ def _still_works(before: dict, edited: dict, where: dict) -> None:
         except ValidationError:
             return ["what is left is not a complete page"]
 
+    # Removing the last text leaves only the title, which the lecturer may want (a slide kept for its
+    # picture, or to fill in later): what the layout needs no longer applies.
+    if text_edits.only_title(edited):
+        return
     issues = [issue for issue in problems(edited) if issue not in problems(before)]
     if issues:
         reason = issues[0].split(": ", 1)[-1].split(". ")[0].rstrip(".")

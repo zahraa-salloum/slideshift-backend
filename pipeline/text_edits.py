@@ -28,6 +28,11 @@ NOT_TEXT = {"id", "component", "layout", "kind", "reason", "figures", "source_sl
             "answer", "answer_index", "correct", "variant", "style", "icon"}
 PATH = re.compile(r"^[a-z_]{1,30}(\.(\d{1,3}|[a-z_]{1,30})){0,4}$")
 LABEL = "Your text"
+# Add text: the lecturer writes a new paragraph for the slide or screen. It is sent as the field "add"
+# and added as plain text where the layout shows it (add_text).
+ADD = "add"
+# Slide layouts whose points take a plain line; the others show it as a line of their own text.
+ADD_AS_ITEM = ("bullets", "callout", "table", "key_point")
 NAME = "your_text"
 
 
@@ -87,7 +92,8 @@ def apply(spec: dict, changes: dict[str, str]) -> tuple[dict, list[tuple[str, st
 
     An empty text removes the field (row 286): its item leaves its list, so the items after it move
     up and their numbers follow, a removed column heading takes its column with it, and a removed
-    quiz answer moves the right answer's index. The title, a quiz question and one text at least stay.
+    quiz answer moves the right answer's index. The title and a quiz question stay. The last text may
+    go too, leaving only the title. The field "add" adds a new paragraph (add_text).
     """
     import copy
 
@@ -97,6 +103,15 @@ def apply(spec: dict, changes: dict[str, str]) -> tuple[dict, list[tuple[str, st
     known = dict(fields(spec))
     done: list[tuple[str, str, str]] = []
     for path, new in changes.items():
+        if path == ADD:
+            new = " ".join(new.split()) if isinstance(new, str) else ""
+            if not new:
+                raise TextEditError("Write the text to add.")
+            if len(new) > MAX_CHARS:
+                raise TextEditError(f"A text can be at most {MAX_CHARS} characters.")
+            add_text(edited, new)
+            done.append((ADD, "", new))
+            continue
         if not isinstance(path, str) or not PATH.match(path) or path not in known:
             raise TextEditError(f"There is no text at {str(path)[:40]} on this page.")
         if not isinstance(new, str):
@@ -115,9 +130,35 @@ def apply(spec: dict, changes: dict[str, str]) -> tuple[dict, list[tuple[str, st
         done.append((path, old, new))
     if any(not new for _, _, new in done):
         edited = _tidy(edited)
-        if not [path for path, _ in fields(edited) if _parts(path) not in HEADS]:
-            raise TextEditError("Keep at least one text besides the title. Delete the slide instead.")
+        if only_title(edited):
+            edited["emptied"] = True        # kept with only its title: not a broken layout
     return edited, done
+
+
+def only_title(spec: dict) -> bool:
+    """Nothing is left on the page but its title (and subtitle): every other text was removed."""
+    return not [path for path, _ in fields(spec) if _parts(path) not in HEADS]
+
+
+def add_text(spec: dict, new: str) -> None:
+    """Adds `new` to a slide or screen as a paragraph of plain text. A slide with points gets it as a
+    plain line after them; any other slide or a screen gets it as a new line of its text. A title slide
+    and a quiz have no place for it. An emptied slide or screen has content again, so it is not emptied."""
+    spec.pop("emptied", None)
+    if "component" in spec:                     # a lecture screen
+        if spec.get("component") == "quiz":
+            raise TextEditError("A quiz screen has no place for more text.")
+        text = str(spec.get("text") or "")
+        spec["text"] = f"{text.rstrip()}\n{new}" if text.strip() else new
+        return
+    layout = spec.get("layout")
+    if layout in ("title", "quiz"):
+        raise TextEditError(f"A {layout} slide has no place for more text.")
+    if layout in ADD_AS_ITEM:
+        spec["items"] = list(spec.get("items") or []) + [{"text": new, "bullet": False}]
+        return
+    text = str(spec.get("text") or "")
+    spec["text"] = f"{text.rstrip()}\n{new}" if text.strip() else new
 
 
 def _tidy(node: object) -> object:
