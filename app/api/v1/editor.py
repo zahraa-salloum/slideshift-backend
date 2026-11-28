@@ -24,6 +24,7 @@ from app.schemas.editor import (
     AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
+    FigureAnimateIn,
     FigureCutIn,
     FigureNumbersIn,
     FigurePictureIn,
@@ -296,7 +297,7 @@ async def screen_picture(
 # A figure of the slide ("s3f1"), or the AI picture slot of a creative slide ("s3a1",
 # pipeline/creative.py). Without "a", approving a creative picture was refused as invalid (row 197).
 FIGURE_ID = r"^s\d{1,3}[fa]\d{1,3}$"
-FIGURE_VERSION = re.compile(r"^(original|diagram|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png)$")
+FIGURE_VERSION = re.compile(r"^(original|diagram|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.(png|gif))$")
 FigureId = Annotated[str, Path(pattern=FIGURE_ID)]
 TextId = Annotated[str, Path(pattern=r"^[a-f0-9]{16}$")]
 
@@ -350,6 +351,20 @@ async def cut_figure(
 ) -> EditorOut:
     """Cut the figure again from its original slide (row 350). Rebuilt, no model call."""
     return await EditorService(db, user, settings).cut_figure(project_id, figure_id, body)
+
+
+@router.post("/editor/figures/{figure_id}/animate", response_model=EditorOut)
+async def animate_figure(
+    project_id: uuid.UUID,
+    figure_id: FigureId,
+    body: FigureAnimateIn,
+    user: CurrentUser,
+    db: DbDep,
+    settings: SettingsDep,
+) -> EditorOut:
+    """A looping GIF of one picture of the figure, made by code. No model call, no cost. Kept as a
+    version (Animated) to preview and choose, not put on the page."""
+    return await EditorService(db, user, settings).animate_figure(project_id, figure_id, body)
 
 
 @router.post("/editor/figures/{figure_id}/background", response_model=EditorOut)

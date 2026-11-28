@@ -8,6 +8,9 @@ Google Slides.
 """
 from __future__ import annotations
 
+import base64
+import re
+
 import pymupdf
 
 from . import pipeline
@@ -50,10 +53,27 @@ def thank_you_page(run: dict, count: int) -> str | None:
                         as_cover=True)
 
 
+GIF_SRC = re.compile(r"data:image/gif;base64,([A-Za-z0-9+/=]+)")
+
+
+def still_page(html: str) -> str:
+    """A page with every animation (an animated GIF figure) as its whole figure, for a PDF: a printed
+    GIF shows whichever frame it is on when the page is printed."""
+    from . import animate
+
+    def frozen(match: re.Match) -> str:
+        gif = base64.b64decode(match.group(1))
+        if not animate.is_animation(gif):
+            return match.group(0)
+        return "data:image/png;base64," + base64.b64encode(animate.still(gif)).decode("ascii")
+
+    return GIF_SRC.sub(frozen, html)
+
+
 def deck_pdf(pages: list[str], browser: LayoutChecker) -> bytes:
     joined = pymupdf.open()
     for html in pages:
-        data, _ = browser.pdf(html, slide=True)
+        data, _ = browser.pdf(still_page(html), slide=True)
         with pymupdf.open(stream=data, filetype="pdf") as one:
             joined.insert_pdf(one)
     return joined.tobytes()

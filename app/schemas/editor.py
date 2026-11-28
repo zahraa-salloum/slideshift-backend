@@ -41,6 +41,8 @@ class FigureVersion(OutModel):
     on_page: bool
     # Cut from the slide by the lecturer (row 350): their own picture, not an AI picture.
     cut: bool = False
+    # A looping GIF made by code from one picture of the figure (Animate).
+    animated: bool = False
 
 
 class ChartSeries(OutModel):
@@ -63,6 +65,8 @@ class FigureOut(OutModel):
     can_new_picture: bool
     # Cut from the slide (row 350): a figure of an original slide, not a creative or added place.
     can_cut: bool = False
+    # Animate: a looping GIF made by code from the original or a new picture. Not for a diagram.
+    can_animate: bool = False
     chart: ChartData | None = None
     # The rebuilt diagram is too tall for a page that can not scroll (a template slide, a lecture
     # as slides), so the page shows the original picture and the diagram can not be chosen.
@@ -261,7 +265,7 @@ DownloadKind = Literal["pdf", "pptx", "pptx_template", "html", "slide_pdf"]
 class FigureChoiceIn(ApiModel):
     # none: no picture, the figure is left off the slide or screen (row 228).
     version: Literal["original", "diagram", "image", "none"]
-    image: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
+    image: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.(png|gif)$")
 
 
 class FigureNumbersIn(ApiModel):
@@ -303,6 +307,12 @@ class FigureLookIn(ApiModel):
         if (self.size is None) == (self.place is None):
             raise ValueError("Give the size or the place.")
         return self
+
+
+class FigureAnimateIn(ApiModel):
+    """Animate one picture of a figure: the original or one new picture (not an animation)."""
+
+    version: str = Field(default="original", pattern=CROP_VERSION)
 
 
 class FigurePictureIn(ApiModel):

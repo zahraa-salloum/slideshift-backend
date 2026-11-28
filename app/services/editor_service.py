@@ -51,6 +51,7 @@ from app.schemas.editor import (
     AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
+    FigureAnimateIn,
     FigureCutIn,
     FigureNumbersIn,
     FigurePictureIn,
@@ -1152,6 +1153,15 @@ class EditorService:
         else:
             action = {"action": "figure_place", "figure": figure_id, "place": body.place}
         return await self._figure_edit(project_id, action)
+
+    async def animate_figure(
+        self, project_id: uuid.UUID, figure_id: str, body: FigureAnimateIn
+    ) -> EditorOut:
+        """A looping GIF of one picture of the figure, made by code (no model, no cost). It is kept as
+        a version called Animated, not put on the page: the lecturer previews it and uses it or not."""
+        return await self._figure_edit(
+            project_id, {"action": "figure_animate", "figure": figure_id, "version": body.version}
+        )
 
     async def accept_check(self, project_id: uuid.UUID, body: AcceptCheckIn) -> EditorOut:
         """Accept anyway, or take it back (row 261). Nothing is rebuilt; the counts follow."""

@@ -137,9 +137,11 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     FigureVersion(key="diagram", label="Diagram", on_page=on_page == "diagram")
                 )
             every_made = images.get(figure.id, [])
-            # Cut from the slide (row 350) are the lecturer's own pictures, not AI pictures.
-            made_images = [m for m in every_made if not m.get("cut")]
+            # Cut from the slide (row 350) are the lecturer's own pictures, not AI pictures. An
+            # animation is made by code from one of the pictures: not an AI picture either.
+            made_images = [m for m in every_made if not m.get("cut") and not m.get("animated")]
             cuts = [m for m in every_made if m.get("cut")]
+            moving = [m for m in every_made if m.get("animated")]
             for index, made in enumerate(made_images, start=1):
                 key = f"image:{made['image']}"
                 label = "AI picture" if len(made_images) == 1 else f"AI {index}"
@@ -148,7 +150,15 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 key = f"image:{made['image']}"
                 label = "Cut" if len(cuts) == 1 else f"Cut {index}"
                 versions.append(FigureVersion(key=key, label=label, on_page=on_page == key, cut=True))
-            cut_on_page = any(on_page == f"image:{m['image']}" for m in cuts)
+            for index, made in enumerate(moving, start=1):
+                key = f"image:{made['image']}"
+                label = "Animated" if len(moving) == 1 else f"Animated {index}"
+                versions.append(FigureVersion(key=key, label=label, on_page=on_page == key, animated=True))
+            # An animation of the lecturer's own picture is theirs; of an AI picture it stays AI.
+            cut_on_page = any(on_page == f"image:{m['image']}" for m in cuts) or any(
+                on_page == f"image:{m['image']}" and not str(m.get("source") or "").startswith("image:")
+                for m in moving
+            )
             if not figure.slot:
                 # Leave the figure off the slide or screen (row 228). A creative picture place has
                 # "No picture" as its original already.
@@ -206,6 +216,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     can_new_picture=bool(edits.can_have_image(source)),
                     can_cut=not figure.slot and not state.get("creative")
                     and not edits.NEW_PLACE.match(figure.id),
+                    # Animate: any picture of the figure that is a picture (not the diagram, not none).
+                    can_animate=not figure.slot or bool(made_images),
                     chart=chart,
                     prompt=_prompt(state, figure.id, made_images),
                     too_tall=too_tall,
@@ -306,6 +318,8 @@ def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[by
         path = Path(pipeline._run_dir(state["id"])) / edits.IMAGES_DIR / name
         if not path.exists():
             raise NotFoundError("Picture not found.", code="figure_not_found")
+        if name.endswith(".gif"):          # an animation: served as it was made
+            return path.read_bytes(), "image/gif"
         return _without_background(state, figure_id, version, path.read_bytes()), "image/png"
     raise NotFoundError("Figure version not found.", code="figure_not_found")
 

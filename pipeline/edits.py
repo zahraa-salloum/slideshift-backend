@@ -24,7 +24,7 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from . import background, config, creative, diagram_render, diagrams, figures as figure_tools, images, lesson, logo, pipeline, text_edits
+from . import animate, background, config, creative, diagram_render, diagrams, figures as figure_tools, images, lesson, logo, pipeline, text_edits
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
@@ -32,7 +32,11 @@ from .schemas import NO_FIGURE_LAYOUTS, Figure, SlideIR, Theme
 
 ACTIONS = ("delete_section", "delete_slide", "delete_question", "figure", "figure_data", "figure_image", "figure_check",
            "figure_crop", "figure_background", "figure_size", "figure_place", "text", "add_line", "leave_line",
-           "accept_check", "figure_cut")
+           "accept_check", "figure_cut", "figure_animate")
+# Animate (the figure editor): code makes a looping GIF of one picture of a figure, its parts shown one by
+# one (animate.py). Kept as a figure_image edit marked "animated", a version to choose, like a new picture.
+# No model is called, so it is not marked as AI generated unless the picture it moves is an AI picture.
+ANIMATE_MODEL = "animated by code"
 # Cut from the slide (row 350): the lecturer draws a box on the original slide and that part of the page
 # becomes a new version of the figure, kept as a figure_image edit marked "cut" and shown at once. Only
 # code cuts it, so it is not marked as AI generated.
@@ -72,7 +76,7 @@ IMAGES_DIR = "images"                                   # new pictures, in the r
 # A picture place the lecturer adds to a slide that has none (row 248): s{slide}a1, like a creative slot.
 NEW_PLACE = re.compile(r"^s(\d{1,3})a(\d{1,3})$")
 TOO_CROWDED = "This slide is too crowded for a picture"
-IMAGE_NAME = re.compile(r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png$")
+IMAGE_NAME = re.compile(r"^[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.(png|gif)$")     # a GIF is an animation
 # A crop keeps a part of one picture of a figure: the original, or one new picture (figure_crop).
 CROP_VERSION = re.compile(r"^(original|image:[A-Za-z0-9]{1,20}_[a-f0-9]{8}\.png)$")
 MIN_CROP = 0.05                                         # the least share of each side a crop keeps
@@ -354,8 +358,13 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
             image = made.get(action.get("image") or "")
             if not figure or not image or image["figure"] != figure_id or load_image is None:
                 raise EditError(f"There is no such new picture for figure {figure_id}.")
+            if image.get("animated"):
+                updated[figure_id] = _animation_on_page(figure, figure_id, image, made, load_image(image["image"]))
+                notes.append((figure_id, f"Figure {figure_id} shown animated (made by code from "
+                                         f"{'a new picture' if updated[figure_id].get('ai_image') else 'its picture'})."))
+                continue
             png, width, height = images.clean_picture(load_image(image["image"]))
-            base = {key: value for key, value in figure.items() if key not in ("diagram", "ai_image", "cut")}
+            base = {key: value for key, value in figure.items() if key not in ("diagram", "ai_image", "cut", "animated")}
             src = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
             if image.get("cut"):
                 # Cut from the slide by the lecturer (row 350): their own picture, checked by them.
@@ -390,8 +399,8 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
     cut, cleared = crops(actions), backgrounds(actions)
     for figure_id in sorted(set(cut) | set(cleared)):
         figure = updated.get(figure_id)
-        if not figure or figure.get("diagram"):
-            continue
+        if not figure or figure.get("diagram") or figure.get("animated"):
+            continue                        # an animation was made from the cropped picture already
         chosen_image = (chosen.get(figure_id, {}).get("image")
                         if figure.get("ai_image") or figure.get("cut") else None)
         shown = f"image:{chosen_image}" if chosen_image else "original"
@@ -910,6 +919,11 @@ def add(run_id: str, action: dict) -> dict:
         run["edits"] = list(run.get("edits") or []) + [made] + auto_background(run, made)
         _save(run)                          # a new picture changes no page until it is chosen
         return run
+    elif clean["action"] == "figure_animate":
+        made = _animate(run, action, clean)
+        run["edits"] = list(run.get("edits") or []) + [made]
+        _save(run)                          # an animation changes no page until it is chosen
+        return run
     elif clean["action"] == "figure_cut":
         made = _cut_from_slide(run, action, clean)
         run["edits"] = list(run.get("edits") or []) + [made]
@@ -1123,6 +1137,73 @@ def _new_image(run: dict, action: dict, clean: dict) -> dict:
     return {**clean, "figure": figure_id, "image": name, "prompt": result.sent["prompt"], "provider": provider["id"],
             "model": result.sent["model"], "width": result.width, "height": result.height, "cost": result.cost,
             "latency": result.latency, **({"slot": True, "alt": owner.title} if slot else {})}
+
+
+def _animation_on_page(figure: dict, figure_id: str, image: dict, made: dict, gif: bytes) -> dict:
+    """The figure on the page as its animation: the GIF as it was made (its frames are kept, never redrawn
+    as one PNG). It is the lecturer's own picture moving, unless it moves an AI picture."""
+    if not animate.is_animation(gif):
+        raise EditError(f"The animation of figure {figure_id} could not be read. Animate it again.")
+    source = str(image.get("source") or "original")
+    moved = made.get(source[6:]) if source.startswith("image:") else None
+    ai = bool(moved and not moved.get("cut"))
+    base = {key: value for key, value in figure.items() if key not in ("diagram", "ai_image", "cut", "animated")}
+    record = {"figure": figure_id, "slide": 0, "kind": "", "labels": "", **(figure.get("record") or {}),
+              "status": "image" if ai else "kept", "seen": True,
+              "reason": "the lecturer chose an animation made by code"}
+    if ai:
+        record["image_model"] = str(moved.get("model") or "")
+    return {**base, "src": "data:image/gif;base64," + base64.b64encode(gif).decode("ascii"),
+            "width": int(image.get("width") or figure.get("width") or 1),
+            "height": int(image.get("height") or figure.get("height") or 1),
+            "animated": image["image"], **({"ai_image": True} if ai else {}), "record": record}
+
+
+def _animate(run: dict, action: dict, clean: dict) -> dict:
+    """figure_animate: a looping GIF of one picture of a figure (the original or one new picture, with the
+    lecturer's crop and removed background), made by code in the theme's accent colour. Returns the
+    figure_image edit that keeps it. No model is called."""
+    figure_id = str(action.get("figure") or "")[:40]
+    version = str(action.get("version") or "original")
+    if not CROP_VERSION.match(version):
+        raise EditError("Name the picture to animate: the original or one new picture.")
+    deck, slides, theme, sources = _context(run)
+    owner = next((slide for slide in slides for item in slide.figures if item.id == figure_id), None)
+    figure = next((item for item in owner.figures if item.id == figure_id), None) if owner else None
+    if figure is None or not figure_id.isalnum():
+        raise EditError(f"This run has no figure {figure_id}.")
+    actions = [a for a in run.get("edits") or [] if a.get("repeat", 1) == clean["repeat"]]
+    if version == "original":
+        if figure.slot:
+            raise EditError("This place has no picture of its own to animate. Choose a new picture first.")
+        png = (config.DECKS_DIR / deck.id / figure.file).read_bytes()
+    else:
+        name = version[6:]
+        made = next((a for a in actions if a.get("action") == "figure_image" and a.get("image") == name
+                     and a.get("figure") == figure_id), None)
+        path = pipeline._run_dir(run["id"]) / IMAGES_DIR / name
+        if made is None or made.get("animated") or not path.exists():
+            raise EditError("There is no such picture of this figure to animate.")
+        png = path.read_bytes()
+    box, cropped = crops(actions).get(figure_id, (FULL_BOX, ""))
+    clear = version in backgrounds(actions).get(figure_id, set())
+    crop = box if cropped == version and box != FULL_BOX else None
+    if crop or clear:
+        try:
+            png, _, _ = edited_png(png, crop, clear)
+        except background.NotFlat as error:
+            raise EditError(str(error)) from None
+    try:
+        made_gif = animate.animate(png, theme.accent, theme.background)
+    except animate.AnimateError as error:
+        raise EditError(str(error)) from None
+    name = f"{figure_id}_{uuid.uuid4().hex[:8]}.gif"
+    folder = pipeline._run_dir(run["id"]) / IMAGES_DIR
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_bytes(made_gif.gif)
+    return {**clean, "action": "figure_image", "figure": figure_id, "image": name, "animated": True,
+            "source": version, "model": ANIMATE_MODEL, "width": made_gif.width, "height": made_gif.height,
+            "cost": 0.0, "mode": made_gif.mode, "parts": made_gif.parts, "seconds": made_gif.seconds}
 
 
 def _cut_from_slide(run: dict, action: dict, clean: dict) -> dict:
