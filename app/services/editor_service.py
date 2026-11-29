@@ -183,7 +183,7 @@ def _added(state: dict[str, Any], where: str, key: str) -> set[str]:
                 added.discard(str(old))
                 if fields[path]:
                     added.add(" ".join(str(fields[path]).split()))
-        for name in ("add", "added"):         # "add": saved before it went above the points
+        for name in ("add", "added", "paragraph"):   # each place Add text has saved it
             if fields.get(name):
                 added.add(" ".join(str(fields[name]).split()))
     return added
@@ -197,12 +197,30 @@ def _title_texts(state: dict[str, Any]) -> list[TextField]:
     return text_fields(head, _was(state, "section", "title"))
 
 
+def _label(path: str, layout: str, plain: set[int], shown: dict[int, int]) -> str:
+    """The field's name, with a plain line among the points called "Text"."""
+    from pipeline import text_edits
+
+    parts = path.split(".")
+    if len(parts) >= 2 and parts[0] == "items" and parts[1].isdigit() and int(parts[1]) in shown:
+        index = int(parts[1])
+        if index in plain and parts[2:] == ["text"]:
+            return "Text"
+        parts[1] = str(shown[index])
+    return text_edits.label(".".join(parts), layout)
+
+
 def text_fields(
     spec: dict[str, Any], was: dict[str, str], layout: str = "", added: set[str] | None = None
 ) -> list[TextField]:
     from pipeline import text_edits
 
     fields: list[TextField] = []
+    # A plain line among the points (an added paragraph, a line with no bullet) is "Text", and the
+    # bullets are numbered without it: "Bullet 1" is still the first bullet.
+    items = spec.get("items") if isinstance(spec.get("items"), list) else []
+    plain = {i for i, item in enumerate(items) if isinstance(item, dict) and item.get("bullet") is False}
+    shown = {i: i - sum(1 for p in plain if p < i) for i in range(len(items))}
     for path, value in text_edits.fields(spec):
         # A slide's or screen's text takes the added paragraph as a new line.
         is_added = any(
@@ -214,7 +232,7 @@ def text_fields(
         fields.append(
             TextField(
                 path=path,
-                label=text_edits.label(path, layout),
+                label=_label(path, layout, plain, shown),
                 value=value,
                 was=earlier if earlier not in (None, value) else None,
                 added=is_added,

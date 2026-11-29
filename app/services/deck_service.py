@@ -134,7 +134,7 @@ def _title_of(slide: object) -> str:
 # Video mode reads books, so it takes pages.
 PAGES_MESSAGE = (
     "This PDF is made of document pages, not slides. Slides and interactive lectures need a slide "
-    "deck: a PowerPoint, or a PDF of landscape slides. For a book or notes, choose Video."
+    "deck: a PowerPoint, or a PDF of landscape slides."
 )
 
 

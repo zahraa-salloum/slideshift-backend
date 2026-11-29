@@ -31,13 +31,18 @@ LABEL = "Your text"
 # Add text: the lecturer writes a new paragraph for the slide or screen. It is sent as the field "add"
 # and added as plain text where the layout shows it (add_text).
 ADD = "add"
-# How a saved Add text is kept: "added". A saved "add" is from before it went above the points, and is
-# built again where it was then (the last of the points), so later edits of it still find it.
+# How a saved Add text is kept: "paragraph". Edits are built again on every rebuild, so one saved earlier
+# goes where it went then, and the edits after it still find it: "add" as the last of the points, and
+# "added" as a new line of the slide's text.
+PARAGRAPH = "paragraph"
 ADDED = "added"
-# Slide layouts that take it as a plain line after their points: a key point's text is its large main
-# point. Every other slide takes it as a line of its text, shown above its points (not as a last bullet).
-ADD_AS_ITEM = ("key_point",)
-ADD_AS_ITEM_BEFORE = ("bullets", "callout", "table", "key_point")
+ADD_KEYS = (ADD, ADDED, PARAGRAPH)
+# A slide with points takes it as its first point, shown as plain text (its own paragraph, under the
+# slide's text and above the points). A key point's sub-points come after its large main point, so it
+# goes last there. Any other slide takes it as a new line of its text.
+ADD_FIRST = ("bullets", "callout", "table")
+ADD_LAST = ("key_point",)
+ADD_LAST_BEFORE = ("bullets", "callout", "table", "key_point")
 NAME = "your_text"
 
 
@@ -109,14 +114,15 @@ def apply(spec: dict, changes: dict[str, str], saved: bool = False) -> tuple[dic
     known = dict(fields(spec))
     done: list[tuple[str, str, str]] = []
     for path, new in changes.items():
-        if path in (ADD, ADDED):
+        if path in ADD_KEYS:
             new = " ".join(new.split()) if isinstance(new, str) else ""
             if not new:
                 raise TextEditError("Write the text to add.")
             if len(new) > MAX_CHARS:
                 raise TextEditError(f"A text can be at most {MAX_CHARS} characters.")
-            add_text(edited, new, before=saved and path == ADD)
-            done.append((ADDED, "", new))
+            # A new one (from the editor, as "add") is a paragraph; a saved one keeps its place.
+            add_text(edited, new, path if saved else PARAGRAPH)
+            done.append((PARAGRAPH, "", new))
             continue
         if not isinstance(path, str) or not PATH.match(path) or path not in known:
             raise TextEditError(f"There is no text at {str(path)[:40]} on this page.")
@@ -146,10 +152,10 @@ def only_title(spec: dict) -> bool:
     return not [path for path, _ in fields(spec) if _parts(path) not in HEADS]
 
 
-def add_text(spec: dict, new: str, before: bool = False) -> None:
-    """Adds `new` to a slide or screen as a paragraph of plain text: a new line of its text, shown above
-    its points (a key point slide takes it as a plain line after its sub-points). A title slide and a
-    quiz have no place for it. An emptied slide or screen has content again, so it is not emptied."""
+def add_text(spec: dict, new: str, kind: str = PARAGRAPH) -> None:
+    """Adds `new` to a slide or screen as a paragraph of plain text (`kind` says where an edit saved
+    earlier put it). A title slide and a quiz have no place for it. An emptied slide or screen has
+    content again, so it is not emptied."""
     spec.pop("emptied", None)
     if "component" in spec:                     # a lecture screen
         if spec.get("component") == "quiz":
@@ -160,8 +166,12 @@ def add_text(spec: dict, new: str, before: bool = False) -> None:
     layout = spec.get("layout")
     if layout in ("title", "quiz"):
         raise TextEditError(f"A {layout} slide has no place for more text.")
-    if layout in (ADD_AS_ITEM_BEFORE if before else ADD_AS_ITEM):
-        spec["items"] = list(spec.get("items") or []) + [{"text": new, "bullet": False}]
+    paragraph = {"text": new, "bullet": False}
+    if kind == PARAGRAPH and layout in ADD_FIRST:
+        spec["items"] = [paragraph, *(spec.get("items") or [])]
+        return
+    if layout in (ADD_LAST_BEFORE if kind == ADD else ADD_LAST):
+        spec["items"] = list(spec.get("items") or []) + [paragraph]
         return
     text = str(spec.get("text") or "")
     spec["text"] = f"{text.rstrip()}\n{new}" if text.strip() else new

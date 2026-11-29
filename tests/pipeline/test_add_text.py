@@ -12,11 +12,14 @@ from .test_text_edits import checks
 def test_add_text_is_a_plain_line_or_a_new_line_of_text():
     bullets = {"layout": "bullets", "title": "T", "items": [{"text": "a"}]}
     edited, done = text_edits.apply(bullets, {"add": "  My   own words "})
-    # Text above the points, not a last bullet ("Bullet 9").
-    assert edited["text"] == "My own words" and edited["items"] == [{"text": "a"}]
-    assert done == [("added", "", "My own words")]
+    # Its own paragraph above the points: not a last bullet ("Bullet 9"), not joined to the slide's text.
+    assert edited["items"] == [{"text": "My own words", "bullet": False}, {"text": "a"}]
+    assert done == [("paragraph", "", "My own words")]
     led = {**bullets, "text": "Lead line"}
-    assert text_edits.apply(led, {"add": "More"})[0]["text"] == "Lead line\nMore"
+    assert text_edits.apply(led, {"add": "More"})[0]["text"] == "Lead line"
+    assert text_edits.apply(led, {"add": "More"})[0]["items"][0] == {"text": "More", "bullet": False}
+    no_points = {"layout": "figure", "title": "T", "text": "Lead line", "figures": ["s1f1"]}
+    assert text_edits.apply(no_points, {"add": "More"})[0]["text"] == "Lead line\nMore"
     key = {"layout": "key_point", "title": "T", "text": "Main", "items": [{"text": "a"}]}
     assert text_edits.apply(key, {"add": "More"})[0]["items"][-1] == {"text": "More", "bullet": False}
     steps = {"layout": "steps", "title": "T", "text": "Lead", "items": [{"text": "a"}, {"text": "b"}]}
@@ -34,7 +37,7 @@ def test_add_text_is_a_plain_line_or_a_new_line_of_text():
 def test_the_lecturer_adds_text_to_a_slide_and_it_is_their_text(tmp_path, monkeypatch):
     run_id = finished_run(tmp_path, monkeypatch, mode="template")
     run = edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"add": "A line I wrote myself"}})
-    assert run["edits"][-1]["fields"] == {"added": "A line I wrote myself"}
+    assert run["edits"][-1]["fields"] == {"paragraph": "A line I wrote myself"}
     assert "A line I wrote myself" in page(run_id, 2)
     found = checks(run, 2)
     assert not [c for c in found.values() if c["status"] == "fail"], found      # not "added text"
@@ -122,3 +125,22 @@ def test_an_addition_saved_before_is_built_where_it_was(tmp_path, monkeypatch):
     edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"add": "hi"}})
     html = page(run_id, 2)
     assert "hii" not in html and "hi" in html.split("<body")[1]
+
+
+def test_a_paragraph_added_to_the_text_earlier_stays_there(tmp_path, monkeypatch):
+    """An "added" edit put the paragraph at the end of the slide's text ("...June 21, 1948 hi"). Built
+    again it stays there, and a new one is its own paragraph, labelled Text, with Bullet 1 unchanged."""
+    from app.services.editor_service import template_items
+
+    from pipeline import pipeline
+
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    run = pipeline.get_run(run_id)
+    run["edits"] = [{"action": "text", "repeat": 1, "at": "", "slide": 2, "fields": {"added": "hi"}, "old": {"added": ""}}]
+    pipeline._save(run)
+    run = edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"add": "Mine"}})
+    spec = next(r for r in run["results"] if r["slide"] == 2)["spec"]
+    assert spec["text"] == "hi" and spec["items"][0] == {"text": "Mine", "sub": [], "bullet": False}
+    item = next(i for i in template_items(pipeline.get_run(run_id), {}) if i.number == 2)
+    assert [(f.label, f.value) for f in item.texts][1:4] == [
+        ("Text", "hi"), ("Text", "Mine"), ("Bullet 1", "Body text of slide number 2 here")]
