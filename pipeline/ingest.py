@@ -505,14 +505,17 @@ MIN_RUNNING = 3
 
 
 def running_key(text: str) -> str:
-    """The same header or footer on every slide: case, spacing and numbers do not count."""
-    return re.sub(r"\d+", "#", " ".join(text.lower().split()))
+    """The same header or footer on every slide: case, spacing, punctuation and numbers do not count.
+    ELECTRONIC CIRCUITS-I writes its footer "Electronic Circuit -I Page 5", "page: 6", "CH 1, Page:10" and
+    "CH1, Page: 17"; compared with their punctuation, no spelling was on half the slides, and the footer
+    was slide text on 23 of 24 slides and the title of the last one (run 5950c89bf033, row 352)."""
+    return " ".join(re.sub(r"[^\w#]+|_", " ", re.sub(r"\d+", " # ", text.lower())).split())
 
 
 def find_running(edges: list[set[str]]) -> set[str]:
     """Keys (running_key) of the texts found at the top or bottom edge of most slides.
     `edges` holds, for each slide, the keys of the texts in its top and bottom bands."""
-    counts = Counter(key for keys in edges for key in keys)
+    counts = Counter(key for keys in edges for key in keys if key)      # "." has no key
     need = max(MIN_RUNNING, RUNNING_SHARE * len(edges))
     return {key for key, count in counts.items() if count >= need}
 
@@ -525,6 +528,8 @@ def is_running(key: str, running: set[str]) -> bool:
     490 C3 says "EECE 490: Introduction to ML" on most slides and "ECE 490: ..." on its 8 section
     slides, and on slide 52 the footer and page number were one line, which became the title
     (run 186d8aff9725, row 285)."""
+    if not key:
+        return False
     if key in running:
         return True
     from difflib import SequenceMatcher
