@@ -461,7 +461,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         return outcome
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures) if spec else set()),
                                     theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide),
-                                    allowed_texts=slide.source_texts(knobs["include_notes"]))
+                                    allowed_texts=slide.source_texts(knobs["include_notes"]), blank=slide.blank)
     outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures)
     outcome["screenshot"] = screenshot
     return outcome
@@ -513,7 +513,7 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide),
-                                    allowed_texts=slide.source_texts(knobs["include_notes"]))
+                                    allowed_texts=slide.source_texts(knobs["include_notes"]), blank=slide.blank)
     return {**outcome, "html": html, "spec": spec.model_dump(), "screenshot": screenshot,
             "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "note": note,
             "timings": timings}
@@ -541,7 +541,7 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
-                                        _tables(slide), allowed_texts=slide.source_texts(knobs["include_notes"]))
+                                        _tables(slide), allowed_texts=slide.source_texts(knobs["include_notes"]), blank=slide.blank)
         best = {**outcome, "html": html, "scale": scale, "screenshot": screenshot,
                 "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "timings": timings}
         layout = next(check for check in checks if check["name"] == "layout")

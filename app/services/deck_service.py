@@ -138,6 +138,24 @@ PAGES_MESSAGE = (
 )
 
 
+LOCKED_MESSAGE = (
+    "This PDF is protected by a password, so SlideShift can not read it. Save a copy without the "
+    "password and upload that."
+)
+
+
+def pdf_locked(path: Path) -> bool:
+    """Whether a PDF needs a password to be read. Such a file was refused with the reader's own
+    words, "document closed or encrypted" (FAILURE_TESTS case 7, row 360)."""
+    import pymupdf
+
+    try:
+        with pymupdf.open(path) as doc:
+            return bool(doc.needs_pass)
+    except Exception:  # noqa: BLE001 - a damaged file is refused by the reader below
+        return False
+
+
 def page_document(path: Path) -> bool:
     """Whether a PDF is document pages, not slides: most of its pages are taller than they are wide."""
     import pymupdf
@@ -220,6 +238,8 @@ class DeckService:
         try:
             size = await anyio.to_thread.run_sync(save_upload, source, path, max_bytes)
             await anyio.to_thread.run_sync(check_signature, path, kind)
+            if kind is DeckKind.PDF and await anyio.to_thread.run_sync(pdf_locked, path):
+                raise AppError(LOCKED_MESSAGE, code="deck_locked")
             if (
                 slides_only
                 and kind is DeckKind.PDF

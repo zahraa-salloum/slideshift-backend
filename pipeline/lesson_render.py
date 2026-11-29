@@ -34,6 +34,11 @@ NAV = ('<nav class="nav" data-role="ui" aria-label="Slides">'
 # boxed diagrams twice and boxed charts and icons that need none (row 322).
 CSS = """
 *{box-sizing:border-box}
+/* Each paragraph takes its direction from its first letter, as PowerPoint does: an Arabic line with an
+   English term read out of order (FAILURE_TESTS case 12, row 363). An English line is unchanged, and a
+   line stays on the left, by its bullet, as in PowerPoint (right aligned it left the bullet alone). */
+h1,h2,h3,h4,h5,h6,p,li,td,th,figcaption,blockquote,dt,dd{unicode-bidi:plaintext;text-align:left}
+.sec.thanks *{text-align:center}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--background);color:var(--text);
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:17px;line-height:1.6;

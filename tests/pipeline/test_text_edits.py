@@ -138,3 +138,31 @@ def test_a_lecture_title_screen_text_edit(tmp_path, monkeypatch):
     assert not any("week two" in detail for detail in written)            # the lecturer's words
     with pytest.raises(edits.EditError):
         edits.add(run_id, {"action": "text", "section": "title", "repeat": 1, "fields": {"sections.0.heading": "x"}})
+
+
+def test_a_text_changed_elsewhere_is_not_saved_over_but_another_field_is(tmp_path, monkeypatch):
+    # Row 364: only the fields a save changes are compared with what the editor showed.
+    import pytest
+
+    from pipeline import edits
+
+    from .test_edits import finished_run
+
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    run = edits.pipeline.get_run(run_id)
+    entry = next(e for e in run["results"] if e["slide"] == 2)
+    shown = dict(edits.text_edits.fields(entry["spec"]))
+    title_path = next(path for path in shown if path == "title")
+    other = next(path for path in shown if path != "title")
+    edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {title_path: "New title"},
+                       "was": {title_path: shown[title_path]}})
+    with pytest.raises(edits.ChangedElsewhere, match="New title"):
+        edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {title_path: "Other title"},
+                           "was": {title_path: shown[title_path]}})
+    # A field the other tab did not change is saved, though the slide changed.
+    edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {other: "Another line"},
+                       "was": {other: shown[other]}})
+    saved = edits.pipeline.get_run(run_id)
+    texts = dict(edits.text_edits.fields(next(e for e in saved["results"] if e["slide"] == 2)["spec"]))
+    assert texts["title"] == "New title" and texts[other] == "Another line"
+    assert all("was" not in action for action in saved["edits"])       # not kept with the edit

@@ -22,7 +22,8 @@ def test_a_page_that_is_one_picture_is_marked(tmp_path):
     _picture_pdf(tmp_path / "deck.pdf", 2)
     slides = [SlideIR(number=1), SlideIR(number=2)]
     assert scanned.mark(tmp_path / "deck.pdf", slides) == [1, 2] and slides[0].picture_page
-    assert "pictures only" in scanned.deck_note([1, 2], 2)
+    assert scanned.deck_note([1, 2], 2).startswith("Every slide of this PDF is a picture only")
+    assert scanned.deck_note([1, 2], 4).startswith("2 of 4 slides of this PDF are pictures only")
 
 
 def _line(text: str, box: tuple) -> Line:

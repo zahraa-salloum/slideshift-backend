@@ -485,3 +485,38 @@ async def test_a_project_still_being_made_has_no_picture(
     listed = (await client.get("/projects", headers=auth)).json()["items"]
     assert listed[0]["status"] == "processing"
     assert listed[0]["preview_token"] is None
+
+
+async def test_two_tabs_saving_the_same_text_do_not_undo_each_other(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    # FAILURE_TESTS case 35, row 364: two tabs saved the first bullet of a slide 11 seconds apart and the
+    # later save replaced the first without a word. Each save now says what the field showed.
+    pid = await finished_project(client, auth, session_factory, settings)
+    slide = (await view(client, auth, pid))["items"][1]
+    title = slide["texts"][0]
+    url = f"/projects/{pid}/editor/text"
+    first = {"slide": int(slide["key"]), "fields": {title["path"]: "Saved in the first tab"},
+             "was": {title["path"]: title["value"]}}
+    assert (await client.post(url, json=first, headers=auth)).status_code == 200
+
+    # The second tab still shows the old title.
+    second = {**first, "fields": {title["path"]: "Saved in the second tab"}}
+    refused = await client.post(url, json=second, headers=auth)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "changed_elsewhere"
+    assert "Saved in the first tab" in refused.json()["detail"] and "Reload" in refused.json()["detail"]
+    check = await client.post(f"{url}/check", json=second, headers=auth)
+    assert check.status_code == 409                           # the fit check says so first
+    shown = (await view(client, auth, pid))["items"][1]["texts"][0]["value"]
+    assert shown == "Saved in the first tab"                  # the first save was kept
+
+    # Reloaded, the second tab sees the first tab's words and may change them.
+    again = {**second, "was": {title["path"]: "Saved in the first tab"}}
+    assert (await client.post(url, json=again, headers=auth)).status_code == 200
+    # An editor that sends no "was" saves as before.
+    plain = {"slide": int(slide["key"]), "fields": {title["path"]: "No was sent"}}
+    assert (await client.post(url, json=plain, headers=auth)).status_code == 200

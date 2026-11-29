@@ -242,6 +242,9 @@ class TextIn(ApiModel):
     slide: int | None = Field(default=None, ge=1, le=500)
     section: str | None = Field(default=None, pattern=r"^s\d{1,3}$")
     fields: dict[str, Annotated[str, Field(max_length=600)]] = Field(min_length=1, max_length=80)
+    # The text each changed field showed when the editor opened it. A field changed since (in another
+    # tab) is not saved over (row 364). Optional: an editor from before sends none.
+    was: dict[str, Annotated[str, Field(max_length=4000)]] | None = Field(default=None, max_length=80)
 
 
 class TextFitOut(OutModel):

@@ -173,6 +173,25 @@ FROM_PICTURE = ("The source slide has no text we could read (a picture or a scan
                 "original by eye.")
 
 
+BLANK = "The source slide is blank, with nothing on it, so nothing should be on the new slide either."
+_SLIDE_NUMBER = re.compile(r"^\s*\d{1,3}\s*(/\s*\d{1,3})?\s*$")
+
+
+def blank_slide(html: str, ui_words: list[str]) -> list[dict]:
+    """The text checks of a blank slide (row 362). It has no text to lose, and any text on the new
+    slide, other than the slide number and the course footer, was made up."""
+    ui = {word.strip().lower() for word in ui_words if word.strip()}
+    made_up = [(text, place) for text, place in visible_segments(html)
+               if not _SLIDE_NUMBER.match(text) and text.strip().lower() not in ui]
+    added = {"name": "added_text", "label": "No added text", "status": "fail" if made_up else "pass",
+             "summary": (f"{len(made_up)} piece(s) of text on a blank slide" if made_up
+                         else "Nothing was added to a blank slide"),
+             "findings": [{"kind": "added_text", "detail": f'"{text[:160]}" in <{place}> is on a slide that is blank '
+                                                         "in the source."} for text, place in made_up]}
+    lost = {"name": "lost_text", "label": "No lost text", "status": "pass", "summary": BLANK, "findings": []}
+    return [added, lost]
+
+
 def read_from_picture() -> list[dict]:
     """The text checks of a slide with no text of its own. Everything the AI read from the picture
     was counted as added text, so the scanned slide 23 of CENG415 ch1 failed with 11 findings and
@@ -233,13 +252,13 @@ def list_numbers(html: str) -> set[str]:
 
 
 def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str],
-               allowed_texts: list[str] | None = None) -> list[dict]:
+               allowed_texts: list[str] | None = None, blank: bool = False) -> list[dict]:
     """Return two check results: added text and lost text. Lost text also carries the closeness score.
     `allowed_texts` is text the page may show but need not: the text of a picture the page shows. The
     model showed the picture of slide 25 of EECE 490 C4 and wrote its text out too, and each line was
     "added" (run 2d1f2fcecb5d, row 320)."""
     if not any(tokens(text) for text in source_texts):
-        return read_from_picture()
+        return blank_slide(html, ui_words) if blank else read_from_picture()
     known = list(dict.fromkeys([*source_texts, *(allowed_texts or [])]))
     source = _Source(known, strictness, ui_words)
     segments = visible_segments(html)

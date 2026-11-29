@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.core.security import create_page_token
 from app.models import (
     AiTextApproval,
@@ -806,6 +806,8 @@ def _call(fn: Any, *args: Any) -> dict[str, Any]:
         result: dict[str, Any] = fn(*args)
     except KeyError as exc:
         raise NotFoundError("The result of this project was not found.") from exc
+    except edits.ChangedElsewhere as exc:
+        raise ConflictError(str(exc), code="changed_elsewhere") from exc  # row 364
     except edits.EditError as exc:
         raise EditRejectedError(str(exc)) from exc
     return result
@@ -1108,7 +1110,8 @@ class EditorService:
         if project.mode is ProjectMode.LESSON and body.section is None:
             raise EditRejectedError("Name the screen whose text you change.")
         where = {"slide": body.slide} if project.mode.makes_slides else {"section": body.section}
-        return {"action": "text", "repeat": REPEAT, "fields": dict(body.fields), **where}
+        seen = {"was": dict(body.was)} if body.was else {}
+        return {"action": "text", "repeat": REPEAT, "fields": dict(body.fields), **where, **seen}
 
     async def save_text(self, project_id: uuid.UUID, body: TextIn) -> EditorOut:
         """New words from the Edit text panel. Built and checked again, no model call."""

@@ -1040,6 +1040,7 @@ def _text_target(run: dict, action: dict, repeat: int) -> tuple[dict, dict]:
 def _text_action(run: dict, action: dict, repeat: int) -> dict:
     """The fields a text edit changes, with the text each one had, so the editor can show it."""
     target, where = _text_target(run, action, repeat)
+    _not_changed_since(target, action.get("was"))
     try:
         edited, done = text_edits.apply(target, action.get("fields"))
     except text_edits.TextEditError as error:
@@ -1049,6 +1050,29 @@ def _text_action(run: dict, action: dict, repeat: int) -> dict:
     if any(not new for _, _, new in done) and where.get("section") != LESSON_TITLE:
         _still_works(target, edited, where)
     return {**where, "fields": {path: new for path, _, new in done}, "old": {path: old for path, old, _ in done}}
+
+
+class ChangedElsewhere(EditError):
+    """The text was changed somewhere else (another tab) after the editor showed it."""
+
+
+def _not_changed_since(target: dict, was: object) -> None:
+    """`was` is {path: the text the editor showed}. Two tabs saved the same bullet 11 seconds apart and
+    the later one replaced the first without a word (FAILURE_TESTS case 35, row 364): a text that
+    changed since it was shown is not saved over."""
+    if not isinstance(was, dict):
+        return
+    for path, shown in was.items():
+        try:
+            current = text_edits.get(target, str(path))
+        except (KeyError, IndexError, TypeError, ValueError):
+            current = None
+        now = " ".join(str(current or "").split())
+        if now != " ".join(str(shown or "").split()):
+            raise ChangedElsewhere(
+                "This text was changed in another tab or window after you opened it"
+                + (f'; it now reads "{now[:80]}{"..." if len(now) > 80 else ""}"' if now else "")
+                + ". Reload the page to see the latest version, then make your change again.")
 
 
 def _still_works(before: dict, edited: dict, where: dict) -> None:

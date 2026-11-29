@@ -91,6 +91,9 @@ class SlideIR(BaseModel):
     # read its text and figures from that picture (0: not read yet; read at the first run of the deck).
     picture_page: bool = False
     picture_read: int = 0
+    # A slide with nothing on it: no text, no figure, and its picture one colour (row 362). Its checks
+    # say it is blank, not "a picture or a scanned page"; anything written on it is made up.
+    blank: bool = False
     # The version of ocr.py that read the pictures of text on the slide, at upload or, past the upload's
     # time budget, at the first run (row 320); 0: not read yet. A reading older than the code is read
     # again at the next run, so a better reader reaches the decks read before it (row 321). Decks saved

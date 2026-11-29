@@ -75,7 +75,8 @@ def mark(pdf_path: Path, slides: list[SlideIR]) -> list[int]:
 def deck_note(marked: list[int], total: int) -> str:
     """The upload warning for a deck of picture-only pages."""
     share = "Every slide" if len(marked) == total else f"{len(marked)} of {total} slides"
-    return (f"{share} of this PDF {'is a picture' if len(marked) == 1 else 'are pictures'} only, with no text "
+    single = len(marked) == 1 or len(marked) == total     # "Every slide ... is a picture"
+    return (f"{share} of this PDF {'is a picture' if single else 'are pictures'} only, with no text "
             "in it. The original PowerPoint, or a PDF saved from PowerPoint, gives the best result. The text "
             "and figures are read from the pictures when the first project of this deck starts, about three "
             "seconds a slide, so check them in the editor.")

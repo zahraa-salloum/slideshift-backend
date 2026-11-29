@@ -1017,6 +1017,38 @@ def _without_ocr(step, default):
 
 
 # ------------------------------------------------------------------- entry
+BLANK_SHARE = 0.995   # of a slide's picture in one colour: nothing is on it
+
+
+def _mark_blank(slides: list[SlideIR], deck_dir: Path) -> None:
+    """Marks the slides with nothing on them: no text, no figure, not a picture page, and a picture of
+    one colour. Such slides were called "pictures or scanned pages" read by the AI (FAILURE_TESTS case
+    10, run bcb7104160fe, row 362). A slide with no picture to look at is never marked."""
+    from PIL import Image
+
+    for slide in slides:
+        if slide.elements or slide.figures or slide.picture_page or not slide.image:
+            continue
+        try:
+            with Image.open(deck_dir / slide.image) as picture:
+                small = picture.convert("RGB").resize((160, 90))
+        except OSError:
+            continue
+        colours = small.getcolors(160 * 90) or []
+        slide.blank = bool(colours) and max(count for count, _ in colours) >= BLANK_SHARE * 160 * 90
+
+
+def _hidden_text(pdf: Path, slides: list[SlideIR]) -> list[str]:
+    """The upload notes for text no one can see on the slides (row 361). They never stop an upload."""
+    from . import hidden_text
+
+    try:
+        read = {slide.number: " ".join(element.text for element in slide.elements) for slide in slides}
+        return hidden_text.warnings(hidden_text.find(pdf), read)
+    except Exception:  # noqa: BLE001 - a note only, the deck is read as before
+        return []
+
+
 def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
     """Parse `source` (already saved inside the deck folder) into a Deck."""
     deck_dir = source.parent
@@ -1035,6 +1067,7 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         clock = now
 
     ocr_notes: list[str] = []
+    hidden: list[str] = []
     if kind == "pdf":
         with pymupdf.open(source) as doc:
             if doc.page_count > config.MAX_SLIDES:
@@ -1047,6 +1080,7 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         lap("figures")
         ocr_notes = _without_ocr(lambda: ocr.read_slides(source, slides), [])
         lap("ocr")
+        hidden = _hidden_text(source, slides)
         # Pages that are only a picture of the slide: read at the first run, too slow for the upload (row 315).
         from . import scanned
         marked = _without_ocr(lambda: scanned.mark(source, slides), [])
@@ -1082,6 +1116,7 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
             if not _ocr_installed():
                 ocr_notes.append(OCR_MISSING)
             lap("ocr")
+            hidden = _hidden_text(pdf_copy, slides)
 
     for slide, image in zip(slides, images):
         slide.image = image
@@ -1096,8 +1131,15 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
         warnings.append("Left out of the content, as the header and footer repeated on most slides: "
                         + (shown + (" and the page numbers" if numbers else "") if shown else "the page numbers") + ".")
 
-    warnings += ocr_notes
-    empty = [slide.number for slide in slides if not slide.elements]
+    warnings += ocr_notes + hidden
+    _mark_blank(slides, deck_dir)
+    blank = [slide.number for slide in slides if slide.blank]
+    if blank:
+        shown = ", ".join(map(str, blank[:12])) + (" ..." if len(blank) > 12 else "")
+        one = len(blank) == 1
+        warnings.append(f"Slide{'' if one else 's'} {shown} {'is' if one else 'are'} blank, with nothing on "
+                        f"{'it' if one else 'them'}. {'It stays' if one else 'They stay'} empty on the new slides.")
+    empty = [slide.number for slide in slides if not slide.elements and not slide.blank]
     if empty:
         shown = ", ".join(map(str, empty[:12])) + (" ..." if len(empty) > 12 else "")
         one = len(empty) == 1
