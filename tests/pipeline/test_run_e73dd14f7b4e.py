@@ -48,8 +48,10 @@ def test_slide_90_shows_the_picture_when_its_diagram_does_not_fit():
     run = pipeline.get_run("e73dd14f7b4e")
     _, slides, theme, figures = edits._context(run)
     slide = next(s for s in slides if s.number == 90)
-    # The slide as the run left it: fitted, with the diagram over the line above it and nothing off the slide.
-    outcome = next(e for e in run["results"] if e["slide"] == 90)
+    # The slide as the run left it (its first version, kept when it is edited): fitted, with the diagram
+    # over the line above it and nothing off the slide.
+    entry = next(e for e in run["results"] if e["slide"] == 90)
+    outcome = {**entry, **(entry.get("original") or {})}
     layout = next(c for c in outcome["checks"] if c["name"] == "layout")
     assert [f["kind"] for f in layout["findings"]] == ["overlap"]
     with LayoutChecker() as browser:
@@ -73,4 +75,38 @@ def test_the_slide_prompt_keeps_a_figures_text_in_the_figure():
     for style in ("negative", "positive"):
         system, _, _ = pipeline.build_prompt(DECK, [DECK.slides[1]], THEME, knobs(instruction_style=style,
                                                                                     output_mode="template"))
+        assert "Text that appears only inside a figure" in system and "stays in that figure" in system
+
+
+def test_a_crop_reaches_the_picture_of_a_diagram_with_no_room(tmp_path, monkeypatch):
+    """Row 353: slide 7's figure was rebuilt as a flow with no room on the slide, so the page showed its
+    picture. The lecturer cropped the picture three times and the page kept the whole picture: crops
+    were skipped for any figure with a diagram."""
+    import pymupdf
+
+    from pipeline import config, edits
+
+    from .test_edits import DECK, RECORD, finished_run, page
+
+    run_id = finished_run(tmp_path, monkeypatch, mode="template", figure={**RECORD, "no_room": True})
+    picture = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 400, 200), False)
+    picture.set_rect(picture.irect, (30, 120, 200))
+    (config.DECKS_DIR / DECK.id / "figures" / "s2f1.png").write_bytes(picture.tobytes("png"))
+    edits.add(run_id, {"action": "figure_crop", "figure": "s2f1", "version": "original", "box": [0, 0, 0.5, 1],
+                       "repeat": 1})
+    html = page(run_id, 2)
+    assert 'data-figure="s2f1"' in html and 'class="fig diagram"' not in html
+    assert 'width="200" height="200"' in html
+
+
+def test_the_lecture_prompt_keeps_a_figures_text_in_the_figure():
+    """Row 354: in lecture f80fdf29bc26 (C1 GenAI), slides that are a title and a picture of text (13, 31)
+    became cards and steps typed from the picture, beside the picture; 100 pieces failed No added text."""
+    from pipeline import pipeline
+
+    from .test_instruction_style import knobs
+
+    for style in ("negative", "positive"):
+        values = knobs(instruction_style=style, output_mode="lesson")
+        system = pipeline.system_text(values, "system_lesson")
         assert "Text that appears only inside a figure" in system and "stays in that figure" in system

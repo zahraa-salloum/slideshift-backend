@@ -11,6 +11,13 @@ is being checked.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import io
+import re
+
+from PIL import Image
+
 from .. import config
 from ..diagram_render import SLIDE_PRINT
 
@@ -199,6 +206,36 @@ MEASURE_JS = r"""
 """
 
 
+_BLANKS: dict[str, str] = {}   # {hash of a picture: its blank}
+_PICTURE_URI = re.compile(r"data:image/(?:png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)")
+
+
+def light_pictures(html: str) -> str:
+    """The page with each embedded picture swapped for a blank one of the same size, to measure it.
+
+    The layout only needs a picture's size, and the browser spent 8.5 of its 8.8 seconds loading a
+    lecture of 185 screens on its 128 pictures, 55 MB of them (run f80fdf29bc26, row 356). A picture
+    that can not be read is left as it is. The blanks are kept, by a hash of the picture: an edit
+    measures its page up to six times, and the API process makes many edits (row 358)."""
+
+    def blank(match: re.Match) -> str:
+        data = match.group(1)
+        key = hashlib.sha1(data.encode()).hexdigest()
+        if key not in _BLANKS:
+            try:
+                with Image.open(io.BytesIO(base64.b64decode(data))) as picture:
+                    width, height = picture.size
+            except Exception:  # noqa: BLE001 - measured as it is
+                return match.group(0)
+            svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"/>'
+            if len(_BLANKS) > 5000:
+                _BLANKS.clear()
+            _BLANKS[key] = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+        return _BLANKS[key]
+
+    return _PICTURE_URI.sub(blank, html)
+
+
 class LayoutChecker:
     """Opens one browser for a whole run. Use as a context manager."""
 
@@ -272,14 +309,15 @@ class LayoutChecker:
             pass
 
     def measure(self, html: str, min_font_px: int, width: int | None = None, free_height: bool = False,
-                mark: str = "", probe: str = "") -> tuple[dict | None, bytes | None, list[str]]:
+                mark: str = "", probe: str = "", shoot: bool = True) -> tuple[dict | None, bytes | None, list[str]]:
         """Return (measurements, screenshot png, blocked urls).
 
         The defaults measure a fixed 1280 by 720 slide. A lesson page passes its own
         `width`, `free_height=True` (the page may be as tall as it likes, only sideways
         overflow counts) and `mark`, a class set on <html> before measuring so the page
         can lay out its hidden parts. `probe` is a JavaScript function run on the page as
-        a reader sees it, before `mark` is set. Its result is returned as data["probe"].
+        a reader sees it, before `mark` is set. Its result is returned as data["probe"]. With
+        `shoot` False no screenshot is taken (None is returned for it).
         """
         if not self.available:
             return None, None, []
@@ -288,7 +326,7 @@ class LayoutChecker:
         self._page.set_viewport_size({"width": width, "height": config.SLIDE_HEIGHT})
         self._page.set_content(html, wait_until="load", timeout=15000)
         self._page.wait_for_timeout(120)
-        shot = self._page.screenshot(type="png", full_page=free_height)
+        shot = self._page.screenshot(type="png", full_page=free_height) if shoot else None
         probed = self._page.evaluate(probe) if probe else None
         if mark:
             self._page.evaluate("name => document.documentElement.classList.add(name)", mark)

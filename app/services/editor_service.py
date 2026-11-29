@@ -13,9 +13,11 @@ One edit at a time per run: a lock stops two edits racing on the same run files.
 import asyncio
 import json
 import re
+import shutil
 import threading
 import uuid
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -368,24 +370,39 @@ def preview_picture(pipeline_run_id: str, slides: bool) -> Path:
     return slide_picture(pipeline_run_id, numbers[0])
 
 
-_SCREEN = re.compile(r'<div class="screen"')
-_SECTION_NUMBER = re.compile(r'<section class="sec"[^>]*?\sdata-section="(\d+)"')
-
-
 def lesson_screens(html: str) -> tuple[dict[int, list[int]], int]:
     """({section number: the screens it is shown on, from 1}, number of screens) of a lecture page.
 
     The renderer decides the screens: the title has a screen of its own, a section without a
     heading shares the screen above, and in slides style a long table or quiz takes several
     (lesson_render.render_lesson). So the screen numbers are read from the page itself."""
+    from pipeline.lesson_render import screen_sections
+
+    return _by_section(screen_sections(html))
+
+
+def _by_section(parts: list[list[int]]) -> tuple[dict[int, list[int]], int]:
     screens: dict[int, list[int]] = {}
-    parts = _SCREEN.split(html)[1:]
-    for index, part in enumerate(parts, start=1):
-        for number in _SECTION_NUMBER.findall(part):
-            shown = screens.setdefault(int(number), [])
-            if index not in shown:
-                shown.append(index)
+    for index, numbers in enumerate(parts, start=1):
+        for number in numbers:
+            screens.setdefault(number, []).append(index)
     return screens, len(parts)
+
+
+def _page_screens(state: dict[str, Any]) -> tuple[dict[int, list[int]], int]:
+    """lesson_screens of the lecture page. An edit saves the page's screens with it, so the page
+    (55 MB for EECE 503P C1, a second to open just after it was written) is read only when it was
+    written another way (row 358)."""
+    entry = next((e for e in state.get("results") or [] if e.get("repeat", 1) == REPEAT), {})
+    saved = entry.get("screens") or {}
+    folder = _run_folder(state)
+    try:
+        written = (folder / f"s0_r{REPEAT}.html").stat().st_mtime_ns if folder else None
+    except OSError:
+        written = None
+    if written is not None and saved.get("page") == written:
+        return _by_section(saved["sections"])
+    return lesson_screens(_lesson_page(state))
 
 
 def _lesson_page(state: dict[str, Any]) -> str:
@@ -503,10 +520,12 @@ def _changed_check(missing: dict[int, list[str]], recall: dict[str, float]) -> C
 # ------------------------------------------------------------ screen pictures
 
 _SCREENS_LOCK = threading.Lock()  # one browser at a time makes a lecture's pictures
-# Shows one screen without the Previous and Next bar, for its picture in the screen list.
+# Shows one screen without the Previous and Next bar, for its picture in the screen list, and
+# without the progress bar: its width counts the screens on the page, and a picture may be drawn
+# from a page that holds only the screens that changed (row 357).
 _SHOW_SCREEN = """i => {
   document.querySelectorAll('.screen').forEach((s, k) => s.classList.toggle('active', k === i));
-  const bar = document.querySelector('.nav'); if (bar) bar.style.display = 'none';
+  for (const bar of document.querySelectorAll('.nav, #bar')) bar.style.display = 'none';
 }"""
 
 
@@ -518,33 +537,110 @@ def _page_version(folder: Path | None) -> str:
         return ""
 
 
-def _shoot_screens(html: str, out: Path) -> None:
-    """A small JPEG of every screen of a lecture in slides style, as the student sees it."""
-    import pymupdf
+_SCREEN_START = re.compile(r'<div class="screen"')
+_PICTURE_SCALE = 0.5  # a 1280 by 720 screen drawn 640 by 360, the size the list shows
+_SCREENS_FILE = "screens.json"  # {screen key: picture file} of the pictures made last
 
-    from app.services.deck_service import PICTURE_WIDTH
+
+def page_screens(html: str) -> tuple[str, list[str], str] | None:
+    """(what comes before the screens, each screen, what comes after them) of a lecture page,
+    or None when its screens can not be told apart."""
+    starts = [match.start() for match in _SCREEN_START.finditer(html)]
+    end = html.find("</main>", starts[-1]) if starts else -1
+    if end < 0:
+        return None
+    return html[: starts[0]], [html[a:b] for a, b in zip(starts, starts[1:] + [end])], html[end:]
+
+
+def _screen_keys(head: str, screens: list[str], tail: str) -> list[str]:
+    """A key for each screen that changes when the screen or the page around it changes."""
+    import hashlib
+
+    around = hashlib.sha1((head + tail).encode()).hexdigest()
+    return [hashlib.sha1((around + screen).encode()).hexdigest() for screen in screens]
+
+
+def _shoot_screens(html: str, out: Path) -> None:
+    """A small JPEG of every screen of a lecture in slides style, as the student sees it.
+
+    Only screens that changed are drawn again, from a page that holds only them: an edit rebuilds
+    the whole page, and drawing all 185 screens of EECE 503P C1 again took 30 to 55 seconds after
+    every edit, most of it loading the page's 55 MB of pictures (run f80fdf29bc26, row 357)."""
+    out.mkdir(exist_ok=True)
+    parts = page_screens(html)
+    try:
+        made = json.loads((out / _SCREENS_FILE).read_text(encoding="utf-8")) if parts else {}
+    except (OSError, ValueError):
+        made = {}
+    keys = _screen_keys(*parts) if parts else []
+    kept = {index: made[key] for index, key in enumerate(keys) if (out / str(made.get(key, "-"))).is_file()}
+    todo = [index for index in range(len(keys)) if index not in kept]
+    # A kept picture whose screen moved (a screen added or removed before it) goes to its new name. It
+    # is copied, not moved, as two screens alike share one picture. Only those are touched: copying
+    # all 184 pictures took 3 seconds (row 359).
+    stay = {index for index, name in kept.items() if name == f"{index + 1}.jpg"}
+    moved = {}
+    for index, name in kept.items():
+        if index not in stay:
+            moved[index] = out / f"keep-{index + 1}.jpg"
+            shutil.copyfile(out / name, moved[index])
+    staying = {f"{index + 1}.jpg" for index in stay}
+    for old in out.glob("*.jpg"):
+        if old.name not in staying and not old.name.startswith("keep-"):
+            old.unlink(missing_ok=True)
+    for index, moving in moved.items():
+        moving.replace(out / f"{index + 1}.jpg")
+    if parts and not todo:
+        (out / _SCREENS_FILE).write_text(json.dumps({key: f"{index + 1}.jpg" for index, key in enumerate(keys)}),
+                                         encoding="utf-8")
+        return
+    if not parts:                       # screens not told apart: the whole page, as before
+        _draw_screens(html, None, out)
+        return
+    # Many screens (a section number shifts every screen after it) are drawn by several browsers at
+    # once, each from a page with its share of the screens (row 359).
+    size = max(_SCREENS_PER_BROWSER, -(-len(todo) // _DRAWING_BROWSERS))
+    shares = [todo[start : start + size] for start in range(0, len(todo), size)]
+    pages = [parts[0] + "".join(parts[1][index] for index in share) + parts[2] for share in shares]
+    if len(shares) == 1:
+        _draw_screens(pages[0], shares[0], out)
+    else:
+        with ThreadPoolExecutor(len(shares)) as pool:
+            for done in [pool.submit(_draw_screens, page, share, out) for page, share in zip(pages, shares)]:
+                done.result()
+    (out / _SCREENS_FILE).write_text(json.dumps({key: f"{index + 1}.jpg" for index, key in enumerate(keys)}),
+                                     encoding="utf-8")
+
+
+_DRAWING_BROWSERS = 3
+_SCREENS_PER_BROWSER = 20   # fewer are drawn by one browser: starting another costs about a second
+
+
+def _draw_screens(html: str, numbers: list[int] | None, out: Path) -> None:
+    """Draws the screens of `html` as out/{number + 1}.jpg, the screen at place k of the page as
+    `numbers[k]` (all screens in order with None). The browser draws at half scale, 640 by 360,
+    straight to a JPEG: a screenshot at full size made smaller took 3 times as long (row 359)."""
     from pipeline import config
     from pipeline.checks import LayoutChecker
 
     with LayoutChecker() as browser:
         if not browser.available:
             raise NotFoundError("No browser to draw the screens.", code="screen_image_not_found")
-        page = browser._page
-        page.set_viewport_size({"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT})
-        page.set_content(html, wait_until="load", timeout=30000)
-        count = int(page.evaluate("() => document.querySelectorAll('.screen').length"))
-        out.mkdir(exist_ok=True)
-        for old in out.glob("*.jpg"):
-            old.unlink(missing_ok=True)
-        for index in range(count):
-            page.evaluate(_SHOW_SCREEN, index)
-            page.wait_for_timeout(30)
-            picture = pymupdf.Pixmap(page.screenshot(type="png"))  # type: ignore[no-untyped-call]
-            while picture.width >= PICTURE_WIDTH * 2:
-                picture.shrink(1)  # type: ignore[no-untyped-call]
-            if picture.alpha:
-                picture = pymupdf.Pixmap(picture, 0)  # type: ignore[no-untyped-call]
-            (out / f"{index + 1}.jpg").write_bytes(picture.tobytes("jpeg", jpg_quality=75))  # type: ignore[no-untyped-call]
+        context = browser._browser.new_context(
+            viewport={"width": config.SLIDE_WIDTH, "height": config.SLIDE_HEIGHT},
+            device_scale_factor=_PICTURE_SCALE,
+        )
+        context.route("**/*", browser._block)
+        page = context.new_page()
+        page.set_content(html, wait_until="load", timeout=60000)
+        if numbers is None:
+            numbers = list(range(int(page.evaluate("() => document.querySelectorAll('.screen').length"))))
+        for at, number in enumerate(numbers):
+            page.evaluate(_SHOW_SCREEN, at)
+            # Animations finished at once, in place of a pause: the same pictures, a quarter sooner.
+            shot = page.screenshot(type="jpeg", quality=75, animations="disabled")
+            (out / f"{number + 1}.jpg").write_bytes(shot)
+        context.close()
 
 
 def screen_picture(pipeline_run_id: str, screen: int) -> Path:
@@ -588,7 +684,7 @@ def lesson_items(
     trace = lesson_trace(entry) if page_state == "fail" else None
     sections = (entry.get("spec") or {}).get("sections", [])
     as_slides = state.get("knobs", {}).get("lesson_layout") == "slides"
-    shown, screen_count = lesson_screens(_lesson_page(state)) if as_slides else ({}, 0)
+    shown, screen_count = _page_screens(state) if as_slides else ({}, 0)
     # Lectures in slides style show a picture of each screen in the list (screen_picture).
     picture = _page_version(_run_folder(state)) if as_slides else ""
     changed = {int(n) for n, value in recall.items() if value < 0.999}

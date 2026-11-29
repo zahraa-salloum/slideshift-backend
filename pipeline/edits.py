@@ -25,6 +25,7 @@ from typing import Callable
 from pydantic import ValidationError
 
 from . import animate, background, config, creative, diagram_render, diagrams, figures as figure_tools, images, lesson, logo, pipeline, text_edits
+from .lesson_render import screen_sections
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
@@ -399,7 +400,11 @@ def figure_choices(sources: dict[str, dict], actions: list[dict], show_original:
     cut, cleared = crops(actions), backgrounds(actions)
     for figure_id in sorted(set(cut) | set(cleared)):
         figure = updated.get(figure_id)
-        if not figure or figure.get("diagram") or figure.get("animated"):
+        # A rebuilt diagram with no room on a slide (fits_slide False) is shown as its picture, so the
+        # picture takes the crop: it was skipped and the page kept the whole picture (EENG798S C2
+        # slide 7, run e73dd14f7b4e, row 353).
+        shown_as_diagram = figure is not None and figure.get("diagram") and figure.get("fits_slide") is not False
+        if not figure or shown_as_diagram or figure.get("animated"):
             continue                        # an animation was made from the cropped picture already
         chosen_image = (chosen.get(figure_id, {}).get("image")
                         if figure.get("ai_image") or figure.get("cut") else None)
@@ -750,6 +755,10 @@ def _store(run: dict, entry: dict, outcome: dict, notes: list[str]) -> None:
     name = f"s{entry['slide']}_r{entry['repeat']}"
     if outcome.get("html"):
         (folder / f"{name}.html").write_text(outcome["html"], encoding="utf-8")
+        if run["knobs"]["output_mode"] == "lesson":
+            # The editor's screen list reads the screens from here, not from the page (row 358).
+            entry["screens"] = {"page": (folder / f"{name}.html").stat().st_mtime_ns,
+                                "sections": screen_sections(outcome["html"])}
     if outcome.get("screenshot"):
         (folder / f"{name}.png").write_bytes(outcome["screenshot"])
     checks = outcome["checks"]

@@ -269,10 +269,14 @@ def test_each_screen_of_a_lecture_gets_its_picture(tmp_path, monkeypatch) -> Non
     assert first.read_bytes()[:2] == b"\xff\xd8"  # a JPEG
     assert sorted(p.name for p in (run / "screens").glob("*.jpg")) == ["1.jpg", "2.jpg", "3.jpg"]
     made = first.stat().st_mtime_ns
+    third = (run / "screens" / "3.jpg").read_bytes()
     assert screen_picture("r1", 2).stat().st_mtime_ns == made  # kept while the page is the same
+    # An edit rebuilds the page: a screen it changed is drawn again, the others are kept (row 357).
+    (run / "s0_r1.html").write_text(html.replace("Second screen", "Second screen, edited"), encoding="utf-8")
     later = (run / "s0_r1.html").stat().st_mtime_ns + 10**9
-    os.utime(run / "s0_r1.html", ns=(later, later))  # an edit rebuilds the page
-    assert screen_picture("r1", 2).stat().st_mtime_ns != made
+    os.utime(run / "s0_r1.html", ns=(later, later))
+    assert screen_picture("r1", 2).stat().st_mtime_ns == made
+    assert screen_picture("r1", 3).read_bytes() != third
 
 
 def found(name: str, *details: str, **extra: object) -> dict:
@@ -406,3 +410,86 @@ def test_words_a_pdf_broke_over_two_lines_are_joined_before_the_text_checks() ->
     slide = SlideIR.model_validate({"number": 1, "title": "", "elements": [
         {"id": "e1", "kind": "text", "text": "a par- ticular one", "paragraphs": []}]})
     assert slide.source_texts(False) == ["a particular one"]
+
+
+def test_an_edit_draws_only_the_screens_it_changed(tmp_path, monkeypatch) -> None:
+    # Row 357: after every edit all 185 screens of EECE 503P C1 (run f80fdf29bc26) were drawn again,
+    # 30 to 55 seconds, most of it loading the page's 55 MB of pictures. Now only changed screens are
+    # drawn, from a page that holds only them, and the other pictures are kept.
+    import pytest
+
+    from app.services import editor_service
+    from pipeline.checks import LayoutChecker
+    from pipeline.lesson import LessonPlan
+    from pipeline.lesson_render import render_lesson
+    from pipeline.schemas import Theme
+
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+    theme = Theme(primary="#0B6E85", accent="#4F9EAF", background="#FFFFFF", text="#000000")
+
+    def page(texts: list[str]) -> str:
+        plan = LessonPlan.model_validate({"title": "Security", "sections": [
+            {"component": "text", "heading": f"Part {n}", "text": text, "source_slides": [n]}
+            for n, text in enumerate(texts, start=1)]})
+        return render_lesson(plan, theme, lambda text: True, False, layout="slides")
+
+    loaded: list[str] = []
+    draw = editor_service._draw_screens
+
+    def counted(html, numbers, out):
+        loaded.append(html)
+        return draw(html, numbers, out)
+
+    monkeypatch.setattr(editor_service, "_draw_screens", counted)
+    out = tmp_path / "screens"
+    editor_service._shoot_screens(page(["Alpha", "Beta", "Gamma", "Delta"]), out)
+    first = {p.name: p.read_bytes() for p in out.glob("*.jpg")}
+    assert len(first) == 5 and len(loaded) == 1           # the title and four parts
+
+    editor_service._shoot_screens(page(["Alpha", "Beta", "Gamma", "Delta"]), out)
+    assert len(loaded) == 1                                 # nothing changed, nothing is drawn
+
+    editor_service._shoot_screens(page(["Alpha", "Beta changed", "Gamma", "Delta"]), out)
+    assert len(loaded) == 2 and loaded[-1].count('<div class="screen"') == 1 and "Beta changed" in loaded[-1]
+    after = {p.name: p.read_bytes() for p in out.glob("*.jpg")}
+    assert [name for name in sorted(first) if first[name] != after[name]] == ["3.jpg"]
+
+    # A screen removed: the ones before it are kept, and the one after it is drawn again, since its
+    # section number changed.
+    editor_service._shoot_screens(page(["Alpha", "Beta changed", "Delta"]), out)
+    moved = {p.name: p.read_bytes() for p in out.glob("*.jpg")}
+    assert len(loaded) == 3 and loaded[-1].count('<div class="screen"') == 1 and "Delta" in loaded[-1]
+    assert len(moved) == 4 and all(moved[name] == after[name] for name in ("1.jpg", "2.jpg", "3.jpg"))
+
+
+def test_many_changed_screens_are_drawn_by_several_browsers(tmp_path, monkeypatch) -> None:
+    # Row 359: a picture removed with its screen renumbers every screen after it, 145 on EECE 503P C1.
+    # They are shared between browsers, each drawing its share at half scale, 640 by 360.
+    import pytest
+    from PIL import Image
+
+    from app.services import editor_service
+    from pipeline.checks import LayoutChecker
+    from pipeline.lesson import LessonPlan
+    from pipeline.lesson_render import render_lesson
+    from pipeline.schemas import Theme
+
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+    plan = LessonPlan.model_validate({"title": "Security", "sections": [
+        {"component": "text", "heading": f"Part {n}", "text": f"Screen {n}", "source_slides": [n]} for n in range(1, 50)]})
+    theme = Theme(primary="#0B6E85", accent="#4F9EAF", background="#FFFFFF", text="#000000")
+    html = render_lesson(plan, theme, lambda text: True, False, layout="slides")
+    shares: list[list[int] | None] = []
+    draw = editor_service._draw_screens
+    monkeypatch.setattr(editor_service, "_draw_screens", lambda page, numbers, out: (shares.append(numbers), draw(page, numbers, out)))
+    out = tmp_path / "screens"
+    editor_service._shoot_screens(html, out)
+    assert len(shares) == 3 and sorted(n for share in shares for n in share) == list(range(50))
+    assert len(list(out.glob("*.jpg"))) == 50 and Image.open(out / "50.jpg").size == (640, 360)
+    # A few changed screens are drawn by one browser.
+    editor_service._shoot_screens(html.replace("Screen 7<", "Screen seven<"), out)
+    assert shares[-1] == [7]

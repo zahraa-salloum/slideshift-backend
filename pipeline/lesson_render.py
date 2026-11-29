@@ -551,6 +551,15 @@ def joinable(sections: list, index: int) -> bool:
     return not section.heading or bool(set(section.source_slides) & set(before.source_slides))
 
 
+_SCREEN = re.compile(r'<div class="screen"')
+_SECTION_NUMBER = re.compile(r'<section class="sec"[^>]*?\sdata-section="(\d+)"')
+
+
+def screen_sections(html: str) -> list[list[int]]:
+    """The section numbers on each screen of a lecture page, in order."""
+    return [list(dict.fromkeys(int(n) for n in _SECTION_NUMBER.findall(part))) for part in _SCREEN.split(html)[1:]]
+
+
 def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: bool,
                   layout: str = "scroll", keep_slides: list[int] | None = None,
                   figures: dict[str, dict] | None = None, slide_titles: dict[int, str] | None = None,
