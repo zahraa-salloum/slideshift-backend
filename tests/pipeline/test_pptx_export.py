@@ -142,3 +142,22 @@ def test_cards_and_a_key_point_export_with_every_word_and_level(browser):
     assert sum(shape.name.startswith(("Rectangle", "Rounded Rectangle")) for shape in deck.slides[0].shapes) >= 4
     words = " ".join(_texts(deck.slides[1]))
     assert "Hardware understands voltages" in words and "We call a 0 or a 1 a bit" in words
+
+
+def test_a_number_drawn_in_a_circle_keeps_a_colour_that_shows(browser):
+    # Row 365: a template draws each step number white in a filled circle. PowerPoint draws no circle,
+    # so the numbers of EENG798S C2 slide 2 came out white on the white slide. They take the circle's colour.
+    circles = ("ol>li::before{background:var(--primary);color:#FFFFFF;border-radius:50%;width:1.2em;"
+               "height:1.2em;text-align:center}")      # as the admin template of that run draws them
+    spec = SlideSpec.model_validate({"layout": "steps", "title": "Chapter Objectives",
+                                     "items": ["Define LLMs", "Explain scale", "Explore behaviours"]})
+    page = render_slide(spec, THEME, 2, 9, template_css=circles)
+    slide = _deck(browser, [page]).slides[0]
+    body = next(shape for shape in slide.shapes if shape.has_text_frame and "Define LLMs" in shape.text_frame.text)
+    colours = {p._p.pPr.find(qn("a:buClr"))[0].get("val") for p in body.text_frame.paragraphs}
+    assert colours == {"0B6E85"}                        # the circle's colour, the primary
+    # Without a circle, as in the classic look, the number keeps its own colour.
+    plain = _deck(browser, [_page({"layout": "steps", "title": "How a packet travels",
+                                   "items": ["Split", "Forward", "Join"]})]).slides[0]
+    body = next(shape for shape in plain.shapes if shape.has_text_frame and "Split" in shape.text_frame.text)
+    assert body.text_frame.paragraphs[0]._p.pPr.find(qn("a:buClr"))[0].get("val") == "0B6E85"   # the primary

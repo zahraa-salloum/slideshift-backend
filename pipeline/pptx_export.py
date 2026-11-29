@@ -179,7 +179,12 @@ READ_JS = r"""
             const kind = /upper-alpha|upper-latin/.test(before.content) ? 'alphaUc'
               : /lower-alpha|lower-latin/.test(before.content) ? 'alphaLc'
               : /upper-roman/.test(before.content) ? 'romanUc' : 'arabic';
-            marker = { kind: 'number', style: kind, color: before.color, bold: parseInt(before.fontWeight, 10) >= 600 };
+            // A number drawn white in a filled circle (the steps layout) takes the circle's colour: PowerPoint
+            // draws no circle, and the white numbers of EENG798S C2 slide 2 vanished on the white slide (row 365).
+            const circle = before.backgroundColor && before.backgroundColor !== 'transparent'
+              && !/rgba?\(.*,\s*0\)$/.test(before.backgroundColor);
+            marker = { kind: 'number', style: kind, color: circle ? before.backgroundColor : before.color,
+                       bold: circle || parseInt(before.fontWeight, 10) >= 600 };
           } else {
             const hollow = px(before.borderTopWidth) > 0;
             marker = {
