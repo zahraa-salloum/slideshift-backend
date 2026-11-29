@@ -156,6 +156,7 @@ class TextField(OutModel):
     label: str  # "Step 2", "Row 3, column 2"
     value: str
     was: str | None = None  # the text before the lecturer first changed it
+    added: bool = False  # the paragraph the lecturer added with Add text (one per slide or screen)
 
 
 class EditorItem(OutModel):

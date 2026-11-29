@@ -12,8 +12,13 @@ from .test_text_edits import checks
 def test_add_text_is_a_plain_line_or_a_new_line_of_text():
     bullets = {"layout": "bullets", "title": "T", "items": [{"text": "a"}]}
     edited, done = text_edits.apply(bullets, {"add": "  My   own words "})
-    assert edited["items"][-1] == {"text": "My own words", "bullet": False}
-    assert done == [("add", "", "My own words")]
+    # Text above the points, not a last bullet ("Bullet 9").
+    assert edited["text"] == "My own words" and edited["items"] == [{"text": "a"}]
+    assert done == [("added", "", "My own words")]
+    led = {**bullets, "text": "Lead line"}
+    assert text_edits.apply(led, {"add": "More"})[0]["text"] == "Lead line\nMore"
+    key = {"layout": "key_point", "title": "T", "text": "Main", "items": [{"text": "a"}]}
+    assert text_edits.apply(key, {"add": "More"})[0]["items"][-1] == {"text": "More", "bullet": False}
     steps = {"layout": "steps", "title": "T", "text": "Lead", "items": [{"text": "a"}, {"text": "b"}]}
     assert text_edits.apply(steps, {"add": "More"})[0]["text"] == "Lead\nMore"
     screen = {"component": "key_points", "heading": "H", "items": [{"text": "a"}]}
@@ -29,7 +34,7 @@ def test_add_text_is_a_plain_line_or_a_new_line_of_text():
 def test_the_lecturer_adds_text_to_a_slide_and_it_is_their_text(tmp_path, monkeypatch):
     run_id = finished_run(tmp_path, monkeypatch, mode="template")
     run = edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"add": "A line I wrote myself"}})
-    assert run["edits"][-1]["fields"] == {"add": "A line I wrote myself"}
+    assert run["edits"][-1]["fields"] == {"added": "A line I wrote myself"}
     assert "A line I wrote myself" in page(run_id, 2)
     found = checks(run, 2)
     assert not [c for c in found.values() if c["status"] == "fail"], found      # not "added text"
@@ -62,3 +67,58 @@ def _section(run_id: str, section_id: str) -> dict:
     from pipeline import pipeline
     run = pipeline.get_run(run_id)
     return next(s for s in run["results"][0]["spec"]["sections"] if s.get("id") == section_id)
+
+
+def test_the_added_paragraph_is_marked_so_only_one_is_offered(tmp_path, monkeypatch):
+    """One Add text per slide or screen: its paragraph is marked while it is on the page, also after
+    it is edited, and Add text comes back once it is removed."""
+    from app.services.editor_service import template_items, lesson_items
+
+    from pipeline import pipeline
+
+    def marked(run_id: str) -> list[str]:
+        item = next(i for i in template_items(pipeline.get_run(run_id), {}) if i.number == 2)
+        return [f.value for f in item.texts if f.added]
+
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    assert marked(run_id) == []
+    run = edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"add": "My line"}})
+    assert marked(run_id) == ["My line"]
+    path = next(p for p, v in text_edits.fields(next(r for r in run["results"] if r["slide"] == 2)["spec"])
+                if v == "My line")
+    edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {path: "My better line"}})
+    assert marked(run_id) == ["My better line"]
+    item = next(i for i in template_items(pipeline.get_run(run_id), {}) if i.number == 2)
+    assert next(f for f in item.texts if f.added).was is None       # not "Edited · was My line"
+    edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {path: ""}})
+    assert marked(run_id) == []
+    del lesson_items
+
+
+def test_a_screen_marks_the_text_its_paragraph_went_into(tmp_path, monkeypatch):
+    from app.services.editor_service import lesson_items
+
+    from pipeline import pipeline
+
+    run_id = finished_run(tmp_path, monkeypatch, mode="lesson")
+    edits.add(run_id, {"action": "text", "section": "s3", "repeat": 1, "fields": {"add": "A note from me"}})
+    items, _, _ = lesson_items(pipeline.get_run(run_id), set())
+    screen = next(i for i in items if i.key == "s3")
+    assert [f.path for f in screen.texts if f.added] == ["text"]
+
+
+def test_an_addition_saved_before_is_built_where_it_was(tmp_path, monkeypatch):
+    """An "add" saved before the paragraph went above the points was the last point ("Bullet 9"), and
+    later edits name it there (items.N.text). Built again, it stays there, so those edits still apply."""
+    from pipeline import pipeline
+
+    run_id = finished_run(tmp_path, monkeypatch, mode="template")
+    run = pipeline.get_run(run_id)
+    spec = next(r for r in run["results"] if r["slide"] == 2)["spec"]
+    last = f"items.{len(spec['items'])}.text"
+    run["edits"] = [{"action": "text", "repeat": 1, "at": "", "slide": 2, "fields": {"add": "hii"}, "old": {"add": ""}},
+                    {"action": "text", "repeat": 1, "at": "", "slide": 2, "fields": {last: ""}, "old": {last: "hii"}}]
+    pipeline._save(run)
+    edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"add": "hi"}})
+    html = page(run_id, 2)
+    assert "hii" not in html and "hi" in html.split("<body")[1]

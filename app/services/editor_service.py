@@ -170,6 +170,25 @@ def _was(state: dict[str, Any], where: str, key: str) -> dict[str, str]:
     return first
 
 
+def _added(state: dict[str, Any], where: str, key: str) -> set[str]:
+    """The texts the lecturer added with Add text on this slide or screen, as they are now: a later edit
+    of an added paragraph follows it. One addition is allowed while it is on the page."""
+    added: set[str] = set()
+    for action in state.get("edits") or []:
+        if action.get("action") != "text" or action.get("repeat") != REPEAT or str(action.get(where)) != key:
+            continue
+        fields = action.get("fields") or {}
+        for path, old in (action.get("old") or {}).items():
+            if str(old) in added and path in fields:
+                added.discard(str(old))
+                if fields[path]:
+                    added.add(" ".join(str(fields[path]).split()))
+        for name in ("add", "added"):         # "add": saved before it went above the points
+            if fields.get(name):
+                added.add(" ".join(str(fields[name]).split()))
+    return added
+
+
 def _title_texts(state: dict[str, Any]) -> list[TextField]:
     """The title and subtitle of a lecture's title screen as it is now, to edit (row 276)."""
     entry = next((e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT), None)
@@ -178,18 +197,30 @@ def _title_texts(state: dict[str, Any]) -> list[TextField]:
     return text_fields(head, _was(state, "section", "title"))
 
 
-def text_fields(spec: dict[str, Any], was: dict[str, str], layout: str = "") -> list[TextField]:
+def text_fields(
+    spec: dict[str, Any], was: dict[str, str], layout: str = "", added: set[str] | None = None
+) -> list[TextField]:
     from pipeline import text_edits
 
-    return [
-        TextField(
-            path=path,
-            label=text_edits.label(path, layout),
-            value=value,
-            was=was.get(path) if was.get(path) not in (None, value) else None,
+    fields: list[TextField] = []
+    for path, value in text_edits.fields(spec):
+        # A slide's or screen's text takes the added paragraph as a new line.
+        is_added = any(
+            " ".join(line.split()) in (added or set()) for line in [value, *value.splitlines()]
         )
-        for path, value in text_edits.fields(spec)
-    ]
+        # The added paragraph is the lecturer's own: no "was" (an earlier edit at the same place
+        # showed "Edited · was hii" on a new paragraph).
+        earlier = None if is_added and " ".join(value.split()) in (added or set()) else was.get(path)
+        fields.append(
+            TextField(
+                path=path,
+                label=text_edits.label(path, layout),
+                value=value,
+                was=earlier if earlier not in (None, value) else None,
+                added=is_added,
+            )
+        )
+    return fields
 
 
 def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[EditorItem]:
@@ -219,7 +250,10 @@ def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[Editor
                 figures=len(spec.get("figures") or []),
                 checks=_checks(_without_waiting(entry)["checks"]),
                 texts=text_fields(
-                    spec, _was(state, "slide", str(number)), str(spec.get("layout", ""))
+                    spec,
+                    _was(state, "slide", str(number)),
+                    str(spec.get("layout", "")),
+                    _added(state, "slide", str(number)),
                 )
                 if spec and not deleted
                 else [],
@@ -594,7 +628,9 @@ def lesson_items(
                 checks=item_checks,
                 picture=picture if screens else "",
                 texts=text_fields(
-                    section, _was(state, "section", str(section.get("id", f"s{position}")))
+                    section,
+                    _was(state, "section", str(section.get("id", f"s{position}"))),
+                    added=_added(state, "section", str(section.get("id", f"s{position}"))),
                 ),
             )
         )

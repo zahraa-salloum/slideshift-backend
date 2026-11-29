@@ -591,3 +591,46 @@ async def test_generate_again_only_for_the_owner_and_the_deck(
     )
     assert bad.status_code == 400
     assert bad.json()["code"] == "slides_not_in_deck"
+
+
+def make_pages_pdf(count: int = 3) -> bytes:
+    """A PDF of document pages (A4, portrait), as a book or notes are."""
+    doc = pymupdf.open()
+    for number in range(1, count + 1):
+        page = doc.new_page(width=595, height=842)
+        page.insert_text((60, 90), f"Chapter {number}", fontsize=24)
+        page.insert_text((60, 140), "A paragraph of the book with several sentences in it.", fontsize=11)
+    data: bytes = doc.tobytes()
+    doc.close()
+    return data
+
+
+async def test_a_pdf_of_pages_is_refused_for_slides_and_lectures(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    """Slides and interactive lectures need slides: a PDF of document pages is refused, at upload with the
+    mode, and when a project starts from a deck uploaded without it. Video takes books."""
+    for mode in ("slides", "lesson"):
+        refused = await client.post(
+            "/decks", headers=auth, data={"consent": "true", "mode": mode},
+            files={"file": ("book.pdf", make_pages_pdf(), "application/octet-stream")},
+        )
+        assert refused.status_code == 400 and refused.json()["code"] == "not_slides"
+        assert "document pages, not slides" in refused.json()["detail"]
+    # The same book for Video, and slides for slides, are accepted.
+    book = await client.post(
+        "/decks", headers=auth, data={"consent": "true", "mode": "video"},
+        files={"file": ("book.pdf", make_pages_pdf(), "application/octet-stream")},
+    )
+    assert book.status_code == 201
+    slides = await client.post(
+        "/decks", headers=auth, data={"consent": "true", "mode": "slides"},
+        files={"file": ("deck.pdf", make_pdf(["A", "B"]), "application/octet-stream")},
+    )
+    assert slides.status_code == 201
+    # A slides project from the book is refused when it starts.
+    course = await create_course(client, auth)
+    started = await client.post(
+        "/projects", json=wizard_body(course["id"], book.json()["id"], mode="slides", slides=[1]), headers=auth
+    )
+    assert started.status_code == 400 and started.json()["code"] == "not_slides"

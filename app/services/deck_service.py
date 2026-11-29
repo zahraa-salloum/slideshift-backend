@@ -129,6 +129,26 @@ def _title_of(slide: object) -> str:
     return f"Slide {getattr(slide, 'number', '')}".strip()
 
 
+# Slides and interactive lectures are made from slides. A PDF of document pages (a book, notes, an
+# article) is portrait; every slide deck uploaded so far is landscape, also one exported at A4 size.
+# Video mode reads books, so it takes pages.
+PAGES_MESSAGE = (
+    "This PDF is made of document pages, not slides. Slides and interactive lectures need a slide "
+    "deck: a PowerPoint, or a PDF of landscape slides. For a book or notes, choose Video."
+)
+
+
+def page_document(path: Path) -> bool:
+    """Whether a PDF is document pages, not slides: most of its pages are taller than they are wide."""
+    import pymupdf
+
+    with pymupdf.open(path) as doc:
+        if not doc.page_count:
+            return False
+        tall = sum(1 for page in doc if page.rect.height > page.rect.width * 1.05)
+        return tall * 2 > doc.page_count
+
+
 def _ingest(source: Path, storage_id: str, name: str) -> object:
     """Run the pipeline reader. Imported here so the API starts without loading it."""
     from pipeline import ingest
@@ -183,7 +203,10 @@ class DeckService:
         self.db = db
         self.owner_id = owner_id
 
-    async def upload(self, filename: str | None, source: BinaryIO, max_bytes: int) -> DeckOut:
+    async def upload(
+        self, filename: str | None, source: BinaryIO, max_bytes: int, slides_only: bool = False
+    ) -> DeckOut:
+        """`slides_only`: the deck is for slides or an interactive lecture, so a PDF of pages is refused."""
         name = clean_name(filename)
         kind = deck_kind(name)
         storage_id = uuid.uuid4().hex[:12]
@@ -197,6 +220,12 @@ class DeckService:
         try:
             size = await anyio.to_thread.run_sync(save_upload, source, path, max_bytes)
             await anyio.to_thread.run_sync(check_signature, path, kind)
+            if (
+                slides_only
+                and kind is DeckKind.PDF
+                and await anyio.to_thread.run_sync(page_document, path)
+            ):
+                raise AppError(PAGES_MESSAGE, code="not_slides")
             deck = await anyio.to_thread.run_sync(_ingest, path, storage_id, name)
         except AppError as exc:
             failure = DeckError(exc.detail, code=exc.code)

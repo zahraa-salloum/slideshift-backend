@@ -155,7 +155,7 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
     for action in actions:
         if action["action"] == "text" and action.get("section") == LESSON_TITLE:
             try:
-                head, done = text_edits.apply(head, action["fields"])
+                head, done = text_edits.apply(head, action["fields"], saved=True)
             except text_edits.TextEditError as error:
                 raise EditError(str(error)) from None
             # Counted as source text of the first slide, so the lecturer's words are not "AI written".
@@ -206,7 +206,7 @@ def lesson_state(spec: dict, slides: list[SlideIR], actions: list[dict], strictn
             if index is None:
                 raise EditError(f"The lesson has no section {action.get('section')}.")
             try:
-                sections[index], done = text_edits.apply(sections[index], action["fields"])
+                sections[index], done = text_edits.apply(sections[index], action["fields"], saved=True)
             except text_edits.TextEditError as error:
                 raise EditError(str(error)) from None
             edited_text.append((sections[index], [(old, new) for _, old, new in done]))
@@ -574,7 +574,7 @@ def edited_template(entry: dict, actions: list[dict]) -> tuple[dict | None, list
             spec = action["spec"]
         elif action["action"] == "text" and spec:
             try:
-                spec, done = text_edits.apply(spec, action["fields"])
+                spec, done = text_edits.apply(spec, action["fields"], saved=True)
             except text_edits.TextEditError as error:
                 raise EditError(str(error)) from None
             pairs += [(old, new) for _, old, new in done]

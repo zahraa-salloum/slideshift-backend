@@ -10,6 +10,7 @@ from app.core.errors import AppError, NotFoundError
 from app.core.rate_limit import limiter, upload_limit
 from app.core.security import create_page_token, decode_page_token
 from app.models import Deck
+from app.models.enums import ProjectMode
 from app.schemas.deck import DeckOut
 from app.services.deck_service import DeckService, slide_picture
 
@@ -25,6 +26,7 @@ async def upload_deck(
     settings: SettingsDep,
     file: Annotated[UploadFile, File(description="A PDF or PowerPoint (.pptx) deck")],
     consent: Annotated[bool, Form(description="The lecturer may send this deck to the model")],
+    mode: Annotated[ProjectMode | None, Form(description="The project's mode, when known")] = None,
 ) -> DeckOut:
     """Read a deck: slides, warnings and suggested colours. Never calls the model."""
     if not consent:
@@ -33,7 +35,10 @@ async def upload_deck(
             code="consent_required",
         )
     deck = await DeckService(db, user.id).upload(
-        file.filename, file.file, settings.max_upload_bytes
+        file.filename,
+        file.file,
+        settings.max_upload_bytes,
+        slides_only=mode in (ProjectMode.SLIDES, ProjectMode.LESSON),
     )
     return _with_token(deck, user.id, settings)
 

@@ -12,15 +12,16 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
+import anyio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Course, Deck, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
+from app.models import Course, Deck, DeckKind, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
 from app.schemas.course import CourseDefaults, CreativeSettings
 from app.schemas.project import ProjectOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
-from app.services import course_logo
+from app.services import course_logo, deck_service
 from app.services.course_service import CourseService
 from app.services.deck_service import DeckService
 from app.services.model_service import ModelService, prices
@@ -171,6 +172,11 @@ class WizardService:
         unknown = sorted(set(data.slides) - known)
         if unknown:
             raise AppError(f"Slide {unknown[0]} is not in this deck.", code="slides_not_in_deck")
+        # A deck uploaded for Video, or before the check at upload, may be pages: not for slides.
+        if data.mode in (ProjectMode.SLIDES, ProjectMode.LESSON) and deck.kind is DeckKind.PDF:
+            source = deck_service.decks_dir() / deck.storage_id / "source.pdf"
+            if source.exists() and await anyio.to_thread.run_sync(deck_service.page_document, source):
+                raise AppError(deck_service.PAGES_MESSAGE, code="not_slides")
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         return course, deck
 
