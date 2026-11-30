@@ -4,6 +4,7 @@ import uuid
 from typing import Literal
 
 from app.schemas.common import OutModel
+from pipeline.video_scene_edit import VisualEdit
 
 
 class DetectedChapter(OutModel):
@@ -52,6 +53,7 @@ class VideoBeat(OutModel):
     explain: str
     seconds: float | None = None
     scene: VideoScene | None = None
+    visual_edit: VisualEdit | None = None
 
 
 class VideoChapterOut(OutModel):

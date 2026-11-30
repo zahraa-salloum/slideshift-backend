@@ -211,3 +211,46 @@ def test_verified_symbolic_formula_is_kept_only_from_the_approved_beat_source():
     assert video_plan.verified_source_equations(beat, {"approved": {"formula": wrong_section}}, [source]) == []
     altered = {**claim, "statement": formula.replace("1 -", "1 +")}
     assert video_plan.verified_source_equations(beat, {"approved": {"formula": altered}}, [source]) == []
+
+def test_symbolic_relationship_uses_the_printed_operands_without_numeric_proof():
+    source = [SlideIR(number=3, elements=[{"id": "formula", "kind": "text",
+        "text": "The neutron number (N) = mass number (A) - atomic number (Z)."}])]
+    spec = {"sections": [{"source_slides": [3]}]}
+    claim = {"id": "relation", "kind": "calculation", "sources": ["p3e1"],
+             "statement": "The neutron number (N) is calculated by subtracting the atomic number (Z) from the mass number (A)."}
+    verified = {"claims": [{"id": "relation", "verdict": "verified", "reason": "The source defines the relationship."}]}
+
+    def check(statement):
+        understanding = {"subject": "Physics", "level": "Introductory", "topics": [
+            {"section": 1, "objective": "Understand notation", "claims": [{**claim, "statement": statement}]}]}
+        replies = iter([understanding, verified])
+        return video_plan.analyze("Atomic structure", spec, source, False,
+                                  lambda *_: LLMResult(text=json.dumps(next(replies))))
+
+    assert check(claim["statement"])["approved"]["relation"]["kind"] == "relationship"
+    assert not check("N = Z - A.")["approved"]
+    assert not check("For hydrogen, the neutron number (N) is 2.")["approved"]
+
+
+def test_adjacent_source_is_reviewed_and_distant_source_stays_held():
+    source = [SlideIR(number=n, elements=[{"id": "text", "kind": "text", "text": text}]) for n, text in [
+        (3, "Hydrogen isotopes"), (4, "Deuterium has one proton and one neutron."),
+        (7, "Tritium has one proton and two neutrons.")]]
+    spec = {"sections": [{"heading": "Hydrogen isotopes", "source_slides": [3]}]}
+    claims = [{"id": key, "kind": "fact", "sources": [ref], "statement": statement}
+              for key, ref, statement in [("near", "p4e1", source[1].elements[0].text),
+                                          ("far", "p7e1", source[2].elements[0].text)]]
+    understanding = {"subject": "Physics", "level": "Introductory", "topics": [
+        {"section": 1, "objective": "Explain isotopes", "claims": claims}]}
+
+    def ask(_system, user, ctx):
+        if ctx["mode"] == "video_understanding":
+            return LLMResult(text=json.dumps(understanding))
+        reviewed = json.loads(user)["understanding"]["topics"][0]["claims"]
+        assert [c["id"] for c in reviewed] == ["near"]
+        return LLMResult(text=json.dumps({"claims": [
+            {"id": "near", "verdict": "verified", "reason": "The adjacent page gives both particles."}]}))
+
+    content = video_plan.analyze("Atomic structure", spec, source, False, ask)
+    assert content["approved"]["near"]["sources"] == ["p4e1"]
+    assert content["blocked"] == [{"id": "far", "section": 1}]

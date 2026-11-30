@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 
 import anyio
+from pipeline.video_scene_edit import VisualEdit
 from fastapi import APIRouter, Path, Query
 from fastapi.responses import Response
 
@@ -125,8 +126,9 @@ def _studio_file(run_id, number, kind, revision, scene, export, download):
 
 class StudioProposal(BaseModel):
     beat: int = Field(ge=1, le=500)
-    action: Literal["narration", "prompt", "source_visual"]
+    action: Literal["narration", "prompt", "source_visual", "visual", "visual_prompt", "restore_claim"]
     text: str = Field(default="", max_length=1200)
+    visual: VisualEdit | None = None
     expected: str = Field(pattern=r"^(?:original|[a-f0-9]{32})$")
 
 
@@ -134,6 +136,18 @@ class StudioApply(BaseModel):
     revision: str = Field(pattern=r"^(?:original|[a-f0-9]{32})$")
     expected: str = Field(pattern=r"^(?:original|[a-f0-9]{32})$")
     restore: bool = False
+
+
+class StudioReject(BaseModel):
+    revision: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+@router.post("/projects/{project_id}/video/chapters/{number}/studio/reject")
+async def studio_reject(project_id: uuid.UUID, number: int, body: StudioReject,
+                        user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
+    _, run, studio = await _review(project_id, number, user, db, settings)
+    await anyio.to_thread.run_sync(studio.reject, body.revision)
+    return await anyio.to_thread.run_sync(studio.view, run)
 
 
 class StudioDecision(BaseModel):
@@ -157,20 +171,38 @@ async def studio_view(project_id: uuid.UUID, number: int, user: CurrentUser, db:
 async def studio_propose(project_id: uuid.UUID, number: int, body: StudioProposal,
                          user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
     record, run, studio = await _review(project_id, number, user, db, settings)
-    if body.action != "source_visual" and not body.text.strip():
+    if body.action in {"narration", "prompt", "visual_prompt", "restore_claim"} and not body.text.strip():
         raise AppError("Enter a revision before requesting a preview.")
-    if body.action == "prompt":
+    if body.action in {"prompt", "visual_prompt"}:
         await UsageService(db, settings).ensure_within_limit(user)
     revision, (input_tokens, output_tokens) = await anyio.to_thread.run_sync(
-        studio.propose, run, body.beat, body.action, body.text, body.expected,
+        studio.propose, run, body.beat, body.action, body.text, body.expected, body.visual,
     )
+    _record_studio_usage(db, user, record, run, input_tokens, output_tokens)
+    return {"revision": revision, "studio": await anyio.to_thread.run_sync(studio.view, run)}
+
+
+def _record_studio_usage(db, user, record, run, input_tokens, output_tokens):
     if input_tokens or output_tokens:
         from pipeline import config, pipeline
         cost = pipeline.cost_fields(config.get_provider(run["provider"]), run["model"], input_tokens, output_tokens, 0)["cost"]
         db.add(UsageEvent(user_id=user.id, project_id=record.project_id, kind=UsageKind.PATCH,
                           model=run["model"][:80], input_tokens=input_tokens, output_tokens=output_tokens,
                           cost_usd=Decimal(str(cost or 0)).quantize(Decimal("0.0001"))))
-    return {"revision": revision, "studio": await anyio.to_thread.run_sync(studio.view, run)}
+
+
+class StudioRecheck(BaseModel):
+    claim: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
+
+
+@router.post("/projects/{project_id}/video/chapters/{number}/studio/recheck")
+async def studio_recheck(project_id: uuid.UUID, number: int, body: StudioRecheck,
+                         user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
+    record, run, studio = await _review(project_id, number, user, db, settings)
+    await UsageService(db, settings).ensure_within_limit(user)
+    used = await anyio.to_thread.run_sync(studio.recheck, run, body.claim)
+    _record_studio_usage(db, user, record, run, *used)
+    return await anyio.to_thread.run_sync(studio.view, run)
 
 
 @router.post("/projects/{project_id}/video/chapters/{number}/studio/apply")

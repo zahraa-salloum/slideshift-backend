@@ -67,7 +67,8 @@ def chapter_out(chapter: dict[str, Any]) -> VideoChapterOut:
         ],
         script=[
             VideoBeat(section=int(b["section"]), say=spoken(str(b.get("say", ""))),
-                      explain=str(b.get("explain") or ""), seconds=b.get("duration"), scene=b.get("scene"))
+                      explain=str(b.get("explain") or ""), seconds=b.get("duration"), scene=b.get("scene"),
+                      visual_edit=b.get("visual_edit"))
             for b in chapter.get("beats") or []
         ],
     )

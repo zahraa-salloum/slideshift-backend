@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 
-from . import config, lesson, pipeline, readable, semantic_scenes, tts, video, video_plan, video_render
+from . import config, lesson, pipeline, readable, replies, semantic_scenes, tts, video, video_plan, video_render, video_scene_edit
 from .checks import LayoutChecker
 from .checks.animation import PROBE_JS
 from .checks.math_narration import check as check_math
@@ -80,8 +80,11 @@ def _replace_beat(page: str, beat: int, code: str) -> str:
 
 def preview_scene(page: str, beat: int) -> str:
     """Open the paper player directly on the selected beat, paused."""
-    script = ("<script>document.getElementById('cover').hidden=true;"
-              f"seek(BEATS.findIndex(b=>b.id==='b{int(beat)}'),false);</script>")
+    script = ("<script>(()=>{const i=BEATS.findIndex(b=>b.id==='b"
+              + str(int(beat)) + "');if(i<0)return;"
+              "document.getElementById('cover').hidden=true;seek(i,false);"
+              "P.t=P.end*.75;evalTo(P.t);"
+              "if(P.audio)P.audio.currentTime=Math.max(0,P.t-(BEATS[i].pre||0));})();</script>")
     return page.replace("</body>", script + "</body>", 1)
 
 
@@ -100,13 +103,53 @@ def _suggest(run: dict, approved: dict, prompt: str):
     return result.text.strip(), result.input_tokens, result.output_tokens
 
 
+def edit_options(run: dict, chapter: dict, folder: Path) -> list[dict]:
+    if not chapter.get("has_player"):
+        return []
+    try:
+        spec, _, sources = context(run, chapter)
+        player = (folder / "video.html").read_text(encoding="utf-8")
+        assets, _, _ = _json_span(player, "const SS_FIGURES = ")
+    except (OSError, ValueError):
+        return []
+    return [video_scene_edit.options(spec, beat, sources, assets) for beat in chapter.get("beats", [])]
+
+
+def _suggest_visual(run: dict, scene: dict, evidence: list[dict], options: dict, instruction: str):
+    provider = config.get_provider(run["provider"])
+    if provider["id"] != "gemini":
+        raise RevisionError("Visual suggestions need a chapter generated with Gemini.")
+    result = call_llm(
+        provider, run["model"],
+        "Propose a visual edit for this existing educational scene. Use only the figure IDs and equations "
+        "listed in available assets. Pick a fade, slide or zoom reveal, a supported size and placement, "
+        "and a reveal fraction from 0 to 0.65. Keep claims and narration intact. Reply with a JSON object "
+        "matching the supplied schema. Never send JavaScript, HTML, CSS or instructions to the renderer.",
+        json.dumps({"scene": scene, "source_evidence": evidence, "available_assets": options,
+                    "instruction": instruction}, ensure_ascii=False),
+        [], {**run["knobs"], "max_tokens": min(run["knobs"]["max_tokens"], 800), "effort": "low",
+             "video_response_schema": video_plan.response_schema(video_scene_edit.VisualEdit),
+             "video_schema_name": "video_scene_edit"}, {"mode": "video_scene_edit"},
+    )
+    try:
+        raw, _ = replies.read_object(result.text)
+        return video_scene_edit.VisualEdit.model_validate(raw), (result.input_tokens, result.output_tokens)
+    except ValueError as error:
+        raise RevisionError("Gemini did not return an edit supported by the renderer.") from error
+
+
 def build(run: dict, chapter: dict, source_folder: Path, output: Path,
-          beat: int, action: str, text: str, rejected: set[str]) -> tuple[dict, tuple[int, int]]:
+          beat: int, action: str, text: str, rejected: set[str], visual: video_scene_edit.VisualEdit | None = None,
+          restored: dict | None = None) -> tuple[dict, tuple[int, int]]:
     """Compile one new beat and recompute the chapter clock without redoing neighboring assets."""
-    _, slides, _ = context(run, chapter)
+    spec, slides, source_entries = context(run, chapter)
     old = chapter["beats"][beat - 1]
     content = read(source_folder / "education_plan.json")
-    claims = (old.get("scene") or {}).get("claim_ids") or []
+    claims = list((old.get("scene") or {}).get("claim_ids") or [])
+    if restored and restored["id"] not in claims:
+        claims.append(restored["id"])
+        content["approved"][restored["id"]] = restored
+        content["blocked"] = [c for c in content["blocked"] if c["id"] != restored["id"]]
     approved = {key: content["approved"][key] for key in claims
                 if key in content["approved"] and key not in rejected}
     if not approved:
@@ -122,7 +165,8 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
     semantic_file = source_folder / "semantic-scenes.json"
     semantic = read(semantic_file) if semantic_file.is_file() else {}
     semantic_plan = next((row for row in semantic.get("scenes", []) if row["beat"] == beat and row["rendered"]), None)
-    if action == "source_visual":
+    visual_only = action in {"source_visual", "visual", "visual_prompt"}
+    if visual_only:
         if rejected.intersection(claims):
             raise RevisionError("Revise the narration to remove the rejected claim first.")
         if semantic_plan and any(row["beat"] != beat and row["rendered"] for row in semantic.get("scenes", [])):
@@ -131,6 +175,8 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
         if any(q["after"] == beat - 1 for q in player.get("questions", [])):
             raise RevisionError("This scene has a linked quiz. Edit the source visual or retain this narration.")
         try:
+            if action == "restore_claim":
+                text = " ".join(c["statement"].rstrip(".") + "." for c in approved.values())
             if action == "prompt":
                 text, *used = _suggest(run, approved, text)
                 tokens_used = tuple(used)
@@ -160,8 +206,35 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
             hold = max(video_render.HOLD, float(data["extra"]["minDur"]) - old_voice)
             data["extra"]["minDur"] = round(speech.duration + hold, 3)
 
-    title = player["beats"][beat - 1]["title"]
-    if semantic_plan and action != "source_visual":
+    data = player["beats"][beat - 1]
+    title = data["title"]
+    if action in {"visual", "visual_prompt"}:
+        options = video_scene_edit.options(spec, old, source_entries, pictures)
+        if action == "visual_prompt":
+            evidence = [{"claim": claim["statement"], "excerpts": [
+                source_entries[ref]["text"][:1000] for ref in claim["sources"] if ref in source_entries
+            ]} for claim in approved.values()]
+            try:
+                visual, tokens_used = _suggest_visual(run, old.get("scene") or {}, evidence, options, text)
+            except LLMError as error:
+                raise RevisionError("Gemini could not finish this visual suggestion.") from error
+        if visual is None or visual.figure not in {f["id"] for f in options["figures"]}:
+            raise RevisionError("Choose an embedded illustration from this section's source pages.")
+        if visual.equation and visual.equation not in options["equations"]:
+            raise RevisionError("Choose an equation from the selected scene's source.")
+        if visual.title:
+            title = data["title"] = visual.title
+            if old.get("scene"):
+                changed["scene"] = {**old["scene"], "title": title}
+        extra = data.setdefault("extra", {})
+        previous_hold = (old.get("visual_edit") or {}).get("hold", 0)
+        original_min = float(extra.get("minDur", old.get("duration") or 0)) - previous_hold
+        extra["minDur"] = round(max(original_min, timing[f"b{beat}"]["dur"]) + visual.hold, 3)
+        changed["visual_edit"] = visual.model_dump()
+        code = video_scene_edit.render(visual, title)
+        if semantic_plan:
+            semantic_plan["rendered"] = False
+    elif semantic_plan and not visual_only:
         clip = {"words": speech.words, "voice": speech.duration, "estimated_timing": speech.estimated_timing}
         prior = next((row for row in semantic["scenes"] if row["beat"] == beat - 1), None)
         revised = semantic_scenes.plan(semantic["source_system"], changed, clip, content, prior)
@@ -175,11 +248,23 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
             raise RevisionError("Keep the verified order of animation events in this scene.")
         semantic_plan.update(revised)
         code = semantic_scenes.render(title, revised)
+    elif not visual_only and old.get("visual_edit") and not rejected.intersection(claims):
+        code = video_scene_edit.render(video_scene_edit.VisualEdit.model_validate(old["visual_edit"]), title)
     else:
+        changed.pop("visual_edit", None)
         # A static preview can use checked text and figures explicitly cited by its surviving claims.
         chosen = claims if action == "source_visual" else checked
         evidence = [approved[key] for key in chosen if key in approved]
-        checked_section = {"heading": title, "items": [claim["statement"] for claim in evidence]}
+        items = [claim["statement"] for claim in evidence]
+        if restored:
+            # A previously withheld statement may have been phrased differently from the source.
+            # Only the selected, newly checked statement is added to the visual check's trusted text.
+            source.append(restored["statement"])
+            if restored["kind"] == "relationship":
+                if notation := video_plan._relationship(restored["statement"]):
+                    items.insert(0, notation)
+                    source.append(notation)
+        checked_section = {"heading": title, "items": items}
         figure_ids = list(dict.fromkeys(ref for claim in evidence for ref in claim["sources"] if ref in pictures))
         code = video_render.safe_code(checked_section, title, figure_ids[:2] if action == "source_visual" else [])
         if semantic_plan:
@@ -214,7 +299,7 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
     script[beat - 1] = changed
     revised_chapter = {**chapter, "beats": script, "seconds": round(sum(lengths), 1), "has_mp4": False,
                        "checks": [c for c in chapter.get("checks", []) if c["name"] != "stage"] + [findings]}
-    if action != "source_visual":
+    if not visual_only:
         revised_chapter["ai_texts"] = [row for row in chapter.get("ai_texts", []) if row.get("beat") != beat]
     output.mkdir()
     (output / "video.html").write_text(page, encoding="utf-8")

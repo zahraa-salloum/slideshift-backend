@@ -36,6 +36,7 @@ class Studio:
                     PRIMARY KEY(version, id)
                 );
                 CREATE TABLE IF NOT EXISTS scene_lock (beat INTEGER PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS evidence_recheck (claim TEXT PRIMARY KEY, payload TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS decision (claim TEXT PRIMARY KEY, status TEXT NOT NULL);
             """)
             if write:
@@ -72,9 +73,9 @@ class Studio:
             return []
         plan = video_revision.read(path)
         try:
-            _, _, entries = video_revision.context(run, self.chapter)
+            spec, _, entries = video_revision.context(run, self.chapter)
         except (video_revision.RevisionError, FileNotFoundError):
-            entries = {}
+            spec, entries = {}, {}
         attempted = {}
         verdicts = {}
         for attempt in self.chapter.get("attempts", []):
@@ -85,10 +86,10 @@ class Studio:
                 if attempt["kind"] == "video_understanding":
                     for topic in video_plan.Understanding.model_validate(raw).topics:
                         for claim in topic.claims:
-                            attempted[claim.id] = claim.model_dump()
+                            attempted[claim.id] = {"section": topic.section, **claim.model_dump()}
                 elif attempt["kind"] == "video_verify":
                     for claim in video_plan.Verification.model_validate(raw).claims:
-                        verdicts[claim.id] = claim.verdict
+                        verdicts[claim.id] = claim
             except (ValueError, TypeError):
                 continue
         blocked = {c["id"] for c in plan["blocked"]}
@@ -98,32 +99,102 @@ class Studio:
             for key in (beat.get("scene") or {}).get("claim_ids", []):
                 used.setdefault(key, []).append(n)
         findings = {f.get("claim"): f["detail"] for f in plan["findings"] if f.get("claim")}
-        return [
-            {"id": key, "statement": row.get("statement", ""), "beats": used.get(key, []),
-             "evidence": "SOURCE_SUPPORTED" if key in approved else
-             "CONTRADICTED" if verdicts.get(key) == "source_conflict" else "UNVERIFIED",
-             "reason": findings.get(key, ""),
-             "sources": [{"ref": ref, "page": entries[ref]["page"], "text": entries[ref]["text"][:1400]}
-                         for ref in row.get("sources", []) if ref in entries]}
-            for key, row in [(key, approved[key]) for key in approved]
-            + [(key, attempted.get(key, {})) for key in sorted(blocked)]
-        ]
+        review = {}
+        if self.store.is_file():
+            with closing(sqlite3.connect(self.store, timeout=15)) as db:
+                table = db.execute("SELECT name FROM sqlite_master WHERE name='evidence_recheck'").fetchone()
+                if table:
+                    review = {key: json.loads(payload) for key, payload in db.execute(
+                        "SELECT claim, payload FROM evidence_recheck")}
+        result = []
+        for key in list(approved) + sorted(blocked):
+            row = approved.get(key) or attempted.get(key) or {}
+            verdict = verdicts.get(key)
+            saved = review.get(key) or {}
+            refs = row.get("sources", [])
+            section_no = row.get("section")
+            sections = spec.get("sections") or []
+            section = sections[section_no - 1] if section_no and section_no <= len(sections) else {}
+            proof = [entries[ref]["text"] for ref in refs if ref in entries]
+            symbolic = bool(key in blocked and row.get("kind") == "calculation" and verdict
+                            and verdict.verdict == "verified" and not verdict.calculation
+                            and not video_plan._citation_problem(refs, section.get("source_slides") or [], entries)
+                            and video_plan.source_relationship(row.get("statement", ""), proof))
+            status = saved.get("status") or ("SOURCE_SUPPORTED" if key in approved or symbolic else
+                      "CONTRADICTED" if verdict and verdict.verdict == "source_conflict" else "UNVERIFIED")
+            reason = saved.get("reason") or ("The cited page gives the same symbolic formula." if symbolic else findings.get(key, ""))
+            result.append({"id": key, "statement": row.get("statement", ""), "beats": used.get(key, []),
+                           "related_beats": [n for n, beat in enumerate(chapter.get("beats", []), 1)
+                                             if section_no and beat.get("section") == section_no],
+                           "evidence": status, "reason": reason, "kind": row.get("kind"),
+                           "section": section_no, "refs": refs,
+                           "sources": [{"ref": ref, "page": entries[ref]["page"], "text": entries[ref]["text"][:1400]}
+                                       for ref in refs if ref in entries]})
+        return result
+
+    def recheck(self, run: dict, key: str) -> tuple[int, int]:
+        from pipeline import config, llm
+        if run.get("provider") != "gemini":
+            raise AppError("Source rechecks need a chapter generated with Gemini.")
+        _, _, chapter = self.current()
+        claim = next((c for c in self.evidence(run, chapter) if c["id"] == key), None)
+        if not claim or not claim["section"] or not claim["refs"]:
+            raise NotFoundError("This claim has no saved source to recheck.")
+        spec, _, entries = video_revision.context(run, self.chapter)
+        section = spec["sections"][claim["section"] - 1]
+        provider = config.get_provider(run["provider"])
+
+        def ask(system, user, context):
+            return llm.call_llm(provider, run["model"], system, user, [],
+                                {**run["knobs"], "max_tokens": min(run["knobs"]["max_tokens"], 1000), "effort": "low",
+                                 "video_response_schema": context["response_schema"],
+                                 "video_schema_name": "video_claim_recheck"}, context)
+
+        try:
+            result = video_plan.recheck_claim(
+                video_plan.Claim(id=key, kind=claim["kind"], statement=claim["statement"], sources=claim["refs"]),
+                claim["section"], {"heading": section.get("heading"), "pages": section.get("source_slides")},
+                entries, ask)
+        except (ValueError, llm.LLMError) as error:
+            raise AppError("The saved claim could not be rechecked.", code="video_recheck_failed") from error
+        usage = tuple(result.pop("usage"))
+        with self.db(write=True) as db:
+            db.execute("INSERT INTO evidence_recheck VALUES (?,?) ON CONFLICT(claim) DO UPDATE SET payload=excluded.payload",
+                       (key, json.dumps(result, ensure_ascii=False)))
+        return usage
 
     def view(self, run: dict) -> dict:
         with self.db() as db:
             current = self.active(db)
             _, chapter = self.get(db, current)
             history = [dict(row) for row in db.execute(
-                "SELECT id, parent, beat, action, created, status FROM version ORDER BY rowid DESC")]
+                "SELECT id, parent, beat, action, created, status, payload FROM version ORDER BY rowid DESC")]
+            for row in history:
+                saved = json.loads(row.pop("payload"))
+                _, parent = self.get(db, row["parent"])
+                index = row["beat"] - 1
+                before, after = parent["beats"][index], saved["beats"][index]
+                row["before"] = self.comparison(before)
+                row["after"] = self.comparison(after)
+                row["stage"] = next((c["status"] for c in saved.get("checks", []) if c["name"] == "stage"), "skipped")
             decisions = {r["claim"]: r["status"] for r in db.execute("SELECT claim, status FROM decision")}
             locked = [r["beat"] for r in db.execute("SELECT beat FROM scene_lock ORDER BY beat")]
         claims = self.evidence(run, chapter)
         for claim in claims:
             claim["review"] = decisions.get(claim["id"], "PENDING")
+        folder = self.folder if current == ORIGINAL else self.folder / "revisions" / current
         return {"active": current, "history": history, "claims": claims,
+                "scene_options": video_revision.edit_options(run, chapter, folder),
                 "can_revise": bool(chapter.get("has_player") and claims),
                 "can_prompt": run.get("provider") == "gemini", "locked": locked,
                 "exports": self.policies(chapter, claims)}
+
+    @staticmethod
+    def comparison(beat: dict) -> dict:
+        return {"narration": video_revision.video.spoken(beat.get("say", "")),
+                "title": (beat.get("scene") or {}).get("title", ""),
+                "seconds": beat.get("duration"), "visual": beat.get("visual_edit"),
+                "claims": (beat.get("scene") or {}).get("claim_ids", [])}
 
     @staticmethod
     def policies(chapter: dict, claims: list[dict]) -> dict:
@@ -141,10 +212,10 @@ class Studio:
             "draft": bool(chapter.get("has_player")),
             "verified": known and not ai and all(c["evidence"] == "SOURCE_SUPPORTED" for c in active),
             "reviewed": known and all(t.get("approved") for t in ai)
-            and all(c["review"] == "APPROVED" for c in active),
+            and all(c["evidence"] == "SOURCE_SUPPORTED" or c["review"] == "APPROVED" for c in active),
         }
 
-    def propose(self, run: dict, beat: int, action: str, text: str, expected: str):
+    def propose(self, run: dict, beat: int, action: str, text: str, expected: str, visual=None):
         current, folder, chapter = self.current()
         if current != expected:
             raise ConflictError("The chapter changed. Open the latest version and try again.")
@@ -154,11 +225,28 @@ class Studio:
             if db.execute("SELECT beat FROM scene_lock WHERE beat=?", (beat,)).fetchone():
                 raise ConflictError("Unlock this scene before proposing an edit.")
             rejected = {row["claim"] for row in db.execute("SELECT claim FROM decision WHERE status='REJECTED'")}
+        restored = None
+        if action == "restore_claim":
+            target = chapter["beats"][beat - 1]
+            candidates = self.evidence(run, chapter)
+            claim = next((c for c in candidates if c["id"] == text
+                          and c["section"] == target.get("section") and c["evidence"] == "SOURCE_SUPPORTED"), None)
+            if not claim or text in rejected:
+                raise AppError("Choose a checked source claim from this scene and clear any rejection before restoring it.")
+            if claim["kind"] not in {"fact", "relationship", "calculation"}:
+                raise AppError("Use a checked factual or symbolic source statement for this repair.")
+            restored = {"id": claim["id"], "section": claim["section"], "statement": claim["statement"],
+                        "kind": claim["kind"], "sources": claim["refs"], "calculation": None, "table": None}
+            if claim["kind"] == "calculation":
+                model = video_plan.source_relationship(claim["statement"], [s["text"] for s in claim["sources"]])
+                if not model:
+                    raise AppError("Use a checked factual or symbolic source statement for this repair.")
+                restored["kind"] = "relationship"
         version = uuid.uuid4().hex
         parent = self.folder / "revisions"
         parent.mkdir(exist_ok=True)
         try:
-            draft, cost = video_revision.build(run, chapter, folder, parent / version, beat, action, text, rejected)
+            draft, cost = video_revision.build(run, chapter, folder, parent / version, beat, action, text, rejected, visual, restored)
         except (video_revision.RevisionError, OSError, ValueError) as error:
             message = str(error) if isinstance(error, video_revision.RevisionError) else "This saved chapter cannot be revised."
             raise AppError(message, code="video_revision_failed") from error
@@ -197,6 +285,12 @@ class Studio:
             elif not restore:
                 raise ConflictError("Use restore to return to the original.")
             db.execute("UPDATE current SET id=?", (version,))
+
+    def reject(self, version: str) -> None:
+        with self.db(write=True) as db:
+            result = db.execute("UPDATE version SET status='rejected' WHERE id=? AND status='draft'", (version,))
+            if not result.rowcount:
+                raise ConflictError("Only a saved proposal can be rejected.")
 
     @staticmethod
     def changed_beats(db, first: str, second: str) -> set[int]:

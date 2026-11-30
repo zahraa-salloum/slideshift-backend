@@ -136,6 +136,8 @@ Draft player and review report downloads are available for playable chapters. Us
 
 The Studio stores review data and immutable player versions inside the chapter's run directory. Keep this directory on persistent storage shared by API instances, with SQLite locking support. Back up the chapter directory to preserve revision history.
 
+Preview, Video Studio and Verification Center each have their own workspace. Studio selects chapter scenes and edits embedded source illustrations with renderer presets for size, position, title color, reveal and reading hold. A proposal renders a new player and retains the unaffected audio and cues. Verification Center links to the relevant scene and can recheck the exact cited excerpt from an older chapter. Rechecking source evidence changes the review record. Restoring the content is an explicit scene proposal.
+
 ## Security
 
 * **Passwords** are hashed with Argon2id and upgraded automatically when the parameters change. Login spends the same time on unknown emails, and the error never says which part was wrong.
@@ -150,7 +152,7 @@ The Studio stores review data and immutable player versions inside the chapter's
 * **Rate limits** on log in, sign up and password reset.
 * **Headers.** Strict CSP, nosniff, no framing, no referrer, HSTS over HTTPS, trusted hosts and a CORS allow list of one origin.
 * **Errors** follow RFC 9457 problem details with a stable `code`. Server errors never leak internals. Validation errors never echo submitted values.
-* **Video Studio.** An explicit prompt preview sends the request and the selected scene's surviving checked statements to the configured Gemini model. A narration preview sends the selected narration to the chapter's saved voice provider when it uses an online voice. Evidence review and source visual previews use saved content locally. Review decisions and versions follow the run's ownership and retention. A preview never runs code supplied by the user or by the model.
+* **Video Studio.** A source recheck sends the selected claim, its cited entries and section heading to Gemini. A visual prompt sends the request, current scene, renderer capabilities and checked excerpts. A narration prompt sends the request and the selected scene's surviving checked statements to the configured Gemini model. A narration preview sends the selected narration to the chapter's saved voice provider when it uses an online voice. Evidence review and source visual previews use saved content locally. Review decisions and versions follow the run's ownership and retention. A preview never runs code supplied by the user or by the model.
 * **Secrets** come from the environment only. Production refuses to start with a weak JWT secret, a plain HTTP frontend origin or the console mailer.
 * **Logs** are JSON with a request id on every line. They never contain passwords, tokens, query strings or slide content.
 

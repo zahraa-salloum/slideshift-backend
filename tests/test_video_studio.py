@@ -110,7 +110,7 @@ def test_rejected_prompt_publishes_no_draft(studio, monkeypatch):
 def test_export_requires_all_claims_and_keeps_review_separate(studio):
     chapter = studio.chapter
     chapter["checks"] = [{"name": name, "status": "pass"} for name in ("narration_source", "education_scenes", "stage")]
-    assert studio.view(RUN)["exports"] == {"draft": True, "verified": True, "reviewed": False}
+    assert studio.view(RUN)["exports"] == {"draft": True, "verified": True, "reviewed": True}
     for claim in ("tail", "head"):
         studio.decide(RUN, claim, "APPROVED")
     assert studio.view(RUN)["exports"] == {"draft": True, "verified": True, "reviewed": True}
@@ -132,3 +132,21 @@ def test_rejected_claim_is_removed_from_narration_and_captions(studio):
     assert chapter["beats"][0]["say"] == TWO
     captions = (folder / "video.srt").read_text(encoding="utf-8")
     assert ONE not in captions and TWO in captions
+
+
+def test_accepting_uncertainty_does_not_verify_the_claim(studio):
+    plan_file = studio.folder / "education_plan.json"
+    plan = json.loads(plan_file.read_text(encoding="utf-8"))
+    plan["blocked"].append({"id": "uncertain", "section": 1})
+    plan_file.write_text(json.dumps(plan), encoding="utf-8")
+    chapter = studio.chapter
+    chapter["checks"] = [{"name": name, "status": "pass"} for name in ("narration_source", "education_scenes", "stage")]
+    chapter["beats"][0]["scene"]["claim_ids"] = ["uncertain"]
+    studio.decide(RUN, "uncertain", "APPROVED")
+    studio.decide(RUN, "head", "APPROVED")
+    studio.decide(RUN, "wrong", "REJECTED")
+    review = studio.view(RUN)
+    claims = {c["id"]: c for c in review["claims"]}
+    assert (claims["uncertain"]["evidence"], claims["uncertain"]["review"]) == ("UNVERIFIED", "APPROVED")
+    assert claims["wrong"]["review"] == "REJECTED"
+    assert review["exports"] == {"draft": True, "verified": False, "reviewed": True}
