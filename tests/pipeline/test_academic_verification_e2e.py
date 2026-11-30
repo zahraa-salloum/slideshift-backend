@@ -1,0 +1,314 @@
+"""End-to-end backend tests for Academic Verification & Scientific Equation Intelligence.
+
+Tests:
+1. `source_only` mode strictly performs 0 external evidence queries (`skipped_source_only`).
+2. `smart_academic` mode detects deliberate scientific, constant, outdated, and mathematical
+   errors (water boiling point, Pluto planet status, malformed Nernst ln ratio, wrong gravity,
+   arithmetic contradiction) and computes accurate dynamic summary counts.
+3. Persistence (`save_verification` / `load_verification`), Revision History, and
+   `AcademicReviewService` actions (`accept`, `reject`, `keep_original`, `edit`, `restore`,
+   `undo`, `redo`) update `run.json`, re-render ONLY the affected slide HTML, and enforce
+   cross-user ownership isolation.
+"""
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+from pipeline.academic_verify import (
+    compute_summary,
+    load_verification,
+    run_academic_verification,
+    save_verification,
+)
+from pipeline.generation_config import ProposedPlan, resolve_config
+
+
+def _dummy_plan() -> ProposedPlan:
+    return ProposedPlan(
+        detected_subject="physics",
+        subject_label="Physics & Biophysics",
+        document_archetype="lecture",
+        recommended_mode="academic_lecture",
+        recommended_mode_label="Academic Lecture",
+        suggested_audience="undergraduate",
+        suggested_detail="balanced",
+        estimated_slide_count=2,
+        proposed_teaching_sequence=["Thermal Properties", "Nernst Equilibrium"],
+        visualization_opportunities=[],
+        recommended_visual_types=[],
+    )
+
+
+def _sample_deck() -> SimpleNamespace:
+    s1 = SimpleNamespace(
+        number=1,
+        source_texts=lambda _flag=False: [
+            "Thermal Properties & Planetary Facts",
+            "At 1 atm, water boils at 85 °C under standard conditions.",
+            "Pluto is the ninth planet in our solar system.",
+        ],
+    )
+    s2 = SimpleNamespace(
+        number=2,
+        source_texts=lambda _flag=False: [
+            "Nernst Equilibrium & Gravity",
+            "Sodium equilibrium: E_Na = 26 ln([Na^+]_o) / [Na^+]_i mV",
+            "Standard gravitational acceleration is g = 15.2 m/s^2.",
+            "Simple check: 2 + 2 = 5",
+        ],
+    )
+    return SimpleNamespace(slides=[s1, s2])
+
+
+def _sample_results() -> list[dict]:
+    return [
+        {
+            "slide": 1,
+            "spec": {
+                "title": "Thermal Properties & Planetary Facts",
+                "layout": "bullet_list",
+                "items": [
+                    {"text": "At 1 atm, water boils at 85 °C under standard conditions."},
+                    {"text": "Pluto is the ninth planet in our solar system."},
+                ],
+            },
+        },
+        {
+            "slide": 2,
+            "spec": {
+                "title": "Nernst Equilibrium & Gravity",
+                "layout": "bullet_list",
+                "items": [
+                    {"text": "Sodium equilibrium: E_Na = 26 ln([Na^+]_o) / [Na^+]_i mV"},
+                    {"text": "Standard gravitational acceleration is g = 15.2 m/s^2."},
+                    {"text": "Simple check: 2 + 2 = 5"},
+                ],
+            },
+        },
+    ]
+
+
+def test_source_only_mode_blocks_external_search():
+    """source_only must force external_evidence_retrieval=False and never call OpenAlex/Crossref."""
+    resolved = resolve_config(
+        {
+            "academic": {
+                "verification_level": "source_only",
+                "external_evidence_retrieval": True,  # user tried to turn on, must be overridden
+                "research_enrichment": True,
+            }
+        },
+        _dummy_plan(),
+    )
+    eff_acad = resolved.effective_config.academic
+    assert eff_acad.verification_level == "source_only"
+    assert eff_acad.external_evidence_retrieval is False
+    assert eff_acad.research_enrichment is False
+
+    with patch("pipeline.academic_verify.retrieve_external_evidence") as mock_ext:
+        report = run_academic_verification(
+            _sample_deck(),
+            _sample_results(),
+            eff_acad.model_dump(),
+        )
+        mock_ext.assert_not_called()
+
+    assert report["config"]["verification_level"] == "source_only"
+    assert report["evidence_retrieval_status"] == "skipped_source_only"
+    assert report["external_queries_executed"] == 0
+    assert report["summary"]["total_claims_evaluated"] >= 2
+    assert report["summary"]["equations_evaluated"] >= 2
+
+
+def test_smart_academic_detects_scientific_and_equation_errors():
+    """smart_academic flags wrong water boiling point, outdated Pluto, broken ln ratio, wrong g, and 2+2=5."""
+    resolved = resolve_config(
+        {"academic": {"verification_level": "smart_academic"}},
+        _dummy_plan(),
+    )
+    fake_refs = [
+        {
+            "title": "Thermodynamics and Biopotential Reference",
+            "authors": "A. Researcher",
+            "year": 2023,
+            "venue": "Journal of Applied Physics",
+            "url": "https://doi.org/10.1000/test-ref",
+            "doi": "10.1000/test-ref",
+            "source": "openalex",
+            "reliability": "peer_reviewed",
+            "snippet": "Verified textbook reference.",
+        }
+    ]
+    with patch("pipeline.academic_verify.retrieve_external_evidence", return_value=(fake_refs, "ok")):
+        report = run_academic_verification(
+            _sample_deck(),
+            _sample_results(),
+            resolved.effective_config.academic.model_dump(),
+        )
+
+    assert report["config"]["verification_level"] == "smart_academic"
+    assert report["evidence_retrieval_status"] == "completed"
+    assert report["external_queries_executed"] >= 1
+    items = report["items"]
+    assert len(items) >= 4
+
+    item_types = {it["item_type"] for it in items}
+    assert "claim" in item_types
+    assert "equation" in item_types
+    assert "outdated" in item_types
+    assert "constant_unit" in item_types
+
+    # Check dynamic summary consistency
+    summary = report["summary"]
+    assert summary == compute_summary(items)
+    assert summary["potential_scientific_errors"] >= 1
+    assert summary["outdated_information"] >= 1
+    assert summary["pending_user_decisions"] >= 4
+    assert summary["accepted_corrections"] == 0
+    assert summary["rejected_corrections"] == 0
+
+    # Check Nernst ln ratio proposal specifically fixes parenthesis placement
+    eq_items = [it for it in items if it["item_type"] == "equation"]
+    assert any("ln([Na^+]_o / [Na^+]_i)" in (it.get("proposed_correction") or "") for it in eq_items)
+
+    # Check at least one flagged item carries the external reference from mocked OpenAlex
+    assert any(it["references"] and it["references"][0]["doi"] == "10.1000/test-ref" for it in items)
+
+
+async def test_review_service_lifecycle_and_ownership_isolation(tmp_path: Path):
+    """Test accept -> slide rerender -> edit -> reject -> restore -> undo -> redo & ownership check."""
+    from app.core.errors import NotFoundError
+    from app.services.academic_review_service import AcademicDecisionIn, AcademicReviewService
+
+    # Create mock project folder with run.json & academic_verification.json
+    run_id = "test_run_acad_001"
+    run_dir = tmp_path / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    results = _sample_results()
+    run_data = {
+        "id": run_id,
+        "title": "Biophysics Test",
+        "deck_id": "test_deck_001",
+        "theme": {"accent": "#2563eb", "font": "Inter"},
+        "results": results,
+    }
+    (run_dir / "run.json").write_text(json.dumps(run_data), encoding="utf-8")
+    (run_dir / "s1_r1.html").write_text("<html><body>Slide 1 old</body></html>", encoding="utf-8")
+    (run_dir / "s2_r1.html").write_text("<html><body>Slide 2 old</body></html>", encoding="utf-8")
+
+    resolved = resolve_config(
+        {"academic": {"verification_level": "smart_academic"}},
+        _dummy_plan(),
+    )
+    with patch("pipeline.academic_verify.retrieve_external_evidence", return_value=([], "unavailable")):
+        report = run_academic_verification(
+            _sample_deck(),
+            results,
+            resolved.effective_config.academic.model_dump(),
+        )
+    save_verification(run_dir, report)
+
+    # Verify reload from disk
+    loaded = load_verification(run_dir)
+    assert loaded is not None
+    assert len(loaded["items"]) == len(report["items"])
+
+    # Fake DB + Users
+    owner_id = uuid.uuid4()
+    other_id = uuid.uuid4()
+    project_id = uuid.uuid4()
+    owner_user = SimpleNamespace(id=owner_id, email="owner@example.com")
+    other_user = SimpleNamespace(id=other_id, email="other@example.com")
+    fake_project = SimpleNamespace(
+        id=project_id,
+        owner_id=owner_id,
+        title="Biophysics Test",
+    )
+    fake_run = SimpleNamespace(
+        id=uuid.uuid4(),
+        project_id=project_id,
+        pipeline_run_id=run_id,
+    )
+
+    class FakeDb:
+        async def scalar(self, stmt):
+            sql = str(stmt)
+            params = stmt.compile().params
+            vals = set(params.values())
+            if "FROM projects" in sql:
+                if project_id in vals and owner_id in vals:
+                    return fake_project
+                return None
+            if "FROM runs" in sql:
+                if project_id in vals:
+                    return fake_run
+                return None
+            return None
+
+    db = FakeDb()
+
+    with patch("app.services.academic_review_service.pipe_config.RUNS_DIR", tmp_path):
+        # 1. Cross-user access must raise NotFoundError
+        other_svc = AcademicReviewService(db, other_user)
+        with pytest.raises(NotFoundError):
+            await other_svc.get_review(project_id)
+
+        # 2. Owner can fetch review
+        svc = AcademicReviewService(db, owner_user)
+        rev = await svc.get_review(project_id)
+        assert rev["summary"]["pending_user_decisions"] >= 4
+        first_item = next(it for it in rev["items"] if it["proposed_correction"])
+        second_item = next(it for it in rev["items"] if it["id"] != first_item["id"] and it["approval_status"] == "pending")
+
+        # 3. Accept correction on first item -> updates run.json & rerenders only affected slide
+        with patch("app.services.academic_review_service._rerender_single_slide") as mock_rerender:
+            after_accept = await svc.decide(project_id, first_item["id"], AcademicDecisionIn(action="accept"))
+            mock_rerender.assert_called_once()
+            assert after_accept["summary"]["accepted_corrections"] == 1
+            assert len(after_accept["revisions"]) >= 1
+            assert after_accept["can_undo"] is True
+
+            # Verify persisted on disk
+            persisted_run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+            slide_entry = next(r for r in persisted_run["results"] if int(r["slide"]) == int(first_item["slide"]))
+            persisted_texts = [it["text"] for it in slide_entry["spec"]["items"]]
+            assert any(first_item["proposed_correction"] in t for t in persisted_texts)
+
+            # 4. Reject second item
+            after_reject = await svc.decide(project_id, second_item["id"], AcademicDecisionIn(action="reject"))
+            assert after_reject["summary"]["rejected_corrections"] == 1
+
+            # 5. Edit first item manually
+            after_edit = await svc.decide(
+                project_id,
+                first_item["id"],
+                AcademicDecisionIn(action="edit", edited_text="Custom verified scientific statement."),
+            )
+            edited_item = next(it for it in after_edit["items"] if it["id"] == first_item["id"])
+            assert edited_item["approval_status"] == "edited"
+            assert edited_item["current_generated"] == "Custom verified scientific statement."
+
+            # 6. Restore first item to original
+            after_restore = await svc.decide(project_id, first_item["id"], AcademicDecisionIn(action="restore"))
+            restored_item = next(it for it in after_restore["items"] if it["id"] == first_item["id"])
+            assert restored_item["approval_status"] == "pending"
+            assert restored_item["current_generated"] == first_item["original_source"]
+
+            # 7. Undo & Redo
+            after_undo = await svc.decide(project_id, first_item["id"], AcademicDecisionIn(action="undo"))
+            assert after_undo["can_redo"] is True
+            after_redo = await svc.decide(project_id, first_item["id"], AcademicDecisionIn(action="redo"))
+            assert after_redo["can_undo"] is True
+
+        # 8. Downloadable Academic Verification Report (.md)
+        md_bytes, filename = await svc.build_verification_report_md(project_id)
+        md = md_bytes.decode("utf-8")
+        assert filename.endswith(".md")
+        assert "# Academic & Scientific Verification Report" in md
+        assert str(project_id) in md

@@ -122,8 +122,12 @@ async def test_preview_and_the_draft_lecture_page(
         json={"kind": "slides", "css": ".rule{width:200px}"},
         headers=admin,
     )
-    assert len(pages.json()) == 12        # every layout, cards and key point too (row 251), code (row 271), a section divider (row 289)
-    assert ".rule{width:200px}" in pages.json()[1]["html"]
+    assert pages.status_code == 200
+    examples = pages.json()
+    assert len(examples) == 20
+    diagrams = {page["key"]: page for page in examples if page["label"].endswith("(SmartArt)")}
+    assert diagrams.keys() == {"process", "hexagons", "blocks", "timeline", "cycle", "hub", "pyramid", "matrix"}
+    assert all(".rule{width:200px}" in page["html"] for page in diagrams.values())
     made = await _make(client, admin, kind="lesson", key="notebook", css=".card{border-radius:4px}")
     page = await client.get(f"/templates/drafts/{made['id']}/page")
     assert page.status_code == 200

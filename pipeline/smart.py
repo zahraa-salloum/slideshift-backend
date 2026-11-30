@@ -89,7 +89,8 @@ ol.process>li:not(:last-child)::after{content:"";position:absolute;right:-30px;t
 .dia .blocks.two-col>li{flex:0 1 calc(46% - 12px);min-height:104px;max-height:122px}
 .dia .blocks>li::before{content:none}
 .dia .blocks>li .pt,.dia .blocks>li .icon,.dia .blocks>li .subs,.dia .blocks>li .subs li{color:var(--background)}
-.dia .blocks>li:nth-child(even){background:var(--accent);color:var(--background)}
+.dia .blocks>li:nth-child(even){background:var(--accent);color:var(--text)}
+.dia .blocks>li:nth-child(even) :is(.pt,.icon,.subs,.subs li){color:var(--text)}
 .dia .blocks>li:nth-child(3n){background:var(--primary-soft);color:var(--text);border:3px solid var(--primary)}
 .dia .blocks>li:nth-child(3n) .pt,.dia .blocks>li:nth-child(3n) .icon,.dia .blocks>li:nth-child(3n) .subs,.dia .blocks>li:nth-child(3n) .subs li{color:var(--text)}
 /* PowerPoint SmartArt Gallery: Alternating Hexagons (exported as native MSO_SHAPE.HEXAGON) */
@@ -260,7 +261,7 @@ def blocks(spec: SlideSpec) -> str:
 
 
 def hexagons(spec: SlideSpec) -> str:
-    """PowerPoint SmartArt 'Alternating Hexagons': honeycomb tiles exported as native HEXAGON shapes."""
+    """Honeycomb tiles with one label per item."""
     cells = "".join(_li(item, point, at=_at(spec, k)) for k, (item, point) in enumerate(zip(spec.items, _points(spec))))
     return f'<div class="dia"><ul class="hexagons">{cells}</ul></div>'
 

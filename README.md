@@ -138,6 +138,34 @@ The Studio stores review data and immutable player versions inside the chapter's
 
 Preview, Video Studio and Verification Center each have their own workspace. Studio selects chapter scenes and edits embedded source illustrations with renderer presets for size, position, title color, reveal and reading hold. A proposal renders a new player and retains the unaffected audio and cues. Verification Center links to the relevant scene and can recheck the exact cited excerpt from an older chapter. Rechecking source evidence changes the review record. Restoring the content is an explicit scene proposal.
 
+Rutherford particle paths are an optional Studio visualization. The editor offers it when an active claim cites a description of alpha particle scattering through gold foil. The built-in renderer computes schematic trajectories and uses the existing theme, audio and caption timings. Preview and acceptance follow the normal revision flow.
+
+## Native SmartArt in Slides and PDF to Slides
+
+In the slide editor, choose **Download**, then **PowerPoint with SmartArt (.pptx)**. This exports supported
+processes of up to six steps, block lists, timelines, matrices, hub diagrams, pyramids, hexagon
+clusters, and cycles without a center label as native SmartArt. Hub diagrams preserve the relationship
+between the central idea and its branches.
+The slide template preview shows all eight diagram layouts in the template and palette you choose.
+PowerPoint can edit or rearrange the nodes. A matching original PowerPoint diagram is reused when its layout and
+node text match the current slide. The native download uses the editor's slide design and theme colors. The
+regular PowerPoint download follows the project's export profile and course template settings.
+
+The exporter fills trusted PowerPoint templates with text from the reviewed slide and validates the
+diagram relationships before returning the file. Source diagrams with external links are skipped.
+Diagrams with timed builds, equations, or content that needs more room use the regular slide objects.
+
+### Inspect or copy SmartArt from a PowerPoint file
+
+PowerPoint imports read the SmartArt data model, including text and the parent order it uses. To inspect diagrams or copy a selected native frame into a separate editable deck, use the backend command below.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pipeline.smartart input.pptx --slide 2
+.\.venv\Scripts\python.exe -m pipeline.smartart input.pptx --slide 2 --diagram 1 --copy extracted.pptx
+~~~
+
+The copy resolves the data, layout, quick style, colors and cached drawing. It keeps their editability. It uses the destination slide master and preserves the native layout and style definitions. The output path must be new.
+
 ## Security
 
 * **Passwords** are hashed with Argon2id and upgraded automatically when the parameters change. Login spends the same time on unknown emails, and the error never says which part was wrong.

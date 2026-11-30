@@ -732,7 +732,7 @@ def attach_educational_visuals(
                 continue
 
         # 5. Precision Engine: 3D Two-Point Vector Geometry, Differential Element, or Cartesian Decomposition.
-        if re.search(r"\b(?:unit vector|position vector|resultant vector|amplitude|component|cartesian|orthogonal|differential|a_x|a_y|a_z|vector field)\b", blob_low) and _permitted("spatial_coordinates"):
+        if re.search(r"\b(?:unit vector|position vector|resultant vector|cartesian|orthogonal|a_x|a_y|a_z|vector field|volume element|surface element)\b", blob_low) and _permitted("spatial_coordinates"):
             key = ("spatial_coordinates", slide.title or str(slide.number))
             if key not in used_kinds and len(slide.figures) <= 1:
                 used_kinds.add(key)
@@ -742,7 +742,7 @@ def attach_educational_visuals(
                     svg, w, h, vlabels = sci_diagrams.svg_two_point_vector_3d(slide.title or "3D Vector Between Two Points", p1, p2, theme)
                     vname = "3D displacement vector between two source points"
                     vobj = f"Plot displacement vector from {p1[0]} to {p2[0]} with exact components and magnitude"
-                elif "differential" in blob_low or re.search(r"\b(?:dl|dv|ds|dx\s*dy)\b", blob_low):
+                elif re.search(r"\b(?:dx\s*dy|dy\s*dz|dx\s*dz|volume element|surface element|differential\s+(?:volume|surface|length|element))\b", blob_low):
                     svg, w, h, vlabels = sci_diagrams.svg_differential_element_3d(slide.title or "3D Differential Element", theme)
                     vname = "3D Cartesian differential volume and length element"
                     vobj = "Visualize infinitesimal Cartesian elements dl, dS, and dV = dx dy dz"
@@ -808,24 +808,17 @@ def attach_educational_visuals(
                 ))
                 continue
 
-        # 7. Scientific Illustration Engine: Alveolar–Capillary Diffusion Diagram OR Structure-Function Map.
-        if re.search(r"\b(?:gas exchange|surface area|diffusion|membrane|requirements|characteristics|properties)\b", blob_low) and len(lines) >= 3 and _permitted("structure_function"):
+        # 7. Scientific Illustration Engine: Alveolar–Capillary Diffusion Diagram (respiratory context ONLY;
+        # NEVER fall back to generic 'Key Function' / 'Functional Result' placeholder diagrams!).
+        if re.search(r"\b(?:gas exchange|alveol\w*|pulmonary|capillar\w*|respirat\w*)\b", blob_low) and len(lines) >= 3 and _permitted("structure_function"):
             factors = [ln.strip("•- ") for ln in lines if 4 <= len(ln.strip()) <= 60 and ln.strip().casefold() != title_low][:4]
             key = ("structure_function", title_low)
             if len(factors) >= 3 and key not in used_kinds:
                 used_kinds.add(key)
-                if re.search(r"\b(?:gas exchange|alveol|diffusion|capillar|moist|thin|vascular)\b", blob_low):
-                    svg, w, h, slabels = sci_diagrams.svg_alveolar_gas_exchange(slide.title or "Alveolar–Capillary Gas Exchange", theme)
-                    vname = "Cross-sectional alveolar-capillary gas exchange illustration"
-                    vobj = "Illustrate O2 and CO2 diffusion across the thin moist alveolar-capillary membrane with RBCs"
-                    eng = "scientific_illustration_engine"
-                else:
-                    outcome = "Key Function"
-                    svg, w, h = _svg_structure_function(slide.title or "Structure & Function", factors, outcome, theme)
-                    slabels = factors
-                    vname = "Structure-function relationship diagram"
-                    vobj = "Explain how structural properties drive biological/physical function"
-                    eng = "precision_engine"
+                svg, w, h, slabels = sci_diagrams.svg_alveolar_gas_exchange(slide.title or "Alveolar–Capillary Gas Exchange", theme)
+                vname = "Cross-sectional alveolar-capillary gas exchange illustration"
+                vobj = "Illustrate O2 and CO2 diffusion across the thin moist alveolar-capillary membrane with RBCs"
+                eng = "scientific_illustration_engine"
                 fid = f"s{slide.number}v1"
                 fname = f"edu_{fid}.svg"
                 (deck_dir / fname).write_text(svg, encoding="utf-8")
@@ -840,8 +833,8 @@ def attach_educational_visuals(
                 ))
                 continue
 
-        # 8. Atomic / Nuclear Structure Diagram (Physics & Chemistry).
-        if re.search(r"\b(?:atom|nucleus|proton|neutron|electron|atomic number|mass number|bohr|isotope|subatomic)\b", blob_low) and _permitted("scientific_diagram"):
+        # 8. Atomic / Nuclear Structure Diagram (Physics & Chemistry — require explicit atomic-structure topic, not a passing mention of 'electron' charge!).
+        if len(re.findall(r"\b(?:atom|atomic|nucleus|nuclear|proton|neutron|bohr|isotope|orbital|subatomic)\b", blob_low)) >= 2 and _permitted("scientific_diagram"):
             key = ("scientific_diagram", "atomic_model")
             if key not in used_kinds and len(slide.figures) <= 1:
                 used_kinds.add(key)

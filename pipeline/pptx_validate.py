@@ -6,7 +6,7 @@ Validates every exported .pptx package for:
 - Internal relationship target existence and [Content_Types].xml coverage
 - OOXML schema rules (mc:AlternateContent around a14:m, non-negative shape extents,
   unique cNvPr shape IDs, DrawingML child ordering in a:p / a:rPr / a:tcPr)
-- Embedded media validity (PNG/JPEG/GIF/BMP only — no raw SVG bytes)
+- Embedded media validity (raster, plus self-contained static SVG in the native PowerPoint profile)
 - Export profile compliance (0 OMML objects in Universal PPTX)
 - Editability metrics (editable text shapes, native tables, OMML count, speaker notes)
 """
@@ -14,10 +14,51 @@ from __future__ import annotations
 
 import io
 import posixpath
+import re
 import zipfile
 from typing import Any
 
 from lxml import etree
+
+from . import smartart
+
+
+def _native_svg(data: bytes) -> bool:
+    """Approve local vector art with no active content or outside resources."""
+    try:
+        svg = etree.fromstring(data, parser=etree.XMLParser(resolve_entities=False, no_network=True))
+    except etree.XMLSyntaxError:
+        return False
+    if svg.tag != "{http://www.w3.org/2000/svg}svg" or svg.getroottree().docinfo.doctype:
+        return False
+
+    def local_css(value: str) -> bool:
+        if "@import" in value.casefold() or "\\" in value:
+            return False
+        without_fragments = re.sub(r"url\(\s*['\"]?#[\w.-]+['\"]?\s*\)", "", value, flags=re.I)
+        return re.search(r"\burl\s*\(", without_fragments, flags=re.I) is None
+
+    for element in svg.iter():
+        if isinstance(element, (etree._Comment, etree._ProcessingInstruction)):
+            if isinstance(element, etree._ProcessingInstruction):
+                return False
+            continue
+        if not isinstance(element.tag, str):
+            return False
+        local = etree.QName(element).localname
+        if local in {"script", "foreignObject", "set"} or local.startswith("animate"):
+            return False
+        if local == "style" and not local_css(element.text or ""):
+            return False
+        for key, value in element.attrib.items():
+            attribute = etree.QName(key).localname.casefold()
+            if attribute.startswith("on") or attribute == "base":
+                return False
+            if attribute in {"href", "src"} and not value.startswith("#"):
+                return False
+            if not local_css(value):
+                return False
+    return True
 
 
 def validate_pptx(data: bytes, *, profile: str = "universal") -> dict[str, Any]:
@@ -28,6 +69,7 @@ def validate_pptx(data: bytes, *, profile: str = "universal") -> dict[str, Any]:
         "slides": 0,
         "editable_text_shapes": 0,
         "native_tables": 0,
+        "native_smartart": 0,
         "omml_equations": 0,
         "pictures": 0,
         "speaker_notes_slides": 0,
@@ -91,6 +133,7 @@ def validate_pptx(data: bytes, *, profile: str = "universal") -> dict[str, Any]:
                     or raw.startswith(b"\xff\xd8")
                     or raw.startswith(b"GIF8")
                     or raw.startswith(b"BM")
+                    or (profile == "native_powerpoint" and name.endswith(".svg") and _native_svg(raw))
                 ):
                     media_ok = False
                     errors.append({"kind": "unsupported_media", "part": name, "detail": f"Non-raster or corrupt media in {name}"})
@@ -131,6 +174,10 @@ def validate_pptx(data: bytes, *, profile: str = "universal") -> dict[str, Any]:
                 stats["omml_equations"] += txt.count("<m:oMath>") + txt.count("<m:oMath ")
                 stats["pictures"] += txt.count("<p:pic>") + txt.count("<p:pic ")
                 stats["editable_text_shapes"] += txt.count("<p:txBody>")
+                stats["native_smartart"] += sum(1 for _ in root.iter(smartart.REL_IDS))
+                for detail in smartart.reference_errors(zf, name, root):
+                    rels_ok = False
+                    errors.append({"kind": "smartart_relationship", "part": name, "detail": detail})
 
                 # Schema Check 1: <a14:m> MUST be wrapped in <mc:AlternateContent>
                 for el in root.iter("{http://schemas.microsoft.com/office/drawing/2010/main}m"):

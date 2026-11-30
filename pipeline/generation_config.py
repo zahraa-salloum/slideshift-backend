@@ -50,6 +50,21 @@ VisualCategory = Literal[
 ]
 ExportFormat = Literal["both", "pptx", "pdf"]
 ExportProfile = Literal["universal", "native_powerpoint", "perfect_fidelity"]
+VerificationLevel = Literal["source_only", "smart_academic", "deep_scientific"]
+
+
+class AcademicVerificationControl(BaseModel):
+    """Academic & Scientific Equation Verification configuration (propagated from Wizard -> API -> Worker)."""
+    verification_level: VerificationLevel = "smart_academic"
+    scientific_factual_verification: bool = True
+    mathematical_equation_verification: bool = True
+    scientific_constants_units: bool = True
+    scientific_illustration_verification: bool = True
+    outdated_information_detection: bool = True
+    external_evidence_retrieval: bool = True
+    supplementary_explanations: bool = False
+    additional_examples: bool = False
+    research_enrichment: bool = False
 
 ALL_VISUAL_CATEGORIES: tuple[VisualCategory, ...] = (
     "scientific_diagrams",
@@ -123,6 +138,7 @@ class GenerationConfig(BaseModel):
     presentation: PresentationControl = Field(default_factory=PresentationControl)
     visualization: VisualizationControl = Field(default_factory=VisualizationControl)
     output: OutputDesignControl = Field(default_factory=OutputDesignControl)
+    academic: AcademicVerificationControl = Field(default_factory=AcademicVerificationControl)
     plan_action: Literal["accept", "edit", "bypass"] = "accept"
 
 
@@ -393,6 +409,11 @@ def resolve_config(
     if eff.visualization.visual_mode == "smart_auto":
         if not eff.visualization.allowed_categories:
             eff.visualization.allowed_categories = list(ALL_VISUAL_CATEGORIES)
+
+    # 3. Academic & Scientific Verification resolution (source_only strictly disables external search)
+    if eff.academic.verification_level == "source_only":
+        eff.academic.external_evidence_retrieval = False
+        eff.academic.research_enrichment = False
     elif eff.visualization.visual_mode in ("source_only", "none"):
         eff.visualization.allowed_categories = []
 

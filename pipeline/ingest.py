@@ -806,6 +806,8 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
     from pptx import Presentation
     from pptx.enum.shapes import PP_PLACEHOLDER
 
+    from . import smartart
+
     footer_kinds = (PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.HEADER)
     presentation = Presentation(str(path))
     height = presentation.slide_height or 1
@@ -835,6 +837,13 @@ def _pptx_slides(path: Path) -> tuple[list[SlideIR], list[str]]:
                     rows = [" | ".join(_clean(cell.text) for cell in row.cells) for row in shape.table.rows]
                     elements.append(SlideElement(id=f"s{number}e{len(elements) + 1}", kind="table",
                                                  text="\n".join(rows)))
+                    continue
+                if diagram := smartart.read_shape(shape):
+                    paragraphs = [Paragraph(text=_clean(text), level=node.depth, bullet=True)
+                                  for node in diagram.nodes for text in node.paragraphs]
+                    if paragraphs:
+                        elements.append(SlideElement(id=f"s{number}e{len(elements) + 1}", kind="text",
+                                                     text="\n".join(p.text for p in paragraphs), paragraphs=paragraphs))
                     continue
                 if not getattr(shape, "has_text_frame", False) or not shape.has_text_frame:
                     continue

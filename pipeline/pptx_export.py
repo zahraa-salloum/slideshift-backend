@@ -65,6 +65,55 @@ READ_JS = r"""
     underline: s.textDecorationLine.includes('underline'), color: s.color, family: s.fontFamily,
   });
 
+  const SUP_MAP = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','−':'⁻','n':'ⁿ','i':'ⁱ','x':'ˣ','y':'ʸ','k':'ᵏ'};
+  const SUB_MAP = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','−':'₋','a':'ₐ','e':'ₑ','h':'ₕ','i':'ᵢ','k':'ₖ','l':'ₗ','m':'ₘ','n':'ₙ','o':'ₒ','p':'ₚ','r':'ᵣ','s':'ₛ','t':'ₜ','u':'ᵤ','v':'ᵥ','x':'ₓ'};
+  const mapChars = (str, tbl) => [...str].every(c => tbl[c]) ? [...str].map(c => tbl[c]).join('') : null;
+
+  function mathToUnicode(node) {
+    if (!node) return '';
+    if (node.nodeType === 3) return node.textContent || '';
+    if (node.nodeType !== 1) return '';
+    const tag = node.tagName.toLowerCase();
+    const kids = [...node.children];
+    if (tag === 'msup' && kids.length >= 2) {
+      const base = mathToUnicode(kids[0]);
+      const sup = mathToUnicode(kids[1]).trim();
+      const mapped = mapChars(sup, SUP_MAP);
+      return base + (mapped || '^' + (sup.length > 1 ? '(' + sup + ')' : sup));
+    }
+    if (tag === 'msub' && kids.length >= 2) {
+      const base = mathToUnicode(kids[0]);
+      const sub = mathToUnicode(kids[1]).trim();
+      const mapped = mapChars(sub, SUB_MAP);
+      return base + (mapped || '_' + sub);
+    }
+    if (tag === 'msubsup' && kids.length >= 3) {
+      const base = mathToUnicode(kids[0]);
+      const sub = mathToUnicode(kids[1]).trim();
+      const sup = mathToUnicode(kids[2]).trim();
+      return base + (mapChars(sub, SUB_MAP) || '_' + sub) + (mapChars(sup, SUP_MAP) || '^' + sup);
+    }
+    if (tag === 'mfrac' && kids.length >= 2) {
+      const num = mathToUnicode(kids[0]).trim();
+      const den = mathToUnicode(kids[1]).trim();
+      const nWrap = /[+\-− ]/.test(num) ? '(' + num + ')' : num;
+      const dWrap = /[+\-− ]/.test(den) ? '(' + den + ')' : den;
+      return nWrap + ' / ' + dWrap;
+    }
+    if (tag === 'msqrt') return '√(' + kids.map(mathToUnicode).join('') + ')';
+    if (tag === 'mo') {
+      const t = (node.textContent || '').trim();
+      if (t === '=' || t === '+' || t === '-' || t === '−' || t === '·' || t === '×' || t === '≈' || t === '≤' || t === '≥' || t === '→') return ' ' + t + ' ';
+      return t;
+    }
+    if (kids.length) return kids.map(mathToUnicode).join('');
+    return (node.textContent || '').trim();
+  }
+
+  const EDITABLE_EQ = /*EDITABLE_EQ*/true;
+  const isBlockMath = node => node.nodeType === 1 && node.classList && node.classList.contains('math-eq')
+    && (node.classList.contains('block') || (EDITABLE_EQ && !!node.querySelector('mfrac,msqrt,mtable')));
+
   // The paragraphs of an element: runs of text with their look. A block inside starts a new
   // paragraph when `blocks` is true (a table cell), and is left out otherwise (it is read on its own).
   function paragraphs(el, blocks, rects) {
@@ -93,8 +142,21 @@ READ_JS = r"""
       const s = style(node);
       if (hidden(s)) return;
       if (node.tagName === 'BR') { out.push([]); return; }
-      if (node.tagName === 'IMG' || node.tagName === 'svg' || node.tagName === 'CANVAS'
-          || node.tagName === 'MATH' || (node.classList && node.classList.contains('math-eq'))) return;
+      if (node.tagName === 'IMG' || node.tagName === 'svg' || node.tagName === 'CANVAS') return;
+      // Standalone block equations (.math-eq.block) are exported as crisp positioned pictures/OMML;
+      // inline equations (.math-eq without .block) stay INLINE as clean Unicode text so they NEVER collide with reflowed text!
+      if (isBlockMath(node)) return;
+      if (node.tagName === 'MATH' || (node.classList && node.classList.contains('math-eq'))) {
+        const uni = mathToUnicode(node).replace(/\s+/g, ' ').trim();
+        if (uni) {
+          out[out.length - 1].push({ text: uni, ...font(s) });
+          if (rects) {
+            const mr = node.getBoundingClientRect();
+            if (mr.width > 0) rects.push(mr);
+          }
+        }
+        return;
+      }
       if (!inline(node)) {
         if (!blocks) return;
         out.push([]);
@@ -196,7 +258,7 @@ READ_JS = r"""
   function equation(el, b) {
     const m = el.tagName === 'MATH' ? el : el.querySelector('math');
     const es = style(el);
-    if (/*EDITABLE_EQ*/true && m && m.outerHTML) {
+    if (EDITABLE_EQ && m && m.outerHTML) {
       items.push({
         kind: 'omml', box: b, mathml: m.outerHTML,
         size: px(es.fontSize) || 24, color: es.color, alt: (el.textContent || '').trim(),
@@ -208,13 +270,16 @@ READ_JS = r"""
 
   function list(el, s) {
     const top = content(el, s);
+    const hasBlockEq = [...el.querySelectorAll('.math-eq')].some(isBlockMath);
     const paras = [];
     const add = (listEl, level) => {
       const listStyle = style(listEl);
       let first = true;
+      let numIndex = 0;
       for (const li of listEl.children) {
         const ls = style(li);
         if (li.tagName !== 'LI' || hidden(ls)) continue;
+        numIndex += 1;
         const before = getComputedStyle(li, '::before');
         let marker = null;
         if (before.content && before.content !== 'none' && before.content !== 'normal') {
@@ -222,7 +287,7 @@ READ_JS = r"""
             const kind = /upper-alpha|upper-latin/.test(before.content) ? 'alphaUc'
               : /lower-alpha|lower-latin/.test(before.content) ? 'alphaLc'
               : /upper-roman/.test(before.content) ? 'romanUc' : 'arabic';
-            marker = { kind: 'number', style: kind, color: before.color, bold: parseInt(before.fontWeight, 10) >= 600 };
+            marker = { kind: 'number', style: kind, startAt: numIndex, color: before.color, bold: parseInt(before.fontWeight, 10) >= 600 };
           } else {
             const hollow = px(before.borderTopWidth) > 0;
             marker = {
@@ -237,6 +302,19 @@ READ_JS = r"""
         const pad = px(ls.paddingLeft);
         const runsList = paragraphs(li, false, null);
         const subs = [...li.children].filter(c => (c.tagName === 'UL' || c.tagName === 'OL') && !hidden(style(c)));
+        if (hasBlockEq) {
+          // Place each list item at its exact HTML (x, y) box so block equations never overlap surrounding bullets!
+          if (runsList.length) {
+            const liParas = runsList.map((runs, i) => ({
+              runs, level, left: pad, indent: marker && i === 0 ? -pad : 0, marker: i === 0 ? marker : null,
+              after: 0, before: 0, size: px(ls.fontSize), ...paraLook(ls),
+            }));
+            items.push({ kind: 'list', box: [lb[0], lb[1], lb[2], Math.max(lb[3], px(ls.fontSize) * 1.4)], paras: liParas });
+          }
+          first = false;
+          subs.forEach(sub => add(sub, level + 1));
+          continue;
+        }
         const textLeft = lb[0] + pad - top[0];
         (runsList.length ? runsList : [[]]).forEach((runs, i) => {
           paras.push({
@@ -253,9 +331,12 @@ READ_JS = r"""
       }
     };
     add(el, 0);
-    items.push({ kind: 'list', box: top, paras });
-    // Export MathML equations inside list items as native PowerPoint OMML equations (with picture fallback).
-    for (const eq of el.querySelectorAll('.math-eq')) {
+    if (!hasBlockEq && paras.length) {
+      items.push({ kind: 'list', box: top, paras });
+    }
+    // Export ONLY standalone display equations (isBlockMath) as separate positioned pictures/OMML;
+    // inline .math-eq expressions are already rendered inline inside the text runs above!
+    for (const eq of [...el.querySelectorAll('.math-eq')].filter(isBlockMath)) {
       if (!hidden(style(eq))) {
         const eb = box(eq);
         if (!off(eb)) equation(eq, eb);
@@ -284,7 +365,39 @@ READ_JS = r"""
     items.push({ kind: 'table', box: box(el), rows });
   }
 
+
+  const smartArt = [];
+
   function visit(el, textDone) {
+    const start = items.length;
+    visitNode(el, textDone);
+    if (!/*NATIVE_DIAGRAMS*/true || !el.classList.contains('dia') || items.length === start) return;
+    // Timed builds and equations need their own PowerPoint objects.
+    if (el.querySelector('.math-eq, math, [data-at], img')) return;
+    const ring = ['cycle', 'hub'].find(name => el.classList.contains(name));
+    const layout = ring || ['process', 'blocks', 'timeline', 'matrix', 'pyramid', 'hexagons'].find(name =>
+      [...el.children].some(child => child.classList.contains(name)));
+    if (!layout) return;
+    const center = el.querySelector(':scope > .core');
+    if ((layout === 'hub') !== Boolean(center)) return;
+    const list = el.querySelector(ring ? ':scope > .points' : ':scope > .' + layout);
+    if (!list) return;
+    const b = box(el);
+    if (b[2] < 440 || b[3] < 200 || b[0] < 0 || b[1] < 0 || b[0] + b[2] > W || b[1] + b[3] > H) return;
+    const labelText = node => (node?.innerText ?? '').replace(/\s+/g, ' ').trim();
+    const rows = [...list.children];
+    const labels = rows.map(row => {
+      const point = row.querySelector('.pt');
+      const subs = [...row.querySelectorAll('.subs > li')];
+      return [point, ...subs].map(labelText);
+    });
+    if (center) labels.unshift([labelText(center)]);
+    if (labels.length < 2 || labels.some(lines => lines.length > 3 || lines.some(line => !line)
+        || lines.join(' ').length > 100)) return;
+    smartArt.push({ start, end: items.length, layout, labels, box: b });
+  }
+
+  function visitNode(el, textDone) {
     const s = style(el);
     if (hidden(s)) return;
     const tag = el.tagName;
@@ -300,8 +413,14 @@ READ_JS = r"""
       } else picture(el, b);
       return;
     }
-    if (tag === 'MATH' || el.classList.contains('math-eq')) {
+    if (isBlockMath(el)) {
       if (!off(b)) equation(el, b);
+      return;
+    }
+    if (tag === 'MATH' || el.classList.contains('math-eq')) {
+      // Inline math inside a text container was already emitted inline via mathToUnicode();
+      // only export as standalone picture/OMML if it wasn't inside an already-emitted text block.
+      if (!textDone && !off(b)) equation(el, b);
       return;
     }
     if (tag === 'svg' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'VIDEO'
@@ -317,8 +436,7 @@ READ_JS = r"""
     if (tag === 'TABLE') { if (!off(b)) table(el); return; }
     if ((tag === 'UL' || tag === 'OL') && !textDone) {
       if (off(b)) return;
-      // SmartArt diagrams (process, cycle, hub, pyramid, timeline, matrix), icon rows, and cards are
-      // exported as individual native PowerPoint / Google Slides shapes + editable text boxes.
+      // The portable path preserves each diagram's boxes and text as individual PowerPoint objects.
       const isSmart = el.closest('.dia') !== null || el.classList.contains('rows') || el.classList.contains('cards');
       const cards = isSmart || (s.display === 'grid' && [...el.children].some(li => drawsBox(style(li))));
       if (!cards) { list(el, s); return; }
@@ -330,7 +448,7 @@ READ_JS = r"""
       listItems.forEach((li, idx) => {
         const ls = style(li);
         shapeOf(li, ls);
-        // Process SmartArt: native step-number badge circle + native right-arrow connector between steps.
+        // Process fallback: a step-number badge and arrow between each pair of steps.
         if (el.classList.contains('process')) {
           const lb = box(li);
           const before = getComputedStyle(li, '::before');
@@ -380,7 +498,7 @@ READ_JS = r"""
   visit(document.body, false);
   // The timed builds of an explained slide (render.explained_html): each part's box and when it appears.
   const builds = Array.from(document.querySelectorAll('[data-at]')).map(el => ({ box: box(el), at: parseFloat(el.dataset.at) || 0 }));
-  return { background: style(document.body).backgroundColor, items, pictures, builds };
+  return { background: style(document.body).backgroundColor, items, pictures, builds, smartArt };
 }
 """
 
@@ -511,8 +629,11 @@ def _marker(paragraph, para: dict) -> None:
         add("a:buChar").set("char", marker["char"])
     else:
         add("a:buFontTx")
-        add("a:buAutoNum").set("type", {"alphaUc": "alphaUcPeriod", "alphaLc": "alphaLcPeriod",
-                                        "romanUc": "romanUcPeriod"}.get(marker["style"], "arabicPlain"))
+        auto = add("a:buAutoNum")
+        auto.set("type", {"alphaUc": "alphaUcPeriod", "alphaLc": "alphaLcPeriod",
+                          "romanUc": "romanUcPeriod"}.get(marker["style"], "arabicPlain"))
+        if marker.get("startAt") and int(marker["startAt"]) > 1:
+            auto.set("startAt", str(int(marker["startAt"])))
 
 
 def _frame(text_frame, wrap: bool = True, valign: str = "top") -> None:
@@ -719,7 +840,8 @@ def _image(slide, item: dict, size: tuple[float, float]) -> bool:
 
 # --------------------------------------------------------------------------- the deck
 
-def add_slide(deck, data: dict[str, Any], shots: dict[int, tuple[bytes, tuple]], note: str = "") -> None:
+def add_slide(deck, data: dict[str, Any], shots: dict[int, tuple[bytes, tuple]], note: str = "",
+              *, source_diagrams=()) -> None:
     """One slide from what READ_JS read on its page, with optional native PowerPoint speaker notes."""
     size = (1280.0, 720.0)
     has_title = any(item["kind"] == "text" and item.get("title") for item in data["items"])
@@ -732,7 +854,19 @@ def add_slide(deck, data: dict[str, Any], shots: dict[int, tuple[bytes, tuple]],
     from pptx.enum.shapes import MSO_SHAPE
 
     timed: list[tuple[int, float]] = []          # (shape id, seconds) of the parts that build one by one
-    for item in data["items"]:
+    candidates = {item["start"]: item for item in data.get("smartArt", [])}
+    next_item = 0
+    for index, item in enumerate(data["items"]):
+        if index < next_item:
+            continue
+        candidate = candidates.get(index)
+        if candidate is not None:
+            from . import smartart
+
+            if smartart.add_for_export(slide, candidate["layout"], candidate["labels"],
+                                       _fit(candidate["box"], *size), sources=source_diagrams):
+                next_item = candidate["end"]
+                continue
         before = {shape.shape_id for shape in slide.shapes}
         _add_item(slide, item, size, title_used, shots, MSO_SHAPE)
         at = build_time(item.get("box"), data.get("builds") or [])
@@ -892,18 +1026,42 @@ def build_perfect_fidelity(
     return out.getvalue()
 
 
+def _diagram_theme(deck, theme: dict[str, str] | None) -> None:
+    """Use the current deck's locked brand colors in native SmartArt."""
+    from lxml import etree
+
+    if not theme:
+        return
+    relation = next((r for r in deck.slide_masters[0].part.rels.values() if r.reltype.endswith("/theme")), None)
+    if relation is None:
+        return
+    part = relation.target_part
+    root = etree.fromstring(part.blob)
+    for number, key in enumerate(("primary", "accent", "primary", "accent", "primary", "accent"), 1):
+        value = theme.get(key, "")
+        slot = root.find(f".//{_qn('a:clrScheme')}/{_qn('a:accent' + str(number))}")
+        if slot is not None and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            del slot[:]
+            etree.SubElement(slot, _qn("a:srgbClr"), val=value[1:])
+    part._blob = etree.tostring(root, encoding="utf-8", xml_declaration=True, standalone=True)
+
+
 def build(
     pages: list[str],
     browser: LayoutChecker,
     notes: list[str] | None = None,
     editable_equations: bool = False,
     profile: str = "universal",
+    *,
+    native_diagrams: bool = True,
+    source_diagrams: dict[int, list] | None = None,
+    theme: dict[str, str] | None = None,
 ) -> bytes:
     """Build a validated .pptx from `pages` using one of three export profiles:
     - 'universal' (DEFAULT): PowerPoint + Google Slides + LibreOffice compatible.
       Editable text, lists, tables, shapes, and high-DPI transparent PNG equations (0 OMML).
-    - 'native_powerpoint': Native schema-valid <mc:AlternateContent><a14:m><m:oMath> equations
-      with automatic fallback to 'universal' if OOXML validation fails.
+    - 'native_powerpoint': Editable OMML equations and native SmartArt for supported diagrams,
+      with validation and the portable representation as a fallback.
     - 'perfect_fidelity': High-resolution full-slide PNGs inside a minimal valid PPTX.
     """
     from pptx import Presentation
@@ -919,22 +1077,29 @@ def build(
 
     use_omml = (eff_profile == "native_powerpoint") or (eff_profile == "native_powerpoint" and editable_equations)
 
-    def _serialize(with_omml: bool) -> bytes:
+    use_smartart = eff_profile == "native_powerpoint" and native_diagrams
+
+    def _serialize(with_omml: bool, with_smartart: bool) -> bytes:
         deck = Presentation()
         deck.slide_width, deck.slide_height = Emu(_emu(1280)), Emu(_emu(720))
-        js = READ_JS if with_omml else READ_JS.replace("/*EDITABLE_EQ*/true", "/*EDITABLE_EQ*/false", 1)
+        if with_smartart:
+            _diagram_theme(deck, theme)
+        js = READ_JS
+        if not with_omml:
+            js = js.replace("/*EDITABLE_EQ*/true", "/*EDITABLE_EQ*/false", 1)
+        if not with_smartart:
+            js = js.replace("/*NATIVE_DIAGRAMS*/true", "/*NATIVE_DIAGRAMS*/false", 1)
         for idx, html in enumerate(pages):
             data, shots = browser.slide_parts(html, js)
             note = notes[idx] if notes and idx < len(notes) else ""
-            add_slide(deck, data, shots, note=note)
+            add_slide(deck, data, shots, note=note, source_diagrams=(source_diagrams or {}).get(idx, ()))
         out = io.BytesIO()
         deck.save(out)
         return out.getvalue()
 
-    data = _serialize(use_omml)
-    report = pptx_validate.validate_pptx(data, profile=eff_profile)
-    # Bounded automatic repair: if native_powerpoint fails OOXML validation, fall back cleanly to universal
-    # (keeping all text, lists, tables, and shapes editable while rendering equations as crisp PNGs).
-    if not report["passed"] and use_omml:
-        data = _serialize(False)
+    data = _serialize(use_omml, use_smartart)
+    if use_omml and not pptx_validate.validate_pptx(data, profile=eff_profile)["passed"]:
+        data = _serialize(False, use_smartart)
+        if use_smartart and not pptx_validate.validate_pptx(data, profile=eff_profile)["passed"]:
+            data = _serialize(False, False)
     return data

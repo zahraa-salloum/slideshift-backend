@@ -191,20 +191,31 @@ def _slide_image(deck: Deck, slide: SlideIR, width: int) -> bytes | None:
     return pixmap.tobytes("png")
 
 
+_GARBLED_MATH_FONT = re.compile(
+    r"[\uf000-\uf8ff\ufffd]|[𝑃𝑝𝑉𝐼𝐽𝐾𝐶𝐹][_\^]?\{?[!\"#$%&'()*+,./:;<=>?@]{2,}\}?"
+)
+
+
 def slide_input(slide: SlideIR, mode: str) -> str:
     """What the model sees of one slide: "text", "image" or "both".
 
-    With "auto" a fixed rule decides. A slide with no text (scanned) is sent as an image. A slide
-    with drawn shapes (a diagram, or a table drawn with lines) gets its image as well, because the
-    text alone loses how the words are connected. Every other slide is text only: figures are
-    placed by id, so the model does not need to see them.
+    With "auto" a generalized multimodal rule decides:
+    - A slide with no extracted text (scanned) is sent as "image".
+    - A slide with drawn shapes, OCR text from a picture, garbled PDF math-font tokens
+      (e.g. PUA/Symbol-font corruption), OR embedded figures paired with sparse text
+      (< 120 chars, e.g. title + equation/diagram figure) gets "both" (text + page image)
+      so the model never hallucinates equations it could not see.
     """
     if mode != "auto":
         return mode
     if not slide.elements:
         return "image"
-    # Text read from a picture (ocr.py) can hold a misread word: the model also sees the slide.
     if slide.shapes >= SHAPES_FOR_IMAGE or any(element.from_picture for element in slide.elements):
+        return "both"
+    body_blob = " ".join(slide.source_texts(False)).strip()
+    if slide.figures and len(body_blob) < 120:
+        return "both"
+    if _GARBLED_MATH_FONT.search(body_blob):
         return "both"
     return "text"
 
@@ -2066,6 +2077,8 @@ _NON_EDU_STOPPER = re.compile(r"^\s*(?:stop[\s.…!]*|pause[\s.…!]*|break[\s.�
 
 def _is_non_educational_stopper(slide: SlideIR) -> bool:
     """Return True for standalone non-educational pause/STOP slides (e.g. 'STOP……..') with no real body content."""
+    if slide.picture_page or slide.pictures:
+        return False
     lines = [t.strip() for t in slide.source_texts(False) if t.strip()]
     title = (slide.title or "").strip()
     if not lines and not title and not slide.figures:
@@ -2092,6 +2105,12 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         vision_deck = deck
         deck = _verify_scientific(run, deck, provider)
         _check_cancelled(run["id"])
+        from . import document_ir
+        doc_ir = document_ir.build_document_ir(
+            deck, run["slides"], enhancement=knobs.get("enhancement", "pdf_enhance"), audit=run.get("scientific_audit")
+        )
+        with _LOCK:
+            run["document_ir"] = doc_ir.model_dump()
         _plan_pedagogy(run, deck, provider)
         _check_cancelled(run["id"])
         if creative_on(knobs):
@@ -2112,7 +2131,18 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         if slides and len(slides) != len(run["slides"]):
             with _LOCK:
                 run["slides"] = [s.number for s in slides]
-        if _read_picture_pages(run, deck, slides) and knobs.get("thank_you"):
+        ocr_ran = _read_picture_pages(run, deck, slides)
+        if ocr_ran:
+            # Re-classify subject after OCR so scanned Physics/Math/Bio decks get accurate subject labels!
+            from . import subject_classifier
+            re_cls = subject_classifier.classify(deck, run["slides"])
+            with _LOCK:
+                run["subject_profile"] = {
+                    "subject": re_cls["subject"],
+                    "subject_label": re_cls["subject_label"],
+                    "archetype": re_cls["archetype"],
+                }
+        if ocr_ran and knobs.get("thank_you"):
             # The deck's own "Thank You" was a picture with no text when the run began, so it stayed, and
             # the lecture had two (EECE 490 C2, run ebef491c1433, row 316). Read now, it is left out.
             kept = without_closing(deck.slides, run["slides"])
@@ -2239,9 +2269,115 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     results=run["results"],
                 )
                 run["scientific_audit"]["quality_score"] = run["quality_score"]
+            # Phase 2.4: Independent Multimodal Quality Review & Bounded Auto-Repair (max 3 attempts/slide)
+            phase = "independent review"
+            from . import independent_review
+            run_folder = _run_dir(run["id"])
+            rev_ask = None
+            if provider["type"] != "mock":
+                def rev_ask(sys_p, usr_p, imgs):
+                    return _ask(run, provider, run["model"], sys_p, usr_p, imgs,
+                                {**knobs, "temperature": 0.1, "max_tokens": 2400}, {}, None)
+            with LayoutChecker() as rev_browser:
+                def _render_png(snum: int) -> bytes | None:
+                    hp = run_folder / f"s{snum}_r1.html"
+                    if not hp.is_file() or not rev_browser.available:
+                        return None
+                    shot = rev_browser.shoot(hp.read_text(encoding="utf-8"), "() => null", None)
+                    return shot[0] if isinstance(shot, tuple) else shot
+
+                prio_pages = ((run.get("document_ir") or {}).get("strategy") or {}).get("multimodal_pages") or []
+                review = independent_review.run_independent_review(
+                    run["results"],
+                    deck,
+                    run_folder,
+                    ask=rev_ask,
+                    source_image=lambda s: _slide_image(deck, s, 900),
+                    render_slide_png=_render_png,
+                    multimodal_priority_pages=prio_pages,
+                    footer_text=knobs.get("footer_text", ""),
+                    subject_profile=run.get("subject_profile"),
+                )
+                repair_rep = None
+                if review["critical_issues"] and provider["type"] != "mock":
+                    by_num_slides = {s.number: s for s in slides}
+                    def _repair_one(snum: int, slide_issues: list[dict], attempt: int) -> dict:
+                        sl = by_num_slides.get(snum)
+                        if sl is None:
+                            return {"resolved": False, "remaining_issues": slide_issues, "regressed": False}
+                        before_det = [i for i in independent_review.deterministic_rendered_checks(run["results"], deck, run_folder) if i["slide"] == snum]
+                        defect_txt = "\n".join(f"- [{i['kind']}] {i['detail']}" for i in slide_issues)
+                        rep_knobs = {**knobs, "input_mode": "both", "_scientific_audit_notes": f"INDEPENDENT REVIEW DEFECTS TO FIX ON SLIDE {snum} (attempt {attempt}):\n{defect_txt}"}
+                        sys_p, usr_p, rep_imgs = build_prompt(deck, [sl], theme, rep_knobs)
+                        try:
+                            rep_res = _ask(run, provider, run["model"], sys_p, usr_p, rep_imgs, rep_knobs, {}, None)
+                            rep_chunks = split_reply(rep_res.text, [snum])
+                            _process_slide(run, deck, provider, theme, sl, 1, rep_chunks.get(snum, rep_res.text),
+                                           rep_res, 1.0, rev_browser, figures, marker_notes(rep_res.text, snum, rep_chunks))
+                        except Exception:  # noqa: BLE001
+                            return {"resolved": False, "remaining_issues": slide_issues, "regressed": False}
+                        after_det = [i for i in independent_review.deterministic_rendered_checks(run["results"], deck, run_folder) if i["slide"] == snum]
+                        if len(after_det) > len(before_det):
+                            return {"resolved": False, "remaining_issues": after_det, "regressed": True}
+                        return {"resolved": len(after_det) == 0, "remaining_issues": after_det, "regressed": False}
+
+                    repair_rep = independent_review.bounded_repair_loop(review["critical_issues"], _repair_one)
+                    if repair_rep["total_repair_attempts"] > 0:
+                        with _LOCK:
+                            run["scientific_audit"] = scientific_verify.verify_generated_slides(
+                                run["results"], run["scientific_audit"], run_dir=run_folder
+                            )
+                            run["quality_score"] = scientific_verify.compute_quality_score(
+                                run["scientific_audit"], run.get("educational_quality"), results=run["results"]
+                            )
+                            run["scientific_audit"]["quality_score"] = run["quality_score"]
+
+            unresolved_crit = (repair_rep["unresolved_critical_issues"] if repair_rep else review["critical_issues"])
+            effective_rev = {**review, "critical_issues": unresolved_crit}
+            with _LOCK:
+                run["quality_score"] = scientific_verify.compute_quality_score(
+                    run["scientific_audit"],
+                    run.get("educational_quality"),
+                    results=run["results"],
+                    independent_review=effective_rev,
+                )
+                run["scientific_audit"]["quality_score"] = run["quality_score"]
+            needs_rev = bool(unresolved_crit or run["scientific_audit"].get("needs_review") or not run["quality_score"].get("passed", True))
+            actionable = list(repair_rep["actionable_errors"] if repair_rep else review["actionable_errors"])
+            for hf in (run["scientific_audit"].get("hard_failures") or []):
+                msg_hf = f"{hf.get('kind')}: {hf.get('detail')}"
+                if msg_hf not in actionable:
+                    actionable.append(msg_hf)
+            with _LOCK:
+                run["independent_review"] = review
+                if repair_rep:
+                    run["repair_report"] = repair_rep
+                run["needs_review"] = needs_rev
+                run["delivery_status"] = "degraded" if needs_rev else "success"
+                run["actionable_errors"] = actionable
+
+            # Phase 2.4 + Academic Verification Engine: extract claims & equations, retrieve real external evidence (if enabled),
+            # persist academic_verification.json for the Presentation Editor's Academic Review Center.
+            phase = "academic verification"
+            from . import academic_verify
+            eff_acad = ((run.get("generation_config") or {}).get("effective_config") or {}).get("academic") or {}
+            def _acad_progress(msg: str) -> None:
+                with _LOCK:
+                    run["progress"]["message"] = msg
+            acad_report = academic_verify.run_academic_verification(
+                deck,
+                run["results"],
+                eff_acad,
+                audit=run.get("scientific_audit"),
+                progress_cb=_acad_progress,
+            )
+            academic_verify.save_verification(run_folder, acad_report)
+            with _LOCK:
+                run["academic_verification_summary"] = acad_report["summary"]
+
             phase = "diagnostic export"
             scientific_verify.write_debug_artifacts(
-                _run_dir(run["id"]),
+                run_folder,
                 raw_deck=raw_deck,
                 vision_deck=vision_deck,
                 audit=run["scientific_audit"],
@@ -2249,6 +2385,14 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 results=run["results"],
                 educational_quality=run.get("educational_quality"),
                 generation_config_record=run.get("generation_config"),
+            )
+            dbg_dir = run_folder / "debug"
+            dbg_dir.mkdir(exist_ok=True)
+            if run.get("document_ir"):
+                (dbg_dir / "02b_document_ir.json").write_text(json.dumps(run["document_ir"], indent=2, ensure_ascii=False), encoding="utf-8")
+            (dbg_dir / "10_independent_review.json").write_text(
+                json.dumps({"review": review, "repair": repair_rep, "delivery_status": run["delivery_status"], "actionable_errors": actionable}, indent=2, ensure_ascii=False),
+                encoding="utf-8",
             )
         status, message = "done", ""
     except InterruptedError:

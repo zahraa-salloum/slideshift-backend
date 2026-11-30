@@ -110,9 +110,11 @@ def edit_options(run: dict, chapter: dict, folder: Path) -> list[dict]:
         spec, _, sources = context(run, chapter)
         player = (folder / "video.html").read_text(encoding="utf-8")
         assets, _, _ = _json_span(player, "const SS_FIGURES = ")
+        content_path = folder / "education_plan.json"
+        approved = read(content_path)["approved"] if content_path.is_file() else {}
     except (OSError, ValueError):
         return []
-    return [video_scene_edit.options(spec, beat, sources, assets) for beat in chapter.get("beats", [])]
+    return [video_scene_edit.options(spec, beat, sources, assets, approved) for beat in chapter.get("beats", [])]
 
 
 def _suggest_visual(run: dict, scene: dict, evidence: list[dict], options: dict, instruction: str):
@@ -122,7 +124,9 @@ def _suggest_visual(run: dict, scene: dict, evidence: list[dict], options: dict,
     result = call_llm(
         provider, run["model"],
         "Propose a visual edit for this existing educational scene. Use only the figure IDs and equations "
-        "listed in available assets. Pick a fade, slide or zoom reveal, a supported size and placement, "
+        "listed in available assets. Pick a fade, slide or zoom reveal, a supported size and placement. "
+        "If available_assets.scattering is true, animation scattering draws an actual particle trajectory simulation; "
+        "leave figure and equation empty for scattering. Use the listed figure for any other animation, "
         "and a reveal fraction from 0 to 0.65. Keep claims and narration intact. Reply with a JSON object "
         "matching the supplied schema. Never send JavaScript, HTML, CSS or instructions to the renderer.",
         json.dumps({"scene": scene, "source_evidence": evidence, "available_assets": options,
@@ -209,7 +213,7 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
     data = player["beats"][beat - 1]
     title = data["title"]
     if action in {"visual", "visual_prompt"}:
-        options = video_scene_edit.options(spec, old, source_entries, pictures)
+        options = video_scene_edit.options(spec, old, source_entries, pictures, approved)
         if action == "visual_prompt":
             evidence = [{"claim": claim["statement"], "excerpts": [
                 source_entries[ref]["text"][:1000] for ref in claim["sources"] if ref in source_entries
@@ -218,7 +222,14 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
                 visual, tokens_used = _suggest_visual(run, old.get("scene") or {}, evidence, options, text)
             except LLMError as error:
                 raise RevisionError("Gemini could not finish this visual suggestion.") from error
-        if visual is None or visual.figure not in {f["id"] for f in options["figures"]}:
+        if visual is None:
+            raise RevisionError("Choose a visual for this scene.")
+        if visual.animation == "scattering":
+            if not options["scattering"]:
+                raise RevisionError("This scene's checked source does not describe alpha particle scattering.")
+            if visual.figure or visual.equation:
+                raise RevisionError("Use the particle animation on its own.")
+        elif visual.figure not in {f["id"] for f in options["figures"]}:
             raise RevisionError("Choose an embedded illustration from this section's source pages.")
         if visual.equation and visual.equation not in options["equations"]:
             raise RevisionError("Choose an equation from the selected scene's source.")
@@ -270,6 +281,8 @@ def build(run: dict, chapter: dict, source_folder: Path, output: Path,
         if semantic_plan:
             semantic_plan["rendered"] = False
 
+    if (changed.get("visual_edit") or {}).get("animation") == "scattering":
+        source.append(video_scene_edit.SCATTERING_NOTE)
     page = _put_json(page, "window.TIMINGS = ", timing)
     page = _put_json(page, "const SS_DATA = ", player)
     page = _replace_beat(page, beat, code)

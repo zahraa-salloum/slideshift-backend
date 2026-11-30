@@ -40,7 +40,10 @@ def _record_render_failure(expr: str, latex: str, error: str) -> None:
 
 
 _RAW_MATH_LEAK = re.compile(
-    r"(?:∫\s*_|\b∑\s*_|\\(?:frac|int|sum|begin|end|vec|hat|bar|sqrt)\b|\}\s*(?:[xyzt]\s+)?from\s+\d|\^\{\s*[^}]+\s*\}|_\{\s*[^}]+\s*\}|\$[A-Za-z\\][A-Za-z0-9_^{}()+\-*/=,\s\\]{0,60}\$)"
+    r"(?:∫\s*_|\b∑\s*_|\\\(|\\\)|\\\[|\\\]|\\(?:frac|int|sum|begin|end|vec|hat|bar|sqrt|text|delta|Delta|mu|sigma|alpha|beta|gamma|theta|lambda|omega)\b"
+    r"|\}\s*(?:[xyzt]\s+)?from\s+\d|\^\{\s*[^}]+\s*\}|_\{\s*[^}]+\s*\}"
+    r"|\$[A-Za-z\\][A-Za-z0-9_^{}()+\-*/=,\s\\]{0,60}\$"
+    r"|\b[A-Z][a-z]?\^[+-](?![A-Za-z0-9]))"
 )
 
 
@@ -55,7 +58,7 @@ def detect_raw_math_syntax(html: str) -> list[str]:
 GREEK = {"β": r"\beta", "α": r"\alpha", "ω": r"\omega", "π": r"\pi", "θ": r"\theta", "λ": r"\lambda",
          "μ": r"\mu", "µ": r"\mu", "Δ": r"\Delta", "∞": r"\infty", "Ω": r"\Omega"}
 SYMBOLS = [("||", r" \parallel "), ("≈", r" \approx "), ("≡", r" \equiv "), ("⇒", r" \Rightarrow "),
-           ("→", r" \to "), (">>", r" \gg "), ("<<", r" \ll "), ("≥", r" \geq "),
+           ("->", r" \to "), ("→", r" \to "), (">>", r" \gg "), ("<<", r" \ll "), ("≥", r" \geq "),
            ("≤", r" \leq "), ("≠", r" \neq "), ("·", r" \cdot "), ("*", r" \cdot "), ("×", r" \times "),
            ("−", "-"), ("∴", r"\therefore "), ("≫", r" \gg "), ("≪", r" \ll "), ("⟺", r" \iff "),
            ("⇔", r" \iff "), ("⟹", r" \implies "), ("∫", r"\int "), ("∑", r"\sum "), ("±", r"\pm ")]
@@ -71,19 +74,52 @@ _SUB_DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉ₐₑₒₓₕₖₗ
 
 FUNCTIONS = {"sin", "cos", "tan", "log", "ln", "exp"}
 DIFFERENTIALS = {"dx", "dy", "dz", "dt", "du", "dv", "dw", "dr", "ds"}
+MULTI_SYMBOL_PRODUCTS = {"RT", "KT", "kT", "PV", "nRT", "zF", "qV"}
+GREEK_NAMES = {
+    "alpha": r"\alpha", "beta": r"\beta", "gamma": r"\gamma", "delta": r"\delta", "Delta": r"\Delta",
+    "epsilon": r"\epsilon", "zeta": r"\zeta", "eta": r"\eta", "theta": r"\theta", "Theta": r"\Theta",
+    "iota": r"\iota", "kappa": r"\kappa", "lambda": r"\lambda", "Lambda": r"\Lambda", "mu": r"\mu",
+    "nu": r"\nu", "xi": r"\xi", "pi": r"\pi", "Pi": r"\Pi", "rho": r"\rho", "sigma": r"\sigma",
+    "Sigma": r"\Sigma", "tau": r"\tau", "phi": r"\phi", "Phi": r"\Phi", "chi": r"\chi",
+    "psi": r"\psi", "Psi": r"\Psi", "omega": r"\omega", "Omega": r"\Omega",
+}
+UNITS_PLAIN = {
+    "mV", "mL", "bpm", "mmHg", "mol", "mmol", "mM", "kg", "cm", "mm", "nm", "um", "ms",
+    "rad", "Hz", "kHz", "MHz", "GHz", "Pa", "kPa", "MPa", "cal", "kcal", "rpm", "atm", "bar",
+    "mA", "uA", "nA", "kOhm", "MOhm", "min", "sec", "hr",
+}
+ACRONYMS_PLAIN = {
+    "CO", "HR", "SV", "MAP", "TPR", "EDV", "ESV", "EF", "ATP", "ADP", "DNA", "RNA", "RBC",
+    "WBC", "ECG", "EEG", "EMG", "EMF", "RMS", "SNR", "PDF", "CDF", "PMF", "LLM", "CPU", "GPU",
+    "Na", "Cl", "Ca", "Mg", "Fe", "Zn", "Cu", "Ag", "Au", "He", "Ne", "Ar", "Si", "Al", "Li", "Br",
+}
+_CIRCUIT_SUB_SUFFIXES = {
+    "th", "TH", "cc", "CC", "dd", "DD", "be", "BE", "ce", "CE", "bc", "BC", "gs", "GS",
+    "ds", "DS", "in", "out", "eq", "L", "B", "C", "E", "S", "D", "G", "T", "e", "b", "c", "o", "i",
+}
 
 
 def _name(token: str) -> str:
-    """A quantity as written in maths: Vth -> V_{th}, r_e -> r_{e}, rπ -> r_{\\pi}, dx -> \\,dx."""
+    """A quantity as written in maths: Vth -> V_{th}, r_e -> r_{e}, eta -> \\eta, mV -> \\mathrm{mV}."""
     if token in FUNCTIONS:
         return "\\" + token + " "
     if token in DIFFERENTIALS:
         return r"\,d" + token[1]
+    if token in MULTI_SYMBOL_PRODUCTS:
+        return " ".join(token)
+    if token == "deg":
+        return r"^\circ"
+    if token in GREEK_NAMES:
+        return GREEK_NAMES[token]
+    if token in UNITS_PLAIN:
+        return r"\,\mathrm{" + token + "}"
+    if token in ACRONYMS_PLAIN:
+        return r"\mathrm{" + token + "}"
     # Normalize explicit subscript underscore: r_e -> r_{e}, v_be -> v_{be}, r_π -> r_{\pi}, V_T -> V_{T}.
     if "_" in token:
         base, sub = token.split("_", 1)
         if base and sub:
-            base_tex = GREEK.get(base, base)
+            base_tex = GREEK.get(base, GREEK_NAMES.get(base, base))
             sub_tex = "".join(GREEK.get(c, c) for c in sub)
             return f"{base_tex}_{{{sub_tex}}}"
     # Single letter followed by Greek subscript: rπ -> r_{\pi}.
@@ -91,11 +127,19 @@ def _name(token: str) -> str:
         return f"{token[0]}_{{{GREEK[token[1]]}}}"
     if token.upper() == "NET":
         return r"\text{" + token + "}"
+    if token in WORD:
+        return r"\text{" + token + "}"
     head = re.match(r"([A-Za-z])([A-Za-z0-9]+)(\([A-Za-z]+\))?$", token)
-    if not head or token in WORD:
-        return r"\text{" + token + "}" if token in WORD else token
+    if not head:
+        return token
     first, rest, paren = head.groups()
-    return f"{first}_{{{rest}{paren or ''}}}"
+    # Only auto-subscript when rest is numeric (R1, V2, x0) OR explicit circuit-node label (VBE, Vth, IC, re).
+    if rest.isdigit() or (first in "VIRCLvircl" and rest in _CIRCUIT_SUB_SUFFIXES):
+        return f"{first}_{{{rest}{paren or ''}}}"
+    # Preserve multi-letter acronyms / abbreviations upright instead of mangling into subscripts!
+    if token.isupper() and len(token) >= 2:
+        return r"\mathrm{" + token + "}"
+    return token
 
 
 def _value(token: str) -> str | None:
@@ -126,13 +170,15 @@ def _operand_left(text: str, end: int) -> int:
         while i > 0 and re.match(r"[\w\\_^]", text[i - 1]):
             i -= 1
         return max(i, 0)
-    # Walk backwards across chained subscript/superscript groups like C_{6}^{3} or \frac{a}{b}.
+    # Walk backwards across chained subscript/superscript groups like C_{6}^{3}, [Na^{+}]_{o}, or \frac{a}{b}.
     while i > 0:
-        if text[i - 1] == "}":
+        if text[i - 1] in "}]":
+            close_c = text[i - 1]
+            open_c = "{" if close_c == "}" else "["
             depth, i = 0, i - 1
             while i >= 0:
-                depth += text[i] == "}"
-                depth -= text[i] == "{"
+                depth += text[i] == close_c
+                depth -= text[i] == open_c
                 if depth == 0:
                     break
                 i -= 1
@@ -164,12 +210,14 @@ def _operand_right(text: str, start: int) -> int:
             if depth == 0:
                 return i
         return i
-    while i < len(text) and (re.match(r"[\w.\\^_]", text[i]) or text[i] in "{}"):
-        if text[i] == "{":
+    while i < len(text) and (re.match(r"[\w.\\^_]", text[i]) or text[i] in "{}[]"):
+        if text[i] in "{[":
+            open_c = text[i]
+            close_c = "}" if open_c == "{" else "]"
             depth = 0
             while i < len(text):
-                depth += text[i] == "{"
-                depth -= text[i] == "}"
+                depth += text[i] == open_c
+                depth -= text[i] == close_c
                 i += 1
                 if depth == 0:
                     break
@@ -214,7 +262,17 @@ def _fractions(text: str) -> str:
         slashes = [m.start() for m in re.finditer(r"(?<![\\{])/(?!V\b)", protected)]
         if not slashes:
             break
-        at = slashes[-1]
+        # Pick the slash at the DEEPEST parenthesis depth first (innermost fraction first, rightmost on tie),
+        # so compound fractions like (a / b) / (c / d) resolve cleanly to \frac{\frac{a}{b}}{\frac{c}{d}}.
+        def _paren_depth(pos: int) -> tuple[int, int]:
+            d = 0
+            for ch in protected[:pos]:
+                if ch == "(":
+                    d += 1
+                elif ch == ")":
+                    d = max(0, d - 1)
+            return (d, pos)
+        at = max(slashes, key=_paren_depth)
         left, right = _operand_left(protected, at), _operand_right(protected, at + 1)
         frac = r"\frac{" + _bare(protected[left:at]) + "}{" + _bare(protected[at + 1:right]) + "}"
         if left and right < len(protected) and protected[left - 1] == "(" and protected[right] == ")":
@@ -393,11 +451,21 @@ def to_latex(plain: str) -> str:
         + (f"^{{{m.group(3).strip('{}')}}}" if m.group(3) else "") + " ",
         text,
     )
-    # log_b(x), log_{10}(x), ln(x): a function with its base, never a quantity named "log" with "(x)" in its
-    # subscript ("log_{b(x)}" was drawn for log_b(x), logarithms sheet).
-    text = re.sub(rf"\b({_FUNCTION})\s*_\s*(\{{[^}}]*\}}|[A-Za-z0-9])",
+    # Fix dimensionally invalid LLM-emitted concentration log splits like ln([Na^+]_o) / [Na^+]_i -> ln([Na^+]_o / [Na^+]_i).
+    text = re.sub(
+        r"\b(ln|log(?:_\d+|_\{[^}]+\})?)\s*\(\s*(\[[^\]]+\](?:_\{?[A-Za-z0-9]+\}?)?)\s*\)\s*/\s*(\[[^\]]+\](?:_\{?[A-Za-z0-9]+\}?)?)",
+        r"\1(\2 / \3)",
+        text,
+    )
+    # log_b(x), log_10(x), sin^2(theta), ln(x): a function with its base or power, never a quantity named "sin"
+    # with subscript "2" or "log_{1}0"!
+    text = re.sub(rf"\b({_FUNCTION})\s*\^\s*(\{{[^}}]*\}}|[0-9]+)",
+                  lambda m: "\\" + m.group(1) + "^{" + m.group(2).strip("{}") + "}", text)
+    text = re.sub(rf"\b({_FUNCTION})\s*_\s*(\{{[^}}]*\}}|[A-Za-z0-9]+)",
                   lambda m: "\\" + m.group(1) + "_{" + m.group(2).strip("{}") + "}", text)
     text = re.sub(rf"(?<!\\)\b({_FUNCTION})(?=\s*[(^]|\s+[A-Za-z0-9])", lambda m: "\\" + m.group(1) + " ", text)
+    # Normalize v_0^2 -> v_{0}^{2} cleanly before generic underscore/caret splitting
+    text = re.sub(r"([A-Za-z])_([A-Za-z0-9]+)\^([0-9]+)", r"\1_{\2}^{\3}", text)
     # Names written with "_" in the book (i_B, V_T, I_C,DC, v_be,AC) and a letter with a Greek subscript (rπ):
     # written as one subscripted name (a BJT derivation, run bjtvideo01).
     text = re.sub(r"(?<![A-Za-z])([A-Za-z])([πα-ω])(?![A-Za-zα-ω])", r"\1_\2", text)
@@ -428,8 +496,15 @@ def to_latex(plain: str) -> str:
     # Electrical labels can include their DC, AC or NET condition in the subscript. Function arguments stay outside.
     latex = re.sub(r"(?<![\\a-z][a-z])([A-Za-z])_\{(\w+)\}\(\s*(?:\\text\{)?((?i:DC|AC|NET))\}?\s*\)",
                    r"\1_{\2(\3)}", latex)
-    # A function and its argument are one term for a fraction: ln(20) / ln(3) -> \frac{\ln(20)}{\ln(3)}.
-    latex = re.sub(rf"(\\{_FUNCTION}(?:_\{{[^}}]*\}})?)\s*\(([^()]*)\)", r"{\1(\2)}", latex)
+    # Resolve fractions INSIDE function arguments first so ln([Na+]_o / [Na+]_i) -> \ln(\frac{[Na^+]_o}{[Na^+]_i}),
+    # NEVER \frac{\ln([Na^+]_o)}{[Na^+]_i}!
+    latex = re.sub(
+        rf"(\\{_FUNCTION}(?:_\{{[^}}]*\}})?)\s*\(([^()]*/[^()]*)\)",
+        lambda m: f"{{{m.group(1)}\\left({_fractions(m.group(2))}\\right)}}",
+        latex,
+    )
+    # A function and its simple argument are one term for an outer fraction: ln(20) / ln(3) -> \frac{\ln(20)}{\ln(3)}.
+    latex = re.sub(rf"(\\{_FUNCTION}(?:_\{{[^}}]*\}})?)\s*\(([^()/]*)\)", r"{\1(\2)}", latex)
     return _fractions(latex)
 
 
@@ -570,7 +645,19 @@ def _inline_line(raw: str) -> str:
             return " | ".join(_inline_line(cell) for cell in cells)
     if not raw or _URL_LIKE.search(raw):
         return escape(raw)
-    # Render inline $...$ LaTeX segments cleanly if present.
+    # Render inline $...$, \(...\), and \[...\] LaTeX segments cleanly if present.
+    if ("\\(" in raw and "\\)" in raw) or ("\\[" in raw and "\\]" in raw):
+        out_l, pos = [], 0
+        for m in re.finditer(r"\\\((.+?)\\\)|\\\[(.+?)\\\]", raw):
+            out_l.append(_inline_line(raw[pos:m.start()]) if m.start() > pos else "")
+            expr = (m.group(1) if m.group(1) is not None else m.group(2)).strip()
+            rendered = mathml(expr)
+            cls = "math-eq block" if m.group(2) is not None else "math-eq"
+            out_l.append(f'<span class="{cls}">{rendered}</span>' if rendered else escape(m.group(0)))
+            pos = m.end()
+        if pos > 0:
+            out_l.append(_inline_line(raw[pos:]) if pos < len(raw) else "")
+            return "".join(out_l)
     if "$" in raw and raw.count("$") >= 2:
         out_s, pos = [], 0
         for m in re.finditer(r"\$([^$]+)\$", raw):
@@ -664,7 +751,7 @@ def _inline_line(raw: str) -> str:
 # A term written with its subscript or power and no equals sign ("log_2 x", "b^y", "x_{in}") is maths too, so a
 # line never shows a raw "_" or "^" (logarithms sheet: "Binary Logarithm ( log_2 x )").
 _NOTATION = re.compile(r"(?<![\w])(?:(?:sin|cos|tan|log|ln|exp)" + _INDEX + r"(?:\((?:[^()]|\([^()]*\))*\)|\s+[A-Za-z0-9]\b)"
-                       r"|[A-Za-z0-9]+(?:_(?:\{[^}]*\}|[A-Za-z0-9]+)|\^(?:\{[^}]*\}|[-−]?[A-Za-z0-9]+))+)")
+                       r"|[A-Za-z0-9]+(?:_(?:\{[^}]*\}|[A-Za-z0-9]+)|\^(?:\{[^}]*\}|[+-]|[-−]?[A-Za-z0-9]+[+-]?))+)")
 
 
 def _notation(text: str) -> str:

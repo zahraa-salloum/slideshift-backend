@@ -740,6 +740,7 @@ def export_deck(
     info: dict[str, str] | None = None,
     template_path: Path | None = None,
     profile: str | None = None,
+    native_diagrams: bool = False,
 ) -> tuple[bytes, str, str]:
     from pipeline import export
 
@@ -749,7 +750,7 @@ def export_deck(
                 state, REPEAT, info or {}, template=template_path or "aub"
             )
         else:
-            data, media, name = export.download(state, REPEAT, kind, profile=profile)
+            data, media, name = export.download(state, REPEAT, kind, profile=profile, native_diagrams=native_diagrams)
     except ValueError as exc:
         raise EditRejectedError(str(exc)) from exc
     except RuntimeError as exc:
@@ -1109,7 +1110,7 @@ class EditorService:
                 "department": self.user.department,
             }
         data, media, _ = await anyio.to_thread.run_sync(
-            export_deck, state, kind, info, template_path, profile
+            export_deck, state, kind, info, template_path, profile, project.mode.slides_settings
         )
         return data, media, f"{safe}.pptx" if kind == "pptx_template" else f"{safe}.{kind}"
 

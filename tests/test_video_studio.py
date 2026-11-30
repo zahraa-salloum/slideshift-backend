@@ -150,3 +150,28 @@ def test_accepting_uncertainty_does_not_verify_the_claim(studio):
     assert (claims["uncertain"]["evidence"], claims["uncertain"]["review"]) == ("UNVERIFIED", "APPROVED")
     assert claims["wrong"]["review"] == "REJECTED"
     assert review["exports"] == {"draft": True, "verified": False, "reviewed": True}
+
+
+def test_particle_scattering_requires_the_active_cited_evidence():
+    from pipeline.video_scene_edit import options
+
+    beat = {"section": 1, "scene": {"claim_ids": ["foil"]}}
+    spec = {"sections": [{"source_slides": [3]}]}
+    evidence = {"foil": {"statement": "The foil experiment", "sources": ["p3e1"]}}
+    sources = {"p3e1": {"page": 3, "kind": "text",
+                       "text": "Alpha particles pass through gold foil. A few bounce back."}}
+    assert options(spec, beat, sources, {}, evidence)["scattering"]
+    assert not options(spec, beat, sources, {}, {})["scattering"]
+    evidence["foil"]["sources"] = ["not-cited"]
+    assert not options(spec, beat, sources, {}, evidence)["scattering"]
+
+
+def test_particle_scattering_curves_show_passage_and_reversal():
+    from pipeline.video_scene_edit import scattering_tracks
+
+    tracks = scattering_tracks()
+    assert len(tracks) >= 5
+    assert all(track[0][0] == -6 for track in tracks)
+    assert all(-6 <= x <= 6 and -4 <= y <= 4 for track in tracks for x, y in track)
+    assert tracks[0][-1][0] > 5
+    assert tracks[len(tracks) // 2][-1][0] < -5

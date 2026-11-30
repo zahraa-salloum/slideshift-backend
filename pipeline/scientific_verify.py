@@ -1462,45 +1462,56 @@ def compute_quality_score(
     educational_quality: dict[str, Any] | None = None,
     export_validation: dict[str, Any] | None = None,
     results: list[dict[str, Any]] | None = None,
+    independent_review: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Phase 2.3B: Calibrated 100-point weighted Quality Score (minimum threshold 85/100;
-    any critical scientific, mathematical, empty-slide, or export failure forces passed=False)."""
+    """Phase 2.4.1: Calibrated 100-point weighted Quality Score (minimum threshold 85/100;
+    any critical scientific, mathematical, metadata, empty-slide, reviewer, or export failure forces passed=False)."""
     au = audit or {}
     eq = educational_quality or {}
     ev = export_validation or {}
+    ir = independent_review or {}
+    ir_crit = list(ir.get("critical_issues") or [])
+    ir_warn = list(ir.get("warnings") or [])
     gates = au.get("acceptance_gates") or {}
     metrics = eq.get("metrics") or {}
 
     # 1. Scientific accuracy (20%)
     sci_gates = [gates.get("zero_conversion_errors", True), gates.get("invalid_solution_suppression", True),
                  gates.get("question_solution_association", True)]
-    sci_score = round(100.0 * sum(1 for g in sci_gates if g) / len(sci_gates), 1)
+    sci_base = 100.0 * sum(1 for g in sci_gates if g) / len(sci_gates)
+    sci_ir_pen = 30.0 * sum(1 for i in ir_crit if i.get("kind") in ("scientific_or_math_error", "wrong_subject_classification", "metadata_contamination"))
+    sci_score = round(max(0.0, sci_base - sci_ir_pen), 1)
 
     # 2. Source fidelity (20%)
     cov = float(au.get("source_coverage_ratio", 1.0))
     src_fid = float(metrics.get("source_figure_fidelity", 1.0))
-    fid_score = round(100.0 * (0.7 * min(1.0, cov) + 0.3 * min(1.0, src_fid)), 1)
+    fid_ir_pen = 20.0 * sum(1 for i in ir_crit if i.get("kind") in ("missing_essential_info", "missing_figure")) + 8.0 * sum(1 for i in ir_warn if i.get("kind") in ("missing_essential_info", "missing_figure"))
+    fid_score = round(max(0.0, 100.0 * (0.7 * min(1.0, cov) + 0.3 * min(1.0, src_fid)) - fid_ir_pen), 1)
 
-    # 3. Educational clarity (20%) — penalizes empty slides, non-educational stoppers, excessive repetition
+    # 3. Educational clarity (20%) — penalizes empty slides, non-educational stoppers, excessive repetition, layout dumps
     empty_pen = min(40.0, 20.0 * len(au.get("empty_slides") or []))
     stop_pen = min(20.0, 10.0 * len(au.get("stopper_slides") or []))
     rep_pen = min(25.0, 10.0 * len(au.get("repetition_clusters") or []))
+    clar_ir_pen = 25.0 * sum(1 for i in ir_crit if i.get("kind") in ("inappropriate_layout", "empty_slide"))
     ped_bonus = 100.0 if (eq.get("gates") or {}).get("pedagogical_sequencing", True) else 75.0
-    clarity_score = round(max(0.0, ped_bonus - empty_pen - stop_pen - rep_pen), 1)
+    clarity_score = round(max(0.0, ped_bonus - empty_pen - stop_pen - rep_pen - clar_ir_pen), 1)
 
     # 4. Mathematical accuracy (15%)
+    math_ir_pen = 35.0 * sum(1 for i in ir_crit if i.get("kind") in ("scientific_or_math_error", "raw_latex_or_broken_symbols"))
     math_pen = (
         min(50.0, 25.0 * len(au.get("render_failures") or []))
         + min(50.0, 25.0 * len(au.get("raw_math_leaks") or []))
         + (0.0 if gates.get("zero_missing_piecewise_branches", True) else 25.0)
         + (0.0 if gates.get("zero_unfinished_calculations", True) else 20.0)
+        + math_ir_pen
     )
     math_score = round(max(0.0, 100.0 - math_pen), 1)
 
     # 5. Visual relevance (10%)
     vis_rel = float(metrics.get("scientific_visual_accuracy", 1.0))
     opp_cov = float(metrics.get("opportunity_coverage", 1.0))
-    vis_score = round(100.0 * (0.6 * min(1.0, vis_rel) + 0.4 * min(1.0, opp_cov)), 1)
+    vis_ir_pen = 40.0 * sum(1 for i in ir_crit if i.get("kind") == "misleading_illustration")
+    vis_score = round(max(0.0, 100.0 * (0.6 * min(1.0, vis_rel) + 0.4 * min(1.0, opp_cov)) - vis_ir_pen), 1)
 
     # 6. Layout quality (10%)
     res_list = results or []
@@ -1508,7 +1519,8 @@ def compute_quality_score(
         1 for r in res_list
         if any(c.get("name") == "layout" and c.get("status") == "fail" for c in (r.get("checks") or []))
     )
-    layout_score = round(100.0 * max(0.0, 1.0 - layout_fails / max(len(res_list), 1)), 1) if res_list else 100.0
+    lay_ir_pen = 25.0 * sum(1 for i in ir_crit if i.get("kind") in ("clipping_or_overlap", "inappropriate_layout"))
+    layout_score = round(max(0.0, (100.0 * max(0.0, 1.0 - layout_fails / max(len(res_list), 1)) if res_list else 100.0) - lay_ir_pen), 1)
 
     # 7. Export compatibility (5%)
     exp_score = 100.0 if ev.get("passed", True) else 0.0
@@ -1529,6 +1541,7 @@ def compute_quality_score(
         or not gates.get("zero_render_failures", True)
         or not gates.get("zero_conversion_errors", True)
         or not gates.get("invalid_solution_suppression", True)
+        or len(ir_crit) > 0
         or (ev and not ev.get("passed", True))
     )
     return {

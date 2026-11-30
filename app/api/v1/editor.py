@@ -34,7 +34,8 @@ from app.schemas.editor import (
     TextFitOut,
     TextIn,
 )
-from app.services import editor_figures, editor_look, editor_service
+from app.services import academic_review_service, editor_figures, editor_look, editor_service
+from app.services.academic_review_service import AcademicDecisionIn, AcademicReviewService
 from app.services.editor_service import EditorService
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["editor"])
@@ -541,3 +542,52 @@ async def revoke_text(
     project_id: uuid.UUID, text_id: TextId, user: CurrentUser, db: DbDep, settings: SettingsDep
 ) -> EditorOut:
     return await EditorService(db, user, settings).approve_text(project_id, text_id, False)
+
+
+# ------------------------------------------------ Academic & Scientific Verification
+
+ItemId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+
+@router.get("/academic-review")
+async def get_academic_review(
+    project_id: uuid.UUID, user: CurrentUser, db: DbDep
+) -> dict:
+    """Return persisted academic verification claims, equations, evidence, summary counts, and revision history."""
+    return await AcademicReviewService(db, user).get_review(project_id)
+
+
+@router.post("/academic-review/items/{item_id}/decide")
+async def decide_academic_item(
+    project_id: uuid.UUID,
+    item_id: ItemId,
+    body: AcademicDecisionIn,
+    user: CurrentUser,
+    db: DbDep,
+) -> dict:
+    """Accept, reject, keep original, edit, restore, undo, or redo a verification proposal and live-rebuild the affected slide."""
+    return await AcademicReviewService(db, user).decide(project_id, item_id, body)
+
+
+@router.post("/academic-review/items/{item_id}/reverify")
+async def reverify_academic_item(
+    project_id: uuid.UUID,
+    item_id: ItemId,
+    user: CurrentUser,
+    db: DbDep,
+) -> dict:
+    """Request further external academic evidence retrieval for one specific claim or equation."""
+    return await AcademicReviewService(db, user).reverify_item(project_id, item_id)
+
+
+@router.get("/academic-review/report")
+async def download_academic_report(
+    project_id: uuid.UUID, user: CurrentUser, db: DbDep
+) -> Response:
+    """Download the Academic & Scientific Verification and Modification Report (Markdown)."""
+    data, filename = await AcademicReviewService(db, user).build_verification_report_md(project_id)
+    return Response(
+        data,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

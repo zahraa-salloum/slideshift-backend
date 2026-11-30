@@ -107,18 +107,40 @@ SUBJECTS: dict[str, dict[str, Any]] = {
         ],
         "pedagogical_focus": "business question -> core economic model -> quantitative calculation/evidence -> strategic takeaway",
     },
+    "physics_mechanics": {
+        "label": "Physics & Thermodynamics",
+        "keywords": (
+            r"\b(?:kinematics|projectile|velocity|acceleration|momentum|kinetic energy|potential energy|"
+            r"mechanical energy|conservation of|gravity|force|newton|friction|thermodynamics|thermodynamique|"
+            r"carnot|entropy|isothermal|adiabatic|heat|work done|internal energy|optics|wavelength|"
+            r"quantum|relativity|electromagnetism|magnetic field|electric field|mechanics|flux|diffusion)\b",
+        ),
+        "visual_priorities": [
+            "free-body, trajectory, and physical mechanism diagrams",
+            "energy/thermodynamic cycle plots and variable definitions",
+        ],
+        "pedagogical_focus": "physical setup -> governing law -> mathematical derivation -> units & limiting cases",
+    },
     "humanities_research": {
         "label": "Humanities & Research",
         "keywords": (
             r"\b(?:methodology|hypothesis|literature review|qualitative|quantitative|survey|"
             r"historical|century|treaty|philosophy|ethics|policy|argument|primary source|"
-            r"sociology|discourse|framework|case study|findings|discussion)\b",
+            r"sociology|discourse|framework|case study|findings|discussion|enlightenment|gutenberg|printing)\b",
         ),
         "visual_priorities": [
             "chronological timelines and historical/conceptual maps",
             "research-design flowcharts and comparative argument matrices",
         ],
         "pedagogical_focus": "central thesis/question -> context & evidence -> structured synthesis -> critical takeaway",
+    },
+    "general_academic": {
+        "label": "General Academic",
+        "keywords": (),
+        "visual_priorities": [
+            "structured concept summaries and comparison tables when supported by source",
+        ],
+        "pedagogical_focus": "core concept -> supporting evidence -> structured synthesis -> key takeaway",
     },
 }
 
@@ -214,12 +236,12 @@ def classify(deck: Deck, numbers: list[int], requested_mode: str = "smart_auto")
             score += len(re.findall(pat, blob, re.IGNORECASE))
         scores[key] = score
 
-    best_subject = max(scores, key=lambda k: scores[k]) if scores else "humanities_research"
+    best_subject = max(scores, key=lambda k: scores[k]) if scores else "general_academic"
     best_score = scores.get(best_subject, 0)
     if best_score < 2:
-        best_subject = "humanities_research"
+        best_subject = "general_academic"
     total_hits = sum(scores.values()) or 1
-    confidence = round(min(0.99, best_score / total_hits + (0.25 if best_score >= 8 else 0.0)), 2)
+    confidence = round(min(0.99, best_score / total_hits + (0.25 if best_score >= 8 else 0.0)), 2) if best_subject != "general_academic" else 0.0
 
     archetype = _detect_archetype(blob)
     recommended = recommend_mode(best_subject, archetype)

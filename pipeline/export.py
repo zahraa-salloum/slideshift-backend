@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import re
+from pathlib import Path
 
 import pymupdf
 
@@ -21,15 +22,50 @@ def deck_pages(run: dict, repeat: int) -> list[str]:
     """The HTML of each slide of the run that has a page, in slide order, without deleted slides."""
     if run["knobs"]["output_mode"] != "template":
         raise ValueError("Only a template mode run is a deck of slides.")
-    folder = pipeline._run_dir(run["id"])
-    entries = sorted((entry for entry in run["results"] if entry["repeat"] == repeat
-                      and entry.get("has_html") and not entry.get("deleted")), key=lambda entry: entry["slide"])
-    pages = [(folder / f"s{entry['slide']}_r{repeat}.html") for entry in entries]
-    pages = [path.read_text(encoding="utf-8") for path in pages if path.exists()]
+    pages = [path.read_text(encoding="utf-8") for _, path in _active_slide_files(run, repeat)]
     if not pages:
         raise ValueError("This run has no slides to download.")
     closing = thank_you_page(run, len(pages))
     return pages + ([closing] if closing else [])
+
+
+def _active_slide_files(run: dict, repeat: int) -> list[tuple[int, Path]]:
+    folder = pipeline._run_dir(run["id"])
+    numbers = sorted(entry["slide"] for entry in run["results"] if entry["repeat"] == repeat
+                     and entry.get("has_html") and not entry.get("deleted"))
+    return [(number, path) for number in numbers
+            if (path := folder / f"s{number}_r{repeat}.html").exists()]
+
+
+def _source_diagrams(run: dict, repeat: int) -> dict[int, list]:
+    """Read the matching original slide for each live editor page."""
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.exc import PackageNotFoundError
+    from zipfile import BadZipFile
+
+    from . import config, smartart
+
+    deck_id = run.get("vision_source_deck_id") or run.get("deck_id") or ""
+    if not config.ID_PATTERN.fullmatch(deck_id) or (run.get("split") or {}).get("became"):
+        return {}
+    source = config.DECKS_DIR / deck_id / "source.pptx"
+    if not source.is_file():
+        return {}
+    try:
+        deck = Presentation(source)
+    except (OSError, ValueError, KeyError, BadZipFile, PackageNotFoundError, etree.XMLSyntaxError):
+        return {}
+    diagrams = {}
+    for index, (number, _) in enumerate(_active_slide_files(run, repeat)):
+        if 1 <= number <= len(deck.slides):
+            try:
+                found = list(smartart.diagrams(deck.slides[number - 1].shapes))
+            except (ValueError, etree.XMLSyntaxError):
+                continue
+            if found:
+                diagrams[index] = found
+    return diagrams
 
 
 THANK_YOU = "Thank you"
@@ -168,16 +204,22 @@ def deck_pptx(
     notes: list[str] | None = None,
     editable_equations: bool = False,
     profile: str = "universal",
+    *,
+    native_diagrams: bool = True,
+    source_diagrams: dict[int, list] | None = None,
+    theme: dict[str, str] | None = None,
 ) -> bytes:
     """An editable PowerPoint deck: every slide rebuilt from its page (pptx_export.py)."""
     from . import pptx_export
 
     return pptx_export.build(
-        pages, browser, notes=notes, editable_equations=editable_equations, profile=profile
+        pages, browser, notes=notes, editable_equations=editable_equations, profile=profile,
+        native_diagrams=native_diagrams, source_diagrams=source_diagrams, theme=theme,
     )
 
 
-def download(run: dict, repeat: int, kind: str, profile: str | None = None) -> tuple[bytes, str, str]:
+def download(run: dict, repeat: int, kind: str, profile: str | None = None,
+             *, native_diagrams: bool = True) -> tuple[bytes, str, str]:
     """(file, media type, file name) for a deck download. Raises ValueError or RuntimeError."""
     pages = deck_pages(run, repeat)
     eff_out = ((run.get("generation_config") or {}).get("effective_config") or {}).get("output") or {}
@@ -189,9 +231,10 @@ def download(run: dict, repeat: int, kind: str, profile: str | None = None) -> t
         if kind == "pdf":
             return deck_pdf(pages, browser), "application/pdf", f"slides_{run['id']}.pdf"
         notes = deck_notes(run, repeat) if use_notes else None
-        return (deck_pptx(pages, browser, notes=notes, editable_equations=use_omml, profile=eff_profile),
-                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                f"slides_{run['id']}.pptx")
+        sources = _source_diagrams(run, repeat) if use_omml and native_diagrams else None
+        data = deck_pptx(pages, browser, notes=notes, editable_equations=use_omml, profile=eff_profile,
+                         native_diagrams=native_diagrams, source_diagrams=sources, theme=run.get("theme"))
+        return data, "application/vnd.openxmlformats-officedocument.presentationml.presentation", f"slides_{run['id']}.pptx"
 
 
 def _same(a: str, b: str) -> bool:

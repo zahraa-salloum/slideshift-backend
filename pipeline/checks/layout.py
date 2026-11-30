@@ -222,8 +222,18 @@ MEASURE_JS = r"""
   }
   for (const boxEl of Array.from(document.querySelectorAll('ul.cards > li, .dia li, .rows > li, .callout'))) {
     if (!boxEl.getClientRects().length) continue;
-    if (boxEl.scrollHeight > boxEl.clientHeight + 3 || boxEl.scrollWidth > boxEl.clientWidth + 3) {
-      const desc = describe(boxEl) + ' text overflows box (' + Math.round(boxEl.scrollWidth) + 'x' + Math.round(boxEl.scrollHeight) + ' > ' + Math.round(boxEl.clientWidth) + 'x' + Math.round(boxEl.clientHeight) + ')';
+    let contentWidth = boxEl.scrollWidth;
+    if (boxEl.matches('.dia .process > li')) {
+      // The connector is a pseudo-element painted in the gap between steps. Measure real
+      // contents horizontally so the connector cannot look like clipped text.
+      const bounds = boxEl.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(boxEl);
+      const text = range.getBoundingClientRect();
+      contentWidth = boxEl.clientWidth + Math.max(0, bounds.left - text.left, text.right - bounds.right);
+    }
+    if (boxEl.scrollHeight > boxEl.clientHeight + 3 || contentWidth > boxEl.clientWidth + 3) {
+      const desc = describe(boxEl) + ' text overflows box (' + Math.round(contentWidth) + 'x' + Math.round(boxEl.scrollHeight) + ' > ' + Math.round(boxEl.clientWidth) + 'x' + Math.round(boxEl.clientHeight) + ')';
       if (!out.clipped.includes(desc)) out.clipped.push(desc);
     }
   }
