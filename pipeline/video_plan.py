@@ -293,11 +293,60 @@ def source_relationship(statement: str, cited: list[str]) -> bool:
                 # The step's heading ("Compute (∂J / ∂a)") runs into the first part, so a part may end with X.
                 if any(seg == parts[0] or seg.endswith(parts[0]) for seg in chain) and parts[1] in chain:
                     return True
+    if equivalent_relationship(statement, cited):
+        return True
     wanted = _relationship(statement)
     if not wanted:
         return False
     return any(wanted == _relationship(line, source=True) or wanted == _relationship(line)
                for text in cited for line in text.splitlines())
+
+
+_INDEXED = re.compile(r"[A-Za-zΑ-Ωα-ω]+(?:_\{?[A-Za-z0-9]+\}?)?(?:\^\{?\(?[A-Za-z0-9]+\)?\}?)?")
+
+
+def equivalent_relationship(statement: str, cited: list[str]) -> bool:
+    """A formula the source writes differently but equally (terms reordered, factored): the left sides must match
+    as written, and the right sides must be equal by SymPy (math_semantics, shared with the slides' academic
+    verification). Indexed names (a_1^(3), Θ_11^(1)) become plain symbols first, the same way on both sides."""
+    from . import math_semantics
+    if statement.count("=") != 1 or "∂" in statement:
+        return False
+    lhs, rhs = (part.strip() for part in statement.split("="))
+    names: dict[str, str] = {}
+
+    def plain(text: str) -> str:
+        import unicodedata
+        text = unicodedata.normalize("NFKC", text).translate(_SUBS).replace("−", "-").replace("×", "*")
+
+        def symbol(match):
+            key = re.sub(r"[_^{}()]", "", match.group(0)).casefold()
+            if key in {"exp", "ln", "log", "sqrt", "sin", "cos", "tan", "e", "pi"}:
+                return match.group(0)
+            # SymPy splits long names (s0 becomes s*0), so each name becomes one safe letter.
+            letters = "abcdfghjkmpqrtuvwxyz"
+            if key not in names and len(names) >= len(letters):
+                raise ValueError("too many symbols")
+            return names.setdefault(key, letters[len(names)])
+        return _INDEXED.sub(symbol, text)
+    try:
+        want_lhs, want_rhs = re.sub(r"[()\s*]", "", plain(lhs)), plain(rhs)
+    except ValueError:
+        return False
+    for text in cited:
+        for step in re.split(r"Step [0-9]+:", re.sub(r"[|\n]", " ", text)):
+            parts = step.split("=")
+            if len(parts) < 2:
+                continue
+            if not re.sub(r"[()\s*]", "", plain(parts[0])).endswith(want_lhs):
+                continue
+            for other in parts[1:]:
+                if re.search(r"[0-9]", other) and not re.search(r"[A-Za-z]", plain(other)):
+                    continue          # a numeric value is a calculation, not the formula
+                result = math_semantics.verify_equation_equivalence(plain(other), want_rhs)
+                if result.get("equivalent") is True:
+                    return True
+    return False
 
 
 

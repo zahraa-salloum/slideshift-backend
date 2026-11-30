@@ -116,3 +116,12 @@ def test_a_result_cut_after_its_last_digit_is_accepted():
     calc = vp.Calculation(expression="1 / (1 + exp(-0.022))", result="0.5054997")
     assert vp._arithmetic_problem(calc, ["0.022"]) == ""
     assert vp._arithmetic_problem(vp.Calculation(expression="1 / (1 + exp(-0.022))", result="0.5052"), ["0.022"])
+
+
+def test_a_reordered_formula_is_equal_by_sympy_and_a_changed_one_is_not():
+    """Phase 3: paraphrased formulas are compared as maths (math_semantics, shared with the slides' academic
+    verification), after the left sides match as written."""
+    src = ["Z_1^(2) = (Θ_11^(1) * a_1^(1)) + (Θ_12^(1) * a_2^(1)) + a_0^(1) = 0.48"]
+    assert vp.source_relationship("Z_1^(2) = Θ_12^(1) a_2^(1) + Θ_11^(1) a_1^(1) + a_0^(1)", src)
+    assert not vp.source_relationship("Z_1^(2) = Θ_12^(1) a_2^(1) + 2 Θ_11^(1) a_1^(1) + a_0^(1)", src)
+    assert not vp.source_relationship("Y = Θ_12^(1) a_2^(1) + Θ_11^(1) a_1^(1) + a_0^(1)", src)
