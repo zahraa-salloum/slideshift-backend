@@ -1,0 +1,63 @@
+{
+ "approximations": [
+  "Transistor is not a reciprocal device"
+ ],
+ "version": "0.1",
+ "id": "s4",
+ "discipline": "other",
+ "level": "university",
+ "title": "Comparison of r_pi and r_e",
+ "objective": "See why r_pi and r_e are not the same because the transistor is not a reciprocal device.",
+ "source": {
+  "kind": "held-out: BJT small signal model",
+  "claims": [
+   {
+    "id": "cl3",
+    "text": "The resistances r_pi and r_e are not the same because the transistor is not a reciprocal device."
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "comp1",
+   "type": "comparison",
+   "left": {
+    "title": "r_pi",
+    "items": [
+     "small-signal active mode input resistance between base and emitter",
+     "seen looking into the base"
+    ]
+   },
+   "right": {
+    "title": "r_e",
+    "items": [
+     "small-signal active mode output resistance between base and emitter",
+     "seen looking into the emitter"
+    ]
+   }
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "text": "The resistances r_pi and r_e are not the same because the transistor is not a reciprocal device.",
+   "claims": [
+    "cl3"
+   ],
+   "levels": {
+    "beginner": "The two resistances differ because current flows through the transistor differently depending on the direction.",
+    "advanced": "The asymmetry arises from the non-reciprocal nature of the active BJT network parameters."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "comp1",
+   "at": 0.0,
+   "state": "active",
+   "role": "comparison"
+  }
+ ]
+}

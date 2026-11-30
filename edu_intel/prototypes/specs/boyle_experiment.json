@@ -1,0 +1,37 @@
+{
+  "version": "0.1", "id": "boyle_experiment", "discipline": "chemistry", "level": "university",
+  "title": "An experiment: pressure and volume of a trapped gas",
+  "objective": "Turn a curved P–V relationship into a straight line by plotting P against 1/V, and read the constant",
+  "source": {"kind": "development example with illustrative measurements (not from an uploaded deck)",
+    "claims": [{"id": "c1", "text": "At constant temperature, the pressure of a fixed amount of gas is inversely proportional to its volume: PV = constant (Boyle's law)."},
+               {"id": "c2", "text": "Measurements (V in mL, P in kPa): (10, 100.5), (12, 83.0), (15, 66.9), (20, 49.8), (25, 40.2), (30, 33.5)."},
+               {"id": "c3", "text": "Plotting P against 1/V gives a straight line through the origin whose slope is the constant PV ≈ 1000 kPa·mL."}]},
+  "approximations": ["measurements are illustrative values with small random error, made for this prototype; temperature assumed constant"],
+  "elements": [
+    {"id": "steps", "type": "sequence", "region": "top", "items": [
+      {"id": "trap", "label": "Trap air in a syringe"}, {"id": "press", "label": "Push to a new volume"},
+      {"id": "read", "label": "Read the pressure"}, {"id": "invert", "label": "Plot P against 1/V"}]},
+    {"id": "data", "type": "table", "region": "left", "reveal": "progressive", "header": ["V (mL)", "P (kPa)", "1/V (mL⁻¹)"],
+     "rows": [[10, 100.5, 0.1], [12, 83.0, 0.0833], [15, 66.9, 0.0667], [20, 49.8, 0.05], [25, 40.2, 0.04], [30, 33.5, 0.0333]]},
+    {"id": "graph", "type": "plot", "region": "right",
+     "x": {"label": "1/V", "unit": "mL⁻¹", "min": 0, "max": 0.11}, "y": {"label": "P", "unit": "kPa", "min": 0, "max": 115},
+     "series": [{"points": [[0.1, 100.5], [0.0833, 83.0], [0.0667, 66.9], [0.05, 49.8], [0.04, 40.2], [0.0333, 33.5]], "fit": "linear", "role": "a", "slope_unit": "kPa·mL"}]},
+    {"id": "note", "type": "annotation", "kind": "callout", "target": "graph", "text": "straight line: P = constant × (1/V)"}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "We trap a fixed amount of air in a sealed syringe and keep the temperature steady. The question: how does its pressure depend on its volume?"},
+    {"id": "n2", "claims": ["c2"], "text": "Push the plunger to ten millilitres and read about a hundred kilopascals. At twenty millilitres, about fifty. Halving the volume roughly doubles the pressure."},
+    {"id": "n3", "claims": ["c1", "c2"], "text": "Plotted directly, pressure against volume would curve, which is hard to check by eye. So we plot pressure against one over the volume instead."},
+    {"id": "n4", "claims": ["c3"], "text": "Now the points fall on a straight line through the origin. That is what inversely proportional means. The fitted slope is the constant, P times V, about a thousand kilopascal millilitres."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "draw", "target": "steps", "dur": 1},
+    {"cue": "n1", "op": "highlight", "target": "steps.trap", "at": 1},
+    {"cue": "n2", "op": "highlight", "target": "steps.read"},
+    {"cue": "n2", "op": "draw", "target": "data", "dur": 7},
+    {"cue": "n3", "op": "highlight", "target": "steps.invert", "at": 4},
+    {"cue": "n3", "op": "draw", "target": "graph", "at": 5, "dur": 3},
+    {"cue": "n4", "op": "step", "target": "graph", "value": 1, "at": 2},
+    {"cue": "n4", "op": "show", "target": "note", "at": 2}
+  ]
+}

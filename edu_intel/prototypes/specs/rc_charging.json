@@ -1,0 +1,66 @@
+{
+  "version": "0.1",
+  "id": "rc_charging",
+  "discipline": "engineering",
+  "title": "Charging a capacitor through a resistor",
+  "objective": "Explain why the capacitor voltage rises quickly at first and then levels off at V_s",
+  "level": "university",
+  "source": {
+    "kind": "development fixture (RC charging worksheet, synthetic test fixture)",
+    "claims": [
+      {"id": "c1", "text": "A resistor and an initially uncharged capacitor are connected in series with a DC source through a switch."},
+      {"id": "c2", "text": "When the switch closes, current flows and the capacitor voltage rises: v_C(t) = V_s(1 - exp(-t/(RC)))."},
+      {"id": "c3", "text": "The time constant is tau = RC; at t = tau the capacitor voltage is about 63% of V_s."}
+    ]
+  },
+  "approximations": ["ideal components, no internal resistance; carriers show the direction of conventional current, not electron speed"],
+  "model": {
+    "params": {"Vs": 5, "R": 1000, "C": 0.001},
+    "clock": {"from": 0, "to": 5, "unit": "s"},
+    "vars": {"tau": "R*C", "vc": "Vs*(1-exp(-t/(R*C)))", "i": "Vs/R*exp(-t/(R*C))*1000", "vr": "Vs*exp(-t/(R*C))"}
+  },
+  "elements": [
+    {"id": "circuit", "type": "container", "region": "main", "weight": 1.2, "layout": {"type": "loop"}, "role": "ink", "members": ["src", "sw", "res", "cap"]},
+    {"id": "src", "type": "entity", "symbol": "battery", "label": "V_s = 5 V", "role": "ink"},
+    {"id": "sw", "type": "entity", "symbol": "switch", "label": "switch", "role": "ink"},
+    {"id": "res", "type": "entity", "symbol": "resistor", "label": "R = 1 kΩ", "role": "ink"},
+    {"id": "cap", "type": "entity", "symbol": "capacitor", "label": "C = 1 mF", "role": "b"},
+    {"id": "current", "type": "flow", "along": "circuit", "carriers": 10, "role": "a", "speed": "0.05*i", "use_clock": false, "size": 8},
+    {"id": "graph", "type": "plot", "region": "side", "weight": 1.6,
+     "x": {"label": "t", "unit": "s", "min": 0, "max": 5},
+     "y": {"label": "v_C", "unit": "V", "min": 0, "max": 5.5},
+     "series": [{"expr": "vc", "role": "b", "follow_clock": true, "label": "v_C(t)"},
+                {"expr": "Vs+0*t", "role": "faint", "label": "V_s"}],
+     "cursor": {"x": "t", "y": "vc", "label": "v_C", "role": "b"},
+     "marks": [{"id": "tau", "x": 1, "y": "vc", "label": "t = τ: 63% of V_s", "role": "a"}]},
+    {"id": "law", "type": "expression", "region": "side", "weight": 0.8, "size": 30,
+     "steps": [{"math": "v_C(t) = V_s (1 − e^{−t/RC})", "note": "c2"}, {"math": "τ = RC = 1 s", "note": "c3"}]},
+    {"id": "vcap", "type": "quantity", "kind": "counter", "in": "circuit", "var": "vc", "label": "v_C", "unit": "V", "role": "b"},
+    {"id": "lbl_uncharged", "type": "annotation", "kind": "callout", "target": "cap", "text": "starts uncharged: v_C(0) = 0", "role": "b"}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "Here is the circuit: a five volt source, a switch, a one kilo-ohm resistor and a one millifarad capacitor, all in one loop. The capacitor starts empty, so its voltage is zero."},
+    {"id": "n2", "claims": ["c2"], "text": "Close the switch. Charge flows around the loop, and at first all five volts sit across the resistor, so the current is as large as it will ever be.",
+     "levels": {"beginner": "Close the switch. Charge starts to flow around the loop, and right at the start it flows fastest, because the empty capacitor does not push back yet."}},
+    {"id": "n3", "claims": ["c2"], "text": "As charge builds up on the plates, the capacitor pushes back. Less voltage is left for the resistor, so the current shrinks, and the capacitor voltage climbs more and more slowly. That is why the curve bends over."},
+    {"id": "n4", "claims": ["c3"], "text": "The time constant tau is R times C, here one second. After one tau, the capacitor has reached about sixty three percent of the source voltage."},
+    {"id": "n5", "claims": ["c2", "c3"], "text": "The formula says the same thing: the exponential term shrinks with time, so v C approaches five volts but never jumps there. After about five tau it is practically full and the current has stopped."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "draw", "target": "circuit", "dur": 1.2},
+    {"cue": "n1", "op": "show", "targets": ["src", "sw", "res", "cap"], "at": 0.3},
+    {"cue": "n1", "op": "show", "target": "lbl_uncharged", "at": 4},
+    {"cue": "n1", "op": "show", "targets": ["graph", "vcap"], "at": 5},
+    {"cue": "n2", "op": "step", "target": "sw", "value": 1},
+    {"cue": "n2", "op": "hide", "target": "lbl_uncharged"},
+    {"cue": "n2", "op": "emit", "target": "current", "at": 0.6},
+    {"cue": "n2", "op": "run_clock", "from": 0, "to": 0.4, "at": 0.6, "over": 4},
+    {"cue": "n3", "op": "run_clock", "to": 1.0, "over": 7},
+    {"cue": "n4", "op": "show", "target": "law", "at": 0.2},
+    {"cue": "n4", "op": "step", "target": "law", "value": 2, "at": 2},
+    {"cue": "n4", "op": "show", "target": "graph.tau", "at": 3},
+    {"cue": "n5", "op": "step", "target": "law", "value": 1, "at": 0},
+    {"cue": "n5", "op": "run_clock", "to": 5, "over": 8, "at": 1},
+    {"cue": "n5", "op": "highlight", "target": "law", "at": 0.2}
+  ]
+}

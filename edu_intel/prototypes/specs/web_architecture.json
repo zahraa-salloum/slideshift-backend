@@ -1,0 +1,35 @@
+{
+  "version": "0.1", "id": "web_architecture", "discipline": "computer science", "level": "professional",
+  "title": "A request through a scalable web system",
+  "objective": "Explain what the load balancer and the cache each solve, by following a request and a cache miss",
+  "source": {"kind": "development example (systems design, not from an uploaded deck)",
+    "claims": [{"id": "c1", "text": "A load balancer spreads incoming requests across several identical application servers."},
+               {"id": "c2", "text": "Application servers check a cache first; a hit returns the stored answer without touching the database."},
+               {"id": "c3", "text": "On a cache miss the server reads the database and stores the result in the cache for later requests."}]},
+  "elements": [
+    {"id": "net", "type": "network", "region": "full", "layers": [
+      {"label": "clients", "role": "muted", "nodes": [{"id": "u1", "label": "browser"}, {"id": "u2", "label": "phone app"}]},
+      {"label": "entry", "role": "b", "nodes": [{"id": "lb", "label": "load balancer"}]},
+      {"label": "application", "role": "a", "nodes": [{"id": "app1", "label": "server 1"}, {"id": "app2", "label": "server 2"}]},
+      {"label": "data", "role": "d", "nodes": [{"id": "cache", "label": "cache"}, {"id": "db", "label": "database"}]}],
+     "edges": [["u1", "lb"], ["u2", "lb"], ["lb", "app1"], ["lb", "app2"], ["app1", "cache"], ["app2", "cache"], ["app1", "db"], ["app2", "db"]]},
+    {"id": "hit", "type": "flow", "path": ["net.u1", "net.lb", "net.app1", "net.cache", "net.app1", "net.lb", "net.u1"], "carriers": 1, "size": 13, "role": "a", "speed": 0.1},
+    {"id": "miss", "type": "flow", "path": ["net.u2", "net.lb", "net.app2", "net.cache", "net.app2", "net.db", "net.app2", "net.lb", "net.u2"], "carriers": 1, "size": 13, "role": "c", "speed": 0.08}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "Requests from many users arrive at one address. Behind it, a load balancer hands each request to one of several identical servers, so no single machine is overloaded and one can fail without taking the site down."},
+    {"id": "n2", "claims": ["c2"], "text": "Follow a request from the browser. Server one first asks the cache, a fast in-memory store. The answer is there, a hit, so the reply goes straight back without touching the database."},
+    {"id": "n3", "claims": ["c3"], "text": "Now a request from the phone app asks for something the cache does not have. That miss sends server two to the database, which is slower but holds everything."},
+    {"id": "n4", "claims": ["c2", "c3"], "text": "Server two stores the result in the cache on its way back. The next request for the same thing will be a quick hit. That is the trade: a little extra work on a miss saves the database from repeating the same reads."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "draw", "target": "net", "dur": 4},
+    {"cue": "n1", "op": "highlight", "target": "net.lb", "at": 5},
+    {"cue": "n2", "op": "emit", "target": "hit"},
+    {"cue": "n2", "op": "highlight", "target": "net.cache", "at": 5},
+    {"cue": "n3", "op": "stop", "target": "hit"},
+    {"cue": "n3", "op": "emit", "target": "miss"},
+    {"cue": "n3", "op": "highlight", "target": "net.db", "at": 5},
+    {"cue": "n4", "op": "highlight", "target": "net.cache", "at": 2}
+  ]
+}

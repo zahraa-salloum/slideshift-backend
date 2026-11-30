@@ -1,0 +1,42 @@
+{
+  "version": "0.1", "id": "atomic_structure", "discipline": "physics", "level": "beginner",
+  "title": "Inside a helium atom",
+  "objective": "Place protons, neutrons and electrons, read Z and A, and grasp how empty an atom is",
+  "source": {"kind": "development fixture: phys_91172_Atoms.pdf (slides 1 to 3)",
+    "claims": [{"id": "c1", "text": "An atom is about 10⁻¹⁰ m across with an overall neutral charge, while the nucleus is about 10⁻¹⁵ m across."},
+               {"id": "c2", "text": "Protons: relative mass 1, positive charge, in the nucleus. Neutrons: relative mass 1, zero charge, in the nucleus. Electrons: relative mass 1/2000, negative charge, in electron shells."},
+               {"id": "c3", "text": "The atomic number Z is the number of protons; the mass number A is the number of protons plus neutrons."}]},
+  "approximations": ["not to scale: if the nucleus were drawn this size, the atom would be about 3 km wide (10⁻¹⁰ / 10⁻¹⁵ = 100 000)", "electrons drawn on a ring stand for a shell, not an orbit"],
+  "elements": [
+    {"id": "atom", "type": "container", "region": "main", "style": "none", "layout": {"type": "orbit"}, "members": ["p1", "n1", "p2", "n2", "e1", "e2"]},
+    {"id": "p1", "type": "entity", "symbol": "charge+", "size": "s", "role": "c", "ring": 0},
+    {"id": "n1", "type": "entity", "symbol": "charge0", "size": "s", "role": "muted", "ring": 0},
+    {"id": "p2", "type": "entity", "symbol": "charge+", "size": "s", "role": "c", "ring": 0},
+    {"id": "n2", "type": "entity", "symbol": "charge0", "size": "s", "role": "muted", "ring": 0},
+    {"id": "e1", "type": "entity", "symbol": "charge-", "size": "s", "role": "b", "ring": 1},
+    {"id": "e2", "type": "entity", "symbol": "charge-", "size": "s", "role": "b", "ring": 1},
+    {"id": "lp", "type": "label", "target": "p1", "text": "proton", "side": "left"},
+    {"id": "ln", "type": "label", "target": "n2", "text": "neutron", "side": "right"},
+    {"id": "le", "type": "label", "target": "e1", "text": "electron", "side": "right"},
+    {"id": "particles", "type": "table", "region": "side", "weight": 1.2, "header": ["particle", "mass", "charge", "where"],
+     "rows": [["proton", "1", "+", "nucleus"], ["neutron", "1", "0", "nucleus"], ["electron", "1/2000", "−", "shells"]]},
+    {"id": "za", "type": "expression", "region": "side", "weight": 0.8, "steps": [{"math": "Z = protons = 2"}, {"math": "A = protons + neutrons = 4"}, {"math": "⁴₂He: charge +2 − 2 = 0"}]}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c2"], "text": "At the centre is the nucleus. Helium's nucleus holds two protons, which carry positive charge, and two neutrons, which carry none."},
+    {"id": "n2", "claims": ["c2"], "text": "Around it are two electrons. Each has a negative charge equal and opposite to a proton's, but a mass about two thousand times smaller. Almost all the mass sits in the nucleus."},
+    {"id": "n3", "claims": ["c3"], "text": "Two numbers name this atom. Z, the atomic number, counts the protons: two, which is what makes it helium. A, the mass number, counts protons and neutrons together: four."},
+    {"id": "n4", "claims": ["c1"], "text": "Two positive charges and two negative ones cancel, so the atom is neutral. One warning about the picture: it is far from scale. The nucleus is about a hundred thousand times smaller than the atom, so an atom is almost entirely empty space."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "targets": ["p1", "p2"], "at": 2},
+    {"cue": "n1", "op": "show", "target": "lp", "at": 2.5},
+    {"cue": "n1", "op": "show", "targets": ["n1", "n2", "ln"], "at": 5},
+    {"cue": "n2", "op": "show", "target": "atom"},
+    {"cue": "n2", "op": "show", "targets": ["e1", "e2", "le"], "at": 0.5},
+    {"cue": "n2", "op": "show", "target": "particles", "at": 3},
+    {"cue": "n3", "op": "show", "target": "za"},
+    {"cue": "n3", "op": "step", "target": "za", "value": 2, "at": 6},
+    {"cue": "n4", "op": "step", "target": "za", "value": 3}
+  ]
+}

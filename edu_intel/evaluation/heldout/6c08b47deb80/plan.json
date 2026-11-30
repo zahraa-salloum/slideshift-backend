@@ -1,0 +1,533 @@
+{
+ "understanding": {
+  "subject": "BJT Small-Signal Model",
+  "discipline": "Electrical Engineering",
+  "audience": "university",
+  "sections": [
+   {
+    "number": 1,
+    "title": "Introduction to BJT Small-Signal Equivalent Circuit Models",
+    "sources": [
+     "c1t",
+     "c1e1",
+     "s1f1",
+     "c2t",
+     "c2e1",
+     "s2p1",
+     "c3t",
+     "c3e1",
+     "s3p1",
+     "c4t",
+     "s1f2"
+    ],
+    "gist": "Introduction to small-signal modeling of npn BJTs, defining two key input/output resistances r_pi and r_e."
+   },
+   {
+    "number": 2,
+    "title": "Determining Small-Signal Resistance r_pi",
+    "sources": [
+     "c5t",
+     "c5e1",
+     "c6t",
+     "s2f3",
+     "c7t",
+     "c7e1",
+     "s3f2",
+     "c8t",
+     "s3f3",
+     "c9t",
+     "c9e1",
+     "s9p1"
+    ],
+    "gist": "Derivation of the small-signal input resistance r_pi between the base and emitter."
+   },
+   {
+    "number": 3,
+    "title": "Deriving Resistance r_e",
+    "sources": [
+     "c10t",
+     "c10e1",
+     "c11t",
+     "c11e1"
+    ],
+    "gist": "Derivation of the small-signal output resistance r_e seen looking into the emitter."
+   }
+  ],
+  "claims": [
+   {
+    "id": "cl1",
+    "section": 1,
+    "text": "r_pi is the small-signal, active mode input resistance between the base and emitter, as seen looking into the base.",
+    "kind": "definition",
+    "sources": [
+     "c1e1"
+    ]
+   },
+   {
+    "id": "cl2",
+    "section": 1,
+    "text": "r_e is the small-signal, active mode output resistance between the base and emitter, as seen looking into the emitter.",
+    "kind": "definition",
+    "sources": [
+     "c2e1"
+    ]
+   },
+   {
+    "id": "cl3",
+    "section": 1,
+    "text": "The resistances r_pi and r_e are not the same because the transistor is not a reciprocal device.",
+    "kind": "fact",
+    "sources": [
+     "c2e1"
+    ]
+   },
+   {
+    "id": "cl4",
+    "section": 2,
+    "text": "r_pi = v_be / i_b = beta / g_m",
+    "kind": "equation",
+    "sources": [
+     "c9e1"
+    ]
+   },
+   {
+    "id": "cl5",
+    "section": 3,
+    "text": "r_e = V_T / I_E = alpha / g_m",
+    "kind": "equation",
+    "sources": [
+     "c11e1"
+    ]
+   }
+  ],
+  "notation": [
+   {
+    "symbol": "r_pi",
+    "meaning": "small-signal active mode input resistance between base and emitter",
+    "source": "c1e1"
+   },
+   {
+    "symbol": "r_e",
+    "meaning": "small-signal active mode output resistance between base and emitter seen looking into the emitter",
+    "source": "c2e1"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "BJT current gain",
+    "source": "c5e1"
+   },
+   {
+    "symbol": "V_T",
+    "meaning": "thermal voltage",
+    "source": "c3e1"
+   },
+   {
+    "symbol": "g_m",
+    "meaning": "transconductance",
+    "source": "c5e1"
+   }
+  ],
+  "figures": [
+   {
+    "id": "s1f1",
+    "shows": "diode small-signal model comparison",
+    "teaches": "analogies between diode rd and BJT small-signal resistances"
+   }
+  ],
+  "source_issues": [
+   {
+    "where": "slide 10",
+    "problem": "Text block repeats paragraph from slide 9 verbatim before starting new derivation.",
+    "evidence": "Slide 10 starts with 'This r_pi is the BJT active mode small-signal input resistance...' before mentioning i_E."
+   }
+  ]
+ },
+ "concepts": {
+  "concepts": [
+   {
+    "id": "c_r_pi",
+    "name": "r_pi",
+    "kind": "quantity",
+    "definition": "r_pi is the small-signal, active mode input resistance between the base and emitter, as seen looking into the base.",
+    "claims": [
+     "cl1",
+     "cl3",
+     "cl4"
+    ],
+    "prerequisites": [],
+    "symbols": [
+     "r_pi"
+    ]
+   },
+   {
+    "id": "c_r_e",
+    "name": "r_e",
+    "kind": "quantity",
+    "definition": "r_e is the small-signal, active mode output resistance between the base and emitter, as seen looking into the emitter.",
+    "claims": [
+     "cl2",
+     "cl3",
+     "cl5"
+    ],
+    "prerequisites": [],
+    "symbols": [
+     "r_e"
+    ]
+   }
+  ],
+  "relations": [
+   {
+    "source": "c_r_pi",
+    "type": "contrasts_with",
+    "target": "c_r_e",
+    "claims": [
+     "cl3"
+    ]
+   }
+  ],
+  "misconceptions": []
+ },
+ "objectives": {
+  "objectives": [
+   {
+    "id": "obj1",
+    "statement": "Explain why r_pi and r_e are not the same resistance values.",
+    "verb": "explain",
+    "concepts": [
+     "r_pi",
+     "r_e"
+    ],
+    "check_question": "Why are r_pi and r_e not the same?"
+   },
+   {
+    "id": "obj2",
+    "statement": "Apply the given equations to relate r_pi to beta and g_m.",
+    "verb": "apply",
+    "concepts": [
+     "r_pi",
+     "beta",
+     "g_m"
+    ],
+    "check_question": "What is the formula for r_pi in terms of beta and g_m?"
+   },
+   {
+    "id": "obj3",
+    "statement": "Apply the given equations to relate r_e to V_T, I_E, alpha, and g_m.",
+    "verb": "apply",
+    "concepts": [
+     "r_e",
+     "V_T",
+     "g_m"
+    ],
+    "check_question": "How is r_e expressed using thermal voltage and emitter current?"
+   }
+  ]
+ },
+ "storyboard": {
+  "steps": [
+   {
+    "id": "s1",
+    "move": "hook",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [],
+    "equation": "",
+    "why": "Understand why distinguishing between different transistor resistances matters."
+   },
+   {
+    "id": "s2",
+    "move": "introduce",
+    "concepts": [
+     "c_r_pi"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "cl1"
+    ],
+    "equation": "",
+    "why": "Learn the definition of r_pi as the input resistance looking into the base."
+   },
+   {
+    "id": "s3",
+    "move": "introduce",
+    "concepts": [
+     "c_r_e"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "cl2"
+    ],
+    "equation": "",
+    "why": "Learn the definition of r_e as the resistance looking into the emitter."
+   },
+   {
+    "id": "s4",
+    "move": "compare",
+    "concepts": [
+     "c_r_pi",
+     "c_r_e"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "cl3"
+    ],
+    "equation": "",
+    "why": "See why r_pi and r_e are not the same because the transistor is not a reciprocal device."
+   },
+   {
+    "id": "s5",
+    "move": "check",
+    "concepts": [
+     "c_r_pi",
+     "c_r_e"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "cl3"
+    ],
+    "equation": "",
+    "why": "Verify understanding of why r_pi and r_e differ."
+   },
+   {
+    "id": "s6",
+    "move": "worked_example",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "cl4"
+    ],
+    "equation": "r_pi = v_be / i_b = beta / g_m",
+    "why": "Apply the relation of r_pi to beta and g_m."
+   },
+   {
+    "id": "s7",
+    "move": "worked_example",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [
+     "cl5"
+    ],
+    "equation": "r_e = V_T / I_E = alpha / g_m",
+    "why": "Apply the relation of r_e to thermal voltage, emitter current, alpha, and g_m."
+   },
+   {
+    "id": "s8",
+    "move": "summarize",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [],
+    "equation": "",
+    "why": "Review the concepts of r_pi and r_e and their formulas."
+   }
+  ]
+ },
+ "beats": [
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Why this matters",
+    "objective": "Explain why r_pi and r_e are not the same resistance values.",
+    "visual_purpose": "annotations: Understand why distinguishing between different transistor resistances matters.",
+    "transition": "cut",
+    "claim_ids": []
+   },
+   "director": {
+    "move": "hook",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "r_pi",
+    "objective": "Explain why r_pi and r_e are not the same resistance values.",
+    "visual_purpose": "quantitative: Learn the definition of r_pi as the input resistance looking into the base.",
+    "transition": "cut",
+    "claim_ids": [
+     "cl1"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "quantitative",
+    "primitives": [
+     "plot",
+     "quantity",
+     "table"
+    ],
+    "concepts": [
+     "c_r_pi"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "r_e",
+    "objective": "Explain why r_pi and r_e are not the same resistance values.",
+    "visual_purpose": "quantitative: Learn the definition of r_e as the resistance looking into the emitter.",
+    "transition": "cut",
+    "claim_ids": [
+     "cl2"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "quantitative",
+    "primitives": [
+     "plot",
+     "quantity",
+     "table"
+    ],
+    "concepts": [
+     "c_r_e"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "r_pi, r_e",
+    "objective": "Explain why r_pi and r_e are not the same resistance values.",
+    "visual_purpose": "comparison: See why r_pi and r_e are not the same because the transistor is not a reciprocal device.",
+    "transition": "compare",
+    "claim_ids": [
+     "cl3"
+    ]
+   },
+   "director": {
+    "move": "compare",
+    "representation": "comparison",
+    "primitives": [
+     "comparison",
+     "table"
+    ],
+    "concepts": [
+     "c_r_pi",
+     "c_r_e"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Explain why r_pi and r_e are not the same resistance values.",
+    "visual_purpose": "quantitative: Verify understanding of why r_pi and r_e differ.",
+    "transition": "cut",
+    "claim_ids": [
+     "cl3"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "quantitative",
+    "primitives": [
+     "plot",
+     "quantity",
+     "table"
+    ],
+    "concepts": [
+     "c_r_pi",
+     "c_r_e"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "BJT small signal model",
+    "objective": "Apply the given equations to relate r_pi to beta and g_m.",
+    "visual_purpose": "mathematics: Apply the relation of r_pi to beta and g_m.",
+    "transition": "cut",
+    "claim_ids": [
+     "cl4"
+    ]
+   },
+   "director": {
+    "move": "worked_example",
+    "representation": "mathematics",
+    "primitives": [
+     "expression"
+    ],
+    "concepts": [],
+    "equation": "r_pi = v_be / i_b = beta / g_m"
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "BJT small signal model",
+    "objective": "Apply the given equations to relate r_e to V_T, I_E, alpha, and g_m.",
+    "visual_purpose": "mathematics: Apply the relation of r_e to thermal voltage, emitter current, alpha, and g_m.",
+    "transition": "cut",
+    "claim_ids": [
+     "cl5"
+    ]
+   },
+   "director": {
+    "move": "worked_example",
+    "representation": "mathematics",
+    "primitives": [
+     "expression"
+    ],
+    "concepts": [],
+    "equation": "r_e = V_T / I_E = alpha / g_m"
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "What to remember",
+    "objective": "Explain why r_pi and r_e are not the same resistance values.",
+    "visual_purpose": "annotations: Review the concepts of r_pi and r_e and their formulas.",
+    "transition": "cut",
+    "claim_ids": []
+   },
+   "director": {
+    "move": "summarize",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  }
+ ]
+}

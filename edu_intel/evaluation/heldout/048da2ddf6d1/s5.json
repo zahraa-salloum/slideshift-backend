@@ -1,0 +1,93 @@
+{
+ "version": "0.1",
+ "id": "s5",
+ "discipline": "other",
+ "level": "university",
+ "title": "Explicit vs Implicit Generative Models",
+ "objective": "Compare how explicit and implicit models handle data distribution and generation.",
+ "source": {
+  "kind": "held-out: Introduction to Generative AI",
+  "claims": [
+   {
+    "id": "c7",
+    "text": "Explicit models learn the probability distribution and can estimate how likely a sample is."
+   },
+   {
+    "id": "c8",
+    "text": "Implicit generative models learn how to generate samples and focus on producing realistic data without directly estimating sample likelihood."
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "comp",
+   "type": "comparison",
+   "left": {
+    "title": "Explicit Models",
+    "items": [
+     "Learn the probability distribution",
+     "Can estimate how likely a sample is"
+    ]
+   },
+   "right": {
+    "title": "Implicit Generative Models",
+    "items": [
+     "Learn how to generate samples",
+     "Focus on producing realistic data without directly estimating sample likelihood"
+    ]
+   }
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "text": "Explicit models learn the probability distribution, which matters because it allows us to estimate how likely a sample is.",
+   "claims": [
+    "c7"
+   ],
+   "levels": {
+    "beginner": "Explicit models map out the exact chances of seeing different data, making it easy to score how common a specific example is, much like a weather map showing rain probabilities.",
+    "advanced": "Explicit density estimation parameterizes the probability distribution directly, enabling exact likelihood evaluation for any observed input sample."
+   }
+  },
+  {
+   "id": "n2",
+   "text": "Implicit generative models learn how to generate samples, focusing on producing realistic data without directly estimating sample likelihood.",
+   "claims": [
+    "c8"
+   ],
+   "levels": {
+    "beginner": "Implicit models skip scoring and instead practice drawing realistic new examples from scratch, like a master counterfeiter learning to forge realistic paintings without measuring exact pigment probabilities.",
+    "advanced": "Implicit generative modeling bypasses tractable density estimation, instead defining a stochastic procedure to sample directly from the target data distribution."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "comp",
+   "at": 0.0,
+   "state": "active",
+   "role": "model"
+  },
+  {
+   "cue": "n1",
+   "op": "highlight",
+   "target": "comp",
+   "at": 1.0,
+   "dur": 2.0,
+   "state": "active",
+   "role": "explicit"
+  },
+  {
+   "cue": "n2",
+   "op": "highlight",
+   "target": "comp",
+   "at": 0.0,
+   "dur": 2.0,
+   "state": "active",
+   "role": "implicit"
+  }
+ ]
+}

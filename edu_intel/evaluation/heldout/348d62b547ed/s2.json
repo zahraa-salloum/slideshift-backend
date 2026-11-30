@@ -1,0 +1,82 @@
+{
+ "version": "0.1",
+ "id": "s2",
+ "discipline": "other",
+ "level": "university",
+ "title": "Ideal Diode Introduction",
+ "objective": "Learn the basic definition and two operating modes of an ideal diode.",
+ "source": {
+  "kind": "held-out: Diodes and applications (PPTX)",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "The ideal diode is a two-terminal nonlinear circuit element that operates in two modes: on and off, or forward and reverse bias."
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "diode",
+   "type": "entity",
+   "label": "Ideal Diode",
+   "shape": "block"
+  },
+  {
+   "id": "mode_on",
+   "type": "entity",
+   "label": "On / Forward Bias",
+   "shape": "pill"
+  },
+  {
+   "id": "mode_off",
+   "type": "entity",
+   "label": "Off / Reverse Bias",
+   "shape": "pill"
+  },
+  {
+   "id": "conn1",
+   "type": "connector",
+   "from": "diode",
+   "to": "mode_on"
+  },
+  {
+   "id": "conn2",
+   "type": "connector",
+   "from": "diode",
+   "to": "mode_off"
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "text": "The ideal diode is a two-terminal nonlinear circuit element operating in two distinct modes, forward bias or on, and reverse bias or off.",
+   "claims": [
+    "c1"
+   ],
+   "levels": {
+    "beginner": "Think of an ideal diode as a simple one-way valve for electricity that either lets current flow freely or completely blocks it.",
+    "advanced": "The ideal diode functions as a piecewise-linear two-terminal nonlinear circuit element exhibiting binary operational states defined by bias polarity."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "diode",
+   "at": 0.0
+  },
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "mode_on",
+   "at": 2.5
+  },
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "mode_off",
+   "at": 4.5
+  }
+ ]
+}

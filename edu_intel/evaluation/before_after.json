@@ -1,0 +1,4089 @@
+{
+ "before": {
+  "n": 36,
+  "per_check": {
+   "arithmetic": {
+    "fail_share": 0.028,
+    "mean_score": 0.972
+   },
+   "explains": {
+    "fail_share": 0.889,
+    "mean_score": 0.097
+   },
+   "no_agenda_reading": {
+    "fail_share": 0.111,
+    "mean_score": 0.889
+   },
+   "no_formula_reading": {
+    "fail_share": 0.0,
+    "mean_score": 0.977
+   },
+   "no_heading_reading": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "pacing": {
+    "fail_share": 0.0,
+    "mean_score": 0.954
+   },
+   "visual_relevance": {
+    "fail_share": 0.824,
+    "mean_score": 0.422
+   },
+   "meaningful_animation": {
+    "fail_share": 0.0,
+    "mean_score": 0.688
+   }
+  },
+  "mean": 0.779
+ },
+ "after": {
+  "n": 25,
+  "per_check": {
+   "arithmetic": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "source_numbers": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "explains": {
+    "fail_share": 0.28,
+    "mean_score": 0.552
+   },
+   "no_agenda_reading": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "no_formula_reading": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "no_heading_reading": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "pacing": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "visual_relevance": {
+    "fail_share": 0.2,
+    "mean_score": 0.798
+   },
+   "meaningful_animation": {
+    "fail_share": 0.0,
+    "mean_score": 0.952
+   },
+   "objective_coverage": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   },
+   "approximations": {
+    "fail_share": 0.0,
+    "mean_score": 1.0
+   }
+  },
+  "mean": 0.937
+ },
+ "before_rows": [
+  {
+   "run": "009334b07075",
+   "chapter": "ch01",
+   "deck": "Amplifier examples.pdf",
+   "score": 0.65,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [
+    "pacing",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.6,
+     [
+      "4 of 10 cues are very slow, below 1.3 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.4,
+     [
+      "the run's own critic rated 60% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.2,
+     [
+      "80% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "1143d2b982d6",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.681,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [
+    "pacing",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.89,
+     [
+      "2 of 18 cues exceed 3.0 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.39,
+     [
+      "the run's own critic rated 61% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.17,
+     [
+      "83% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "19769074275a",
+   "chapter": "ch01",
+   "deck": "logarithms_explanation.pdf",
+   "score": 0.607,
+   "fail": [
+    "no_agenda_reading",
+    "visual_relevance"
+   ],
+   "warn": [
+    "explains",
+    "no_formula_reading",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "warn",
+     0.52,
+     [
+      "1.6 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "fail",
+     0.0,
+     [
+      "reads an outline: ['Finally, we examine common special bases. The Common Logarit']"
+     ]
+    ],
+    "no_formula_reading": [
+     "warn",
+     0.83,
+     [
+      "1 cues mostly read symbols aloud: ['Next, let us look at concrete solved examples. Example 1 sho']"
+     ]
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.16 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.33,
+     [
+      "the run's own critic rated 67% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.17,
+     [
+      "83% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "19769074275a",
+   "chapter": "ch02",
+   "deck": "logarithms_explanation.pdf",
+   "score": 0.688,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.33 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.5,
+     [
+      "the run's own critic rated 50% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.0,
+     [
+      "100% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "20393e75dd70",
+   "chapter": "ch01",
+   "deck": "C4 - Agent Personas & Thinking Mechanisms.pdf",
+   "score": 0.857,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.74 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "20393e75dd70",
+   "chapter": "ch02",
+   "deck": "C4 - Agent Personas & Thinking Mechanisms.pdf",
+   "score": 0.896,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.27,
+     [
+      "0.8 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.63 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "20393e75dd70",
+   "chapter": "ch03",
+   "deck": "C4 - Agent Personas & Thinking Mechanisms.pdf",
+   "score": 0.857,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.87 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "20393e75dd70",
+   "chapter": "ch04",
+   "deck": "C4 - Agent Personas & Thinking Mechanisms.pdf",
+   "score": 0.892,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.24,
+     [
+      "0.7 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.99 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "23736ca5333e",
+   "chapter": "ch01",
+   "deck": "BJT-SMALSIGNAL.pdf",
+   "score": 0.78,
+   "fail": [
+    "visual_relevance"
+   ],
+   "warn": [
+    "explains",
+    "no_formula_reading",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "warn",
+     0.35,
+     [
+      "1.0 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "warn",
+     0.89,
+     [
+      "1 cues mostly read symbols aloud: ['Assuming active mode operation, we derive the expression for']"
+     ]
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.13 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.33,
+     [
+      "the run's own critic rated 67% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.67,
+     [
+      "33% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "2c43ec669741",
+   "chapter": "ch01",
+   "deck": "mc-bus-powers-2009-1.pdf",
+   "score": 0.939,
+   "fail": [],
+   "warn": [
+    "explains"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "warn",
+     0.57,
+     [
+      "1.7 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.38 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "364083d5f82a",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.888,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.22,
+     [
+      "0.7 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.33 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "3bb09a4002a6",
+   "chapter": "ch01",
+   "deck": "C3 - Introduction to Agents - Deck.pdf",
+   "score": 0.788,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "pacing",
+    "visual_relevance",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.95,
+     [
+      "1 of 20 cues exceed 3.0 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.7,
+     [
+      "the run's own critic rated 30% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.65,
+     [
+      "35% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "4226da08255d",
+   "chapter": "ch01",
+   "deck": "C3 - Introduction to Agents - Deck.pdf",
+   "score": 0.871,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.09,
+     [
+      "0.3 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.67 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "4226da08255d",
+   "chapter": "ch02",
+   "deck": "C3 - Introduction to Agents - Deck.pdf",
+   "score": 0.857,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.97 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "4226da08255d",
+   "chapter": "ch03",
+   "deck": "C3 - Introduction to Agents - Deck.pdf",
+   "score": 0.806,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "pacing"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.64,
+     [
+      "5 of 14 cues are very slow, below 1.3 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "4226da08255d",
+   "chapter": "ch04",
+   "deck": "C3 - Introduction to Agents - Deck.pdf",
+   "score": 0.871,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.1,
+     [
+      "0.3 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.92 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "4226da08255d",
+   "chapter": "ch05",
+   "deck": "C3 - Introduction to Agents - Deck.pdf",
+   "score": 0.794,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "pacing"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.56,
+     [
+      "4 of 9 cues are very slow, below 1.3 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "4de23eddef31",
+   "chapter": "ch01",
+   "deck": "source.pdf",
+   "score": 0.889,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.23,
+     [
+      "0.7 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.87 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "6208d258b316",
+   "chapter": "ch01",
+   "deck": "2- Vector Algebra.pdf",
+   "score": 0.575,
+   "fail": [
+    "explains",
+    "no_agenda_reading",
+    "visual_relevance"
+   ],
+   "warn": [
+    "no_formula_reading",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "fail",
+     0.0,
+     [
+      "reads an outline: ['Let us examine our lecture outline. First, we cover the Vect', 'Second, we study Components in the Classical Coordinate Syst', 'Third, we learn Operations on Vectors using the Classical Co']"
+     ]
+    ],
+    "no_formula_reading": [
+     "warn",
+     0.75,
+     [
+      "5 cues mostly read symbols aloud: ['We break down the position vector into Unit Vectors: r = rx ', 'To find the Amplitude, we compute the magnitude using |P̅Q̅|']"
+     ]
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.78 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.45,
+     [
+      "the run's own critic rated 55% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.4,
+     [
+      "60% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "6208d258b316",
+   "chapter": "ch02",
+   "deck": "2- Vector Algebra.pdf",
+   "score": 0.591,
+   "fail": [
+    "explains",
+    "no_agenda_reading",
+    "visual_relevance"
+   ],
+   "warn": [
+    "no_formula_reading",
+    "pacing",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "fail",
+     0.0,
+     [
+      "reads an outline: ['First, we study the Classical Coordinate System to establish']"
+     ]
+    ],
+    "no_formula_reading": [
+     "warn",
+     0.86,
+     [
+      "3 cues mostly read symbols aloud: ['Finally, multiplication by scalar states that (r+S)(𝑨+ 𝑩) = ', 'B_z minus A_z B_x vector a_y plus A_x B_y minus A_y B_x vect']"
+     ]
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.95,
+     [
+      "1 of 22 cues exceed 3.0 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.41,
+     [
+      "the run's own critic rated 59% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.5,
+     [
+      "50% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "62d97e147f54",
+   "chapter": "ch01",
+   "deck": "7.  Respiratory System.pdf",
+   "score": 0.75,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.95 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.54,
+     [
+      "the run's own critic rated 46% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.46,
+     [
+      "54% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "7b4072cd1bd7",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.849,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "pacing"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.94,
+     [
+      "1 of 17 cues exceed 3.0 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "7f7e32ce4124",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.851,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.1,
+     [
+      "0.3 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.34 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     0.86,
+     []
+    ]
+   }
+  },
+  {
+   "run": "8db4bb4f9dbd",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.832,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.14,
+     [
+      "0.4 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.16 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.68,
+     [
+      "32% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "8f51efa8650d",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.766,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.38 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.38,
+     [
+      "the run's own critic rated 62% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     0.75,
+     []
+    ]
+   }
+  },
+  {
+   "run": "959f6926592c",
+   "chapter": "ch01",
+   "deck": "CCEE 562 AI L01 Ch00 Intro to Course.pdf",
+   "score": 0.727,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "pacing",
+    "visual_relevance",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.94,
+     [
+      "1 of 16 cues exceed 3.0 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.75,
+     [
+      "the run's own critic rated 25% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.12,
+     [
+      "88% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "96a88d346a6e",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.745,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.14,
+     [
+      "0.4 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.28 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.47,
+     [
+      "the run's own critic rated 53% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.35,
+     [
+      "65% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "b45b4398c505",
+   "chapter": "ch01",
+   "deck": "source.pdf",
+   "score": 0.857,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.63 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "bb5b72ff24bf",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.785,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [
+    "pacing"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.06,
+     [
+      "0.2 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.94,
+     [
+      "1 of 18 cues exceed 3.0 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.33,
+     [
+      "the run's own critic rated 67% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     0.94,
+     []
+    ]
+   }
+  },
+  {
+   "run": "c87547d00f88",
+   "chapter": "ch01",
+   "deck": "Amplifier examples.pdf",
+   "score": 0.625,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.46 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.0,
+     [
+      "the run's own critic rated 100% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.0,
+     [
+      "100% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "caedeef22c1f",
+   "chapter": "ch01",
+   "deck": "C3 - Introduction to Agents - Deck.pdf",
+   "score": 0.807,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.94 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.65,
+     [
+      "35% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "cf5a4efa4b89",
+   "chapter": "ch01",
+   "deck": "Harvard Dataset.pdf",
+   "score": 0.75,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.97 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     [
+      "the run's own critic rated 0% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.0,
+     [
+      "100% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "cf5a4efa4b89",
+   "chapter": "ch02",
+   "deck": "Harvard Dataset.pdf",
+   "score": 0.771,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.78 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.17,
+     [
+      "the run's own critic rated 83% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "d1cb809b6390",
+   "chapter": "ch01",
+   "deck": "extra -proba.pdf",
+   "score": 0.496,
+   "fail": [
+    "arithmetic",
+    "explains",
+    "no_agenda_reading",
+    "visual_relevance"
+   ],
+   "warn": [
+    "no_formula_reading"
+   ],
+   "results": {
+    "arithmetic": [
+     "fail",
+     0.0,
+     [
+      "'0.535 plus 0.214, which equals 0.773' is false: the result is 0.749"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "fail",
+     0.0,
+     [
+      "reads an outline: ['Next, we examine Joint Distribution and Marginal Probabiliti']"
+     ]
+    ],
+    "no_formula_reading": [
+     "warn",
+     0.94,
+     [
+      "2 cues mostly read symbols aloud: ['Point (3) shows h(y)g(x) = ((1 / 2) + (3 / 2) y²) ((3 / 2) x', 'Point (4) computes f(X/Y = 3) = f(x, 3) / h(3) = ((3 / 2) (x']"
+     ]
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 1.65 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.03,
+     [
+      "the run's own critic rated 97% of beats 2 of 5 or lower"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "run": "ea183cc5a969",
+   "chapter": "ch01",
+   "deck": "phys_91172_Atoms.pdf",
+   "score": 0.733,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "pacing",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "warn",
+     0.93,
+     [
+      "1 of 15 cues exceed 3.0 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.2,
+     [
+      "80% of beats show an icon or a generated picture instead of a built explanation"
+     ]
+    ]
+   }
+  },
+  {
+   "run": "eb6387f83ced",
+   "chapter": "ch01",
+   "deck": "mc-bus-powers-2009-1.pdf",
+   "score": 0.908,
+   "fail": [],
+   "warn": [
+    "explains",
+    "no_formula_reading"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "explains": [
+     "warn",
+     0.45,
+     [
+      "1.3 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "warn",
+     0.91,
+     [
+      "1 cues mostly read symbols aloud: ['Be careful: It is not true that √a + b = √a + √b. Substitute']"
+     ]
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.13 words per second"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  }
+ ],
+ "after_rows": [
+  {
+   "spec": "action_potential",
+   "discipline": "biology",
+   "score": 0.889,
+   "fail": [
+    "explains",
+    "visual_relevance"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "fail",
+     0.28,
+     [
+      "0.8 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.28 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.5,
+     [
+      "cues ['n2', 'n3'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "atomic_structure",
+   "discipline": "physics",
+   "score": 0.911,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "1 written calculations hold"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "fail",
+     0.27,
+     [
+      "0.8 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.28 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.75,
+     [
+      "static cues [], show-only cues ['n2']"
+     ]
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "binary_search",
+   "discipline": "computer science",
+   "score": 1.0,
+   "fail": [],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     1.0,
+     [
+      "3.6 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.27 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "blood_circulation",
+   "discipline": "medicine",
+   "score": 0.967,
+   "fail": [],
+   "warn": [
+    "explains"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.64,
+     [
+      "1.9 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.27 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "bounded_queue",
+   "discipline": "computer science",
+   "score": 0.932,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "fail",
+     0.25,
+     [
+      "0.8 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.23 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "boyle_experiment",
+   "discipline": "chemistry",
+   "score": 0.996,
+   "fail": [],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     0.95,
+     [
+      "2.9 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.25 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "circuit_build",
+   "discipline": "engineering",
+   "score": 0.942,
+   "fail": [],
+   "warn": [
+    "explains",
+    "visual_relevance"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.62,
+     [
+      "1.9 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.26 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.75,
+     [
+      "cues ['n1'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "conditional_probability",
+   "discipline": "mathematics",
+   "score": 0.946,
+   "fail": [],
+   "warn": [
+    "explains",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "3 written calculations hold"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.61,
+     [
+      "1.8 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.28 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.8,
+     [
+      "static cues [], show-only cues ['n2']"
+     ]
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "data_pipeline",
+   "discipline": "computer science",
+   "score": 0.864,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "visual_relevance",
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.28 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.75,
+     [
+      "cues ['n2'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.75,
+     [
+      "static cues [], show-only cues ['n4']"
+     ]
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "equation_derivation",
+   "discipline": "mathematics",
+   "score": 0.892,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "visual_relevance"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "fail",
+     0.21,
+     [
+      "0.6 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.28 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.6,
+     [
+      "cues ['n1', 'n2'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "gas_exchange",
+   "discipline": "medicine",
+   "score": 0.957,
+   "fail": [],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     0.78,
+     [
+      "2.3 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.27 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.75,
+     [
+      "static cues [], show-only cues ['n2']"
+     ]
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "geometric_rotation",
+   "discipline": "mathematics",
+   "score": 0.893,
+   "fail": [
+    "visual_relevance"
+   ],
+   "warn": [
+    "explains"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.57,
+     [
+      "1.7 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.27 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.25,
+     [
+      "cues ['n1', 'n2', 'n3'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "incline_forces",
+   "discipline": "engineering",
+   "score": 0.974,
+   "fail": [],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "1 written calculations hold"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     0.72,
+     [
+      "2.2 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.29 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "mass_spring",
+   "discipline": "engineering",
+   "score": 0.886,
+   "fail": [
+    "explains"
+   ],
+   "warn": [
+    "visual_relevance"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "fail",
+     0.0,
+     [
+      "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.28 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.75,
+     [
+      "cues ['n4'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "ohms_law_experiment",
+   "discipline": "engineering",
+   "score": 1.0,
+   "fail": [],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     1.0,
+     [
+      "4.4 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.25 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "probability_distribution",
+   "discipline": "mathematics",
+   "score": 0.89,
+   "fail": [
+    "visual_relevance"
+   ],
+   "warn": [
+    "explains"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "4 written calculations hold"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.59,
+     [
+      "1.8 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.30 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.2,
+     [
+      "cues ['n1', 'n2', 'n3', 'n5'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "process_states",
+   "discipline": "computer science",
+   "score": 0.932,
+   "fail": [
+    "explains"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "fail",
+     0.25,
+     [
+      "0.8 explanatory connectives per 100 words (because, so, this means, for example)"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.24 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "radioactive_decay",
+   "discipline": "physics",
+   "score": 0.898,
+   "fail": [
+    "visual_relevance"
+   ],
+   "warn": [
+    "explains"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.62,
+     [
+      "1.9 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.29 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.25,
+     [
+      "cues ['n1', 'n2', 'n4'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "rc_charging",
+   "discipline": "engineering",
+   "score": 0.929,
+   "fail": [],
+   "warn": [
+    "explains",
+    "visual_relevance"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.62,
+     [
+      "1.9 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.29 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.6,
+     [
+      "cues ['n3', 'n4'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "respiratory_tree",
+   "discipline": "medicine",
+   "score": 0.94,
+   "fail": [],
+   "warn": [
+    "explains"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.34,
+     [
+      "1.0 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.24 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "rutherford_scattering",
+   "discipline": "physics",
+   "score": 0.93,
+   "fail": [
+    "visual_relevance"
+   ],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     0.74,
+     [
+      "2.2 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.30 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "fail",
+     0.5,
+     [
+      "cues ['n1', 'n3'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "sodium_potassium_pump",
+   "discipline": "biology",
+   "score": 0.963,
+   "fail": [],
+   "warn": [
+    "meaningful_animation"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     0.84,
+     [
+      "2.5 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.27 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "warn",
+     0.75,
+     [
+      "static cues [], show-only cues ['n4']"
+     ]
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "vector_construction",
+   "discipline": "mathematics",
+   "score": 0.931,
+   "fail": [],
+   "warn": [
+    "explains",
+    "visual_relevance"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.44,
+     [
+      "1.3 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.25 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "warn",
+     0.8,
+     [
+      "cues ['n5'] share fewer than 2 key terms with what is on screen"
+     ]
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "water_molecule",
+   "discipline": "chemistry",
+   "score": 1.0,
+   "fail": [],
+   "warn": [],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "pass",
+     1.0,
+     [
+      "3.3 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.29 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  },
+  {
+   "spec": "web_architecture",
+   "discipline": "computer science",
+   "score": 0.952,
+   "fail": [],
+   "warn": [
+    "explains"
+   ],
+   "results": {
+    "arithmetic": [
+     "pass",
+     1.0,
+     [
+      "no calculations written"
+     ]
+    ],
+    "source_numbers": [
+     "pass",
+     1.0,
+     []
+    ],
+    "explains": [
+     "warn",
+     0.47,
+     [
+      "1.4 explanatory connectives per 100 words"
+     ]
+    ],
+    "no_agenda_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_formula_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "no_heading_reading": [
+     "pass",
+     1.0,
+     []
+    ],
+    "pacing": [
+     "pass",
+     1.0,
+     [
+      "median 2.31 words per second"
+     ]
+    ],
+    "visual_relevance": [
+     "pass",
+     1.0,
+     []
+    ],
+    "meaningful_animation": [
+     "pass",
+     1.0,
+     []
+    ],
+    "objective_coverage": [
+     "pass",
+     1.0,
+     []
+    ],
+    "approximations": [
+     "pass",
+     1.0,
+     []
+    ]
+   }
+  }
+ ]
+}

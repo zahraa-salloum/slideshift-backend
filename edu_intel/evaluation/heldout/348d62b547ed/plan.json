@@ -1,0 +1,646 @@
+{
+ "understanding": {
+  "subject": "Electronics",
+  "discipline": "Electrical Engineering",
+  "audience": "university",
+  "sections": [
+   {
+    "number": 1,
+    "title": "Introduction and Course Overview",
+    "sources": [
+     "s1e1",
+     "s1e2",
+     "s1e3",
+     "s2e1",
+     "s2e2",
+     "s2e3",
+     "s3e1",
+     "s3e2",
+     "s4e1",
+     "s4e2",
+     "s5e1",
+     "s6e1",
+     "s6e2",
+     "s6e3",
+     "s6e4"
+    ],
+    "gist": "Overview of electronic diode topics, built-in potential, and course introduction."
+   },
+   {
+    "number": 2,
+    "title": "Current-Voltage Characteristic of the Ideal Diode",
+    "sources": [
+     "s7e1",
+     "s7e2",
+     "s7e3",
+     "s8e1",
+     "s8e2",
+     "s9e1",
+     "s9e2",
+     "s9e3",
+     "s9e4",
+     "s9e5",
+     "s9e6",
+     "s10e1",
+     "s10e2",
+     "s10e3"
+    ],
+    "gist": "Definition of the ideal diode, its two modes of operation, terminals, and piecewise linear VI behavior."
+   },
+   {
+    "number": 3,
+    "title": "Simple Application - The Rectifier",
+    "sources": [
+     "s11e1",
+     "s11e2",
+     "s11e3",
+     "s12e1",
+     "s12e2",
+     "s12e3"
+    ],
+    "gist": "Introduction to rectifiers as circuits converting AC to DC using a diode and series resistor."
+   }
+  ],
+  "claims": [
+   {
+    "id": "c1",
+    "section": 2,
+    "text": "The ideal diode is a two-terminal nonlinear circuit element that operates in two modes: on and off, or forward and reverse bias.",
+    "kind": "definition",
+    "sources": [
+     "s7e2",
+     "s9e2"
+    ]
+   },
+   {
+    "id": "c2",
+    "section": 2,
+    "text": "The cathode is the negative terminal from which current flows, and the anode is the positive terminal into which current flows.",
+    "kind": "definition",
+    "sources": [
+     "s8e2"
+    ]
+   },
+   {
+    "id": "c3",
+    "section": 2,
+    "text": "In forward bias, the ideal diode acts as a short circuit.",
+    "kind": "fact",
+    "sources": [
+     "s9e4"
+    ]
+   },
+   {
+    "id": "c4",
+    "section": 2,
+    "text": "In reverse bias, the ideal diode acts as an open circuit.",
+    "kind": "fact",
+    "sources": [
+     "s9e5"
+    ]
+   },
+   {
+    "id": "c5",
+    "section": 3,
+    "text": "A rectifier is a circuit which converts AC waves into DC ideally with no loss.",
+    "kind": "definition",
+    "sources": [
+     "s11e2"
+    ]
+   },
+   {
+    "id": "c6",
+    "section": 3,
+    "text": "A simple rectifier circuit is composed of a diode and a series resistor.",
+    "kind": "fact",
+    "sources": [
+     "s12e2"
+    ]
+   }
+  ],
+  "notation": [
+   {
+    "symbol": "R",
+    "meaning": "resistor",
+    "source": "s12e2"
+   }
+  ],
+  "figures": [
+   {
+    "id": "Figure 4.1",
+    "shows": "Diode characteristics",
+    "teaches": "Visual representation of ideal diode behavior"
+   },
+   {
+    "id": "Figure 4.2",
+    "shows": "The two modes of operation of ideal diodes and the use of an external circuit to limit forward current and reverse voltage",
+    "teaches": "Circuit protection for diodes"
+   },
+   {
+    "id": "Figure 4.3(a)",
+    "shows": "Rectifier Circuit",
+    "teaches": "How a diode and resistor form a basic rectifier"
+   }
+  ],
+  "source_issues": []
+ },
+ "concepts": {
+  "concepts": [
+   {
+    "id": "ideal_diode",
+    "name": "Ideal Diode",
+    "kind": "entity",
+    "definition": "The ideal diode is a two-terminal nonlinear circuit element that operates in two modes: on and off, or forward and reverse bias.",
+    "claims": [
+     "c1"
+    ],
+    "prerequisites": [],
+    "symbols": []
+   },
+   {
+    "id": "cathode",
+    "name": "Cathode",
+    "kind": "entity",
+    "definition": "The cathode is the negative terminal from which current flows.",
+    "claims": [
+     "c2"
+    ],
+    "prerequisites": [
+     "ideal_diode"
+    ],
+    "symbols": []
+   },
+   {
+    "id": "anode",
+    "name": "Anode",
+    "kind": "entity",
+    "definition": "The anode is the positive terminal into which current flows.",
+    "claims": [
+     "c2"
+    ],
+    "prerequisites": [
+     "ideal_diode"
+    ],
+    "symbols": []
+   },
+   {
+    "id": "rectifier",
+    "name": "Rectifier",
+    "kind": "entity",
+    "definition": "A rectifier is a circuit which converts AC waves into DC ideally with no loss.",
+    "claims": [
+     "c5"
+    ],
+    "prerequisites": [
+     "ideal_diode"
+    ],
+    "symbols": []
+   },
+   {
+    "id": "resistor",
+    "name": "Resistor",
+    "kind": "entity",
+    "definition": "A simple rectifier circuit is composed of a diode and a series resistor.",
+    "claims": [
+     "c6"
+    ],
+    "prerequisites": [],
+    "symbols": [
+     "R"
+    ]
+   }
+  ],
+  "relations": [
+   {
+    "source": "cathode",
+    "type": "part_of",
+    "target": "ideal_diode",
+    "claims": [
+     "c2"
+    ]
+   },
+   {
+    "source": "anode",
+    "type": "part_of",
+    "target": "ideal_diode",
+    "claims": [
+     "c2"
+    ]
+   },
+   {
+    "source": "ideal_diode",
+    "type": "part_of",
+    "target": "rectifier",
+    "claims": [
+     "c6"
+    ]
+   },
+   {
+    "source": "resistor",
+    "type": "part_of",
+    "target": "rectifier",
+    "claims": [
+     "c6"
+    ]
+   }
+  ],
+  "misconceptions": []
+ },
+ "objectives": {
+  "objectives": [
+   {
+    "id": "obj1",
+    "statement": "Explain the operational modes of an ideal diode in terms of forward and reverse bias.",
+    "verb": "explain",
+    "concepts": [
+     "Ideal Diode"
+    ],
+    "check_question": "How does an ideal diode behave in forward bias versus reverse bias?"
+   },
+   {
+    "id": "obj2",
+    "statement": "Apply the concept of ideal diodes to determine their behavior as short or open circuits.",
+    "verb": "apply",
+    "concepts": [
+     "Ideal Diode"
+    ],
+    "check_question": "Does an ideal diode act as a short circuit or an open circuit in forward bias?"
+   },
+   {
+    "id": "obj3",
+    "statement": "Explain the function and composition of a simple rectifier circuit.",
+    "verb": "explain",
+    "concepts": [
+     "Rectifier",
+     "Resistor",
+     "Ideal Diode"
+    ],
+    "check_question": "What components make up a simple rectifier circuit and what is its primary function?"
+   }
+  ]
+ },
+ "storyboard": {
+  "steps": [
+   {
+    "id": "s1",
+    "move": "hook",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [],
+    "equation": "",
+    "why": "Understand why controlling current direction with diodes is essential in electronics."
+   },
+   {
+    "id": "s2",
+    "move": "introduce",
+    "concepts": [
+     "ideal_diode"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c1"
+    ],
+    "equation": "",
+    "why": "Learn the basic definition and two operating modes of an ideal diode."
+   },
+   {
+    "id": "s3",
+    "move": "introduce",
+    "concepts": [
+     "cathode",
+     "anode"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c2"
+    ],
+    "equation": "",
+    "why": "Identify the terminals of the diode where current enters and leaves."
+   },
+   {
+    "id": "s4",
+    "move": "demonstrate",
+    "concepts": [
+     "ideal_diode"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c3",
+     "c4"
+    ],
+    "equation": "",
+    "why": "See how an ideal diode behaves as a short or open circuit in forward and reverse bias."
+   },
+   {
+    "id": "s5",
+    "move": "check",
+    "concepts": [
+     "ideal_diode"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c1",
+     "c3",
+     "c4"
+    ],
+    "equation": "",
+    "why": "Verify understanding of diode operational modes and circuit behaviors."
+   },
+   {
+    "id": "s6",
+    "move": "introduce",
+    "concepts": [
+     "rectifier"
+    ],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [
+     "c5"
+    ],
+    "equation": "",
+    "why": "Learn how diodes are used to convert AC waves into DC."
+   },
+   {
+    "id": "s7",
+    "move": "introduce",
+    "concepts": [
+     "resistor"
+    ],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [
+     "c6"
+    ],
+    "equation": "",
+    "why": "Understand the components that make up a simple rectifier circuit."
+   },
+   {
+    "id": "s8",
+    "move": "check",
+    "concepts": [
+     "rectifier",
+     "resistor",
+     "ideal_diode"
+    ],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [
+     "c5",
+     "c6"
+    ],
+    "equation": "",
+    "why": "Check knowledge on simple rectifier composition and function."
+   },
+   {
+    "id": "s9",
+    "move": "summarize",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [],
+    "equation": "",
+    "why": "Review the core concepts of ideal diodes and simple rectifiers."
+   }
+  ]
+ },
+ "beats": [
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Why this matters",
+    "objective": "Explain the operational modes of an ideal diode in terms of forward and reverse bias.",
+    "visual_purpose": "annotations: Understand why controlling current direction with diodes is essential in electronics.",
+    "transition": "cut",
+    "claim_ids": []
+   },
+   "director": {
+    "move": "hook",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Ideal Diode",
+    "objective": "Explain the operational modes of an ideal diode in terms of forward and reverse bias.",
+    "visual_purpose": "objects: Learn the basic definition and two operating modes of an ideal diode.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "ideal_diode"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Cathode, Anode",
+    "objective": "Explain the operational modes of an ideal diode in terms of forward and reverse bias.",
+    "visual_purpose": "objects: Identify the terminals of the diode where current enters and leaves.",
+    "transition": "cut",
+    "claim_ids": [
+     "c2"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "cathode",
+     "anode"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Ideal Diode",
+    "objective": "Apply the concept of ideal diodes to determine their behavior as short or open circuits.",
+    "visual_purpose": "objects: See how an ideal diode behaves as a short or open circuit in forward and reverse bias.",
+    "transition": "cut",
+    "claim_ids": [
+     "c3",
+     "c4"
+    ]
+   },
+   "director": {
+    "move": "demonstrate",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "ideal_diode"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Apply the concept of ideal diodes to determine their behavior as short or open circuits.",
+    "visual_purpose": "objects: Verify understanding of diode operational modes and circuit behaviors.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1",
+     "c3",
+     "c4"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "ideal_diode"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Rectifier",
+    "objective": "Explain the function and composition of a simple rectifier circuit.",
+    "visual_purpose": "objects: Learn how diodes are used to convert AC waves into DC.",
+    "transition": "cut",
+    "claim_ids": [
+     "c5"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "rectifier"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Resistor",
+    "objective": "Explain the function and composition of a simple rectifier circuit.",
+    "visual_purpose": "objects: Understand the components that make up a simple rectifier circuit.",
+    "transition": "cut",
+    "claim_ids": [
+     "c6"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "resistor"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Explain the function and composition of a simple rectifier circuit.",
+    "visual_purpose": "objects: Check knowledge on simple rectifier composition and function.",
+    "transition": "cut",
+    "claim_ids": [
+     "c5",
+     "c6"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "rectifier",
+     "resistor",
+     "ideal_diode"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "What to remember",
+    "objective": "Explain the function and composition of a simple rectifier circuit.",
+    "visual_purpose": "annotations: Review the core concepts of ideal diodes and simple rectifiers.",
+    "transition": "cut",
+    "claim_ids": []
+   },
+   "director": {
+    "move": "summarize",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  }
+ ]
+}

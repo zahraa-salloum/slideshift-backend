@@ -1,0 +1,50 @@
+{
+ "version": "0.1",
+ "id": "s6",
+ "discipline": "other",
+ "level": "university",
+ "title": "Worked Example: r_pi",
+ "objective": "Apply the relation of r_pi to beta and g_m.",
+ "source": {
+  "kind": "held-out: BJT small signal model",
+  "claims": [
+   {
+    "id": "cl4",
+    "text": "r_pi = v_be / i_b = beta / g_m"
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "e1",
+   "type": "expression",
+   "steps": [
+    {
+     "math": "r_{\\pi} = \\frac{v_{be}}{i_b} = \\frac{\\beta}{g_m}",
+     "note": ""
+    }
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "text": "The input resistance between the base and emitter, denoted r_pi, equals the base-emitter voltage divided by the base current, and also equals the current gain beta divided by the transconductance g_m.",
+   "claims": [
+    "cl4"
+   ],
+   "levels": {
+    "beginner": "The resistance at the input is how hard it is for signal to push through, calculated as voltage over current or gain divided by transconductance.",
+    "advanced": "The small-signal input resistance r_pi represents the incremental ratio of v_be to i_b, equivalently expressible via hybrid-pi parameters as beta over g_m."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "e1",
+   "at": 0.0
+  }
+ ]
+}

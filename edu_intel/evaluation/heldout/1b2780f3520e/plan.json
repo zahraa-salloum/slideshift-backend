@@ -1,0 +1,398 @@
+{
+ "understanding": {
+  "subject": "ECG-based classification of psychiatric disorders using wavelet scattering networks",
+  "discipline": "Biomedical Engineering",
+  "audience": "university",
+  "sections": [
+   {
+    "number": 1,
+    "title": "Introduction and Dataset",
+    "sources": [
+     "s1e4",
+     "s1e6",
+     "s1e8",
+     "s1e9",
+     "s2e1",
+     "s2e2",
+     "s2e5"
+    ],
+    "gist": "Overview of psychiatric disorders like bipolar disorder, depression, and schizophrenia, and the dataset used."
+   },
+   {
+    "number": 2,
+    "title": "Methodology and Feature Extraction",
+    "sources": [
+     "s2e6",
+     "s2e8",
+     "s3e7",
+     "s4e3",
+     "s4e10",
+     "s4e11",
+     "s4e12",
+     "s4e13",
+     "s5e1"
+    ],
+    "gist": "Workflow for ECG preprocessing and wavelet scattering network feature extraction."
+   },
+   {
+    "number": 3,
+    "title": "Results and Classification",
+    "sources": [
+     "s5e2",
+     "s5e3",
+     "s5e5",
+     "s5e6"
+    ],
+    "gist": "Classification accuracy and performance metrics using machine learning classifiers."
+   }
+  ],
+  "claims": [
+   {
+    "id": "c1",
+    "section": 1,
+    "text": "The dataset contains a total of 3570 ECG beats from 233 subjects.",
+    "kind": "data",
+    "sources": [
+     "s1e6",
+     "s2e5"
+    ]
+   },
+   {
+    "id": "c2",
+    "section": 2,
+    "text": "The 0th-order wavelet scattering coefficient is represented as S_0 g = g * Phi.",
+    "kind": "equation",
+    "sources": [
+     "s4e11"
+    ]
+   }
+  ],
+  "notation": [
+   {
+    "symbol": "g",
+    "meaning": "Original signal",
+    "source": "s4e3"
+   },
+   {
+    "symbol": "Phi",
+    "meaning": "Scale function",
+    "source": "s4e12"
+   }
+  ],
+  "figures": [
+   {
+    "id": "fig1",
+    "shows": "Sample 1-second ECG signal for each psychiatric class",
+    "teaches": "Visual differences in ECG signals across classes"
+   }
+  ],
+  "source_issues": [
+   {
+    "where": "s5e1",
+    "problem": "Typo in pseudoscope reference",
+    "evidence": "Text refers to pseudoscope instead of pseudocode."
+   }
+  ]
+ },
+ "concepts": {
+  "concepts": [
+   {
+    "id": "c_dataset",
+    "name": "ECG dataset",
+    "kind": "entity",
+    "definition": "The dataset contains a total of 3570 ECG beats from 233 subjects.",
+    "claims": [
+     "c1"
+    ],
+    "prerequisites": [],
+    "symbols": []
+   },
+   {
+    "id": "c_coefficient",
+    "name": "0th-order wavelet scattering coefficient",
+    "kind": "quantity",
+    "definition": "The 0th-order wavelet scattering coefficient is represented as S_0 g = g * Phi.",
+    "claims": [
+     "c2"
+    ],
+    "prerequisites": [],
+    "symbols": [
+     "S_0 g"
+    ]
+   }
+  ],
+  "relations": [],
+  "misconceptions": []
+ },
+ "objectives": {
+  "objectives": [
+   {
+    "id": "obj1",
+    "statement": "Recall the total number of ECG beats and subjects in the dataset.",
+    "verb": "recall",
+    "concepts": [
+     "ECG dataset"
+    ],
+    "check_question": "How many ECG beats and subjects are in the dataset?"
+   },
+   {
+    "id": "obj2",
+    "statement": "Explain the representation of the 0th-order wavelet scattering coefficient using the original signal and scale function.",
+    "verb": "explain",
+    "concepts": [
+     "0th-order wavelet scattering coefficient"
+    ],
+    "check_question": "What is the formula for the 0th-order wavelet scattering coefficient?"
+   }
+  ]
+ },
+ "storyboard": {
+  "steps": [
+   {
+    "id": "step1",
+    "move": "hook",
+    "concepts": [
+     "ECG dataset"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c1"
+    ],
+    "equation": "",
+    "why": "Understand the scale of the ECG dataset and why analyzing it matters."
+   },
+   {
+    "id": "step2",
+    "move": "introduce",
+    "concepts": [
+     "ECG dataset"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c1"
+    ],
+    "equation": "",
+    "why": "Learn the exact number of ECG beats and subjects in the dataset."
+   },
+   {
+    "id": "step3",
+    "move": "check",
+    "concepts": [
+     "ECG dataset"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c1"
+    ],
+    "equation": "",
+    "why": "Verify understanding of the dataset statistics."
+   },
+   {
+    "id": "step4",
+    "move": "introduce",
+    "concepts": [
+     "0th-order wavelet scattering coefficient"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c2"
+    ],
+    "equation": "",
+    "why": "Define the 0th-order wavelet scattering coefficient and its components."
+   },
+   {
+    "id": "step5",
+    "move": "worked_example",
+    "concepts": [
+     "0th-order wavelet scattering coefficient"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c2"
+    ],
+    "equation": "S_0 g = g * Phi",
+    "why": "See the mathematical representation using the original signal and scale function."
+   },
+   {
+    "id": "step6",
+    "move": "summarize",
+    "concepts": [
+     "ECG dataset",
+     "0th-order wavelet scattering coefficient"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c1",
+     "c2"
+    ],
+    "equation": "",
+    "why": "Review the dataset facts and the formula for the 0th-order wavelet scattering coefficient."
+   }
+  ]
+ },
+ "beats": [
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Why this matters",
+    "objective": "Recall the total number of ECG beats and subjects in the dataset.",
+    "visual_purpose": "annotations: Understand the scale of the ECG dataset and why analyzing it matters.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1"
+    ]
+   },
+   "director": {
+    "move": "hook",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "ECG dataset"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "ECG-based classification paper",
+    "objective": "Recall the total number of ECG beats and subjects in the dataset.",
+    "visual_purpose": "annotations: Learn the exact number of ECG beats and subjects in the dataset.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "ECG dataset"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Recall the total number of ECG beats and subjects in the dataset.",
+    "visual_purpose": "annotations: Verify understanding of the dataset statistics.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "ECG dataset"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "ECG-based classification paper",
+    "objective": "Explain the representation of the 0th-order wavelet scattering coefficient using the original signal and scale function.",
+    "visual_purpose": "annotations: Define the 0th-order wavelet scattering coefficient and its components.",
+    "transition": "cut",
+    "claim_ids": [
+     "c2"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "0th-order wavelet scattering coefficient"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "ECG-based classification paper",
+    "objective": "Explain the representation of the 0th-order wavelet scattering coefficient using the original signal and scale function.",
+    "visual_purpose": "mathematics: See the mathematical representation using the original signal and scale function.",
+    "transition": "continue",
+    "claim_ids": [
+     "c2"
+    ]
+   },
+   "director": {
+    "move": "worked_example",
+    "representation": "mathematics",
+    "primitives": [
+     "expression"
+    ],
+    "concepts": [
+     "0th-order wavelet scattering coefficient"
+    ],
+    "equation": "S_0 g = g * Phi"
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "What to remember",
+    "objective": "Explain the representation of the 0th-order wavelet scattering coefficient using the original signal and scale function.",
+    "visual_purpose": "annotations: Review the dataset facts and the formula for the 0th-order wavelet scattering coefficient.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1",
+     "c2"
+    ]
+   },
+   "director": {
+    "move": "summarize",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "ECG dataset",
+     "0th-order wavelet scattering coefficient"
+    ],
+    "equation": ""
+   }
+  }
+ ]
+}

@@ -1,0 +1,503 @@
+{
+ "understanding": {
+  "subject": "Origin of Biopotential",
+  "discipline": "Biomedical Engineering",
+  "audience": "university",
+  "sections": [
+   {
+    "number": 1,
+    "title": "Introduction and Galvani's Discovery",
+    "sources": [
+     "s1e1",
+     "s1e2",
+     "s2e1",
+     "s3e1",
+     "s3e2",
+     "s3e3",
+     "s3e4",
+     "s4e1",
+     "s5e1",
+     "s5e2",
+     "s5e3"
+    ],
+    "gist": "Introduction to neural interfaces and the historical discovery of animal electricity by Luigi Galvani in frog legs."
+   },
+   {
+    "number": 2,
+    "title": "The Galvani-Volta Controversy",
+    "sources": [
+     "s6e1",
+     "s6e2",
+     "s6e3",
+     "s7e1",
+     "s7e2",
+     "s8e1",
+     "s8e2",
+     "s8e3",
+     "s9e1",
+     "s9e2",
+     "s10e1",
+     "s10e2",
+     "s11e1",
+     "s11e2",
+     "s12e1",
+     "s12e2",
+     "s13e1",
+     "s13e2",
+     "s14e1",
+     "s15e1",
+     "s15e2"
+    ],
+    "gist": "The scientific debate between Galvani and Volta regarding the source of electricity in the frog leg experiments, leading to both electrophysiology and batteries."
+   }
+  ],
+  "claims": [
+   {
+    "id": "c1",
+    "section": 1,
+    "text": "Luigi Galvani touched an exposed sciatic nerve of a frog with a charged metal scalpel in 1789 and observed the leg flex.",
+    "kind": "fact",
+    "sources": [
+     "s5e2"
+    ]
+   },
+   {
+    "id": "c2",
+    "section": 1,
+    "text": "Electrical energy is the impetus behind muscle movement and the driving force in other biological systems.",
+    "kind": "fact",
+    "sources": [
+     "s5e3"
+    ]
+   },
+   {
+    "id": "c3",
+    "section": 2,
+    "text": "Galvani published experimental results claiming the existence of animal electricity in 1791.",
+    "kind": "fact",
+    "sources": [
+     "s6e2"
+    ]
+   },
+   {
+    "id": "c4",
+    "section": 2,
+    "text": "Alessandro Volta argued that the electricity in Galvani's experiments originated from the dissimilar metals used rather than the animal.",
+    "kind": "fact",
+    "sources": [
+     "s8e3",
+     "s10e2"
+    ]
+   },
+   {
+    "id": "c5",
+    "section": 2,
+    "text": "Alessandro Volta developed the voltaic pile, the first chemical battery.",
+    "kind": "fact",
+    "sources": [
+     "s10e2",
+     "s13e2"
+    ]
+   },
+   {
+    "id": "c6",
+    "section": 2,
+    "text": "Both scientists were partly right: Volta was correct that metal contact generates current, and Galvani was correct that nerves and muscles generate bioelectric potentials.",
+    "kind": "result",
+    "sources": [
+     "s11e2",
+     "s15e2"
+    ]
+   }
+  ],
+  "notation": [],
+  "figures": [],
+  "source_issues": [
+   {
+    "where": "Slide 5 and Slide 6",
+    "problem": "Inconsistent dates given for Galvani's discovery.",
+    "evidence": "Slide 5 mentions 1789, while Slide 6 mentions 1791 for the publication."
+   }
+  ]
+ },
+ "concepts": {
+  "concepts": [
+   {
+    "id": "electrical_energy",
+    "name": "Electrical Energy",
+    "kind": "quantity",
+    "definition": "Electrical energy is the impetus behind muscle movement and the driving force in other biological systems.",
+    "claims": [
+     "c2"
+    ],
+    "prerequisites": [],
+    "symbols": []
+   },
+   {
+    "id": "animal_electricity",
+    "name": "Animal Electricity",
+    "kind": "entity",
+    "definition": "Animal electricity is electricity that exists in animals, as claimed by Galvani.",
+    "claims": [
+     "c3",
+     "c6"
+    ],
+    "prerequisites": [
+     "electrical_energy"
+    ],
+    "symbols": []
+   },
+   {
+    "id": "voltaic_pile",
+    "name": "Voltaic Pile",
+    "kind": "entity",
+    "definition": "The voltaic pile is the first chemical battery developed by Alessandro Volta.",
+    "claims": [
+     "c5"
+    ],
+    "prerequisites": [],
+    "symbols": []
+   }
+  ],
+  "relations": [
+   {
+    "source": "electrical_energy",
+    "type": "causes",
+    "target": "animal_electricity",
+    "claims": [
+     "c2",
+     "c6"
+    ]
+   }
+  ],
+  "misconceptions": [
+   {
+    "id": "m1",
+    "concept": "animal_electricity",
+    "statement": "Electricity in biological experiments always originates solely from dissimilar metals rather than the animal tissue.",
+    "correction": "Both metal contact generates current and nerves/muscles generate bioelectric potentials.",
+    "claims": [
+     "c4",
+     "c6"
+    ],
+    "from_source": false
+   }
+  ]
+ },
+ "objectives": {
+  "objectives": [
+   {
+    "id": "obj1",
+    "statement": "Explain the contributions of Luigi Galvani and Alessandro Volta to the understanding of bioelectricity and current generation.",
+    "verb": "explain",
+    "concepts": [
+     "animal_electricity",
+     "electrical_energy"
+    ],
+    "check_question": "What were the respective claims of Galvani and Volta regarding the source of electricity in their experiments?"
+   },
+   {
+    "id": "obj2",
+    "statement": "Recall the invention of the first chemical battery by Alessandro Volta.",
+    "verb": "recall",
+    "concepts": [
+     "voltaic_pile"
+    ],
+    "check_question": "Who developed the voltaic pile, which was the first chemical battery?"
+   }
+  ]
+ },
+ "storyboard": {
+  "steps": [
+   {
+    "id": "s1",
+    "move": "hook",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c1"
+    ],
+    "equation": "",
+    "why": "Understand how muscle movement in biological systems sparked early discoveries in bioelectricity."
+   },
+   {
+    "id": "s2",
+    "move": "introduce",
+    "concepts": [
+     "electrical_energy"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c2"
+    ],
+    "equation": "",
+    "why": "Learn that electrical energy drives muscle movement."
+   },
+   {
+    "id": "s3",
+    "move": "introduce",
+    "concepts": [
+     "animal_electricity"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c3"
+    ],
+    "equation": "",
+    "why": "Discover how Galvani claimed the existence of animal electricity."
+   },
+   {
+    "id": "s4",
+    "move": "introduce",
+    "concepts": [
+     "voltaic_pile"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c5"
+    ],
+    "equation": "",
+    "why": "Learn about Volta's invention of the first chemical battery."
+   },
+   {
+    "id": "s5",
+    "move": "address_misconception",
+    "concepts": [
+     "animal_electricity"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c4",
+     "c6"
+    ],
+    "equation": "",
+    "why": "Resolve the debate between Volta and Galvani regarding the true source of electricity in the experiments."
+   },
+   {
+    "id": "s6",
+    "move": "check",
+    "concepts": [
+     "animal_electricity",
+     "voltaic_pile",
+     "electrical_energy"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c6"
+    ],
+    "equation": "",
+    "why": "Verify understanding of the respective contributions of Galvani and Volta."
+   },
+   {
+    "id": "s7",
+    "move": "summarize",
+    "concepts": [
+     "animal_electricity",
+     "voltaic_pile",
+     "electrical_energy"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c6"
+    ],
+    "equation": "",
+    "why": "Consolidate knowledge on bioelectricity and the first chemical battery."
+   }
+  ]
+ },
+ "beats": [
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Why this matters",
+    "objective": "Explain the contributions of Luigi Galvani and Alessandro Volta to the understanding of bioelectricity and current generation.",
+    "visual_purpose": "annotations: Understand how muscle movement in biological systems sparked early discoveries in bioelectricity.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1"
+    ]
+   },
+   "director": {
+    "move": "hook",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Electrical Energy",
+    "objective": "Explain the contributions of Luigi Galvani and Alessandro Volta to the understanding of bioelectricity and current generation.",
+    "visual_purpose": "quantitative: Learn that electrical energy drives muscle movement.",
+    "transition": "cut",
+    "claim_ids": [
+     "c2"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "quantitative",
+    "primitives": [
+     "plot",
+     "quantity",
+     "table"
+    ],
+    "concepts": [
+     "electrical_energy"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Animal Electricity",
+    "objective": "Explain the contributions of Luigi Galvani and Alessandro Volta to the understanding of bioelectricity and current generation.",
+    "visual_purpose": "objects: Discover how Galvani claimed the existence of animal electricity.",
+    "transition": "cut",
+    "claim_ids": [
+     "c3"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "animal_electricity"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Voltaic Pile",
+    "objective": "Recall the invention of the first chemical battery by Alessandro Volta.",
+    "visual_purpose": "objects: Learn about Volta's invention of the first chemical battery.",
+    "transition": "cut",
+    "claim_ids": [
+     "c5"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "voltaic_pile"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Animal Electricity",
+    "objective": "Explain the contributions of Luigi Galvani and Alessandro Volta to the understanding of bioelectricity and current generation.",
+    "visual_purpose": "objects: Resolve the debate between Volta and Galvani regarding the true source of electricity in the experiments.",
+    "transition": "cut",
+    "claim_ids": [
+     "c4",
+     "c6"
+    ]
+   },
+   "director": {
+    "move": "address_misconception",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "animal_electricity"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Explain the contributions of Luigi Galvani and Alessandro Volta to the understanding of bioelectricity and current generation.",
+    "visual_purpose": "objects: Verify understanding of the respective contributions of Galvani and Volta.",
+    "transition": "cut",
+    "claim_ids": [
+     "c6"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "animal_electricity",
+     "voltaic_pile",
+     "electrical_energy"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "What to remember",
+    "objective": "Explain the contributions of Luigi Galvani and Alessandro Volta to the understanding of bioelectricity and current generation.",
+    "visual_purpose": "objects: Consolidate knowledge on bioelectricity and the first chemical battery.",
+    "transition": "cut",
+    "claim_ids": [
+     "c6"
+    ]
+   },
+   "director": {
+    "move": "summarize",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "animal_electricity",
+     "voltaic_pile",
+     "electrical_energy"
+    ],
+    "equation": ""
+   }
+  }
+ ]
+}

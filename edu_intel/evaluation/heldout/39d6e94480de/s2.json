@@ -1,0 +1,69 @@
+{
+ "model": {
+  "params": {},
+  "vars": {
+   "electrical_energy": "100"
+  },
+  "clock": {
+   "from": 0,
+   "to": 10.0
+  }
+ },
+ "version": "0.1",
+ "id": "s2",
+ "discipline": "other",
+ "level": "university",
+ "title": "Electrical Energy",
+ "objective": "Learn that electrical energy drives muscle movement.",
+ "source": {
+  "kind": "held-out: BMEN 610 Lecture 3, Origin of Biopotential",
+  "claims": [
+   {
+    "id": "c2",
+    "text": "Electrical energy is the impetus behind muscle movement and the driving force in other biological systems."
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "energy_qty",
+   "type": "quantity",
+   "var": "electrical_energy",
+   "unit": "J",
+   "kind": "bar"
+  },
+  {
+   "id": "lbl_energy",
+   "type": "label",
+   "target": "energy_qty",
+   "text": ""
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "text": "Electrical energy serves as the driving impetus that makes muscle movement and other biological systems possible.",
+   "claims": [
+    "c2"
+   ],
+   "levels": {
+    "beginner": "Electrical energy is like the spark that makes your muscles move and keeps your body running.",
+    "advanced": "Electrical energy functions as the primary thermodynamic driving force for biological work and muscle actuation."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "energy_qty",
+   "at": 0.0
+  },
+  {
+   "cue": "n1",
+   "op": "show",
+   "target": "lbl_energy",
+   "at": 1.0
+  }
+ ]
+}

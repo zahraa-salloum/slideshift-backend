@@ -1,0 +1,50 @@
+{
+ "version": "0.1",
+ "id": "step5",
+ "discipline": "other",
+ "level": "university",
+ "title": "0th-Order Wavelet Scattering Coefficient",
+ "objective": "obj2",
+ "source": {
+  "kind": "held-out: ECG-based classification paper",
+  "claims": [
+   {
+    "id": "c2",
+    "text": "The 0th-order wavelet scattering coefficient is represented as S_0 g = g * Phi."
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "exp1",
+   "type": "expression",
+   "steps": [
+    {
+     "math": "S_0 g = g * \\Phi",
+     "note": "0th-order wavelet scattering coefficient"
+    }
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "text": "The zeroth-order wavelet scattering coefficient means smoothing the original signal using a scale function. This matters because it captures the local average energy of the signal. It works by convolving the original signal with the scale function. The equation S subscript zero g equals g convolved with Phi shows this, where the original signal g is combined with the scale function Phi. For example, averaging daily temperatures gives a baseline trend.",
+   "claims": [
+    "c2"
+   ],
+   "levels": {
+    "beginner": "The zeroth-order coefficient means smoothing out the original signal to find its basic trend, just like squinting at a bumpy hill to see its overall shape.",
+    "advanced": "The zeroth-order scattering coefficient operator applies a low-pass filtering stage via convolution with the scaling function, capturing the low-frequency content of the input signal."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "exp1",
+   "at": 0.0
+  }
+ ]
+}

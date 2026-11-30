@@ -1,0 +1,292 @@
+[
+ {
+  "deck": "10ca10ca0001",
+  "title": "Logarithms quick reference",
+  "slides": [
+   1,
+   2
+  ],
+  "entries": 11,
+  "understanding": {
+   "sections": 3,
+   "claims": 16,
+   "source_issues": [],
+   "notation": 8
+  },
+  "plan": {
+   "steps": 10,
+   "moves": [
+    "hook",
+    "introduce",
+    "worked_example",
+    "check",
+    "introduce",
+    "worked_example",
+    "check",
+    "introduce",
+    "worked_example",
+    "summarize"
+   ],
+   "representations": [
+    "structure",
+    "structure",
+    "mathematics",
+    "objects",
+    "annotations",
+    "mathematics",
+    "annotations",
+    "objects",
+    "mathematics",
+    "structure"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[0] (step1)",
+     "reason": "Step serves objective 'Understand the importance of logarithms as inverses of exponentiation', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[1] (step2)",
+     "reason": "Step serves objective 'Define logarithmic and exponential forms', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[2] (step3)",
+     "reason": "Step serves objective 'Convert between logarithmic and exponential forms', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "symbol_before_meaning",
+     "where": "steps[2] (step3)",
+     "reason": "The equation uses ['c', 'e'] before the concepts that give them meaning are introduced.",
+     "fix": "Introduce what each symbol stands for before writing the equation."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[3] (step4)",
+     "reason": "Step serves objective 'Check understanding of logarithmic and exponential forms', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[4] (step5)",
+     "reason": "Step serves objective 'Introduce basic logarithmic rules', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[5] (step6)",
+     "reason": "Step serves objective 'Apply logarithmic rules to simplify expressions', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[6] (step7)",
+     "reason": "Step serves objective 'Check application of logarithmic rules', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[7] (step8)",
+     "reason": "Step serves objective 'Introduce change of base and special logarithms', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[8] (step9)",
+     "reason": "Step serves objective 'Evaluate logarithms using the change of base formula', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_objective",
+     "where": "steps[9] (step10)",
+     "reason": "Step serves objective 'Summarize key logarithmic concepts and rules', which is not declared.",
+     "fix": "Point it to a declared objective."
+    },
+    {
+     "severity": "error",
+     "code": "objective_not_taught",
+     "where": "obj1",
+     "reason": "Objective 'Explain the relationship between logarithmic and exponential forms.' has no teaching step.",
+     "fix": "Add steps that teach it, or drop the objective."
+    },
+    {
+     "severity": "error",
+     "code": "objective_not_taught",
+     "where": "obj2",
+     "reason": "Objective 'Apply logarithmic rules such as the product, quotient, and power rules to simplify expressions.' has no teaching step.",
+     "fix": "Add steps that teach it, or drop the objective."
+    },
+    {
+     "severity": "error",
+     "code": "objective_not_taught",
+     "where": "obj3",
+     "reason": "Objective 'Apply the change of base formula and logarithmic properties to evaluate logarithms.' has no teaching step.",
+     "fix": "Add steps that teach it, or drop the objective."
+    }
+   ],
+   "warnings": [
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c10",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c13",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c14",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c15",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c16",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    }
+   ]
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "step2",
+    "move": "introduce",
+    "family": "structure",
+    "first_try": {
+     "errors": 1,
+     "warnings": 1
+    },
+    "first_issues": [
+     "[error] unknown_cue at timeline[0].cue: Cue 'A logarithm is simply the inverse operation of exponentiation.' does not exist. Fix: Use a narration id."
+    ],
+    "changes": [
+     "Fixed timeline cue to reference 'cue1' instead of the narration text string to resolve the validator error."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   },
+   {
+    "step": "step3",
+    "move": "worked_example",
+    "family": "mathematics",
+    "first_try": {
+     "errors": 1,
+     "warnings": 2
+    },
+    "first_issues": [
+     "[error] unknown_cue at timeline[0].cue: Cue 'Logarithms ask what power we need for a base to reach a target number.' does not exist. Fix: Use a narration id."
+    ],
+    "changes": [
+     "Removed unclaimed claim c5 from source.claims",
+     "Fixed timeline cue reference to use narration id cue1 instead of text",
+     "Added a text element for expression so the draw operation has a target"
+    ],
+    "error": "string indices must be integers, not 'str'"
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 1151,
+    "output_tokens": 1102,
+    "seconds": 5.6
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 1380,
+    "output_tokens": 997,
+    "seconds": 3.7
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 2034,
+    "output_tokens": 298,
+    "seconds": 1.6
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 2160,
+    "output_tokens": 767,
+    "seconds": 3.0
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2153,
+    "output_tokens": 296,
+    "seconds": 1.7
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 883,
+    "output_tokens": 147,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 373,
+    "output_tokens": 68,
+    "seconds": 1.1
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 559,
+    "output_tokens": 325,
+    "seconds": 1.8
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2215,
+    "output_tokens": 175,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 945,
+    "output_tokens": 206,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 432,
+    "output_tokens": 66,
+    "seconds": 1.1
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 692,
+    "output_tokens": 291,
+    "seconds": 1.6
+   }
+  ]
+ }
+]

@@ -1,0 +1,252 @@
+{
+ "version": "0.1",
+ "id": "process_states",
+ "discipline": "computer science",
+ "level": "university",
+ "title": "The life of a process: five states",
+ "objective": "Follow one process through its states and name the event behind each transition",
+ "source": {
+  "kind": "development example (operating systems, not from an uploaded deck)",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "A new process is admitted to the ready queue."
+   },
+   {
+    "id": "c2",
+    "text": "The scheduler dispatches a ready process to the CPU (running); a timer interrupt returns it to ready."
+   },
+   {
+    "id": "c3",
+    "text": "A running process that requests I/O waits; when the I/O completes it becomes ready again."
+   },
+   {
+    "id": "c4",
+    "text": "A process that finishes exits and is terminated."
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "sm",
+   "type": "state_machine",
+   "region": "main",
+   "states": [
+    {
+     "id": "new",
+     "label": "new"
+    },
+    {
+     "id": "ready",
+     "label": "ready"
+    },
+    {
+     "id": "running",
+     "label": "running"
+    },
+    {
+     "id": "waiting",
+     "label": "waiting"
+    },
+    {
+     "id": "done",
+     "label": "terminated"
+    }
+   ],
+   "transitions": [
+    {
+     "from": "new",
+     "to": "ready",
+     "label": "admitted"
+    },
+    {
+     "from": "ready",
+     "to": "running",
+     "label": "dispatch"
+    },
+    {
+     "from": "running",
+     "to": "ready",
+     "label": "interrupt"
+    },
+    {
+     "from": "running",
+     "to": "waiting",
+     "label": "I/O request"
+    },
+    {
+     "from": "waiting",
+     "to": "ready",
+     "label": "I/O done"
+    },
+    {
+     "from": "running",
+     "to": "done",
+     "label": "exit"
+    }
+   ]
+  },
+  {
+   "id": "log",
+   "type": "sequence",
+   "region": "side",
+   "orientation": "vertical",
+   "items": [
+    {
+     "id": "e1",
+     "label": "admitted"
+    },
+    {
+     "id": "e2",
+     "label": "dispatched"
+    },
+    {
+     "id": "e3",
+     "label": "asks to read a file"
+    },
+    {
+     "id": "e4",
+     "label": "file read done"
+    },
+    {
+     "id": "e5",
+     "label": "dispatched again"
+    },
+    {
+     "id": "e6",
+     "label": "exits"
+    }
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1"
+   ],
+   "text": "A program has just been started. The operating system creates a new process and, once it has memory and its records, admits it to the ready state: able to run, waiting for a turn on the CPU."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c2"
+   ],
+   "text": "The scheduler picks it and dispatches it. Now it is running. If its time slice ran out, a timer interrupt would send it back to ready so others get a turn."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c3"
+   ],
+   "text": "Instead, it asks to read a file. Disks are slow, so rather than hold the CPU while doing nothing, the process moves to waiting."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c3"
+   ],
+   "text": "When the read completes, it does not jump straight back onto the CPU. It returns to ready and waits for the scheduler again."
+  },
+  {
+   "id": "n5",
+   "claims": [
+    "c2",
+    "c4"
+   ],
+   "text": "Dispatched once more, it finishes its work and exits. The process is terminated and its resources are released."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "sm",
+   "dur": 1
+  },
+  {
+   "cue": "n1",
+   "op": "step",
+   "target": "sm",
+   "state": "new",
+   "at": 1
+  },
+  {
+   "cue": "n1",
+   "op": "step",
+   "target": "sm",
+   "state": "ready",
+   "at": 8
+  },
+  {
+   "cue": "n2",
+   "op": "step",
+   "target": "sm",
+   "state": "running",
+   "at": 1
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "sm",
+   "state": "waiting",
+   "at": 4
+  },
+  {
+   "cue": "n4",
+   "op": "step",
+   "target": "sm",
+   "state": "ready",
+   "at": 2
+  },
+  {
+   "cue": "n5",
+   "op": "step",
+   "target": "sm",
+   "state": "running"
+  },
+  {
+   "cue": "n5",
+   "op": "step",
+   "target": "sm",
+   "state": "done",
+   "at": 4
+  },
+  {
+   "cue": "n1",
+   "op": "show",
+   "target": "log.e1",
+   "at": 8
+  },
+  {
+   "cue": "n2",
+   "op": "show",
+   "target": "log.e2",
+   "at": 1
+  },
+  {
+   "cue": "n3",
+   "op": "show",
+   "target": "log.e3",
+   "at": 4
+  },
+  {
+   "cue": "n4",
+   "op": "show",
+   "target": "log.e4",
+   "at": 2
+  },
+  {
+   "cue": "n5",
+   "op": "show",
+   "target": "log.e5",
+   "at": 0
+  },
+  {
+   "cue": "n5",
+   "op": "show",
+   "target": "log.e6",
+   "at": 4
+  }
+ ]
+}

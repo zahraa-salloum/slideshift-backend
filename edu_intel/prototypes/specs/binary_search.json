@@ -1,0 +1,42 @@
+{
+  "version": "0.1", "id": "binary_search", "discipline": "computer science", "level": "university",
+  "title": "Binary search: halving the problem each step",
+  "objective": "Trace binary search for 12 and explain why it needs about log₂ n comparisons",
+  "source": {"kind": "development example (algorithms, not from an uploaded deck)",
+    "claims": [{"id": "c1", "text": "Binary search works on a sorted array: compare the target with the middle element and discard the half that cannot contain it."},
+               {"id": "c2", "text": "Searching for 12 in [3, 8, 12, 17, 23, 31, 40, 52, 64] takes 3 comparisons."},
+               {"id": "c3", "text": "Each comparison halves the remaining range, so at most about log₂ n + 1 comparisons are needed (4 for n = 9)."}]},
+  "elements": [
+    {"id": "arr", "type": "array", "region": "main", "weight": 1, "values": [3, 8, 12, 17, 23, 31, 40, 52, 64],
+     "pointers": [{"name": "lo", "role": "b"}, {"name": "mid", "role": "a"}, {"name": "hi", "role": "d"}],
+     "steps": [
+       {"pointers": {"lo": 0, "hi": 8}, "note": "find 12: the whole array is still possible"},
+       {"pointers": {"lo": 0, "mid": 4, "hi": 8}, "note": "mid = (0 + 8) / 2 = 4: 23 > 12, so 12 is left of mid"},
+       {"pointers": {"lo": 0, "hi": 3}, "discard": [4, 5, 6, 7, 8], "note": "hi = mid − 1 = 3: half the array is gone"},
+       {"pointers": {"lo": 0, "mid": 1, "hi": 3}, "discard": [4, 5, 6, 7, 8], "note": "mid = (0 + 3) / 2 = 1: 8 < 12, so 12 is right of mid"},
+       {"pointers": {"lo": 2, "hi": 3}, "discard": [0, 1, 4, 5, 6, 7, 8], "note": "lo = mid + 1 = 2"},
+       {"pointers": {"lo": 2, "mid": 2, "hi": 3}, "discard": [0, 1, 4, 5, 6, 7, 8], "found": 2, "note": "mid = 2: found 12 after 3 comparisons"}]},
+    {"id": "cost", "type": "expression", "region": "side", "steps": [
+      {"math": "range sizes: 9 → 4 → 2 → 1"}, {"math": "comparisons ≤ ⌊log₂ n⌋ + 1"}, {"math": "n = 9: ⌊log₂ 9⌋ + 1 = 4"}, {"math": "n = 1 000 000: at most 20"}]}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "We want to find twelve in a sorted array of nine numbers. Checking one by one could take nine comparisons. Because the array is sorted, we can do much better."},
+    {"id": "n2", "claims": ["c1", "c2"], "text": "Look at the middle element, twenty three. Twelve is smaller, and everything right of the middle is even larger, so that whole half can be thrown away with one comparison."},
+    {"id": "n3", "claims": ["c2"], "text": "Repeat on what is left. The new middle is eight, which is smaller than twelve, so now the left part goes. Only two candidates remain."},
+    {"id": "n4", "claims": ["c2"], "text": "The middle of those is twelve itself. Found, after three comparisons instead of up to nine."},
+    {"id": "n5", "claims": ["c3"], "text": "Why so fast? Every comparison halves the range. The number of halvings needed to get from n down to one is about log base two of n. For a million items that is only twenty comparisons."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "target": "arr"},
+    {"cue": "n1", "op": "step", "target": "arr", "value": 0},
+    {"cue": "n2", "op": "step", "target": "arr", "value": 1},
+    {"cue": "n2", "op": "step", "target": "arr", "value": 2, "at": 6},
+    {"cue": "n3", "op": "step", "target": "arr", "value": 3},
+    {"cue": "n3", "op": "step", "target": "arr", "value": 4, "at": 5},
+    {"cue": "n4", "op": "step", "target": "arr", "value": 5},
+    {"cue": "n5", "op": "show", "target": "cost"},
+    {"cue": "n5", "op": "step", "target": "cost", "value": 2, "at": 4},
+    {"cue": "n5", "op": "step", "target": "cost", "value": 3, "at": 7},
+    {"cue": "n5", "op": "step", "target": "cost", "value": 4, "at": 10}
+  ]
+}

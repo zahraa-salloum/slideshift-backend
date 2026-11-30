@@ -1,0 +1,186 @@
+{
+ "version": "0.1",
+ "id": "radioactive_decay",
+ "discipline": "physics",
+ "level": "university",
+ "title": "Radioactive decay: random nuclei, predictable totals",
+ "objective": "See why each decay is random yet the number left halves every half-life",
+ "source": {
+  "kind": "development fixture: phys_91172_Atoms.pdf (slides 8, 9) plus the standard decay law",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "Radioactivity results from the random and spontaneous breakdown of an unstable nucleus, which releases energy (slide 9)."
+   },
+   {
+    "id": "c2",
+    "text": "Decay law: N(t) = N₀ e^(−λt); the half-life is T½ = ln 2 / λ (standard relation, not printed in the fixture)."
+   },
+   {
+    "id": "c3",
+    "text": "After each half-life about half of the remaining nuclei have decayed."
+   }
+  ]
+ },
+ "approximations": [
+  "each dot's decay time is drawn from an exponential distribution with a fixed seed, so the dots follow the law on average, not exactly"
+ ],
+ "model": {
+  "params": {
+   "N0": 120,
+   "decay_rate": 0.6931
+  },
+  "clock": {
+   "from": 0,
+   "to": 4
+  },
+  "vars": {
+   "N": "N0*exp(-decay_rate*t)"
+  }
+ },
+ "elements": [
+  {
+   "id": "sample",
+   "type": "container",
+   "region": "left",
+   "label": "120 unstable nuclei",
+   "style": "region",
+   "role": "muted"
+  },
+  {
+   "id": "nuclei",
+   "type": "particles",
+   "in": "sample",
+   "from": "sample",
+   "count": 120,
+   "role": "a",
+   "decay": "decay_rate",
+   "decayed_role": "faint",
+   "size": 9
+  },
+  {
+   "id": "graph",
+   "type": "plot",
+   "region": "right",
+   "x": {
+    "label": "t",
+    "unit": "half-lives",
+    "min": 0,
+    "max": 4
+   },
+   "y": {
+    "label": "N",
+    "min": 0,
+    "max": 130
+   },
+   "series": [
+    {
+     "expr": "N",
+     "role": "a",
+     "follow_clock": true,
+     "label": "N₀ e^{−λt}"
+    }
+   ],
+   "cursor": {
+    "x": "t",
+    "y": "N",
+    "label": "expected N",
+    "role": "a"
+   },
+   "marks": [
+    {
+     "id": "h1",
+     "x": 1,
+     "y": 60,
+     "label": "one half-life: 60",
+     "role": "b"
+    },
+    {
+     "id": "h2",
+     "x": 2,
+     "y": 30,
+     "label": "two: 30",
+     "role": "b"
+    }
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1"
+   ],
+   "text": "Each dot is an unstable nucleus. Nothing tells a single nucleus when to decay: at any moment it either breaks down or it does not, purely by chance."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c1",
+    "c3"
+   ],
+   "text": "Start the clock. Dots fade at random, some early and some late. You cannot predict which one goes next."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c3"
+   ],
+   "text": "Yet the total behaves very regularly. After one half-life, about half of the hundred and twenty are left; after another, half of those, about thirty."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c2"
+   ],
+   "text": "That is the decay law: the number left shrinks exponentially, N naught times e to the minus lambda t. Randomness in each nucleus, certainty in the crowd, because there are so many of them."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "show",
+   "targets": [
+    "sample",
+    "nuclei"
+   ]
+  },
+  {
+   "cue": "n2",
+   "op": "show",
+   "target": "graph"
+  },
+  {
+   "cue": "n2",
+   "op": "run_clock",
+   "from": 0,
+   "to": 1,
+   "at": 1,
+   "over": 6
+  },
+  {
+   "cue": "n3",
+   "op": "show",
+   "target": "graph.h1"
+  },
+  {
+   "cue": "n3",
+   "op": "run_clock",
+   "to": 2,
+   "over": 5,
+   "at": 2
+  },
+  {
+   "cue": "n3",
+   "op": "show",
+   "target": "graph.h2",
+   "at": 7
+  },
+  {
+   "cue": "n4",
+   "op": "run_clock",
+   "to": 4,
+   "over": 8
+  }
+ ]
+}

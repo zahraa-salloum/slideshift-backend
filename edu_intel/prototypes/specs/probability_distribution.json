@@ -1,0 +1,219 @@
+{
+ "version": "0.1",
+ "id": "probability_distribution",
+ "discipline": "mathematics",
+ "level": "university",
+ "title": "From a probability table to the cumulative distribution",
+ "objective": "See F(x) as a running total of f, and read P(0 < X ≤ 2) as a difference of two heights",
+ "source": {
+  "kind": "development fixture: extra -proba.pdf, Exercise 4 (slides 25, 31, 32)",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "f(0) = 0.238, f(1) = 0.535, f(2) = 0.214, f(3) = 0.011 (as printed; they add to 0.998)."
+   },
+   {
+    "id": "c2",
+    "text": "F(0) = 0.238, F(1) = 0.773, F(2) = 0.987, F(3) = 1."
+   },
+   {
+    "id": "c3",
+    "text": "P(0 < X ≤ 2) = F(2) − F(0) = 0.987 − 0.238 = 0.749."
+   }
+  ]
+ },
+ "approximations": [
+  "the printed values are rounded: they add to 0.998, and the source sets F(3) = 1"
+ ],
+ "elements": [
+  {
+   "id": "graph",
+   "type": "plot",
+   "region": "main",
+   "x": {
+    "label": "x",
+    "min": -0.5,
+    "max": 3.8
+   },
+   "y": {
+    "label": "probability",
+    "min": 0,
+    "max": 1.1
+   },
+   "series": [
+    {
+     "id": "pmf",
+     "kind": "bars",
+     "data": [
+      [
+       0,
+       0.238
+      ],
+      [
+       1,
+       0.535
+      ],
+      [
+       2,
+       0.214
+      ],
+      [
+       3,
+       0.011
+      ]
+     ],
+     "role": "b",
+     "values": true
+    },
+    {
+     "id": "cdf",
+     "cumulative_of": "pmf",
+     "role": "a",
+     "label": "F(x)"
+    }
+   ],
+   "marks": [
+    {
+     "id": "F0",
+     "x": 0,
+     "y": 0.238,
+     "label": "F(0) = 0.238",
+     "role": "c"
+    },
+    {
+     "id": "F2",
+     "x": 2,
+     "y": 0.987,
+     "label": "F(2) = 0.987",
+     "role": "c"
+    }
+   ]
+  },
+  {
+   "id": "eqs",
+   "type": "expression",
+   "region": "side",
+   "steps": [
+    {
+     "math": "F(x) = P(X ≤ x)"
+    },
+    {
+     "math": "F(1) = 0.238 + 0.535 = 0.773"
+    },
+    {
+     "math": "F(2) = 0.773 + 0.214 = 0.987"
+    },
+    {
+     "math": "P(0 < X ≤ 2) = F(2) − F(0)"
+    },
+    {
+     "math": "= 0.987 − 0.238 = 0.749",
+     "role": "a"
+    }
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1"
+   ],
+   "text": "Each bar is the probability that X takes exactly that value. The tallest bar says X equals one more than half the time."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c2"
+   ],
+   "text": "The cumulative distribution asks a different question: what is the chance that X is at most x? To answer, keep a running total as you move right, so the staircase climbs by the height of each bar."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c2"
+   ],
+   "text": "At zero it has collected point two three eight. At one it adds point five three five to reach point seven seven three, and at two it reaches point nine eight seven."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c3"
+   ],
+   "text": "Why is that useful? A probability between two values is just the difference of two heights on the staircase. For X above zero and at most two, take F of two minus F of zero: point seven four nine."
+  },
+  {
+   "id": "n5",
+   "claims": [
+    "c1",
+    "c3"
+   ],
+   "text": "Check it against the bars: point five three five plus point two one four is also point seven four nine. The printed values are rounded, which is why they add to point nine nine eight rather than exactly one."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "graph",
+   "dur": 3
+  },
+  {
+   "cue": "n2",
+   "op": "step",
+   "target": "graph",
+   "value": 1,
+   "at": 3
+  },
+  {
+   "cue": "n2",
+   "op": "show",
+   "target": "eqs"
+  },
+  {
+   "cue": "n3",
+   "op": "show",
+   "target": "graph.F0"
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "eqs",
+   "value": 2,
+   "at": 3
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "eqs",
+   "value": 3,
+   "at": 6
+  },
+  {
+   "cue": "n3",
+   "op": "show",
+   "target": "graph.F2",
+   "at": 6
+  },
+  {
+   "cue": "n4",
+   "op": "step",
+   "target": "eqs",
+   "value": 4,
+   "at": 4
+  },
+  {
+   "cue": "n4",
+   "op": "step",
+   "target": "eqs",
+   "value": 5,
+   "at": 9
+  },
+  {
+   "cue": "n5",
+   "op": "highlight",
+   "target": "eqs.5",
+   "at": 1
+  }
+ ]
+}

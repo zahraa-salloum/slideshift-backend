@@ -1,0 +1,201 @@
+{
+ "version": "0.1",
+ "id": "rutherford_scattering",
+ "discipline": "physics",
+ "level": "university",
+ "title": "Rutherford scattering: what the alpha particles revealed",
+ "objective": "Connect the pattern of deflections to a small, dense, positive nucleus in mostly empty space",
+ "source": {
+  "kind": "development fixture: phys_91172_Atoms.pdf (slides 6, 7)",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "Rutherford's gold foil experiment showed that the plum pudding model was incorrect; alpha particles were fired at a thin gold foil (slide 6)."
+   },
+   {
+    "id": "c2",
+    "text": "Most alpha particles passed straight through, so most of the atom is empty space (slide 7)."
+   },
+   {
+    "id": "c3",
+    "text": "A few were deflected through large angles, so the positive charge and most of the mass are concentrated in a tiny nucleus (slide 7)."
+   }
+  ]
+ },
+ "approximations": [
+  "paths are computed from classical Coulomb repulsion by a fixed nucleus (inverse square law), in arbitrary units; real impact parameters are far smaller relative to the atom"
+ ],
+ "model": {
+  "params": {},
+  "clock": {
+   "from": 0,
+   "to": 1
+  }
+ },
+ "elements": [
+  {
+   "id": "fr",
+   "type": "frame",
+   "kind": "2d",
+   "region": "main",
+   "axes": false,
+   "range_x": [
+    -6,
+    6
+   ],
+   "range_y": [
+    -4,
+    4
+   ]
+  },
+  {
+   "id": "nucleus",
+   "type": "point",
+   "frame": "fr",
+   "at": [
+    0,
+    0
+   ],
+   "role": "c",
+   "size": "s",
+   "text": "+"
+  },
+  {
+   "id": "paths",
+   "type": "trajectory",
+   "frame": "fr",
+   "law": "inverse_square_repulsive",
+   "params": {
+    "k": 1.2,
+    "v0": 3,
+    "dt": 0.003,
+    "limit": 7
+   },
+   "x0": -6,
+   "impact": [
+    -3.2,
+    -2.2,
+    -1.4,
+    -0.8,
+    -0.35,
+    -0.1,
+    0.1,
+    0.35,
+    0.8,
+    1.4,
+    2.2,
+    3.2
+   ],
+   "steps": 5200,
+   "role": "a",
+   "use_clock": true,
+   "show_angles": false
+  },
+  {
+   "id": "ln",
+   "type": "label",
+   "target": "nucleus",
+   "text": "gold nucleus",
+   "side": "bottom"
+  },
+  {
+   "id": "evidence",
+   "type": "comparison",
+   "region": "side",
+   "left": {
+    "title": "evidence",
+    "items": [
+     "most pass straight",
+     "a few bend sharply",
+     "very few bounce back"
+    ]
+   },
+   "right": {
+    "title": "conclusion",
+    "items": [
+     "atom mostly empty",
+     "charge is concentrated",
+     "tiny, dense nucleus"
+    ]
+   }
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1"
+   ],
+   "text": "Rutherford fired alpha particles, which are positive, at a sheet of gold only a few atoms thick. If the plum pudding model were right, the positive charge would be spread thinly and every particle would pass with barely a nudge."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c2"
+   ],
+   "text": "Watch the paths. Particles that pass far from a nucleus feel almost nothing and fly straight on. That is what happened to most of them, so most of an atom must be empty."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c3"
+   ],
+   "text": "But the closer a particle aims at the nucleus, the harder the repulsion pushes it aside, because the force grows as the distance shrinks. A near head-on particle is turned right around."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c3"
+   ],
+   "text": "Only a concentrated positive charge can push that hard. So the positive charge, and most of the mass, must sit in a tiny nucleus at the centre of each atom."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "show",
+   "targets": [
+    "fr",
+    "nucleus",
+    "ln"
+   ]
+  },
+  {
+   "cue": "n1",
+   "op": "show",
+   "target": "paths",
+   "at": 5
+  },
+  {
+   "cue": "n2",
+   "op": "run_clock",
+   "from": 0,
+   "to": 0.6,
+   "over": 8
+  },
+  {
+   "cue": "n2",
+   "op": "show",
+   "target": "evidence",
+   "at": 4
+  },
+  {
+   "cue": "n3",
+   "op": "run_clock",
+   "to": 1,
+   "over": 6
+  },
+  {
+   "cue": "n4",
+   "op": "highlight",
+   "target": "nucleus",
+   "at": 1
+  },
+  {
+   "cue": "n4",
+   "op": "highlight",
+   "target": "evidence.right",
+   "at": 3
+  }
+ ]
+}

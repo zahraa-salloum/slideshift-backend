@@ -1,0 +1,37 @@
+{
+  "version": "0.1", "id": "mass_spring", "discipline": "engineering", "level": "university",
+  "title": "A mass on a spring: energy changing form",
+  "objective": "Connect the motion x(t) = A cos(ωt) with the exchange between kinetic and potential energy",
+  "source": {"kind": "development example (simple harmonic motion, not from an uploaded deck)",
+    "claims": [{"id": "c1", "text": "A 1 kg mass on a 40 N/m spring, pulled 0.1 m and released, moves as x(t) = A cos(ωt) with ω = √(k/m) ≈ 6.32 rad/s."},
+               {"id": "c2", "text": "Potential energy ½kx² and kinetic energy ½mv² exchange; their sum stays ½kA² = 0.2 J."},
+               {"id": "c3", "text": "The period is T = 2π/ω ≈ 0.99 s."}]},
+  "approximations": ["no friction, so the motion never dies away; the stage motion is exaggerated (1 m = 2400 px)"],
+  "model": {"params": {"A": 0.1, "k": 40, "m": 1}, "clock": {"from": 0, "to": 3},
+    "vars": {"w": "sqrt(k/m)", "x": "A*cos(sqrt(k/m)*t)", "v": "-A*sqrt(k/m)*sin(sqrt(k/m)*t)", "PE": "0.5*k*x^2", "KE": "0.5*m*v^2"}},
+  "elements": [
+    {"id": "rig", "type": "container", "region": "main", "weight": 0.8, "style": "none", "layout": {"type": "row"}, "members": ["wall", "mass"]},
+    {"id": "wall", "type": "entity", "shape": "block", "label": "wall", "role": "muted"},
+    {"id": "mass", "type": "entity", "shape": "box", "label": "1 kg", "role": "a", "motion": {"axis": "x", "expr": "x", "scale": 2400}},
+    {"id": "spring", "type": "connector", "from": "wall", "to": "mass", "style": "spring", "dynamic": true, "role": "ink"},
+    {"id": "graph", "type": "plot", "region": "main", "weight": 1.2,
+     "x": {"label": "t", "unit": "s", "min": 0, "max": 3}, "y": {"label": "x", "unit": "m", "min": -0.12, "max": 0.12},
+     "series": [{"expr": "x", "role": "a", "follow_clock": true, "label": "x(t)"}], "cursor": {"x": "t", "y": "x", "role": "a"}},
+    {"id": "pe", "type": "quantity", "kind": "bar", "region": "side", "var": "PE", "min": 0, "max": 0.2, "label": "PE", "unit": "J", "role": "b"},
+    {"id": "ke", "type": "quantity", "kind": "bar", "region": "side", "var": "KE", "min": 0, "max": 0.2, "label": "KE", "unit": "J", "role": "c"}
+  ],
+  "stack": {"side": "row"},
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "We pull the one kilogram mass ten centimetres to the right and hold it. All the energy is stored in the stretched spring, as potential energy."},
+    {"id": "n2", "claims": ["c1", "c2"], "text": "Let go. The spring pulls the mass back, and as the stretch shrinks, the stored energy turns into motion. At the middle the spring is relaxed and the mass is moving fastest: all kinetic energy."},
+    {"id": "n3", "claims": ["c2"], "text": "The mass overshoots and compresses the spring, slowing down until it stops at the other side. Watch the two bars: one fills while the other empties, and their total never changes."},
+    {"id": "n4", "claims": ["c3"], "text": "The graph traces a cosine. One full swing takes two pi over omega, just under one second, and the size of the pull does not change that time."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "targets": ["wall", "mass", "spring", "pe", "ke"]},
+    {"cue": "n1", "op": "show", "target": "graph", "at": 2},
+    {"cue": "n2", "op": "run_clock", "from": 0, "to": 0.25, "over": 6, "at": 1},
+    {"cue": "n3", "op": "run_clock", "to": 0.5, "over": 6},
+    {"cue": "n4", "op": "run_clock", "to": 3, "over": 9}
+  ]
+}
