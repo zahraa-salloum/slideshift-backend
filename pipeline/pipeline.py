@@ -1406,6 +1406,16 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                                                                 "questions", "input_tokens", "output_tokens",
                                                                 "measure", "ai_images", "image_cost", "failure")})
         _save(run)
+        if record.get("has_player"):
+            # The chapter's canonical scene model, first version (VIDEO_QUALITY_PLAN phase 2). It never fails a
+            # chapter: a problem is recorded on the chapter instead.
+            from . import scene_model
+            try:
+                scene_model.build_and_store(run["id"], chapter["number"])
+            except Exception as error:  # noqa: BLE001
+                with _LOCK:
+                    run["video"]["chapters"][index]["scene_model_error"] = f"{type(error).__name__}: {str(error)[:200]}"
+                _save(run)
 
 
 # -------------------------------------------------------------------- tools

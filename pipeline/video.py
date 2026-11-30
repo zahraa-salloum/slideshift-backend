@@ -2163,6 +2163,9 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     (folder / "video.html").write_text(render_page(questions),
                                        encoding="utf-8")
     (folder / "video.srt").write_text(srt(media), encoding="utf-8")
+    # Exact scene timing for the scene model (phase 2): the player keeps only rounded voice lengths.
+    timing = {"voice": [m["voice"] for m in media], "length": [m["length"] for m in media], "offsets": None}
+    (folder / "timing.json").write_text(json.dumps(timing), encoding="utf-8")
     record["has_player"] = True
     if _fails(record["checks"]):
         record["note"] = "The animation failed its checks, so the chapter needs a look before it is shared."
@@ -2181,6 +2184,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             build_mp4(capture, media, folder / "video.mp4", ffmpeg, browser, values["fps"])
             offsets = [frame / values["fps"] for frame in frame_boundaries(media, values["fps"])]
             (folder / "video.srt").write_text(srt(media, offsets), encoding="utf-8")
+            (folder / "timing.json").write_text(json.dumps({**timing, "offsets": offsets}), encoding="utf-8")
             record["has_mp4"] = True
         except (RuntimeError, OSError, subprocess.SubprocessError) as error:
             record["note"] = f"No MP4: {error}"
