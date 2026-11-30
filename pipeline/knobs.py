@@ -581,7 +581,7 @@ KNOBS: list[dict[str, Any]] = [
     },
     {
         "key": "video_ai_images", "group": "Video", "label": "AI images",
-        "type": "bool", "default": True,
+        "type": "bool", "default": False,
         "help": "For Illustrated explainer. An image model draws a picture for a beat that has no book figure, "
                 "diagram or library illustration. Each image is captioned \"AI generated image\" and waits for the "
                 "lecturer's approval. The picture has no writing in it, so it can not misspell a label. It sends a "

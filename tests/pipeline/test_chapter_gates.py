@@ -1,0 +1,120 @@
+"""Chapter checks degrade per scene instead of costing the whole chapter (rows R98, R102, R103)."""
+from pipeline import video, video_plan as vp
+
+APPROVED = {"approved": {
+    "c1": {"section": 1, "statement": "Z = 0.48"}, "c2": {"section": 1, "statement": "a = 0.6177"},
+    "c3": {"section": 2, "statement": "dJ/da = 0.835"}}}
+
+
+def _beat(section, claims, objective="Forward pass", say="Text.", marks=None):
+    return {"section": section, "say": say, "marks": marks or {}, "explain": "",
+            "scene": {"title": "T", "objective": objective, "claim_ids": claims, "visual_purpose": "Show it.",
+                      "transition": "cut"}}
+
+
+def test_steps_of_one_objective_are_a_sequence_not_a_repeat():
+    """Backpropagation: forward pass steps share one objective and each adds a claim; they failed the chapter."""
+    beats, notes = vp.tidy_scenes([_beat(1, ["c1"]), _beat(1, ["c2"])], APPROVED)
+    assert len(beats) == 2 and not notes and beats[1]["scene"]["transition"] == "continue"
+    assert vp.check_scenes(beats, APPROVED) == []
+
+
+def test_a_true_repeat_is_joined_to_the_previous_beat_with_its_marks_renamed():
+    first = _beat(1, ["c1"], say="Z is [[a]]0.48.", marks={"a": {"highlight": "0.48"}})
+    again = _beat(1, ["c1"], say="So [[a]]Z equals 0.48.", marks={"a": {"highlight": "Z"}})
+    beats, notes = vp.tidy_scenes([first, again], APPROVED)
+    assert len(beats) == 1 and "joined" in notes[0]
+    assert beats[0]["say"] == "Z is [[a]]0.48. So [[b]]Z equals 0.48." and set(beats[0]["marks"]) == {"a", "b"}
+    assert vp.check_scenes(beats, APPROVED) == []
+
+
+def test_unapproved_claims_are_removed_and_a_beat_with_only_those_is_left_out():
+    """'Claim IDs c4_7 are not approved for this section' failed the backpropagation rerun."""
+    beats, notes = vp.tidy_scenes([_beat(1, ["c1", "c4_7"]), _beat(2, ["c9"], objective="Backward")], APPROVED)
+    assert len(beats) == 1 and beats[0]["scene"]["claim_ids"] == ["c1"] and len(notes) == 2
+
+
+def test_failing_beats_are_left_out_when_most_of_the_chapter_survives(monkeypatch):
+    checks = [{"name": "education_scenes", "status": "fail", "findings": [{"beat": 2, "detail": "Beat 2: bad"}]},
+              {"name": "pace", "status": "warn"}]
+    best = {"beats": [_beat(1, ["c1"]), _beat(1, ["c2"]), _beat(2, ["c3"])], "checks": checks}
+    monkeypatch.setattr(video, "check_beats", lambda beats, *a: ([{"name": "education_scenes", "status": "pass"}], beats))
+    new, dropped = video.drop_failing_beats(best, {}, [], "", {})
+    assert len(new["beats"]) == 2 and dropped[0]["reason"] == "Beat 2: bad"
+    assert not video._fails(new["checks"]) and new["checks"][-1]["name"] == "dropped_beats"
+
+
+def test_a_chapter_level_failure_is_not_hidden_by_dropping_beats(monkeypatch):
+    best = {"beats": [_beat(1, ["c1"])], "checks": [{"name": "video_length", "status": "fail", "findings": []}]}
+    new, dropped = video.drop_failing_beats(best, {}, [], "", {})
+    assert new is best and dropped == []
+
+
+def test_more_than_half_failing_keeps_the_chapter_failed(monkeypatch):
+    checks = [{"name": "education_scenes", "status": "fail", "findings": [{"beat": 1}, {"beat": 2}]}]
+    best = {"beats": [_beat(1, ["c1"]), _beat(1, ["c2"]), _beat(2, ["c3"])], "checks": checks}
+    new, dropped = video.drop_failing_beats(best, {}, [], "", {})
+    assert dropped == [] and video._fails(new["checks"])
+
+
+def test_a_repeated_claim_id_is_renamed_instead_of_stopping_the_chapter():
+    """CNN chapter 2: 'c1: The claim ID was used more than once' stopped the whole chapter (row R103)."""
+    import json
+
+    class Result:
+        input_tokens = output_tokens = 0
+        latency = 0.0
+
+        def __init__(self, text):
+            self.text = text
+    understanding = {"subject": "CNN", "level": "university", "topics": [
+        {"section": 1, "objective": "Convolution", "claims": [
+            {"id": "c1", "statement": "A convolution layer applies learnable filters.", "kind": "fact", "sources": ["p1e1"]}]},
+        {"section": 2, "objective": "Pooling", "claims": [
+            {"id": "c1", "statement": "Pooling reduces the spatial size.", "kind": "fact", "sources": ["p2e1"]}]}]}
+    calls = []
+
+    def ask(system, user, knobs):
+        calls.append(knobs["mode"])
+        if knobs["mode"] == "video_understanding":
+            return Result(json.dumps(understanding))
+        ids = [c["id"] for t in json.loads(user)["understanding"]["topics"] for c in t["claims"]]
+        return Result(json.dumps({"claims": [{"id": i, "verdict": "verified", "reason": "Printed."} for i in ids]}))
+
+    class Element:
+        def __init__(self, text):
+            self.kind, self.text, self.from_picture = "text", text, False
+
+    class Slide:
+        def __init__(self, number, text):
+            self.number, self.title, self.elements, self.figures, self.notes = number, "", [Element(text)], [], ""
+    slides = [Slide(1, "A convolution layer applies learnable filters."), Slide(2, "Pooling reduces the spatial size.")]
+    spec = {"sections": [{"heading": "Convolution", "source_slides": [1]}, {"heading": "Pooling", "source_slides": [2]}]}
+    out = vp.analyze("CNN", spec, slides, False, ask)
+    assert set(out["approved"]) == {"c1", "c1_2"}, out["findings"]
+
+
+def _covered(sections, failing=()):
+    skipped = [n for n in range(1, 6) if n not in sections]
+    beats = [_beat(n, ["c1"] if n == 1 else []) for n in sections]
+    checks = [{"name": "sections_covered", "status": "warn" if skipped else "pass",
+               "findings": [{"detail": f"Section {n} is not in the video."} for n in skipped]},
+              {"name": "pace", "status": "fail" if failing else "pass"},
+              {"name": "narration_source", "status": "fail" if failing else "pass", "beats": list(failing),
+               "findings": [{"beat": b, "detail": f"Beat {b}: not in the book"} for b in failing]}]
+    return {"beats": beats, "checks": checks, "raw": ""}
+
+
+def test_a_wider_script_with_a_few_bad_beats_replaces_a_one_beat_script(monkeypatch):
+    """CNN chapter 2: one beat for 17 sections was kept over a coverage script with two failing beats (row R106)."""
+    best = _covered([1])
+    candidate = _covered([1, 2, 3, 4, 5], failing=(4,))
+    monkeypatch.setattr(video, "check_beats", lambda beats, *a: (
+        [{"name": "sections_covered", "status": "warn", "findings": [{"detail": "Section 4 is not in the video."}]}], beats))
+    chosen = video.prefer_coverage(best, candidate, [2, 3, 4, 5], {}, [], "", {})
+    assert len(chosen["beats"]) == 4 and video.skipped_sections(chosen) == [4]
+
+
+def test_a_coverage_script_that_covers_nothing_more_is_ignored():
+    best = _covered([1, 2])
+    assert video.prefer_coverage(best, _covered([1, 2]), [3, 4, 5], {}, [], "", {}) is best

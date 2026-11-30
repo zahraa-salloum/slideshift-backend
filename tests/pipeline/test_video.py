@@ -448,10 +448,14 @@ def test_an_unreachable_voice_is_replaced_by_the_offline_voice_for_the_whole_cha
     assert voice["status"] == "warn" and "windows voice instead" in voice["summary"]
 
 
-def test_with_no_offline_voice_the_chapter_says_why_it_failed(tmp_path, monkeypatch):
+def test_with_no_voice_at_all_the_chapter_is_made_silent_and_marked_for_review(tmp_path, monkeypatch):
+    # Row R104: Edge was unreachable for hours and every chapter failed at its last step, losing the paid work.
     _edge_unreachable(monkeypatch, None)
     record = _chapter_with(FakeBrowser(), tmp_path, monkeypatch)
-    assert record["status"] == "fail" and "Edge voice could not be reached" in record["note"]
+    assert record["status"] == "review" and record["has_player"]
+    assert "Edge voice could not be reached" in record["voice_missing"] and "silent" in record["note"]
+    voice = {check["name"]: check for check in record["checks"]}["voice"]
+    assert voice["status"] == "warn" and "make the voice again" in voice["summary"]
 
 
 def test_a_voice_that_can_not_be_reached_falls_back_to_another_natural_voice_never_the_robot(monkeypatch):

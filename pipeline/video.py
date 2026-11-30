@@ -290,6 +290,11 @@ def parse_script(reply: str, last_section: int) -> tuple[list[dict] | None, list
             problems.append(f"Beat {position} names section {section!r}. Use a number from 0 to {last_section}.")
             continue
         say = " ".join(str(item.get("say") or "").split())
+        # Credit sentences are dropped, and a beat that only read a credit line is left out (row R99).
+        if video_plan.CREDIT_LINE.search(say):
+            say = video_plan.without_credits(say)
+            if not spoken(say):
+                continue
         if not spoken(say):
             problems.append(f"Beat {position} has nothing to say.")
             continue
@@ -339,11 +344,14 @@ def check_beats(beats: list[dict], spec: dict, source_texts: list[str], page_htm
                         teacher=bool(values.get("teacher")), beat_words=int(values["scene_words"]),
                         verified_numbers=verified_numbers)
     if content:
+        cleaned, tidied = video_plan.tidy_scenes(cleaned, content)
         findings = video_plan.check_scenes(cleaned, content)
         checks.append({"name": "education_scenes", "label": "Scene plan and verified claims",
-                       "status": "fail" if findings else "pass",
-                       "summary": f"{len(findings)} scene(s) need revision" if findings else "Scenes cite checked claims",
-                       "findings": findings[:25]})
+                       "status": "fail" if findings else "warn" if tidied else "pass",
+                       "summary": f"{len(findings)} scene(s) need revision" if findings else
+                                  f"Scenes cite checked claims ({len(tidied)} fixed by code)" if tidied else
+                                  "Scenes cite checked claims",
+                       "findings": (findings + [{"kind": "scene_tidy", "detail": t} for t in tidied])[:25]})
     if content or math_scenes.looks_mathematical(" ".join(source_texts)):
         conflicts = math_narration.source_conflicts(source_texts)
         findings = []
@@ -514,6 +522,51 @@ def read_failing_beats(best: dict, spec: dict, slides: list, title: str, source_
     return {**best, "beats": cleaned, "checks": [format_check([])] + checks + [narration_check(cleaned)]}
 
 
+# Checks whose findings name single beats: when only these fail, the failing beats can be left out (row R98).
+BEAT_CHECKS = {"education_scenes", "math_narration", "narration_source", "marks"}
+
+
+def _failing_beats(checks: list[dict]) -> set[int] | None:
+    """The beats named by failing beat level checks, or None when a chapter level check fails."""
+    beats: set[int] = set()
+    for check in checks:
+        if check["status"] != "fail":
+            continue
+        if check["name"] not in BEAT_CHECKS:
+            return None
+        named = set(check.get("beats") or []) | {f["beat"] for f in check.get("findings") or [] if isinstance(f.get("beat"), int)}
+        if not named:
+            return None
+        beats |= named
+    return beats
+
+
+def drop_failing_beats(best: dict, spec: dict, source_texts: list[str], page_html: str, values: dict,
+                       rounds: int = 2) -> tuple[dict, list[dict]]:
+    """After the repairs, beats that still fail a beat level check are left out (and listed) when at least half the
+    beats survive, so one bad scene no longer costs the whole chapter (CNN chapters 1 and 2, row R98)."""
+    dropped: list[dict] = []
+    for _ in range(rounds):
+        failing = _failing_beats(best["checks"])
+        if not failing or best["beats"] is None:
+            break
+        keep = [b for n, b in enumerate(best["beats"], 1) if n not in failing]
+        if len(keep) * 2 < len(best["beats"]) or not keep:
+            break
+        reasons = {f["beat"]: f["detail"] for c in best["checks"] if c["status"] == "fail"
+                   for f in c.get("findings") or [] if isinstance(f.get("beat"), int)}
+        dropped += [{"say": b["say"][:200], "section": b["section"], "reason": reasons.get(n, "failed a check")}
+                    for n, b in enumerate(best["beats"], 1) if n in failing]
+        checks, cleaned = check_beats(keep, spec, source_texts, page_html, values)
+        best = {**best, "beats": cleaned, "checks": [format_check([])] + checks + [narration_check(cleaned)]}
+    if dropped:
+        best["checks"].append({"name": "dropped_beats", "label": "Scenes left out", "status": "warn",
+                               "summary": f"{len(dropped)} scene(s) still failed after repair and were left out",
+                               "findings": [{"kind": "dropped", "detail": f"Section {d['section']}: {d['reason']}"}
+                                            for d in dropped][:25]})
+    return best, dropped
+
+
 def _fails(checks: list[dict]) -> int:
     return sum(1 for check in checks if check["status"] == "fail")
 
@@ -631,9 +684,7 @@ Leave it out for a scene whose section has its own figure."""
             result = ask(system, user + "\n\n" + repair, {**context, "repair": True, "attempt": len(attempts)})
             candidate = evaluate(result.text, spec, source_texts, page_html, values)
             attempts.append(_attempt(result, "coverage", candidate["checks"]))
-            if (candidate["beats"] is not None and len(skipped_sections(candidate)) < len(missing)
-                    and _fails(candidate["checks"]) <= _fails(best["checks"])):
-                best = candidate
+            best = prefer_coverage(best, candidate, missing, spec, source_texts, page_html, values)
         except LLMError as error:
             attempts.append({"kind": "coverage", "note": f"Coverage call failed: {error}", "input_tokens": 0,
                              "output_tokens": 0, "latency": 0.0, "raw": "", "checks": {}})
@@ -643,6 +694,23 @@ Leave it out for a scene whose section has its own figure."""
         if check["name"] == "pace" and check["status"] == "fail":
             check["status"] = "warn"
     return best, attempts
+
+
+def prefer_coverage(best: dict, candidate: dict, missing: list[int], spec: dict, source_texts: list[str],
+                    page_html: str, values: dict) -> dict:
+    """The coverage attempt is kept when it narrates more sections. CNN chapter 2 kept a one beat script covering
+    1 of 17 sections because the coverage attempt had two failing beats (row R106): those beats are left out first,
+    and a rushed pace only warns, as it does for the final script."""
+    if candidate["beats"] is None or len(skipped_sections(candidate)) >= len(missing):
+        return best
+    for check in candidate["checks"]:
+        if check["name"] == "pace" and check["status"] == "fail":
+            check["status"] = "warn"
+    if _fails(candidate["checks"]) > _fails(best["checks"]):
+        candidate, _ = drop_failing_beats(candidate, spec, source_texts, page_html, values)
+    if _fails(candidate["checks"]) <= _fails(best["checks"]) and len(skipped_sections(candidate)) < len(missing):
+        return candidate
+    return best
 
 
 def skipped_sections(outcome: dict) -> list[int]:
@@ -1419,8 +1487,13 @@ def direct_storyboard(spec: dict, beats: list[dict], slides: list, figures: dict
     return done
 
 
+# A generated picture must score at least this (of 5) after its replan, or the beat shows its safe scene (R97).
+MIN_PICTURE_SCORE = 3
+GENERATED_VISUALS = {"AI image", "icon", "library illustration"}
+
+
 def critic_pass(beats: list[dict], media: list[dict], scenes: dict, render_page, browser, ask, knobs: dict,
-                record: dict, replan, fallbacks: dict[int, str]) -> dict:
+                record: dict, replan, fallbacks: dict[int, str], safe: dict[int, str] | None = None) -> dict:
     """The scene critic (row R48): score a picture of every beat, plan the weak storyboard scenes again
     once with the critic's words (`replan(only, notes, images_left)`), and keep the scores in `scenes`
     for the measurement. Returns {"check", "attempts"}."""
@@ -1472,6 +1545,7 @@ def critic_pass(beats: list[dict], media: list[dict], scenes: dict, render_page,
         record["ai_images"] = (record.get("ai_images") or []) + [
             image for image in again["ai_images"] if image["beat"] in retained]
         record["image_cost"] = round(float(record.get("image_cost") or 0) + again["cost"], 4)
+    replaced = floor_pictures(weak, scenes, fallbacks, safe or {}, record)
     average = sum(s["score"] for s in scores.values()) / max(1, len(scores))
     final_scores = {n: scenes[n]["quality"] for n in scores}
     final_average = sum(final_scores.values()) / max(1, len(final_scores))
@@ -1479,7 +1553,9 @@ def critic_pass(beats: list[dict], media: list[dict], scenes: dict, render_page,
                  "detail": f"Beat {n}: {scores[n]['score']} of 5. {scores[n]['problem']}"
                            + (f" Replan scored {rescored[n]['score']} of 5; "
                               + ("kept." if n in retained else "original restored.") if n in rescored
-                              else " No second score; original restored." if n in replanned else "")}
+                              else " No second score; original restored." if n in replanned else "")
+                           + (f" Still below {MIN_PICTURE_SCORE} of 5, so the beat shows its source lines and "
+                              "figures instead of the generated picture." if n in replaced else "")}
                 for n in weak]
     if review_note:
         findings.append({"kind": "rescore_unavailable", "detail": review_note})
@@ -1493,6 +1569,22 @@ def critic_pass(beats: list[dict], media: list[dict], scenes: dict, render_page,
                       "scores_replanned": {str(n): score["score"] for n, score in rescored.items()},
                       "scores": {str(n): score for n, score in final_scores.items()}},
             "attempts": attempts}
+
+
+def floor_pictures(weak: list[int], scenes: dict, fallbacks: dict[int, str], safe: dict[int, str],
+                   record: dict) -> set[int]:
+    """Beats whose generated picture still scores below MIN_PICTURE_SCORE: they show their safe scene (the book's
+    lines and figures) instead, and their AI image is dropped from the record. Returns the replaced beats."""
+    replaced = set()
+    for n in weak:
+        scene = scenes.get(n) or {}
+        if scene.get("visual") in GENERATED_VISUALS and (scene.get("quality") or 0) < MIN_PICTURE_SCORE and n in safe:
+            scenes[n] = {**scene, "safe": True, "low_score_replaced": True, "visual": "book lines and figures"}
+            fallbacks[n] = safe[n]
+            replaced.add(n)
+    if replaced:
+        record["ai_images"] = [image for image in record.get("ai_images") or [] if image.get("beat") not in replaced]
+    return replaced
 
 
 def printed_text(deck_dir: Path | None, slides: list) -> list[str]:
@@ -1552,6 +1644,8 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         (folder / "education_plan.json").write_text(json.dumps({key: value for key, value in content.items()
                                                                 if key != "attempts"}, ensure_ascii=False, indent=1),
                                                    encoding="utf-8")
+        # A corrected value is checked source content: the narration may say it (row R95).
+        source_texts += [f"{c['expression']} = {c['correct']}" for c in content.get("corrections") or []]
         bad = content["status"] == "fail" or not content["approved"]
         review_checks = [{"name": "education_review", "label": "Source understanding and verification",
                           "status": "fail" if bad else content["status"],
@@ -1582,6 +1676,11 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     record = {"status": "fail", "checks": best["checks"], "beats": best["beats"], "attempts": attempts,
               "voice": values["voice"], "seconds": None, "has_player": False, "has_mp4": False, "note": "",
               "ai_texts": [], "questions": 0, "animation": {"model": 0, "code": 0}}
+    if best["beats"] is not None and _fails(best["checks"]):
+        best, dropped = drop_failing_beats(best, spec, source_texts, page_html, values)
+        record.update(checks=best["checks"], beats=best["beats"])
+        if dropped:
+            record["dropped_beats"] = dropped
     if best["beats"] is None or _fails(best["checks"]):
         record["note"] = "The script still failed its checks, so no video was made for this chapter."
         return _tokens(record)
@@ -1641,12 +1740,21 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                 raise error
             media = voice_all(other)
         except tts.VoiceError as final:
-            record["note"] = str(final) + ("" if other is None else f" The {other} voice failed too.")
-            return _tokens(record)
-        voice_note = {"name": "voice", "label": "Voice", "status": "warn",
-                      "summary": f"{error} The chapter is spoken by the {other} voice instead.",
-                      "findings": [{"kind": "fallback", "detail": str(error)}]}
-        record["voice"] = other
+            # Row R104: Edge was unreachable for hours and every chapter failed at its last step. The chapter is
+            # made silent with even timing and marked for review, so the work is kept and the voice can be redone.
+            failed = str(final) + ("" if other is None else f" The {other} voice failed too.")
+            media = voice_all("mock")
+            other = "mock"
+            record["voice_missing"] = failed
+            voice_note = {"name": "voice", "label": "Voice", "status": "warn",
+                          "summary": f"{failed} The chapter is silent; make the voice again when the voice is reachable.",
+                          "findings": [{"kind": "voice_missing", "detail": failed}]}
+            record["voice"] = other
+        else:
+            voice_note = {"name": "voice", "label": "Voice", "status": "warn",
+                          "summary": f"{error} The chapter is spoken by the {other} voice instead.",
+                          "findings": [{"kind": "fallback", "detail": str(error)}]}
+            record["voice"] = other
 
     stage("animation")
     figures = stage_figures(spec, sources)
@@ -1916,7 +2024,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                                  media, only=only, critique=notes, image_limit=left, anchors=anchors,
                                  keep=set(semantic) | {n for n in drawn if drawn[n][0].get("math")},
                                  reviewed=reviewed, figure_anchors=figure_anchors),
-                             fallbacks)
+                             fallbacks, safe)
         attempts = attempts + critic.pop("attempts")
     probe = measure_stage()
     stage_result = stage_check(probe, len(beats), source_texts, values["strictness"], theme, reason, set(codes),
@@ -2076,7 +2184,10 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             record["has_mp4"] = True
         except (RuntimeError, OSError, subprocess.SubprocessError) as error:
             record["note"] = f"No MP4: {error}"
-    record["status"] = "review" if record["ai_texts"] or (content and content["status"] == "warn") else "pass"
+    record["status"] = "review" if (record["ai_texts"] or (content and content["status"] == "warn")
+                                    or record.get("voice_missing") or record.get("dropped_beats")) else "pass"
+    if record.get("voice_missing"):
+        record["note"] = (record.get("note", "") + " The voice could not be reached, so this chapter is silent.").strip()
     return _tokens(record)
 
 

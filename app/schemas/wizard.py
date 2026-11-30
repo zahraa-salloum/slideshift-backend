@@ -99,7 +99,9 @@ class VideoAiSettings(ApiModel):
     online_art: bool = False
     # How many beats show a picture, and AI images to fill the gap (pipeline/video_visuals.py).
     visuals: Literal["few", "balanced", "many"] = "balanced"
-    ai_images: bool = True
+    # Off by default (row R97): generated pictures do not know the content (a 2-2-1 network was drawn with
+    # five inputs) and were up to 87% of a video's cost. Book figures and drawn diagrams come first.
+    ai_images: bool = False
     ai_image_limit: int = Field(default=10, ge=0, le=20)
     # One small call rewrites each beat for the ear: v_BE is said "the base to emitter voltage" (R76).
     spoken_words: bool = True

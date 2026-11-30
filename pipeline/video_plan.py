@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import ast
 import math
 import re
 import unicodedata
@@ -56,6 +57,8 @@ class Verdict(PlanObject):
     verdict: Literal["verified", "source_conflict", "unclear"]
     reason: str = Field(min_length=1, max_length=450)
     calculation: Calculation | None = None
+    # For a source_conflict on a calculation: the value the worksheet prints (the correct one is in calculation).
+    printed: str = Field(default="", max_length=60)
     table: Table | None = None
 
 
@@ -91,7 +94,8 @@ entries as evidence. Record one learning objective and its teachable claims for 
 the problem and method of each exercise. Give each claim a unique short ID and cite the exact entry IDs supporting
 it. Prefer evidence on the section pages. When the source text continues across a page boundary, a directly
 supporting entry on the adjacent page is allowed. Set kind relationship for a symbolic formula and include the
-formula in the statement. Set kind calculation for a numeric worked result;
+formula in the statement. Set kind calculation for a numeric worked result, one
+result per claim, with the expression that produces it in the statement (never several results in one claim);
 set kind distribution for a joint probability table. Use a fact claim for the method or question when the
 source result is unclear. Recover meaning from tables, equations and diagrams. Preserve terms, assumptions and the printed
 values here; the next stage independently checks them. Do not invent missing evidence or write narration or code."""
@@ -102,7 +106,9 @@ denominators and whether referenced cases are present. For joint probabilities v
 values, whether groups are mutually exclusive, and that the distribution sums to one. Flag repeated cases when an
 event is supposed to count each case once. Do not silently correct the source. Return every claim ID once, with
 verified, source_conflict, or unclear, and a concise reason that the lecturer can read. If the worksheet result
-conflicts, report the recomputed expression and result in the reason and leave the claim out of the verified set.
+conflicts, return source_conflict with calculation.expression and calculation.result for the correct recomputed
+calculation, printed for the value the worksheet prints, and the reason. Code checks the recomputation; the video then
+tells the student what the worksheet prints and what the correct value is.
 A symbolic relationship printed in the cited source requires no numerical inputs. Review its variables,
 operators and order. When evidence is on an adjacent page, check that it directly supports the claim in this
 section. For a verified numeric calculation include calculation.expression and calculation.result as separate strings using
@@ -120,7 +126,27 @@ The renderer accepts its documented visual templates and timing marks. Do not su
 colors or new equation text. Use a source diagram, labelled chart, table, equation build or demonstration where
 possible. A continue beat may share the lesson objective only when it advances to another approved claim and
 shows a different visual action on the same subject. Avoid redundant narrations, generic icons and conclusions
-copied from the worksheet."""
+copied from the worksheet.
+An approved claim with a "correction" corrects the worksheet: say what the worksheet prints, then give the correct
+value and how it is calculated, in its own beat. Never repeat the printed value as if it were right."""
+
+
+# A line that only credits a figure or a publisher is not lesson content (CNN chapter 3 narrated one, row R99).
+CREDIT_LINE = re.compile(r"\b(?:copyright|all rights reserved|courtesy of|reproduced (?:with|by) permission|"
+                         r"licensed under|image (?:source|credit)|figure (?:source|credit)|adapted from)\b|©", re.I)
+
+
+def without_credits(text: str) -> str:
+    """`text` without its credit sentences; a line keeps its other sentences."""
+    kept = []
+    for line in text.splitlines():
+        if CREDIT_LINE.search(line):
+            # Sentence ends follow a lowercase word or a number, so initials ("A. Krizhevsky") stay inside.
+            parts = re.split(r"(?<=[a-z0-9]{2}[.!?])\s+(?=[A-Z])", line)
+            line = " ".join(part for part in parts if not CREDIT_LINE.search(part))
+        if line.strip():
+            kept.append(line)
+    return "\n".join(kept).strip()
 
 
 def source_entries(slides, include_notes: bool) -> tuple[dict[str, dict], bool]:
@@ -132,7 +158,7 @@ def source_entries(slides, include_notes: bool) -> tuple[dict[str, dict], bool]:
             if element.kind == "notes" and not include_notes:
                 continue
             kind = element.kind
-            text = element.text.strip()
+            text = without_credits(element.text.strip())
             if text:
                 items[f"p{slide.number}e{index}"] = {"kind": kind, "text": text, "ocr": element.from_picture}
                 if kind == "table":
@@ -197,7 +223,7 @@ def _value(expression: str) -> float | None:
 
     plain = re.sub(r"\bchoose\(([^(),]+),([^(),]+)\)", choose, expression)
     if not re.fullmatch(r"[0-9. +−*/×÷^()\-]+", plain):
-        return None
+        return _math_value(plain)
     result = equations.value(plain.replace("^", "**"))
     return result if result is not None and math.isfinite(result) else None
 
@@ -236,7 +262,37 @@ def _relationship(text: str, *, source: bool = False) -> str:
     return ""
 
 
+_SUBS = str.maketrans("₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹₍₎⁽⁾", "01234567890123456789()()")
+
+
+def normal_relation(text: str) -> str:
+    """A formula with spacing, Unicode signs, bold maths letters and sub or superscript digits made uniform, so
+    "Θ₁₁⁽¹⁾" and "Θ_11^(1)" compare equal."""
+    import unicodedata
+    text = unicodedata.normalize("NFKC", text).translate(_SUBS)
+    text = text.replace("−", "-").replace("×", "*").replace("·", "*").replace("{", "(").replace("}", ")")
+    text = re.sub(r"[_^]", "", text)          # Z_1^(2) and Z1(2): the index marks are notation, not meaning
+    return re.sub(r"\s+", "", text)
+
+
 def source_relationship(statement: str, cited: list[str]) -> bool:
+    # A formula the source prints as written (row R101): indexed notation such as Θ_11^(1) is not read by
+    # _relationship, so every indexed formula of the backpropagation sheet was withheld although it was printed.
+    claim = normal_relation(statement)
+    if "=" in claim and len(claim) >= 5 and any(claim in normal_relation(text) for text in cited):
+        return True
+    # The sheet writes chains "X = (step) = Y" with its own brackets and case (Θ or θ): "X = Y" is printed when X
+    # and Y are both parts of one chain, compared without brackets, multiplication signs or case (row R101).
+    loose = lambda text: re.sub(r"[()*\[\]]", "", normal_relation(text)).casefold()
+    parts = [loose(part) for part in statement.split("=")]
+    if len(parts) == 2 and all(len(part) >= 2 for part in parts):
+        for text in cited:
+            # One chain is one step: "|" and line breaks only wrap it, so they join; "Step N:" starts the next.
+            for line in re.split(r"Step [0-9]+:", re.sub(r"[|\n]", " ", text)):
+                chain = [loose(segment) for segment in line.split("=")]
+                # The step's heading ("Compute (∂J / ∂a)") runs into the first part, so a part may end with X.
+                if any(seg == parts[0] or seg.endswith(parts[0]) for seg in chain) and parts[1] in chain:
+                    return True
     wanted = _relationship(statement)
     if not wanted:
         return False
@@ -245,16 +301,73 @@ def source_relationship(statement: str, cited: list[str]) -> bool:
 
 
 
-def _arithmetic_problem(calculation: Calculation, source: list[str]) -> str:
+_FUNCTIONS = {"exp": math.exp, "ln": math.log, "log": math.log10, "sqrt": math.sqrt,
+              "S": lambda x: 1 / (1 + math.exp(-x))}
+
+
+def _math_value(expression: str) -> float | None:
+    """Arithmetic with exp, ln, log, sqrt, e, pi and the sigmoid (σ or sigmoid), for worked examples that the plain
+    checker can not read (backpropagation: σ(0.48) = 0.6177, row R96). None when it is anything else."""
+    text = expression.replace("−", "-").replace("×", "*").replace("÷", "/").replace("·", "*").replace("^", "**")
+    text = re.sub(r"(?:σ|\bsigmoid|\bsig)\s*\(", "S(", text, flags=re.I)
+    text = re.sub(r"\be\s*\*\*\s*\{([^{}]*)\}", r"exp(\1)", text)
+    text = re.sub(r"\be\s*\*\*\s*\(", "exp(", text)
+    text = re.sub(r"\be\s*\*\*\s*(-?[\d.]+)", r"exp(\1)", text)
+    text = text.replace("{", "(").replace("}", ")").replace("π", "pi")
+    if not re.fullmatch(r"[\d.\s+\-*/()a-zA-Z,]*", text) or not re.search(r"\d", text):
+        return None
+    try:
+        tree = ast.parse(text, mode="eval")
+    except SyntaxError:
+        return None
+
+    def ev(node):
+        if isinstance(node, ast.Expression):
+            return ev(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.Name) and node.id in {"e", "pi"}:
+            return math.e if node.id == "e" else math.pi
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            return -ev(node.operand) if isinstance(node.op, ast.USub) else ev(node.operand)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
+            a, b = ev(node.left), ev(node.right)
+            if isinstance(node.op, ast.Add):
+                return a + b
+            if isinstance(node.op, ast.Sub):
+                return a - b
+            if isinstance(node.op, ast.Mult):
+                return a * b
+            if isinstance(node.op, ast.Div):
+                return a / b
+            if abs(b) > 12 or abs(a) > 1e6:
+                raise ValueError("too large")
+            return a ** b
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _FUNCTIONS
+                and len(node.args) == 1 and not node.keywords):
+            return _FUNCTIONS[node.func.id](ev(node.args[0]))
+        raise ValueError("not arithmetic")
+    try:
+        result = ev(tree)
+    except (ValueError, ZeroDivisionError, OverflowError, TypeError):
+        return None
+    return result if isinstance(result, float) and math.isfinite(result) else None
+
+
+def _arithmetic_problem(calculation: Calculation, source: list[str], chapter: list[str] | None = None) -> str:
     result = _value(calculation.result)
     expected = _value(calculation.expression)
     if expected is None or result is None:
         return "The proposed calculation could not be independently evaluated."
-    operands = re.sub(r",\s*", ", ", calculation.expression)
-    if not number_set([operands]) <= number_set(source):
-        return "The calculation uses operands absent from the cited source."
+    # Operands are compared by value with everything the chapter prints: a worked example uses values from earlier
+    # slides, and "(1/2)" is 0.5 (row R105). Small integers are structure, not data.
+    printed = _source_values(chapter if chapter is not None else source)
+    for operand in re.findall(r"[0-9]+(?:[.][0-9]+)?", calculation.expression.replace("−", "-")):
+        value = float(operand)
+        if value not in (0, 1, 2) and not any(math.isclose(value, p, rel_tol=1e-9, abs_tol=1e-12) for p in printed):
+            return "The calculation uses operands absent from the chapter's source."
     scale = len(calculation.result.strip().partition(".")[2]) if re.fullmatch(r"-?\d+\.\d+", calculation.result.strip()) else 0
-    tolerance = 0.500001 * 10 ** -scale if scale else 1e-9
+    tolerance = 1.000001 * 10 ** -scale if scale else 1e-9   # rounded or truncated in the last digit
     if not math.isclose(expected, result, rel_tol=1e-9, abs_tol=tolerance):
         return "Independent arithmetic disagrees with the proposed result."
     plain = re.sub(r"\s+", "", calculation.expression)
@@ -292,9 +405,60 @@ def _citation_problem(refs: list[str], pages: list[int], source: dict) -> str:
     return ""
 
 
+def _source_values(texts: list[str]) -> list[float]:
+    values = []
+    for text in texts:
+        flat = text.replace("−", "-")
+        values += [float(n) for n in re.findall(r"\d+(?:\.\d+)?", flat)]
+        values += [int(a) / int(b) for a, b in re.findall(r"\b(\d+)\s*/\s*(\d+)\b", flat) if int(b)]
+    return values
+
+
+def correction_problem(calculation: Calculation, source: list[str]) -> str:
+    """A recomputed calculation that replaces a wrong printed result must itself be right, and every operand must be
+    a value the chapter's source prints (compared by value: "(1/2)" gives 0.5, row R95)."""
+    result, expected = _value(calculation.result), _value(calculation.expression)
+    if expected is None or result is None:
+        return "The recomputed calculation could not be independently evaluated."
+    printed = _source_values(source)
+    for operand in re.findall(r"\d+(?:\.\d+)?", calculation.expression.replace("−", "-")):
+        value = float(operand)
+        if value not in (0, 1, 2) and not any(math.isclose(value, p, rel_tol=1e-9, abs_tol=1e-12) for p in printed):
+            return "The recomputed calculation uses operands absent from the chapter's source."
+    written = calculation.result.strip()
+    scale = len(written.partition(".")[2]) if re.fullmatch(r"-?\d+\.\d+", written) else 0
+    if not math.isclose(expected, result, rel_tol=1e-9, abs_tol=1.000001 * 10 ** -scale if scale else 1e-9):
+        return "The recomputed result does not follow from its own calculation."
+    return ""
+
+
 def check_claim(claim: Claim, section: int, source: dict, verdict: Verdict) -> tuple[dict | None, str]:
     cited = [" ".join([source[key]["text"], *source[key].get("labels", [])]) for key in claim.sources]
     kind = claim.kind
+    # A worksheet error that the review recomputed, and code confirms, becomes a correction the video states
+    # ("the sheet prints 0.30049; the correct value is 0.299508"), never a silently deleted step (row R95).
+    if verdict.verdict == "source_conflict" and claim.kind == "calculation" and verdict.calculation:
+        chapter = [" ".join([entry["text"], *entry.get("labels", [])]) for entry in source.values()]
+        problem = correction_problem(verdict.calculation, chapter)
+        if not problem:
+            # Only an arithmetic slip is corrected without the lecturer: the recomputation must use the inputs the
+            # claim itself shows. A different input is an interpretation (two runs substituted different values
+            # for the backpropagation weight), so the lecturer decides.
+            own = _source_values([claim.statement, *cited])
+            for operand in re.findall(r"[0-9]+(?:[.][0-9]+)?", verdict.calculation.expression):
+                value = float(operand)
+                if value not in (0, 1, 2) and not any(math.isclose(value, v, rel_tol=1e-9, abs_tol=1e-12) for v in own):
+                    problem = (f"The correction uses {operand}, which this claim does not show, so it changes an input, "
+                               "not only the arithmetic. The lecturer must review it.")
+                    break
+        if problem:
+            return None, f"{verdict.reason} {problem}"
+        printed = verdict.printed or next(
+            (n for n in re.findall(r"-?\d+\.\d+", claim.statement) if n not in verdict.calculation.expression), "")
+        return {"section": section, **claim.model_dump(), "kind": "calculation",
+                "calculation": verdict.calculation.model_dump(), "table": None,
+                "correction": {"printed": printed, "correct": verdict.calculation.result,
+                               "expression": verdict.calculation.expression, "reason": verdict.reason}}, ""
     if kind == "calculation" and verdict.calculation is None and source_relationship(claim.statement, cited):
         kind = "relationship"
     if verdict.verdict != "verified":
@@ -303,8 +467,19 @@ def check_claim(claim: Claim, section: int, source: dict, verdict: Verdict) -> t
         problem = "" if source_relationship(claim.statement, cited) else (
             "The cited source does not contain this symbolic relationship in matching form.")
     elif kind == "calculation":
-        problem = (_arithmetic_problem(verdict.calculation, cited) if verdict.calculation else
-                   "The verified numeric result lacks a reproducible calculation.")
+        chapter = [" ".join([entry["text"], *entry.get("labels", [])]) for entry in source.values()]
+        if verdict.calculation:
+            problem = _arithmetic_problem(verdict.calculation, cited, chapter)
+        else:
+            # A verified result the model gave no expression for (a printed value, a lookup such as
+            # ∂Z/∂θ = a = 0.3) is kept when every number in it is printed in the chapter, marked as printed and
+            # not recomputed (row R105). A number the chapter does not print still needs a calculation.
+            numbers = [float(n) for n in re.findall(r"[0-9]+[.][0-9]+", claim.statement)]
+            values = _source_values(chapter)
+            if numbers and all(any(math.isclose(n, v, rel_tol=1e-9, abs_tol=1e-12) for v in values) for n in numbers):
+                return {"section": section, **claim.model_dump(), "kind": "calculation", "calculation": None,
+                        "table": None, "printed_only": True}, ""
+            problem = "The verified numeric result lacks a reproducible calculation."
     elif claim.kind == "distribution":
         problem = (_table_problem(verdict.table, cited) if verdict.table else
                    "The verified distribution lacks a complete table.")
@@ -357,6 +532,13 @@ def analyze(title, spec, slides, include_notes, ask) -> dict:
         request = {"chapter": title, "sections": sections, "source": source}
         understanding = _call(ask, UNDERSTAND, request, "video_understanding", Understanding, out["attempts"])
         ids = {}
+        # A repeated claim ID stopped a whole chapter (CNN run 7ed9f1c07984, row R103). Later copies are renamed.
+        seen: Counter = Counter()
+        for topic in understanding.topics:
+            for claim in topic.claims:
+                seen[claim.id] += 1
+                if seen[claim.id] > 1:
+                    claim.id = f"{claim.id}_{seen[claim.id]}"[:32]
         claim_counts = Counter(claim.id for topic in understanding.topics for claim in topic.claims)
         for topic in understanding.topics:
             if topic.section not in sections:
@@ -395,6 +577,8 @@ def analyze(title, spec, slides, include_notes, ask) -> dict:
             _hold_claim(out, claim_id, section, problem)
         else:
             out["approved"][claim_id] = accepted
+            if accepted.get("correction"):
+                out.setdefault("corrections", []).append({"claim": claim_id, "section": section, **accepted["correction"]})
     if truncated:
         out["findings"].append({"kind": "source_limit", "detail": "Only part of this chapter fit the review input."})
     out["status"] = "warn" if out["findings"] else "pass"
@@ -406,6 +590,58 @@ def parse_scene(value: object) -> dict:
         return Scene.model_validate(value).model_dump() if value is not None else {}
     except ValidationError:
         return {}
+
+
+def tidy_scenes(beats: list[dict], content: dict) -> tuple[list[dict], list[str]]:
+    """Fix what code can fix before the scene check (rows R98, R102):
+    * claim IDs that are not approved for the beat's section are removed; a beat that cited only such claims would
+      narrate unchecked content, so it is left out;
+    * a beat that repeats the previous objective and adds no claim is merged into the previous beat;
+    * consecutive beats with one objective that each add a claim are the steps of one idea and stay.
+    Returns the beats and what was changed, for the chapter's findings."""
+    approved = content["approved"]
+    out: list[dict] = []
+    notes: list[str] = []
+    for n, beat in enumerate(beats, 1):
+        scene = beat.get("scene")
+        section = beat.get("section")
+        if scene and section:
+            ids = scene.get("claim_ids") or []
+            good = [key for key in ids if key in approved and approved[key]["section"] == section]
+            if ids and not good:
+                notes.append(f"Beat {n} was left out: it cited only claims that are not approved for its section "
+                             f"({', '.join(ids)}).")
+                continue
+            if len(good) < len(ids):
+                notes.append(f"Beat {n}: removed claim IDs not approved for its section "
+                             f"({', '.join(k for k in ids if k not in good)}).")
+                beat = {**beat, "scene": {**scene, "claim_ids": good}}
+                scene = beat["scene"]
+            previous = out[-1] if out else None
+            same = (previous and previous.get("section") == section and previous.get("scene")
+                    and previous["scene"]["objective"].casefold().strip() == scene["objective"].casefold().strip())
+            if same and not (set(scene["claim_ids"]) - set(previous["scene"]["claim_ids"])):
+                marks = dict(previous.get("marks") or {})
+                said = beat["say"]
+                for key, value in (beat.get("marks") or {}).items():
+                    # Both beats may use [[a]]: the joined beat's mark is renamed to a free letter in its own words.
+                    new = key if key not in marks else next(
+                        (c for c in "abcdefghijklmnopqrstuvwxyz" if c not in marks), None)
+                    if new is None:
+                        said = said.replace(f"[[{key}]]", "")
+                        continue
+                    said = said.replace(f"[[{key}]]", f"[[{new}]]")
+                    marks[new] = value
+                merged = {**previous, "say": f"{previous['say']} {said}".strip(), "marks": marks}
+                if beat.get("explain") and not previous.get("explain"):
+                    merged["explain"] = beat["explain"]
+                out[-1] = merged
+                notes.append(f"Beat {n} repeated the previous objective without a new claim, so it was joined to it.")
+                continue
+            if same:
+                beat = {**beat, "scene": {**scene, "transition": "continue"}}
+        out.append(beat)
+    return out, notes
 
 
 def check_scenes(beats: list[dict], content: dict) -> list[dict]:
@@ -430,7 +666,9 @@ def check_scenes(beats: list[dict], content: dict) -> list[dict]:
             objective = (section, scene["objective"].casefold().strip())
             claims = set(scene["claim_ids"])
             action = scene["visual_purpose"].casefold().strip()
-            if objective == last and (scene["transition"] != "continue" or not (claims - covered) or action in actions):
+            # A repeat is a beat on the same objective that teaches nothing new. Steps that each add a claim are a
+            # sequence, even when their visual purpose is worded alike (backpropagation steps, row R98).
+            if objective == last and not (claims - covered):
                 detail = ("This scene repeats the last learning objective. Continue with a new approved claim "
                           "and visual action, or combine the scenes.")
             else:

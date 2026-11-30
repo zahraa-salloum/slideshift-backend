@@ -194,9 +194,11 @@ def test_continuing_an_objective_requires_new_claims_and_a_new_visual_action():
         return video_plan.check_scenes([{"section": 1, "scene": first}, {"section": 1, "scene": second}], content)
 
     assert check(later) == []
-    assert check({**later, "claim_ids": ["airway"]})
-    assert check({**later, "visual_purpose": first["visual_purpose"]})
-    assert check({**later, "transition": "cut"})
+    assert check({**later, "claim_ids": ["airway"]})            # nothing new: a repeat
+    # Row R98: steps that each add a claim are a sequence, whatever their wording or transition; repeated
+    # pictures are the visual layer's concern, and tidy_scenes sets the transition to continue.
+    assert check({**later, "visual_purpose": first["visual_purpose"]}) == []
+    assert check({**later, "transition": "cut"}) == []
 
 
 def test_verified_symbolic_formula_is_kept_only_from_the_approved_beat_source():

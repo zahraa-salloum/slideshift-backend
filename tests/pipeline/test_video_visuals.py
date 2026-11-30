@@ -50,7 +50,7 @@ def test_an_illustrated_chapter_gets_ai_images_that_wait_for_approval(tmp_path, 
     knobs = knob_defs.validate({"lesson_components": ALL, "output_mode": "lesson", "temperature": 0, "video": True,
                                 "video_voice": "mock", "repair_loops": 1, "video_animation": "illustrated",
                                 "video_visuals": "many", "image_provider": "mock", "image_model": "mock-image",
-                                "video_director": False})
+                                "video_director": False, "video_ai_images": True})
     spec = lesson.evaluate(json.dumps(plan_for([1, 2, 3])), SLIDES[:3], THEME, knobs, None, False)["spec"]
     from pipeline.llm import call_llm
     record = video.make_chapter(tmp_path / "ch", "Book", spec, SLIDES[:3], THEME, knobs, {}, FakeBrowser(),

@@ -48,7 +48,8 @@ def test_a_chapter_gets_a_picture_for_each_part_with_the_director(tmp_path, monk
     monkeypatch.setattr(video, "ffmpeg_path", lambda: None)
     knobs = knob_defs.validate({"lesson_components": ALL, "output_mode": "lesson", "temperature": 0, "video": True,
                                 "video_voice": "mock", "repair_loops": 1, "video_animation": "illustrated",
-                                "image_provider": "mock", "image_model": "mock-image", "video_storyboard": False})
+                                "image_provider": "mock", "image_model": "mock-image", "video_storyboard": False,
+                                "video_ai_images": True})
     spec = lesson.evaluate(json.dumps(plan_for([1, 2, 3])), SLIDES[:3], THEME, knobs, None, False)["spec"]
     from pipeline.llm import call_llm
     asked = []
