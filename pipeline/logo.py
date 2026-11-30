@@ -15,7 +15,7 @@ from __future__ import annotations
 import base64
 import struct
 
-PLACES = ("cover_footer", "cover", "footer", "none")
+PLACES = ("cover_footer", "cover_top_right", "top_right", "cover", "footer", "none")
 # The logo in the footer, pixels on the 1280 by 720 slide. It fits the footer band under the slide's
 # content (the last 34 px): 32 px tall it reached 8 px into it, and every figure that filled the
 # slide failed "overlaps img.foot-logo" (40 of 82 slides of run 9db95dd785f7, row 328).
@@ -23,6 +23,8 @@ FOOT_HEIGHT = 26
 FOOT_MAX_WIDTH = 140
 FOOT_LEFT = 28
 FOOT_GAP = 12
+HEAD_HEIGHT = 58
+HEAD_MAX_WIDTH = 240
 
 MATCH_SIDE = 480            # both pictures are matched at this size on the longer side
 MIN_INLIERS = 18            # matched points that agree on one placement of the logo
@@ -58,21 +60,30 @@ def footer_width(png: bytes) -> int:
     return max(1, min(FOOT_MAX_WIDTH, round(FOOT_HEIGHT * width / max(1, height))))
 
 
-def slide_parts(uri: str, place: str, cover: bool) -> tuple[str, str, int]:
-    """(html inside the cover before its title, html of the footer logo, the footer text's left in px).
+def slide_parts(uri: str, place: str, cover: bool, cover_uri: str = "") -> tuple[str, str, int]:
+    """(html inside the cover before its title, html of the content slide logo (footer or top-right),
+    the footer text's left in px).
 
-    `cover` is a title layout slide. Nothing is drawn for a missing logo or the place "none"."""
+    `cover` is a title layout slide. `cover_uri`, when set, is an alternate logo for dark covers
+    (e.g. a white university seal on a burgundy cover while `uri` is the coloured seal on white slides)."""
     png = png_of(uri)
-    if png is None or place not in PLACES or place == "none":
+    c_png = png_of(cover_uri) if cover_uri else None
+    if (png is None and c_png is None) or place not in PLACES or place == "none":
         return "", "", FOOT_LEFT
-    src = data_uri(png)
-    on_cover = cover and place in ("cover_footer", "cover")
+    on_cover = cover and place in ("cover_footer", "cover_top_right", "cover")
+    in_header = (not cover) and place in ("cover_top_right", "top_right")
     in_footer = place == "footer" or (place == "cover_footer" and not cover)
-    cover_html = f'<img class="cover-logo" src="{src}" alt="">' if on_cover else ""
-    if not in_footer:
+    cover_src = data_uri(c_png or png) if on_cover and (c_png or png) else ""
+    cover_html = f'<img class="cover-logo" src="{cover_src}" alt="">' if cover_src else ""
+    if in_header and png is not None:
+        w, h = size(png)
+        width = max(1, min(HEAD_MAX_WIDTH, round(HEAD_HEIGHT * w / max(1, h))))
+        head_html = f'<img class="head-logo" src="{data_uri(png)}" alt="" style="width:{width}px">'
+        return cover_html, head_html, FOOT_LEFT
+    if not in_footer or png is None:
         return cover_html, "", FOOT_LEFT
     width = footer_width(png)
-    foot_html = f'<img class="foot-logo" src="{src}" alt="" style="width:{width}px">'
+    foot_html = f'<img class="foot-logo" src="{data_uri(png)}" alt="" style="width:{width}px">'
     return cover_html, foot_html, FOOT_LEFT + width + FOOT_GAP
 
 

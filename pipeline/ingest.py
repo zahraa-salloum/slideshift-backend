@@ -292,6 +292,55 @@ def _is_marker(span: dict, following: dict | None) -> bool:
 RADICALS = ("√", "∛", "∜")
 
 
+def _scripts(spans: list[dict]) -> list[str]:
+    """For each span of one line: "sub", "sup" or "". A span set smaller and below the line's own baseline is a
+    subscript, one above it (or flagged superscript by the PDF) a superscript. The PDF keeps "log_b(x)" and
+    "b^y" as small spans on their own baselines, and joined flat they read "logb(x)" and "by = x"; in tables
+    the subscripts even went to the end of the cell ("log (M · N) = log (M) + log (N) b b b"), and the video's
+    maths, captions and voice were wrong on every frame (logarithms sheet, Razan, 29 November 2026)."""
+    weight: dict[float, int] = {}
+    for span in spans:
+        if span.get("text", "").strip() and "origin" in span:
+            key = round(span["origin"][1], 0)
+            weight[key] = weight.get(key, 0) + len(span["text"].strip())
+    if not weight:
+        return [""] * len(spans)
+    base = max(weight, key=weight.get)
+    sizes = [span["size"] for span in spans if "origin" in span and round(span["origin"][1], 0) == base]
+    size = max(sizes) if sizes else 0
+    out = []
+    for span in spans:
+        if "origin" not in span or not span.get("text", "").strip() or not size:
+            out.append("")
+            continue
+        drop, small = span["origin"][1] - base, span.get("size", size) < 0.97 * size
+        if small and drop > 0.18 * size:
+            out.append("sub")
+        elif span.get("flags", 0) & 1 or (small and drop < -0.18 * size):
+            out.append("sup")
+        else:
+            out.append("")
+    return out
+
+
+def _scripted(text: str, kind: str) -> str:
+    """A subscript or superscript written so the maths and the voice can read it: log_b, log_{10}, 2³, b^y, 5^{-2}."""
+    core = text.strip()
+    if kind == "sup":
+        up = raised(core, True)
+        if up != core:
+            return up
+    mark = "_" if kind == "sub" else "^"
+    return mark + (core if len(core) == 1 else "{" + core + "}")
+
+
+def script_text(spans: list[dict], symbols=None) -> str:
+    """The text of one line with its subscripts and superscripts kept in place (see _scripts)."""
+    kinds = _scripts(spans)
+    show = symbols or (lambda span: span["text"])
+    return "".join(_scripted(show(span), kind) if kind else show(span) for span, kind in zip(spans, kinds))
+
+
 def _pdf_rows(page: pymupdf.Page) -> list[dict]:
     """One entry per visual line of text, in the order the PDF stores them. A line that shows
     nothing on the rendered page (covered by a shape, as on the earlier steps of an animated
@@ -352,9 +401,10 @@ def _pdf_rows(page: pymupdf.Page) -> list[dict]:
         index = {id(span) for span, after in zip(body, body[1:])
                  if after["text"].startswith(RADICALS) and span["text"].strip().isdigit()
                  and span.get("size", 0) < 0.75 * after.get("size", 0)}
-        text = _clean("".join(raised(symbol_text(span["text"], span.get("font")), True)
-                              if span.get("flags", 0) & 1 or id(span) in index
-                              else symbol_text(span["text"], span.get("font")) for span in body))
+        kinds = _scripts(body)
+        text = _clean("".join(raised(symbol_text(span["text"], span.get("font")), True) if id(span) in index
+                              else _scripted(symbol_text(span["text"], span.get("font")), kind) if kind
+                              else symbol_text(span["text"], span.get("font")) for span, kind in zip(body, kinds)))
         if not bullet and _BULLET_PREFIX.match(text):
             bullet, text = True, _BULLET_PREFIX.sub("", text)
         if mark is not None:
@@ -423,13 +473,18 @@ def _pdf_tables(page: pymupdf.Page) -> list[dict]:
     spans = [(pymupdf.Rect(span["bbox"]), span["size"], span["text"])
              for block in page.get_text("dict")["blocks"] for line in block.get("lines", [])
              for span in line["spans"] if span["text"].strip()]
+    # Whole lines with their subscripts in place, for cells (a cell read by the finder put "b b b" at its end).
+    lines = [(pymupdf.Rect(line["bbox"]), max(s["size"] for s in line["spans"]), script_text(line["spans"]),
+              any(_scripts(line["spans"])))
+             for block in page.get_text("dict")["blocks"] for line in block.get("lines", [])
+             if any(s["text"].strip() for s in line["spans"])]
     for table in found:
         # Decorative boxes can form a false grid whose smaller cells sit inside a larger cell.
         # A real grid can have merged cells, but its distinct cells have disjoint interiors.
         rects = [pymupdf.Rect(cell) for cell in dict.fromkeys(cell for row in table.rows for cell in row.cells if cell)]
         if any((a & b).get_area() > 0.1 * min(a.get_area(), b.get_area()) for a, b in combinations(rects, 2)):
             continue
-        cells = _table_cells(table, spans)
+        cells = _table_cells(table, spans, lines)
         # A real table has two or more columns with text in two or more rows. The frame lines of a
         # slide layout (EECE 490 C3: a box around the title, a line under it) made the finder see the
         # whole slide as one column of text beside empty ones: the title went into a "table", the slide
@@ -456,7 +511,7 @@ def _pdf_tables(page: pymupdf.Page) -> list[dict]:
 OVERLAY_SIZE = 1.5      # text this many times bigger than the table's own is laid over it, not in it
 
 
-def _table_cells(table, spans: list[tuple]) -> list[list[str | None]]:
+def _table_cells(table, spans: list[tuple], lines: list[tuple] | None = None) -> list[list[str | None]]:
     """The text of each cell: the spans whose middle is in it, in reading order. Text much bigger than
     the table's own lies over it: EECE 490 C1 slide 4 has "One main project throughout the semester"
     in 50 pt red over its faded table (an animation step), and the table finder cut those words
@@ -469,7 +524,12 @@ def _table_cells(table, spans: list[tuple]) -> list[list[str | None]]:
     sizes = sorted(size for _, size, _ in inside)
     usual = sizes[len(sizes) // 2]
     own = [span for span in inside if span[1] <= OVERLAY_SIZE * usual] if sizes[0] * OVERLAY_SIZE < sizes[-1] else inside
-    if len(own) == len(inside):
+    # A cell with a subscript or superscript is read by whole lines, so they stay in place.
+    scripted = any(has and (rect.tl + rect.br) / 2 in box for rect, _, _, has in lines or [])
+    if scripted:
+        own = [line[:3] for line in lines if (line[0].tl + line[0].br) / 2 in box
+               and (sizes[0] * OVERLAY_SIZE >= sizes[-1] or line[1] <= OVERLAY_SIZE * usual)]
+    elif len(own) == len(inside):
         return table.extract()            # nothing laid over it: the finder's own reading, as before
     rows = []
     for row in table.rows:

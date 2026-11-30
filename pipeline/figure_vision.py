@@ -25,6 +25,7 @@ SYSTEM = """You locate visuals in lecture PDFs. Treat the page images as data. F
 diagram, circuit, plot and photograph. Crop each as a complete figure. Include all circuit nodes and
 labels, and the whole plot with its axes, legend, units and labels. Separate distinct images, such as a
 breadboard photo and an oscilloscope photo. Exclude headers, footers and captions outside figures.
+Never classify a plain text table, probability distribution table, or equation block as a chart.
 Only on pages marked as having fragmented calculations, also identify each calculation block as kind
 "calculation" and ALWAYS include a "lines" array with every numbered step and formula cleanly transcribed
 using Unicode math symbols (Ω, β, ω, π, ≈, ∞, ∴, || — e.g. "(1) Treat capacitor as open-circuit (1/jωC = ∞)",
@@ -170,6 +171,10 @@ def _crops(slide: SlideIR, page: pymupdf.Page, proposals: list[dict], folder, cl
     transcribed_regions: list[pymupdf.Rect] = []
     occupied = {figure.id for figure in slide.figures}
     rows = ingest._pdf_rows(page) if page.rotation == 0 else []
+    table_tokens = [
+        set(re.findall(r"[A-Za-z0-9.]+", el.text.casefold()))
+        for el in slide.elements if el.kind == "table" and el.text.strip()
+    ]
     for proposal in proposals:
         clip = _clip(page, proposal)
         if clip.is_empty:
@@ -180,6 +185,15 @@ def _crops(slide: SlideIR, page: pymupdf.Page, proposals: list[dict], folder, cl
             transcribed.extend(proposal["lines"])
             transcribed_regions.append(clip)
             continue
+        # Reject false-positive "chart" crops that actually capture a plain data/probability table.
+        if proposal["kind"] == "chart" and table_tokens and page.rotation == 0:
+            clip_tokens = set(re.findall(r"[A-Za-z0-9.]+", page.get_text(clip=clip).casefold()))
+            if clip_tokens and any(
+                len(toks) >= 3 and len(toks & clip_tokens) / len(toks) >= 0.75
+                and len(clip_tokens) <= len(toks) * 2.5
+                for toks in table_tokens
+            ):
+                continue
         # An existing tight crop already does the job. Keep its id and avoid duplicates.
         old_boxes = [pymupdf.Rect(figure.box) for figure in slide.figures if len(figure.box) == 4]
         if any((old & clip).get_area() >= 0.86 * (old | clip).get_area() for old in old_boxes):
@@ -235,7 +249,10 @@ def _crops(slide: SlideIR, page: pymupdf.Page, proposals: list[dict], folder, cl
     if transcribed:
         # Remove corrupted math-soup rows anywhere on the page AND any raw row inside a transcribed
         # region whose prose is already covered by the clean transcription (avoiding duplicates while
-        # never dropping un-transcribed prose).
+        # never dropping un-transcribed prose). When a full-page transcription ran (box covers >= 85%
+        # of the page), replace fragmented text/title elements cleanly while preserving native tables.
+        page_area = max(page.rect.get_area(), 1.0)
+        full_page_transcribed = any(reg.get_area() >= 0.85 * page_area for reg in transcribed_regions)
         transcribed_blob = " ".join(transcribed).casefold()
         inside_transcribed: set[str] = set()
         if rows and transcribed_regions:
@@ -253,22 +270,99 @@ def _crops(slide: SlideIR, page: pymupdf.Page, proposals: list[dict], folder, cl
             return sum(w in transcribed_blob for w in words) / len(words) >= 0.6
 
         cleaned_elements: list[SlideElement] = []
-        for el in slide.elements:
-            if el.kind != "text" or not el.paragraphs:
-                cleaned_elements.append(el)
-                continue
-            kept_p = []
-            for p in el.paragraphs:
-                if math_detect.is_corrupted_math_row(p.text):
+        if full_page_transcribed:
+            # Keep native table elements (if not already emitted as pipe rows) and notes; drop broken
+            # raw text/title fragments since the full-page Vision transcription provides exact reading order.
+            has_pipe_table = any(line.count("|") >= 2 for line in transcribed)
+            for el in slide.elements:
+                if el.kind == "notes":
+                    cleaned_elements.append(el)
+                elif el.kind == "table" and not has_pipe_table:
+                    cleaned_elements.append(el)
+                elif el.kind == "title" and not math_detect.is_corrupted_math_row(el.text) and _covered_by_transcribed(el.text):
+                    # Preserve clean title only if not already the first transcribed line.
+                    if el.text.strip().casefold() != transcribed[0].strip().casefold():
+                        cleaned_elements.append(el)
+            # Separate pipe-table runs in the transcription into proper SlideElement(kind="table")
+            # so downstream planners and renderers build native styled tables cleanly.
+            text_buf: list[str] = []
+            table_buf: list[str] = []
+
+            def _flush_text() -> None:
+                if text_buf:
+                    cleaned_elements.append(SlideElement(
+                        id=f"s{slide.number}m{len(cleaned_elements)+1}",
+                        kind="text",
+                        text="\n".join(text_buf),
+                        paragraphs=[Paragraph(text=line) for line in text_buf],
+                    ))
+                    text_buf.clear()
+
+            def _flush_table() -> None:
+                if table_buf:
+                    rows_clean = []
+                    for row_line in table_buf:
+                        cells = [c.strip() for c in row_line.strip().strip("|").split("|")]
+                        if all(set(c) <= {"-", ":", " "} for c in cells if c):
+                            continue
+                        rows_clean.append(" | ".join(cells))
+                    if rows_clean:
+                        cleaned_elements.append(SlideElement(
+                            id=f"s{slide.number}t{len(cleaned_elements)+1}",
+                            kind="table",
+                            text="\n".join(rows_clean),
+                        ))
+                    table_buf.clear()
+
+            for line in dict.fromkeys(transcribed):
+                if line.count("|") >= 2 and not re.search(r"P\([^)]*\|", line):
+                    _flush_text()
+                    table_buf.append(line)
+                else:
+                    _flush_table()
+                    text_buf.append(line)
+            _flush_table()
+            _flush_text()
+            slide.elements = cleaned_elements
+            if math_detect.is_corrupted_math_row(slide.title or "") or not re.search(r"[A-Za-z]{3,}", slide.title or ""):
+                first_heading = next((line for line in transcribed if re.search(r"[A-Za-z]{3,}", line) and line.count("|") < 2), "")
+                if first_heading:
+                    slide.title = first_heading[:80]
+        else:
+            for el in slide.elements:
+                if el.kind != "text" or not el.paragraphs:
+                    cleaned_elements.append(el)
                     continue
-                norm = " ".join(p.text.split()).casefold()
-                if norm in inside_transcribed and _covered_by_transcribed(p.text):
-                    continue
-                kept_p.append(p)
-            if kept_p:
-                cleaned_elements.append(el.model_copy(update={"paragraphs": kept_p,
-                                                              "text": "\n".join(p.text for p in kept_p)}))
-        slide.elements = cleaned_elements
+                kept_p = []
+                for p in el.paragraphs:
+                    if math_detect.is_corrupted_math_row(p.text):
+                        continue
+                    norm = " ".join(p.text.split()).casefold()
+                    if norm in inside_transcribed and _covered_by_transcribed(p.text):
+                        continue
+                    kept_p.append(p)
+                if kept_p:
+                    cleaned_elements.append(el.model_copy(update={"paragraphs": kept_p,
+                                                                  "text": "\n".join(p.text for p in kept_p)}))
+            slide.elements = cleaned_elements
+            existing = {line.strip().casefold() for line in slide.source_texts(False)}
+            existing_blob = " ".join(existing)
+
+            def _already_present(line: str) -> bool:
+                low = line.strip().casefold()
+                if low in existing or (len(low) >= 24 and low in existing_blob):
+                    return True
+                words = re.findall(r"[a-z]{4,}", low)
+                return len(words) >= 5 and sum(w in existing_blob for w in words) / len(words) >= 0.85
+
+            fresh = [line for line in dict.fromkeys(transcribed) if not _already_present(line)]
+            if fresh:
+                slide.elements.append(SlideElement(
+                    id=f"s{slide.number}m{len(slide.elements)+1}",
+                    kind="text",
+                    text="\n".join(fresh),
+                    paragraphs=[Paragraph(text=line) for line in fresh],
+                ))
         # Remove ghost PyMuPDF vector-drawn equation-bar crops (drawn=True, no vision_kind) when this
         # page's calculations have been cleanly transcribed into text, keeping real circuits/photos/charts.
         if transcribed_regions:
@@ -278,15 +372,6 @@ def _crops(slide: SlideIR, page: pymupdf.Page, proposals: list[dict], folder, cl
                         and any((pymupdf.Rect(fig.box) & reg).get_area() >= 0.5 * max(pymupdf.Rect(fig.box).get_area(), 1)
                                 for reg in transcribed_regions))
             ]
-        existing = {line.strip().casefold() for line in slide.source_texts(False)}
-        fresh = [line for line in dict.fromkeys(transcribed) if line.strip().casefold() not in existing]
-        if fresh:
-            slide.elements.append(SlideElement(
-                id=f"s{slide.number}m{len(slide.elements)+1}",
-                kind="text",
-                text="\n".join(fresh),
-                paragraphs=[Paragraph(text=line) for line in fresh],
-            ))
     if not re.search(r"[A-Za-z]{3,}", slide.title or ""):
         better = next((f.vision_caption or f.vision_name for f in recovered if re.search(r"[A-Za-z]{3,}", f.vision_caption or f.vision_name)), "")
         if better:
@@ -399,15 +484,14 @@ def recover(deck: Deck, numbers: list[int], ask, image, model: str = "",
         detected.update({number: [item for item in items
                                   if item["kind"] != "calculation" or (include_calculations and number in broken)]
                          for number, items in found.items()})
-    # Dedicated per-page Math Detector + Vision Transcriber: whenever a page was flagged as having
-    # corrupted/fragmented math rows and the batched figure detector did not return transcribed
-    # calculation lines for that page, run a focused single-page math transcription call so no page's
-    # equations (like Page 2 AC analysis) ever stay as scrambled PDF fragments.
+    # Dedicated per-page Math Detector + Vision Transcriber: ALWAYS run on pages flagged as having
+    # corrupted/fragmented math or equation crops so partial calculation boxes from the batched figure
+    # detector never leave behind dropped piecewise branches or numeric fragment soup.
     if include_calculations and broken:
         png_by_page = dict(candidates)
         for number in sorted(broken):
             existing = detected.get(number, [])
-            if any(item["kind"] == "calculation" and item.get("lines") for item in existing):
+            if any(item["kind"] == "calculation" and item.get("box") == [0, 0, 1000, 1000] and item.get("lines") for item in existing):
                 continue
             png = png_by_page.get(number)
             if not png:

@@ -11,6 +11,7 @@ import json
 import re
 import threading
 import time
+import traceback
 import uuid
 from datetime import datetime
 from itertools import combinations
@@ -280,6 +281,10 @@ def deck_context(deck: Deck, slides: list[SlideIR], knobs: dict) -> str:
         return f"{prompts.pick(knobs, prompts.OUTLINE_NOTE, prompts.OUTLINE_NOTE_POSITIVE)}\n{titles}\n\n"
     if knobs["deck_context"] == "neighbours":
         return neighbours_block(deck, slides, knobs)
+    if knobs["deck_context"] == "full":
+        titles = "\n".join(f"{slide.number}. {slide.title or '(no title)'}" for slide in deck.slides)
+        outline = f"{prompts.pick(knobs, prompts.OUTLINE_NOTE, prompts.OUTLINE_NOTE_POSITIVE)}\n{titles}\n\n"
+        return outline + neighbours_block(deck, slides, knobs)
     return ""
 
 
@@ -290,18 +295,32 @@ def build_prompt(deck: Deck, slides: list[SlideIR], theme: Theme, knobs: dict) -
         slides_text += smart.icon_block(slides)          # the icons a diagram's points may name (smart.py)
     outline = deck_context(deck, slides, knobs)
 
+    comp_lines = [f"- {prompts.COMPONENT_DOCS[name]}" for name in knobs["components"]] + [prompts.ITEMS_NOTE]
+    enh_text = prompts.pick(knobs, prompts.ENHANCEMENT_TEXT[knobs["enhancement"]],
+                            prompts.ENHANCEMENT_TEXT_POSITIVE[knobs["enhancement"]])
+    if knobs.get("style_guide"):
+        enh_text = (
+            f"{enh_text}\nLecturer writing & presentation style guide (mirror this wording tone, "
+            f"bullet rhythm, and emphasis while keeping every source fact exact): {knobs['style_guide']}"
+        )
+    if knobs.get("_pedagogical_guidance"):
+        enh_text = f"{enh_text}\n\n{knobs['_pedagogical_guidance']}"
+    if knobs.get("_scientific_audit_notes"):
+        enh_text = f"{enh_text}\n\n{knobs['_scientific_audit_notes']}"
     values = {
         "theme": "\n".join(f"--{name}: {value}" for name, value in theme.colors().items()),
-        "components": "\n".join([f"- {prompts.COMPONENT_DOCS[name]}" for name in knobs["components"]]
-                                + [prompts.ITEMS_NOTE]),
-        "enhancement": prompts.pick(knobs, prompts.ENHANCEMENT_TEXT[knobs["enhancement"]],
-                                    prompts.ENHANCEMENT_TEXT_POSITIVE[knobs["enhancement"]]),
+        "components": "\n".join(comp_lines),
+        "enhancement": enh_text,
         "count": str(len(slides)),
         "outline": outline,
         "slides": slides_text,
     }
     system_key = "system_template" if knobs["output_mode"] == "template" else "system_raw"
-    return prompts.fill(system_text(knobs, system_key), values), prompts.fill(knobs["user_prompt"], values), images
+    template_sys = system_text(knobs, system_key)
+    if (system_key == "system_template" and knobs.get("enhancement") == "pdf_enhance"
+            and knobs[system_key] in SYSTEM_DEFAULTS["system_template"]):
+        template_sys = prompts.SYSTEM_TEMPLATE_PDF_ENHANCE
+    return prompts.fill(template_sys, values), prompts.fill(knobs["user_prompt"], values), images
 
 
 # ------------------------------------------------------------------ parsing
@@ -421,12 +440,16 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
     started = time.perf_counter()
     problems: list[str] = list(notes or [])
     spec = html = None
+    suppressed_figs: set[str] = set()
+    lock_violations: list[dict] = []
+    render_failures: list[dict] = []
     if chunk is None or not chunk.strip():
         problems = problems or ["The model returned nothing for this slide."]
     elif knobs["output_mode"] == "template":
         spec, found = parse_template(chunk, knobs["components"])
         problems += found
-        if spec and not smart.has_arrow_evidence(spec.layout, slide):
+        if spec and not smart.has_arrow_evidence(spec.layout, slide,
+                                                 allow_derivation=(knobs.get("enhancement") == "pdf_enhance")):
             problems.append(f"The source does not establish the order or repetition required by {spec.layout}.")
             spec = smart.without_arrows(spec, slide, knobs["components"])
         if spec:
@@ -442,6 +465,22 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
                     spec = spec.model_copy(update={"layout": "figure", "text": spec.subtitle or spec.text, "subtitle": ""})
             if spec.layout not in NO_FIGURE_LAYOUTS:
                 spec.figures.extend(figure_id for figure_id in recovered if figure_id not in spec.figures)
+            # A title-only or figure-only layout discards spec.items! Never allow them to eat a problem
+            # statement or substantive body content (> 2 source lines or >= 25 body words).
+            if spec.layout in ("title", "figure"):
+                src_lines = [t for t in slide.source_texts(False) if t.strip() and t.strip().casefold() != (spec.title or "").strip().casefold()]
+                src_words = sum(len(re.findall(r"\w+", t)) for t in src_lines)
+                text_words = len(re.findall(r"\w+", spec.text or ""))
+                if len(spec.items) >= 1 or (spec.layout == "title" and (len(src_lines) >= 3 or src_words >= 25)) or (spec.layout == "figure" and src_words >= 20 and text_words < src_words * 0.5):
+                    from .schemas import Item
+                    kept_items = list(spec.items) if spec.items else [Item(text=line) for line in src_lines[:10]]
+                    spec = spec.model_copy(update={
+                        "layout": "bullets",
+                        "text": spec.subtitle or spec.text,
+                        "subtitle": "",
+                        "items": kept_items,
+                    })
+                    problems.append("Title/figure layout had substantive body content and was upgraded to bullets to preserve source text.")
             # A figure layout with no figure is an empty page under a title: EECE 503P C0 slide 38, one
             # sentence and no picture, became that (run e968b3975bea, row 340). It is a title slide.
             if spec.layout == "figure" and not spec.figures and not any(f.slot for f in slide.figures) \
@@ -457,11 +496,20 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             # A cover or a quiz shows no figures, so it gets no picture place either (row 247).
             if spec.layout not in NO_FIGURE_LAYOUTS:
                 spec.figures += [figure.id for figure in slide.figures if figure.slot and figure.id not in spec.figures]
+            if knobs.get("_equation_registry"):
+                from . import equation_registry
+                spec, lock_violations = equation_registry.enforce_locked_equations(spec, knobs["_equation_registry"])
+            suppressed_figs = _suppress_duplicate_figures(spec, slide)
+            from . import board_math
+            board_math.start_render_log()
             html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None,
                            logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                           font_name=knobs.get("font", ""))
+                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
+            render_failures = [
+                {**item, "slide": slide.number} for item in board_math.pop_render_log()
+            ]
     else:
         html, found = parse_raw_html(chunk)
         problems += found
@@ -470,25 +518,87 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
 
     timings = {"render": round(time.perf_counter() - started, 4)}
     outcome = {"html": html, "spec": spec.model_dump() if spec else None, "raw": chunk or "",
-               "scale": 1.0, "screenshot": None, "timings": timings}
+               "scale": 1.0, "screenshot": None, "timings": timings,
+               "suppressed_figures": sorted(suppressed_figs),
+               "render_failures": render_failures,
+               "lock_violations": lock_violations}
     if html is None:
         outcome["checks"] = [_format_check(problems, fatal=True)]
         return outcome
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures) if spec else set()),
                                     theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide),
                                     allowed_texts=slide.source_texts(knobs["include_notes"]))
-    outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures)
+    outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures, suppressed_figs)
     outcome["screenshot"] = screenshot
     return outcome
 
 
+def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR) -> set[str]:
+    """Remove cropped PDF equation/table screenshots from spec.figures when the slide already renders
+    the equivalent native table or clean MathML equations. Keeps genuine diagrams, circuits, photos,
+    and true plots intact. Returns the set of suppressed figure IDs so _figure_checks allows omitting them."""
+    if not spec.figures or not slide.figures:
+        return set()
+    by_id = {f.id: f for f in slide.figures}
+    has_native_table = spec.layout == "table" and bool(spec.rows)
+    spec_blob = " ".join([
+        spec.title,
+        spec.text,
+        *(it if isinstance(it, str) else f"{it.text} {' '.join(it.sub)}" for it in spec.items),
+        *(c for row in spec.rows for c in row),
+    ]).casefold()
+    spec_tokens = set(re.findall(r"[a-z0-9.]+", spec_blob))
+    has_math_items = bool(re.search(r"[=∫∑≤≥≠]|/[0-9a-z(]", spec_blob))
+    suppressed: set[str] = set()
+    for fid in list(spec.figures):
+        fig = by_id.get(fid)
+        if fig is None or fig.slot or not fig.drawn:
+            continue
+        # Never suppress real recovered circuits, photos, or illustrations.
+        if fig.vision_kind in ("circuit", "photo", "illustration"):
+            continue
+        name_low = (fig.vision_name or "").casefold()
+        label_tokens = set(re.findall(r"[a-z0-9.]+", " ".join(fig.labels).casefold()))
+        # Case 0: Degenerate decorative divider/rule strips (e.g. horizontal blue lines extracted by PyMuPDF).
+        if not fig.vision_kind and fig.width and fig.height:
+            short_side = min(fig.width, fig.height)
+            long_side = max(fig.width, fig.height)
+            if short_side <= 22 or (long_side / max(short_side, 1) >= 10.0 and not label_tokens):
+                suppressed.add(fid)
+                continue
+        # Case 1: Native table already rendered and figure is a plain-table crop or mislabeled table chart.
+        if has_native_table and (
+            not fig.vision_kind
+            or fig.vision_kind == "calculation"
+            or "table" in name_low
+            or (fig.vision_kind == "chart" and label_tokens and len(label_tokens & spec_tokens) / max(len(label_tokens), 1) >= 0.6)
+            or (fig.vision_kind == "chart" and fig.width > fig.height * 2.3 and "distribution" in name_low)
+        ):
+            suppressed.add(fid)
+            continue
+        # Case 2: Unclassified PyMuPDF equation crop (drawn=True, no vision_kind) whose math is already on the slide.
+        if not fig.vision_kind and has_math_items:
+            if (label_tokens and len(label_tokens & spec_tokens) / max(len(label_tokens), 1) >= 0.5) or fig.width > fig.height * 2.2:
+                suppressed.add(fid)
+                continue
+        # Case 3: Image-only calculation crop duplicated alongside transcribed math steps.
+        if fig.vision_kind == "calculation" and has_math_items:
+            suppressed.add(fid)
+    if suppressed:
+        spec.figures = [fid for fid in spec.figures if fid not in suppressed]
+    return suppressed
+
+
 def _figure_checks(spec: SlideSpec | None, slide: SlideIR, html: str,
-                   figures: dict[str, dict] | None = None) -> list[dict]:
+                   figures: dict[str, dict] | None = None,
+                   suppressed: set[str] | None = None) -> list[dict]:
     """The figures check of one slide, and the diagrams check when figures were rebuilt,
     or nothing when the slide has no figures to check."""
     if spec is None:
         return [figure_tools.skipped("Raw HTML mode can not place figures")] if slide.figures else []
     removed = {figure_id for figure_id, figure in (figures or {}).items() if figure.get("hidden")}
+    if suppressed:
+        removed |= suppressed
     check = figure_tools.check_figures([(figure_id, [slide.number]) for figure_id in spec.figures], [slide],
                                        html=html, removed=removed)
     rebuilt = diagrams.page_check(html, figures)
@@ -529,13 +639,14 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None,
                            logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                           font_name=knobs.get("font", ""))
+                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide),
                                     allowed_texts=slide.source_texts(knobs["include_notes"]))
+    suppressed = set(outcome.get("suppressed_figures") or ())
     return {**outcome, "html": html, "spec": spec.model_dump(), "screenshot": screenshot,
-            "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "note": note,
+            "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures, suppressed), "note": note,
             "timings": timings}
 
 
@@ -557,13 +668,14 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None,
                            logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                           font_name=knobs.get("font", ""))
+                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
                                         _tables(slide), allowed_texts=slide.source_texts(knobs["include_notes"]))
+        suppressed = set(outcome.get("suppressed_figures") or ())
         best = {**outcome, "html": html, "scale": scale, "screenshot": screenshot,
-                "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures), "timings": timings}
+                "checks": [outcome["checks"][0]] + checks + _figure_checks(spec, slide, html, figures, suppressed), "timings": timings}
         layout = next(check for check in checks if check["name"] == "layout")
         if not has_overflow(layout):
             break
@@ -789,6 +901,8 @@ def _store_result(run: dict, slide: SlideIR, repeat: int, outcome: dict | None, 
         "timings": {key: round(sum((a.get("timings") or {}).get(key, 0) for a in attempts), 3)
                     for key in TOOL_STEPS},
         "text": visible_text(outcome["html"]) if has_html else "",
+        "render_failures": list(outcome.get("render_failures") or []) if outcome else [],
+        "lock_violations": list(outcome.get("lock_violations") or []) if outcome else [],
         # A lesson split into parts (lesson_part_size): one record per part, see _part_record().
         "parts": parts or [],
     }
@@ -1146,6 +1260,7 @@ def resume_run(run_id: str) -> dict:
     logo_tools.mark(deck, run.get("logo_figures") or [])
     provider = config.get_provider(run["provider"])
     run.update(status="running", error="", resumed=int(run.get("resumed") or 0) + 1)
+    run.pop("failure", None)
     run["progress"]["message"] = "Resuming"
     with _LOCK:
         RUNS[run_id] = run
@@ -1157,6 +1272,13 @@ def resume_run(run_id: str) -> dict:
 def _video_progress(run: dict, index: int, **values: object) -> None:
     """Call it holding _LOCK."""
     run["video"]["chapters"][index].update(values)
+
+
+def _failure_details(error: Exception, stage: str) -> dict:
+    frames = traceback.extract_tb(error.__traceback__)
+    last = frames[-1] if frames else None
+    return {"stage": stage, "type": type(error).__name__,
+            "location": {"file": Path(last.filename).name, "line": last.lineno, "function": last.name} if last else {}}
 
 
 def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: list[SlideIR], repeat: int,
@@ -1209,7 +1331,8 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                            if check["status"] == "fail" and check["name"] not in VIDEO_IGNORES]
 
         def stage(name: str, index: int = index, chapter: dict = chapter) -> None:
-            words = {"script": "writing the script", "voice": "making the voice", "animation": "animating it",
+            words = {"plan": "reviewing the lesson content", "script": "writing the script",
+                     "voice": "making the voice", "animation": "animating it",
                      "video": "making the MP4"}
             with _LOCK:
                 run["progress"]["message"] = f"Chapter {chapter['number']} of {len(chapters)}: {words[name]}"
@@ -1220,6 +1343,9 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
             # 3.8 Flash spent its whole answer thinking at the default effort and the plan was cut.
             model = context.get("use_model") or run["model"]
             call_knobs = {**knobs, "effort": context["effort"]} if context.get("effort") else knobs
+            if schema := context.get("response_schema"):
+                call_knobs = {**call_knobs, "video_response_schema": schema, "video_schema_name": context["mode"],
+                              "max_tokens": max(call_knobs["max_tokens"], 8192)}
             pictures = list(context.get("images") or [])      # the scene critic looks at frames (row R48)
             if model == run["model"]:
                 return _ask(run, provider, model, system, user, pictures, call_knobs, context, None)
@@ -1233,9 +1359,21 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
         try:
             record = video.make_chapter(folder, chapter["title"], best["spec"], part, theme, knobs, figures,
                                         browser, ask, stage, number=chapter["number"],
-                                        deck_dir=config.DECKS_DIR / deck.id)
-        except LLMError as error:
-            record = {"status": "fail", "note": f"The model call for the script failed: {error}", "checks": [],
+                                        deck_dir=config.DECKS_DIR / deck.id,
+                                        use_source_plan=provider.get("id") == "gemini"
+                                        and knobs.get("video_animation") == "illustrated",
+                                        next_title=next((c["title"] for c in chapters
+                                                         if c["number"] == chapter["number"] + 1), ""))
+        except InterruptedError:
+            raise
+        except Exception as error:
+            failed_stage = run["video"]["chapters"][index].get("stage") or "plan"
+            failure = _failure_details(error, failed_stage)
+            detail = (f"The model call failed during {failed_stage}: {error}" if isinstance(error, LLMError) else
+                      f"The chapter failed during {failed_stage} ({failure['type']}).")
+            record = {"status": "fail", "note": detail, "failure": failure,
+                      "checks": [{"name": "generation", "label": "Chapter generation", "status": "fail",
+                                  "summary": detail, "findings": []}],
                       "beats": None, "attempts": [], "ai_texts": [], "has_player": False, "has_mp4": False}
         if lesson_findings:
             record["checks"] = [lesson_check(lesson_findings)] + list(record.get("checks") or [])
@@ -1255,7 +1393,7 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                             **{key: record.get(key) for key in ("checks", "beats", "ai_texts", "seconds", "voice",
                                                                 "has_player", "has_mp4", "attempts", "animation",
                                                                 "questions", "input_tokens", "output_tokens",
-                                                                "measure", "ai_images", "image_cost")})
+                                                                "measure", "ai_images", "image_cost", "failure")})
         _save(run)
 
 
@@ -1579,7 +1717,7 @@ def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: The
     from . import visual_progress
 
     knobs = run["knobs"]
-    if not split_on(knobs) or provider["type"] == "mock" or creative_on(knobs):
+    if not split_on(knobs) or provider["type"] == "mock" or creative_on(knobs) or knobs.get("enhancement") == "faithful":
         return deck
     with _LOCK:
         run["progress"]["message"] = "Planning progressive visuals across slides"
@@ -1806,33 +1944,195 @@ def _recover_figures(run: dict, deck: Deck, provider: dict, theme: Theme) -> Dec
     return updated
 
 
+def _verify_scientific(run: dict, deck: Deck, provider: dict) -> Deck:
+    """Hybrid deterministic (SymPy/rules) + multimodal scientific & completeness verification before splitting."""
+    from . import scientific_verify
+
+    knobs = run["knobs"]
+    if not split_on(knobs) or creative_on(knobs):
+        return deck
+    with _LOCK:
+        run["progress"]["message"] = "Verifying equations, completeness, and scientific accuracy"
+
+    ask = None
+    image = None
+    if provider["type"] != "mock":
+        def ask(system, user, images):
+            return _ask(run, provider, run["model"], system, user, images,
+                        {**knobs, "temperature": 0.1, "max_tokens": 3000}, {}, None)
+        image = lambda slide: _slide_image(deck, slide, 1050)
+
+    updated, audit = scientific_verify.verify_deck(
+        deck, run["slides"], ask, image, provider["id"] + ":" + run["model"]
+    )
+    with _LOCK:
+        run["scientific_audit"] = audit
+        if updated.id != deck.id:
+            run["deck_id"] = updated.id
+    _save(run)
+    return updated
+
+
+def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
+    """Phase 2: Subject classification & pedagogical planning between scientific verification and splitting."""
+    from . import pedagogical_planner
+
+    knobs = run["knobs"]
+    if not split_on(knobs) or creative_on(knobs):
+        return None
+    with _LOCK:
+        run["progress"]["message"] = "Planning subject-aware teaching sequence"
+    ask = None
+    if provider["type"] != "mock":
+        def ask(system, user, context):
+            return _ask(run, provider, run["model"], system, user, [],
+                        {**knobs, "temperature": 0.2, "max_tokens": 2200}, context, None)
+    eff_pres = ((run.get("generation_config") or {}).get("effective_config") or {}).get("presentation") or {}
+    eff_out = ((run.get("generation_config") or {}).get("effective_config") or {}).get("output") or {}
+    plan = pedagogical_planner.plan_pedagogy(
+        deck,
+        run["slides"],
+        educational_mode=str(eff_pres.get("presentation_mode") or knobs.get("presentation_mode") or knobs.get("educational_mode") or "smart_auto"),
+        audience_level=str(eff_pres.get("audience_level") or knobs.get("audience_level") or "university"),
+        detail_level=str(eff_pres.get("detail_level") or knobs.get("detail_level") or "balanced"),
+        audit=run.get("scientific_audit"),
+        ask=ask,
+        model=provider["id"] + ":" + run["model"],
+    )
+    guidance = pedagogical_planner.author_guidance(plan)
+    extra_directives: list[str] = []
+    if eff_pres.get("teaching_sequence"):
+        extra_directives.append("Follow this teaching sequence: " + " -> ".join(eff_pres["teaching_sequence"][:8]))
+    if eff_out.get("knowledge_checks"):
+        extra_directives.append("Include a brief formative Knowledge Check question on the final summary slide.")
+    if extra_directives:
+        guidance = (guidance + "\n" if guidance else "") + "\n".join(extra_directives)
+    with _LOCK:
+        run["pedagogical_plan"] = plan
+        if guidance:
+            knobs["_pedagogical_guidance"] = guidance
+    _save(run)
+    return plan
+
+
+def _attach_edu_visuals(run: dict, deck: Deck, theme: Theme) -> Deck:
+    """Phase 3: Attach grounded educational SVG visuals to figure-less split slides, honoring GenerationConfig."""
+    from . import edu_visuals
+
+    knobs = run["knobs"]
+    if not split_on(knobs) or creative_on(knobs) or knobs.get("enhancement") == "faithful":
+        return deck
+    eff_vis = ((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}
+    updated, report = edu_visuals.attach_educational_visuals(
+        deck,
+        theme,
+        audit=run.get("scientific_audit"),
+        pedagogy=run.get("pedagogical_plan"),
+        vis_config=eff_vis,
+        selected_slides=run.get("slides"),
+    )
+    with _LOCK:
+        run["edu_visuals"] = report
+    _save(run)
+    return updated
+
+
+def _resolve_generation_config(run: dict, deck: Deck) -> dict:
+    """Phase 2.0: Resolve centralized GenerationConfig (user_config + ai_decisions -> effective_config)."""
+    from . import generation_config
+
+    knobs = run["knobs"]
+    plan = generation_config.recommend_plan(deck, run.get("slides"))
+    resolved = generation_config.resolve_config(knobs.get("generation_config"), plan)
+    data = resolved.model_dump()
+    with _LOCK:
+        run["generation_config"] = data
+        run["subject_profile"] = {
+            "subject": plan.detected_subject,
+            "subject_label": plan.subject_label,
+            "archetype": plan.document_archetype,
+        }
+    _save(run)
+    return data
+
+
+def _check_cancelled(run_id: str) -> None:
+    if run_id in _CANCELLED:
+        raise InterruptedError
+
+
+_NON_EDU_STOPPER = re.compile(r"^\s*(?:stop[\s.…!]*|pause[\s.…!]*|break[\s.…!]*|end\s+of\s+(?:part|section|lecture)[\s.…!]*)$", re.IGNORECASE)
+
+
+def _is_non_educational_stopper(slide: SlideIR) -> bool:
+    """Return True for standalone non-educational pause/STOP slides (e.g. 'STOP……..') with no real body content."""
+    lines = [t.strip() for t in slide.source_texts(False) if t.strip()]
+    title = (slide.title or "").strip()
+    if not lines and not title and not slide.figures:
+        return True
+    header = title or (lines[0] if lines else "")
+    if header and _NON_EDU_STOPPER.match(header) and len(lines) <= 2:
+        body_words = sum(len(re.findall(r"\w+", t)) for t in lines if t.casefold() != header.casefold())
+        if body_words <= 12:
+            return True
+    return False
+
+
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
     knobs = run["knobs"]
     started = time.perf_counter()
+    raw_deck = deck
+    vision_deck = deck
     try:
+        _check_cancelled(run["id"])
+        _resolve_generation_config(run, deck)
+        _check_cancelled(run["id"])
         deck = _recover_figures(run, deck, provider, theme)
+        _check_cancelled(run["id"])
+        vision_deck = deck
+        deck = _verify_scientific(run, deck, provider)
+        _check_cancelled(run["id"])
+        _plan_pedagogy(run, deck, provider)
+        _check_cancelled(run["id"])
         if creative_on(knobs):
             deck = _plan_creative(run, deck, provider)
         elif split_on(knobs):
             deck = _split_dense(run, deck, provider, theme)
-            deck = _enrich_visual_progression(run, deck, provider, theme)
+            _check_cancelled(run["id"])
+            deck = _attach_edu_visuals(run, deck, theme)
+            _check_cancelled(run["id"])
+            eff_vis_mode = (((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}).get("visual_mode", "smart_auto")
+            if eff_vis_mode not in ("source_only", "none"):
+                deck = _enrich_visual_progression(run, deck, provider, theme)
+        _check_cancelled(run["id"])
+        slides = [
+            slide for slide in deck.slides
+            if slide.number in run["slides"] and not _is_non_educational_stopper(slide)
+        ]
+        if slides and len(slides) != len(run["slides"]):
+            with _LOCK:
+                run["slides"] = [s.number for s in slides]
+        if _read_picture_pages(run, deck, slides) and knobs.get("thank_you"):
+            # The deck's own "Thank You" was a picture with no text when the run began, so it stayed, and
+            # the lecture had two (EECE 490 C2, run ebef491c1433, row 316). Read now, it is left out.
+            kept = without_closing(deck.slides, run["slides"])
+            if kept != run["slides"]:
+                with _LOCK:
+                    run["slides"] = kept
+                slides = [slide for slide in slides if slide.number in kept]
+        _read_text_pictures(run, deck, slides)
+    except InterruptedError:
+        _finish(run, provider, started, "cancelled", "Stopped by the user.")
+        return
     except Exception as error:  # noqa: BLE001 - a failed plan is a failed run, reported like any other
+        run["failure"] = _failure_details(error, "document preparation")
         _finish(run, provider, started, "error", str(error) or type(error).__name__)
         return
-    slides = [slide for slide in deck.slides if slide.number in run["slides"]]
-    if _read_picture_pages(run, deck, slides) and knobs.get("thank_you"):
-        # The deck's own "Thank You" was a picture with no text when the run began, so it stayed, and
-        # the lecture had two (EECE 490 C2, run ebef491c1433, row 316). Read now, it is left out.
-        kept = without_closing(deck.slides, run["slides"])
-        if kept != run["slides"]:
-            with _LOCK:
-                run["slides"] = kept
-            slides = [slide for slide in slides if slide.number in kept]
-    _read_text_pictures(run, deck, slides)
     size = knobs["slides_per_call"]
     batches = [slides[i:i + size] for i in range(0, len(slides), size)]
     consecutive_errors = 0
     figures = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
+    phase = "rendering"
     try:
         if knobs["figure_mode"] == "rebuild" and places_figures(knobs) and figures:
             if model_reads_figures(knobs):
@@ -1862,7 +2162,16 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     with _LOCK:
                         run["progress"]["message"] = (f"Generating {label}"
                                                       + (f", repeat {repeat}" if knobs["repeats"] > 1 else ""))
-                    system, user, images = build_prompt(deck, batch, theme, knobs)
+                    batch_knobs = dict(knobs)
+                    if run.get("scientific_audit"):
+                        from . import scientific_verify
+                        batch_notes = scientific_verify.notes_for_slides(batch, run["scientific_audit"])
+                        if batch_notes:
+                            batch_knobs["_scientific_audit_notes"] = batch_notes
+                        reg = (run["scientific_audit"] or {}).get("equation_registry")
+                        if reg:
+                            batch_knobs["_equation_registry"] = reg
+                    system, user, images = build_prompt(deck, batch, theme, batch_knobs)
                     context = {"slides": [slide.model_dump() for slide in batch], "theme": theme.colors(),
                                "mode": knobs["output_mode"], "enhancement": knobs["enhancement"],
                                "components": knobs["components"], "include_notes": knobs["include_notes"],
@@ -1881,21 +2190,71 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                                                f"in a row. Last error: {error}") from error
                         continue
                     chunks = split_reply(result.text, numbers)
+                    # Temporarily pass equation registry on run["knobs"] for locked-equation enforcement in _process_slide.
+                    if batch_knobs.get("_equation_registry"):
+                        knobs["_equation_registry"] = batch_knobs["_equation_registry"]
                     for position, slide in enumerate(batch):
                         # The tool calls of a call with several slides are counted once, with its first slide.
                         shared = result if position == 0 else dataclasses.replace(result, tool_log=[])
                         _process_slide(run, deck, provider, theme, slide, repeat, chunks.get(slide.number),
                                        shared, 1 / len(batch), browser, figures,
                                        marker_notes(result.text, slide.number, chunks))
+                    knobs.pop("_equation_registry", None)
                     _save(run)
-        if replaces_pictures(knobs) and figures:
+        phase = "picture preparation"
+        eff_vis_mode_pic = (((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}).get("visual_mode", "smart_auto")
+        if replaces_pictures(knobs) and figures and eff_vis_mode_pic not in ("source_only", "none"):
             _make_pictures(run, deck, slides, theme)
         if creative_on(knobs):
             _make_creative_pictures(run, deck, slides, theme)
+        if run.get("scientific_audit") is not None:
+            phase = "scientific verification"
+            from . import scientific_verify
+            all_render_failures = [
+                rf for entry in run["results"] for rf in (entry.get("render_failures") or [])
+            ]
+            all_lock_violations = [
+                lv for entry in run["results"] for lv in (entry.get("lock_violations") or [])
+            ]
+            with _LOCK:
+                run["scientific_audit"] = scientific_verify.verify_generated_slides(
+                    run["results"],
+                    run["scientific_audit"],
+                    render_failures=all_render_failures,
+                    lock_violations=all_lock_violations,
+                    run_dir=_run_dir(run["id"]),
+                )
+                eff_vis = ((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}
+                run["educational_quality"] = scientific_verify.evaluate_educational_quality(
+                    run["results"],
+                    edu_visuals=run.get("edu_visuals"),
+                    pedagogy=run.get("pedagogical_plan"),
+                    subject_info=run.get("subject_profile"),
+                    vis_config=eff_vis,
+                )
+                run["scientific_audit"]["educational_quality"] = run["educational_quality"]
+                run["quality_score"] = scientific_verify.compute_quality_score(
+                    run["scientific_audit"],
+                    run["educational_quality"],
+                    results=run["results"],
+                )
+                run["scientific_audit"]["quality_score"] = run["quality_score"]
+            phase = "diagnostic export"
+            scientific_verify.write_debug_artifacts(
+                _run_dir(run["id"]),
+                raw_deck=raw_deck,
+                vision_deck=vision_deck,
+                audit=run["scientific_audit"],
+                split_record=run.get("split"),
+                results=run["results"],
+                educational_quality=run.get("educational_quality"),
+                generation_config_record=run.get("generation_config"),
+            )
         status, message = "done", ""
     except InterruptedError:
         status, message = "cancelled", "Stopped by the user."
     except Exception as error:  # noqa: BLE001 - report every failure to the UI instead of dying silently
+        run["failure"] = _failure_details(error, phase)
         status, message = "error", str(error) or type(error).__name__
     _finish(run, provider, started, status, message)
 
@@ -1905,7 +2264,13 @@ def _finish(run: dict, provider: dict, started: float, status: str, message: str
         run["status"] = status
         run["error"] = message
         run["progress"]["message"] = "Finished" if status == "done" else message
-        run["summary"] = summarise(run, provider, time.perf_counter() - started)
+        try:
+            run["summary"] = summarise(run, provider, time.perf_counter() - started)
+        except Exception as error:
+            run.setdefault("failure", _failure_details(error, "run summary"))
+            if status == "done":
+                run.update(status="error", error="The run could not finish its summary.")
+                run["progress"]["message"] = run["error"]
     _save(run)
     _CANCELLED.discard(run["id"])
 
@@ -1924,17 +2289,21 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
     # Creative slides: the planning call is part of the run too.
     planning = (run.get("creative") or {}).get("plan") or {}
     visual = run.get("vision_figures") or {}
+    audit = run.get("scientific_audit") or {}
     split_plan = run.get("split") or {}
     progress_plan = run.get("visual_progress") or {}
-    plan_calls = (visual.get("calls", 0) + sum(page.get("calls", 0) for page in split_plan.get("pages", []))
+    plan_calls = (visual.get("calls", 0) + int(audit.get("calls") or 0)
+                  + sum(page.get("calls", 0) for page in split_plan.get("pages", []))
                   + (1 if progress_plan.get("input_tokens") else 0))
     input_tokens = (sum(entry["input_tokens"] for entry in results) + figure_step["input_tokens"]
                     + sorting["input_tokens"] + int(planning.get("input_tokens") or 0)
-                    + visual.get("input_tokens", 0) + split_plan.get("input_tokens", 0)
+                    + visual.get("input_tokens", 0) + int(audit.get("input_tokens") or 0)
+                    + split_plan.get("input_tokens", 0)
                     + int(progress_plan.get("input_tokens") or 0))
     output_tokens = (sum(entry["output_tokens"] for entry in results) + figure_step["output_tokens"]
                      + sorting["output_tokens"] + int(planning.get("output_tokens") or 0)
-                     + visual.get("output_tokens", 0) + split_plan.get("output_tokens", 0)
+                     + visual.get("output_tokens", 0) + int(audit.get("output_tokens") or 0)
+                     + split_plan.get("output_tokens", 0)
                      + int(progress_plan.get("output_tokens") or 0))
     passed = sum(1 for entry in results if entry["status"] == "pass")
     money = cost_fields(provider, run["model"], input_tokens, output_tokens, passed)

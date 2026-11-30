@@ -47,3 +47,30 @@ def test_a_section_with_nothing_readable_says_its_heading():
     spec = {"title": "Amplifier", "sections": [{"heading": "Circuit", "source_slides": [2], "items": []}]}
     slide = SlideIR(number=2, title="", elements=[SlideElement(id="x", kind="text", text="R1 27k")])
     assert video.book_narration({"section": 1}, spec, [slide], "Amplifier", 60, False)["say"] == "Circuit."
+
+
+def test_subscripts_and_signs_are_said_in_words():
+    from pipeline import readable
+
+    said = readable.for_voice("v_BE ≠ V_{CE} -> I_C")
+    assert "_" not in said and "≠" not in said
+    assert "v BE is different from V CE gives I C" == said
+
+
+def test_the_words_for_the_ear_keep_numbers_and_marks():
+    from pipeline import video
+
+    said = "First [[a]]Vth is 1.36V, so v_BE ≈ 0.7V."
+    assert video.ear_check(said, "First [[a]] the Thevenin voltage is 1.36 volts, so the base to emitter voltage is about 0.7 volts.") is None
+    assert video.ear_check(said, "First the Thevenin voltage is 1.36 volts.") == "marks moved or lost"
+    assert video.ear_check(said, "First [[a]] the Thevenin voltage is 1.4 volts, about 0.7 volts.") == "numbers changed"
+
+
+def test_a_refused_rewrite_is_said_by_code():
+    from types import SimpleNamespace
+    from pipeline import video
+
+    beats = [{"say": "VBE is 0.7V."}, {"say": "IC is 2mA."}]
+    reply = '{"spoken": ["The base to emitter voltage is 0.7 volts.", "The collector current is 5 milliamps."]}'
+    ears, notes = video.for_the_ear(beats, lambda s, u, c: SimpleNamespace(text=reply, input_tokens=1, output_tokens=1))
+    assert ears[0].startswith("The base to emitter") and ears[1] is None and len(notes) == 1

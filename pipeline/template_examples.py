@@ -41,6 +41,26 @@ SLIDES: list[tuple[str, str, dict]] = [
                             "items": ["What messages look like", "In which order they are sent"]}),
     ("cards", "Cards", {"layout": "cards", "title": "Parts of a web request", "items": [
         "DNS", "TCP", {"text": "HTTP", "sub": ["Request and answer"]}, "Rendering"]}),
+    ("process", "Process (SmartArt)", {"layout": "process", "title": "How a request flows", "items": [
+        {"text": "DNS lookup", "sub": ["Find the server IP"]},
+        {"text": "Connect", "sub": ["TCP + TLS handshake"]},
+        {"text": "HTTP GET", "sub": ["Request the page"]},
+        {"text": "Render", "sub": ["Draw HTML & CSS"]}]}),
+    ("hexagons", "Hexagons (SmartArt)", {"layout": "hexagons", "title": "Core web pillars", "items": [
+        {"text": "Addressing", "sub": ["DNS & IP"]},
+        {"text": "Transport", "sub": ["TCP / QUIC"]},
+        {"text": "Security", "sub": ["TLS encryption"]},
+        {"text": "Caching", "sub": ["CDN & browser"]}]}),
+    ("blocks", "Block list (SmartArt)", {"layout": "blocks", "title": "Layers of the network stack", "items": [
+        {"text": "Application", "sub": ["HTTP, DNS, TLS"]},
+        {"text": "Transport", "sub": ["TCP, UDP"]},
+        {"text": "Network", "sub": ["IP routing"]},
+        {"text": "Link", "sub": ["Wi-Fi & Ethernet"]}]}),
+    ("timeline", "Timeline (SmartArt)", {"layout": "timeline", "title": "Page load milestones", "items": [
+        {"text": "0 ms", "sub": ["URL entered"]},
+        {"text": "20 ms", "sub": ["DNS resolved"]},
+        {"text": "80 ms", "sub": ["TLS ready"]},
+        {"text": "200 ms", "sub": ["First paint"]}]}),
     ("key_point", "Key point", {"layout": "key_point", "title": "Latency",
                                 "text": "Most of the time goes to waiting, not sending",
                                 "items": ["Each round trip adds delay", "Fewer requests load faster"]}),

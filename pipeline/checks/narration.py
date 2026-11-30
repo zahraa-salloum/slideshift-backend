@@ -86,7 +86,8 @@ def check_script(beats: list[dict], source_texts: list[str], page_html: str, ste
                  strictness: float, max_seconds: float, seconds_per_word: float,
                  explanations: bool, headings: list[str] | None = None,
                  unspoken: set[int] | None = None, teacher: bool = False,
-                 beat_words: int | None = None) -> tuple[list[dict], list[dict]]:
+                 beat_words: int | None = None,
+                 verified_numbers: dict[int, set[str]] | None = None) -> tuple[list[dict], list[dict]]:
     """(checks, beats with every mark that can not be done removed, and explanations removed when
     they are not allowed). `steps` is how many parts each section can reveal one by one. `headings`
     are the lesson's section headings, which the lesson checks already allow, so the voice may say
@@ -112,7 +113,8 @@ def check_script(beats: list[dict], source_texts: list[str], page_html: str, ste
         at = f"Beat {position} (section {beat['section']})"
         text = spoken(beat["say"])
         words_said += len(tokens(text)) + len(tokens(beat.get("explain") or ""))
-        changed = [number for number in dict.fromkeys(numbers(text)) if number not in allowed_numbers]
+        permitted = allowed_numbers | (verified_numbers or {}).get(position, set())
+        changed = [number for number in dict.fromkeys(numbers(text)) if number not in permitted]
         coverage = source.coverage(text)
         new_symbols = [s for s in dict.fromkeys(symbols(text)) if not known_symbol(s)] if teacher else []
         too_long = teacher and beat_words and len(tokens(text)) > beat_words * 1.3

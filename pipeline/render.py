@@ -32,9 +32,13 @@ body{width:%(w)dpx;height:%(h)dpx;overflow:hidden;position:relative;
   background:var(--background);color:var(--text);
   font-family:"Segoe UI",Arial,Helvetica,sans-serif;font-size:%(font)spx;line-height:1.35}
 .strip{height:14px;background:var(--primary)}
-.content{padding:40px 64px 0 64px}
+.content{padding:38px 64px 0 64px}
+.content:has(.bridge){padding-top:24px}
+.bridge{display:inline-flex;align-items:center;gap:8px;margin:0 0 10px 0;padding:4px 14px;border-radius:999px;
+  background:var(--primary-soft);border-left:4px solid var(--accent);color:var(--primary);
+  font-size:max(14px,0.68em);font-weight:600;line-height:1.3;max-width:100%%}
 h1{margin:0;color:var(--primary);font-size:1.75em;line-height:1.15}
-.rule{width:96px;height:6px;background:var(--accent);margin:14px 0 26px 0}
+.rule{width:96px;height:6px;background:var(--accent);margin:12px 0 22px 0}
 .subtitle{font-size:1.1em;margin-top:10px}
 ul,ol{margin:0;padding:0;list-style:none}
 li{position:relative;padding-left:1.4em;margin-bottom:0.55em}
@@ -89,7 +93,7 @@ ol.own>li::before{content:none}
 .cover.section::before,.cover.section::after{display:none}
 .cover.section h1{color:var(--primary);font-size:2.4em}
 .cover.section .subtitle{color:var(--text)}
-.withfig{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+.withfig{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;min-height:460px}
 .withfig.left>div:first-child{order:2}
 .withfig:has(.side .fig[data-size="medium"]){grid-template-columns:2fr 1fr}
 .withfig:has(.side .fig[data-size="small"]){grid-template-columns:3fr 1fr}
@@ -97,10 +101,10 @@ ol.own>li::before{content:none}
 .withfig.left:has(.side .fig[data-size="small"]){grid-template-columns:1fr 3fr}
 .figs .fig[data-size="medium"] img{max-height:70%%}
 .figs .fig[data-size="small"] img{max-height:45%%}
-.side{display:flex;flex-direction:column;gap:16px}
-.fig img{display:block;width:auto;height:auto;max-width:100%%;max-height:480px;margin:0 auto}
+.side{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px}
+.fig img{display:block;width:auto;height:auto;max-width:100%%;max-height:460px;object-fit:contain;margin:0 auto}
 .side.many .fig img{max-height:232px}
-.content.below{display:flex;flex-direction:column;height:%(below)dpx;padding-bottom:48px}
+.content.below{display:flex;flex-direction:column;height:%(below)dpx;padding-bottom:64px;box-sizing:border-box}
 .fig{margin:0}
 .fig:has(>.ai-image){position:relative;width:fit-content;max-width:100%%;margin-left:auto;margin-right:auto}.fig>.ai-image{position:absolute;right:8px;bottom:8px;margin:0;padding:2px 8px;border-radius:999px;background:var(--text);color:var(--background);font-size:12px;font-weight:600;line-height:1.4;opacity:.85}
 .figs{flex:1;min-height:0;display:grid;gap:24px;margin-top:18px}
@@ -109,15 +113,18 @@ ol.own>li::before{content:none}
 /* The footer texts share the logo's line: 26 px tall, 8 px from the bottom, so all three are centred on
    it (the text sat higher than the logo). */
 .pageno{position:absolute;right:28px;bottom:8px;line-height:26px;font-size:%(foot)dpx;color:var(--text)}
-.cover-pageno{color:var(--background)}
+.pageno.cover-pageno,.cover-pageno{color:var(--background)}
 .foot-course{position:absolute;left:28px;bottom:8px;line-height:26px;max-width:60%%;font-size:%(foot)dpx;color:var(--text)}
 .foot-course.cover-pageno{color:var(--background)}
 /* The course logo (logo.py), placed by code: big on the cover, small in the footer. */
 .cover-logo{display:block;align-self:flex-start;width:auto;height:auto;max-width:360px;max-height:150px;margin-bottom:28px;position:relative;z-index:1}
 .foot-logo{position:absolute;left:28px;bottom:8px;height:26px;object-fit:contain;object-position:left center}
-.math-eq{display:inline-flex;align-items:center;vertical-align:middle;margin:0 0.08em;max-width:100%%;overflow:hidden}
+.head-logo{position:absolute;top:22px;right:32px;height:58px;max-width:240px;object-fit:contain;object-position:right center;z-index:2}
+body:has(>.head-logo) .content h1{padding-right:260px}
+body:has(>.head-logo) .content .bridge{max-width:calc(100%% - 260px)}
+.math-eq{display:inline-flex;align-items:center;vertical-align:middle;margin:0 0.08em;max-width:100%%;line-height:1.35;overflow:visible}
 .math-eq math{font-family:"Cambria Math","STIX Two Math","Latin Modern Math","Segoe UI Symbol",serif;font-size:1.02em}
-.math-eq.block{display:inline-flex;margin:0.18em 0 0.06em 0;padding:0.14em 0.45em;border-left:4px solid var(--accent);background:var(--primary-soft);border-radius:6px;max-width:100%%;overflow:hidden}
+.math-eq.block{display:inline-flex;margin:0.18em 0 0.06em 0;padding:0.18em 0.5em;border-left:4px solid var(--accent);background:var(--primary-soft);border-radius:6px;max-width:100%%;line-height:1.35;overflow:visible}
 .cards .math-eq math{font-size:0.9em}
 .eq-ref{font-size:0.86em;opacity:0.78;margin-left:0.25em;white-space:nowrap}
 @media print{html{height:%(h)dpx;overflow:hidden}}
@@ -202,9 +209,11 @@ def _untitled(spec: SlideSpec) -> str:
 
 
 def _heading(spec: SlideSpec) -> str:
+    bridge = (f'<div class="bridge" data-role="bridge">{board_math.inline_html(spec.bridge.strip()[:120])}</div>'
+              if spec.bridge.strip() else "")
     if not spec.title:
-        return ""
-    return f"<h1>{escape(spec.title)}</h1><div class=\"rule\"></div>"
+        return bridge
+    return f'{bridge}<h1>{board_math.inline_html(spec.title)}</h1><div class="rule"></div>'
 
 
 FIGURE_WIDTH = 1152         # the width under the content for figures, in px
@@ -332,10 +341,14 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
     Figures sit beside the content, or fill the slide in the figure layout. A cover and a quiz have none.
     """
     if spec.layout == "title":
-        subtitle = f'<div class="subtitle">{escape(spec.subtitle)}</div>' if spec.subtitle else ""
+        subtitle = f'<div class="subtitle">{board_math.inline_html(spec.subtitle)}</div>' if spec.subtitle else ""
         kind = "cover" if (is_cover(spec, number) if cover is None else cover) else "cover section"
-        return (f'<div class="{kind}">{cover_logo}<h1>{escape(spec.title)}</h1>'
+        return (f'<div class="{kind}">{cover_logo}<h1>{board_math.inline_html(spec.title)}</h1>'
                 f'<div class="rule"></div>{subtitle}</div>'), ""
+    if spec.layout == "explained":
+        # Explain with an animation: the figure sits inside the explanation, with its circles over it.
+        html = explained_html(spec, figure_html(spec.figures, on_fixed_slides(figures)))
+        return f'<div class="strip"></div><div class="content{_untitled(spec)}">{_heading(spec)}{html}</div>', EXPLAINED_JS
     content, script = _content(spec)
     pictures = figure_html(spec.figures, on_fixed_slides(figures)) if spec.layout != "quiz" else ""
     shown = [figures[figure_id] for figure_id in spec.figures if figure_id in figures]
@@ -354,6 +367,126 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
             where += " diagram-content"
         content = (f'<div class="{where}"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')
     return f'<div class="strip"></div><div class="content{_untitled(spec)}">{_heading(spec)}{content}</div>', script
+
+
+# Explain with an animation (explain_scene.py): the figure, the slide's parts appearing one by one at their
+# times (data-at, read by pptx_export for PowerPoint entrance animations), and circles on the figure's labels.
+# A browser run by the checks (navigator.webdriver) and printing show the finished slide.
+EXPLAINED_CSS = """
+.xpl{display:flex;gap:30px;align-items:center;height:480px}
+.xpl-fig{flex:1 1 54%;height:100%;display:flex;align-items:center;justify-content:center;min-width:0}
+.xpl-wrap{position:relative;display:inline-block;max-width:100%;max-height:100%;line-height:0}
+.xpl-wrap .fig{margin:0;padding:0;border:0;max-width:100%}
+.xpl-wrap .fig img{display:block;width:auto;height:auto;max-width:100%;max-height:470px}
+.xpl-ring{position:absolute;transform:translate(-50%,-50%);border:5px solid var(--accent);
+  border-radius:50%;box-sizing:border-box;pointer-events:none}
+.xpl-parts{flex:1 1 46%;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.xpl.solo .xpl-parts{flex:1 1 100%}
+.xpl-parts>.xpl-part{margin:0;padding:10px 16px;border-left:7px solid var(--primary);background:var(--primary-soft);
+  border-radius:10px;line-height:1.3}
+.xpl-parts>.xpl-part:nth-child(even){border-left-color:var(--accent)}
+.xpl-step{display:block;font-size:.72em;font-weight:700;color:var(--muted);margin-bottom:4px}
+.xpl-math{display:block;font-family:'Cambria Math',Cambria,serif;font-size:1.1em}
+.xpl-math math{display:inline-block}
+.build{opacity:0;animation:xpl-in .5s ease-out forwards;animation-delay:var(--at)}
+@keyframes xpl-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.xpl .xpl-wrap .xpl-ring{animation-name:xpl-fade;transform:translate(-50%,-50%)!important}
+@keyframes xpl-fade{from{opacity:0}to{opacity:1}}
+.xpl.illus .xpl-illus{flex:1 1 62%;height:100%;min-width:0;position:relative}
+.xpl.illus.solo .xpl-illus{flex:1 1 100%}
+.xpl-side{flex:0 1 36%;height:100%;display:flex;align-items:center;justify-content:center;min-width:0}
+.xpl-side .fig{margin:0;max-width:100%}
+.xpl-side .fig img{display:block;max-width:100%;max-height:440px;width:auto;height:auto}
+.xpl-illus .dia{height:470px}
+.nest{position:relative;height:470px}
+.nest-ring{position:absolute;border:4px solid var(--primary);border-radius:44px;background:var(--primary-soft)}
+.nest-ring.alt{border-color:var(--accent);background:var(--accent-soft)}
+.nest-text{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  padding:4px 18px;box-sizing:border-box;line-height:1.2}
+.nest-label{font-weight:700;color:var(--primary);font-size:1.05em}
+.nest-rest{font-size:.72em;color:var(--text)}
+.xpl-parts.drawn{flex:0 1 36%;gap:8px;max-height:100%}
+.xpl-parts.drawn>.xpl-part{padding:7px 12px}
+.xpl-thumb .fig{margin:0}.xpl-thumb .fig img{display:block;max-width:100%;max-height:150px;width:auto}
+.xpl-thumb.small .fig img{max-height:70px}
+.xpl-done .build{animation:none!important;opacity:1!important;transform:none!important}
+@media print{.build{animation:none!important;opacity:1!important;transform:none!important}}
+"""
+EXPLAINED_JS = "if (navigator.webdriver) document.documentElement.classList.add('xpl-done');"
+
+
+def illustration_html(plan: dict) -> str:
+    """The model's illustration of an explained slide (explain_scene.plan), drawn by code, each shape at its time:
+    nested rings for types inside types, or one of the diagram layouts (smart.py) with timed shapes."""
+    shapes = plan.get("shapes") or []
+    kind = plan.get("illustration")
+    if kind == "nested":
+        n = len(shapes)
+        band = 100 / (n + 0.9)                     # each ring's own band at its top, the innermost gets the rest
+        rings = []
+        for k, shape in enumerate(shapes):
+            at = float(shape["at"])
+            rest = (f'<span class="nest-rest">{escape(shape["rest"])}</span>'
+                    if shape.get("rest") and shape["rest"] != shape["label"] else "")
+            rings.append(f'<div class="nest-ring build{" alt" if k % 2 else ""}" data-at="{at:.2f}" '
+                         f'style="--at:{at:.2f}s;top:{k * band:.2f}%;left:{k * 5.5:.2f}%;right:{k * 5.5:.2f}%;'
+                         f'bottom:{k * 2:.2f}%"><div class="nest-text" style="height:{100 * band / (100 - k * band):.2f}%">'
+                         f'<span class="nest-label">{escape(shape["label"])}</span>{rest}</div></div>')
+        return f'<div class="nest">{"".join(rings)}</div>'
+    items = [{"text": shape["label"], "sub": [shape["rest"]] if shape.get("rest") and shape["rest"] != shape["label"] else []}
+             for shape in shapes]
+    drawn = SlideSpec.model_validate({"layout": kind, "items": items, "text": plan.get("center") or "",
+                                      "builds": {"times": [shape["at"] for shape in shapes]}})
+    return smart.html(drawn)
+
+
+def explained_html(spec: SlideSpec, figure: str = "") -> str:
+    """The explained layout: the model's illustration beside the slide's figure, or (no illustration) the figure
+    with its circles and the slide's parts in order, each at its time."""
+    plan = spec.builds or {}
+    if plan.get("drawing"):
+        # Explain with an animation (explain_drawing.py): the concept drawn step by step beside the slide's points.
+        from . import explain_drawing
+
+        parts = plan.get("parts") or []
+        # The slide's points with their maths (board_math), smaller when there are many so the column fits beside
+        # the drawing (it ran up into the title, ECG slide 2).
+        chars = sum(len(p.get("text", "")) for p in parts)
+        size = ".62em" if chars > 520 else ".68em" if chars > 380 else ".75em" if chars > 260 else ".8em"
+        side = "".join(f'<div class="xpl-part build" data-at="{float(p["at"]):.2f}" style="--at:{float(p["at"]):.2f}s">'
+                       f'{board_math.inline_html(p.get("text", ""))}</div>' for p in parts)
+        # The slide's picture under its points, smaller when the points are many (it was pushed off the slide, ECG
+        # slide 2); it is never left out, since it is the slide's own.
+        picture = (f'<div class="xpl-thumb{" small" if chars > 380 else ""}">{figure}</div>' if figure else "")
+        return (f'<div class="xpl illus"><div class="xpl-illus">{explain_drawing.html(plan["drawing"])}</div>'
+                f'<div class="xpl-parts drawn" style="font-size:{size}">{side}{picture}</div></div>')
+    if plan.get("shapes"):
+        side = f'<div class="xpl-side">{figure}</div>' if figure else ""
+        return f'<div class="xpl illus{"" if figure else " solo"}"><div class="xpl-illus">{illustration_html(plan)}</div>{side}</div>'
+    parts = plan.get("parts") or []
+    rings, items = [], []
+    for part in parts:
+        at = float(part.get("at", 0))
+        timed = f'data-at="{at:.2f}"'
+        for ring in part.get("rings") or []:
+            # Sized to its label: the word's width and height plus a margin, never smaller than a small circle.
+            w, h = float(ring.get("w") or 0) * 100, float(ring.get("h") or 0) * 100
+            rings.append(f'<span class="xpl-ring build" {timed} style="--at:{at:.2f}s;'
+                         f'left:{float(ring["x"]) * 100:.2f}%;top:{float(ring["y"]) * 100:.2f}%;'
+                         f'width:max(52px,calc({w:.2f}% + 30px));height:max(44px,calc({h:.2f}% + 24px))"></span>')
+        if part.get("kind") == "equation" and part.get("mathml"):
+            step = ""
+            if part.get("step"):
+                step = (f'<span class="xpl-step">Step {int(part["step"])}'
+                        + (f' · {escape(part["step_text"])}' if part.get("step_text") else "") + "</span>")
+            # Maths drawn from the slide's own line (board_math, plain MathML only).
+            items.append(f'<div class="xpl-part build" {timed} style="--at:{at:.2f}s">{step}<span class="xpl-math" '
+                         f'data-role="figure" aria-label="{escape(part["text"])}">{part["mathml"]}</span></div>')
+        else:
+            # One block per part (not a list): PowerPoint gets one shape per part, each with its own time.
+            items.append(f'<div class="xpl-part build" {timed} style="--at:{at:.2f}s">{escape(part.get("text", ""))}</div>')
+    picture = f'<div class="xpl-fig"><div class="xpl-wrap">{figure}{"".join(rings)}</div></div>' if figure else ""
+    return f'<div class="xpl{"" if figure else " solo"}">{picture}<div class="xpl-parts">{"".join(items)}</div></div>'
 
 
 def _lead(spec: SlideSpec) -> str:
@@ -388,7 +521,7 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
         # Both empty: no columns at all. EECE 490 C3 slide 110 (two pictures, no text) showed two empty
         # pink cards above them (run 89241de7de7a, row 300).
         for column in filled:
-            heading = f"<h2>{escape(column.heading)}</h2>" if column and column.heading else ""
+            heading = f"<h2>{board_math.inline_html(column.heading)}</h2>" if column and column.heading else ""
             columns.append(f'<div class="col">{heading}{_list(column.items if column else [])}</div>')
         # A line that belongs to neither column (a formula, a link) goes under both. With no place for
         # it, the model dropped "dnodal = dproc + dqueue + dtrans + dprop" from CENG415 ch1 slides 35
@@ -467,7 +600,7 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
                  footer: str = "", template: str = "classic", template_css: str | None = None,
                  logo: str = "", logo_place: str = "none", font_name: str = "",
-                 as_cover: bool | None = None) -> str:
+                 as_cover: bool | None = None, cover_logo: str = "") -> str:
     """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
     `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
     slide number is always on the right. `template` is the slide template (knob slide_template,
@@ -483,10 +616,18 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     css += NO_FIGURE_FRAME                                                               # row 326
     css += UNTITLED_GAP                                                                  # row 339
     css += f":root{{--fit:{scale}}}"       # code panels shrink with the slide's text (row 284)
+    if spec.layout == "explained":
+        css += EXPLAINED_CSS                                     # Explain with an animation (explain_scene.py)
+        if (spec.builds or {}).get("illustration") in smart.DIAGRAMS:
+            css += smart.CSS
+        if (spec.builds or {}).get("drawing"):
+            from . import explain_drawing
+
+            css += explain_drawing.CSS
     # The closing Thank you is drawn as a cover too (export.thank_you_page).
     cover = is_cover(spec, number) if as_cover is None else as_cover and spec.layout == "title"
-    cover_logo, foot_logo, foot_left = logo_parts(logo, logo_place, cover)
-    inner, script = _body(spec, figures or {}, cover_logo, number, cover)
+    cover_logo_html, foot_logo, foot_left = logo_parts(logo, logo_place, cover, cover_logo)
+    inner, script = _body(spec, figures or {}, cover_logo_html, number, cover)
     if spec.layout in smart.DIAGRAMS:
         css += smart.CSS
     elif spec.layout in ("bullets", "cards") and '<svg class="icon"' in inner:

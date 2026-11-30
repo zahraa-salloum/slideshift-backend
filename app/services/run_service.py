@@ -152,6 +152,7 @@ class RunService:
             if project is not None:
                 project.status = ProjectStatus.FAILED
         elif run.status is RunStatus.RUNNING:
-            run.cancel_requested = True  # the worker stops at the next slide
+            run.cancel_requested = True  # the worker stops immediately at the next checkpoint
+            run.progress = {**run.progress, "message": "Stopping…"}
         await self.db.flush()
         return to_out(run)

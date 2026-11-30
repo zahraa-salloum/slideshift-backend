@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 import anyio
 from fastapi import APIRouter, Path, Query
@@ -133,8 +133,9 @@ async def download(
     settings: SettingsDep,
     kind: Annotated[DownloadKind, Query()],
     slide: Annotated[int | None, Query(ge=1, le=500)] = None,
+    profile: Annotated[str | None, Query(pattern="^(universal|native_powerpoint|perfect_fidelity)$")] = None,
 ) -> Response:
-    data, media, name = await EditorService(db, user, settings).download(project_id, kind, slide)
+    data, media, name = await EditorService(db, user, settings).download(project_id, kind, slide, profile=profile)
     return Response(
         data,
         media_type=media,
@@ -373,10 +374,12 @@ async def explain_slide(
     user: CurrentUser,
     db: DbDep,
     settings: SettingsDep,
+    style: Annotated[Literal["transform", "illustrate"], Query()] = "transform",
 ) -> EditorOut:
-    """Explain with an animation: one call to the run's model plans an explanation of the slide, code checks
-    it and draws it. Kept as a version of the slide's figure (or a new picture place), not put on the page."""
-    return await EditorService(db, user, settings).explain_slide(project_id, number)
+    """Transform slide (style transform: the slide's own lines rebuilt as a diagram, explain_scene.py) or Explain
+    with an animation (style illustrate: a drawing of the slide's concept, explain_drawing.py). Both are timed
+    builds shown on the slide with Keep, Try again and Discard."""
+    return await EditorService(db, user, settings).explain_slide(project_id, number, style)
 
 
 @router.post("/editor/figures/{figure_id}/animate", response_model=EditorOut)

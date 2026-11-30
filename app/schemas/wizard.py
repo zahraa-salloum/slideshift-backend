@@ -13,6 +13,7 @@ from pydantic import Field, model_validator
 
 from app.models.enums import ProjectMode
 from app.schemas.common import ApiModel, HexColor, Text200
+from pipeline.generation_config import GenerationConfig
 from app.schemas.course import (
     DEFAULT_COMPONENTS,
     DEFAULT_DIAGRAMS,
@@ -91,13 +92,17 @@ class VideoAiSettings(ApiModel):
     # Quiz questions from each chapter's lesson pause the video until the student answers.
     questions: bool = True
     animation: Literal["model", "code", "illustrated"] = "model"
-    voice: Literal["worker", "edge"] = "worker"
+    comprehension_seconds: float = Field(default=2.5, ge=0, le=5)
+    # The US English Edge voices (pipeline/tts.py): Andrew, Ava and Brian.
+    voice: Literal["worker", "edge", "edge_ava", "edge_brian"] = "worker"
     mp4: bool | None = None
     online_art: bool = False
     # How many beats show a picture, and AI images to fill the gap (pipeline/video_visuals.py).
     visuals: Literal["few", "balanced", "many"] = "balanced"
     ai_images: bool = True
     ai_image_limit: int = Field(default=10, ge=0, le=20)
+    # One small call rewrites each beat for the ear: v_BE is said "the base to emitter voltage" (R76).
+    spoken_words: bool = True
     chapters: list[VideoChapter] = Field(default_factory=list, max_length=100)
 
 
@@ -112,6 +117,7 @@ class ProjectCreate(ApiModel):
     lesson_ai: LessonAiSettings = Field(default_factory=LessonAiSettings)
     creative_ai: CreativeAiSettings = Field(default_factory=CreativeAiSettings)
     video_ai: VideoAiSettings = Field(default_factory=VideoAiSettings)
+    generation_config: GenerationConfig = Field(default_factory=GenerationConfig)
     save_as_course_default: bool = False
 
     @model_validator(mode="after")

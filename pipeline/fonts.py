@@ -30,13 +30,38 @@ FONTS = {
     "Nunito": ("nunito", "sans-serif"),
     "IBM Plex Sans": ("ibm-plex-sans", "sans-serif"),
 }
+# Classic PowerPoint / academic fonts rendered via local system & metric-compatible fallbacks (zero network).
+SYSTEM_FONTS = {
+    "Calibri": '"Calibri","Carlito","Segoe UI",sans-serif',
+    "Arial": '"Arial","Helvetica Neue",Helvetica,"Liberation Sans",sans-serif',
+    "Aptos": '"Aptos","Calibri","Carlito","Segoe UI",sans-serif',
+    "Times New Roman": '"Times New Roman","Liberation Serif",Times,serif',
+    "Cambria": '"Cambria","Caladea",Georgia,serif',
+    "Georgia": '"Georgia","Liberation Serif",serif',
+    "Verdana": '"Verdana","DejaVu Sans",sans-serif',
+    "Tahoma": '"Tahoma","Geneva",sans-serif',
+    "Trebuchet MS": '"Trebuchet MS","Lucida Grande",sans-serif',
+}
+ALL_FONTS = tuple(FONTS.keys()) + tuple(SYSTEM_FONTS.keys())
 WEIGHTS = (400, 700)
 
 
-@lru_cache(maxsize=8)
+def family_stack(name: str) -> str:
+    """CSS font-family stack for any supported bundled or Office/system font."""
+    if name in SYSTEM_FONTS:
+        return SYSTEM_FONTS[name]
+    if name in FONTS:
+        _, fallback = FONTS[name]
+        return f'"{name}",{fallback}'
+    return ""
+
+
+@lru_cache(maxsize=24)
 def font_css(name: str) -> str:
     """The CSS that builds the font into a page and uses it for all its text. Empty for no choice
-    or a font that is not one of FONTS, so the page keeps its own."""
+    or a font that is not one of FONTS or SYSTEM_FONTS, so the page keeps its own."""
+    if name in SYSTEM_FONTS:
+        return f"html,body{{font-family:{SYSTEM_FONTS[name]}}}"
     if name not in FONTS:
         return ""
     prefix, fallback = FONTS[name]

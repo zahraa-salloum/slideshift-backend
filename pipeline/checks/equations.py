@@ -105,9 +105,24 @@ def value(side: str) -> float | None:
         return None
 
 
-def _close(a: float, b: float, written: str) -> bool:
-    # A side written with decimals is rounded: √79 = 8.8882 is right to four places.
-    places = max((len(d) for d in re.findall(r"\d\.(\d+)", written)), default=None)
+_PLAIN = re.compile(r"[-−]?\d+(?:\.\d+)?\s*[A-Za-zΩµμ%]{0,4}")
+
+
+def _places(side: str) -> int | None:
+    return max((len(d) for d in re.findall(r"\d\.(\d+)", side)), default=None)
+
+
+def _close(a: float, b: float, left: str, right: str = "") -> bool:
+    # A side written with decimals is rounded: √79 = 8.8882 is right to four places. A calculation beside one
+    # written number is held to that number's places, since it is the rounded result: "2.9957 / 1.0986 ≈ 2.727"
+    # is 2.72684 to three places (logarithms sheet). Two written numbers must agree to the finer one ("0.7V =
+    # 0.66V" is false).
+    plain = [_places(side) for side in (left, right) if _PLAIN.fullmatch(side.strip())]
+    if len(plain) == 1:
+        places = plain[0]
+    else:
+        written = [p for p in (_places(left), _places(right)) if p is not None]
+        places = max(written) if written else None
     if places is not None:
         return abs(a - b) <= 0.6 * 10 ** -places + 1e-9
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-9)
@@ -118,7 +133,7 @@ def false(text: str) -> bool:
     sides = [side for side in re.split(r"=|≈", text.split(",")[0]) if side.strip()]
     values = [(value(side), side) for side in sides]
     known = [(v, side) for v, side in values if v is not None]
-    return any(not _close(a, b, sa + sb) for (a, sa), (b, sb) in zip(known, known[1:]))
+    return any(not _close(a, b, sa, sb) for (a, sa), (b, sb) in zip(known, known[1:]))
 
 
 def sound(text: str) -> bool:

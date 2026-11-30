@@ -8,7 +8,7 @@ def test_book_equations_become_maths():
     assert latex.startswith(r"V_{th} = \frac{R_{2}}{R_{1} + R_{2}}") and r"\cdot" in latex and r"\mathrm{V}" in latex
     assert r"V_{OUT(DC)}" in board_math.to_latex("VOUT(DC) = (Vcc - VRC) = 8.5V")
     assert r"\frac{\beta}{\beta + 1}" in board_math.to_latex("IC = (β / (β + 1)) * IE = 0.65mA")
-    assert r"\sin (2\pi ft)" in board_math.to_latex("vOUT = 8.5 - 4.81 sin(2πft)")
+    assert r"\sin(2\pi ft)" in board_math.to_latex("vOUT = 8.5 - 4.81 sin(2πft)")
     for line in ("IE = VE / RE = 0.66V / 1kΩ = 0.66mA", "Rth = R1 || R2 = 2.7kΩ || 27kΩ = 2.45kΩ", "gm = 0.65mA / 26mV = 25mA/V"):
         assert board_math.mathml(line) and "<math" in board_math.mathml(line), line
 
@@ -54,3 +54,24 @@ def test_a_crop_grows_where_a_drawing_is_cut_and_never_shows_half_a_line_of_text
 def test_the_words_after_a_formula_are_not_maths():
     found = illustrated_video.plain_equations("i_c = g_m v_be as required by the hybrid-π model")
     assert found == ["i_c = g_m v_be"]
+
+
+def test_logarithms_and_powers_are_maths_not_names():
+    # The logarithms sheet: "log_{b(x)}" was drawn for log_b(x), 2³ stayed a character, ln(20) was an equation number.
+    assert board_math.to_latex("log_b(x) = y ⟺ b^y = x") == r"{\log_{b}(x)} = y  \iff  b^y = x"
+    assert board_math.to_latex("log_{10}(100) = 2").startswith(r"{\log_{10}(100)}")
+    assert board_math.to_latex("5⁻² = 1/25") == r"5^{-2} = \frac{1}{25}"
+    assert r"\frac{{\ln(20)}}{{\ln(3)}}" in board_math.to_latex("x = ln(20) / ln(3) ≈ 2.727")
+    page = board_math.inline_html("Example 1: log_2(8) = 3 because 2³ = 8 (b > 0, b ≠ 1).")
+    assert page.count('class="math-eq') == 4 and page.endswith("</span>).")
+    assert "_" not in board_math.inline_html("Binary Logarithm ( log_2 x ): Uses base 2.").split("<math")[0]
+    row = board_math.inline_html("Product Rule | log_b(M · N) = log_b(M) + log_b(N)")
+    assert row.startswith("Product Rule | <span")
+
+
+def test_a_formula_keeps_time_arguments_outside_subscripts():
+    formula = "V_C(t) = V_s (1 - exp(-t / (R C)))"
+    result = board_math.to_latex(formula)
+    assert "V_{C}(t)" in result
+    assert "V_{C(t)}" not in result
+    assert "V_{OUT(NET)}" in board_math.to_latex("VOUT(NET) = VOUT(DC) + VOUT(AC)")

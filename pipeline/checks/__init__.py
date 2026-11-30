@@ -38,12 +38,23 @@ def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs:
     measured = time.perf_counter()
     ui_words = [word.strip() for word in str(knobs["ui_text"]).split(",")] + [AI_IMAGE_LABEL]   # written by code on a new picture
     footer = str(knobs.get("footer_text") or "")      # the course's footer, written by code (render_slide)
+    pdf_enhanced = knobs.get("enhancement") == "pdf_enhance"
+    strictness = min(float(knobs["text_match"]), 0.45) if pdf_enhanced else knobs["text_match"]
+    text_checks = check_text(html, source_texts, strictness, ui_words + [footer], allowed_texts)
+    if pdf_enhanced:
+        # In PDF enhancement mode, concise distillation is intentional: keep fabricated numbers as hard
+        # failures, while turning prose-rephrasing/condensation differences into soft warnings.
+        for chk in text_checks:
+            if chk["status"] == "fail":
+                has_bad_num = any(f.get("kind") == "changed_number" for f in chk.get("findings") or [])
+                if not has_bad_num:
+                    chk["status"] = "warn"
     results = [
         check_colors(html, theme, knobs["color_tolerance"], knobs["allow_neutrals"],
                      computed=data["colors"] if data else None),
-        *check_text(html, source_texts, knobs["text_match"], ui_words + [footer], allowed_texts),
+        *text_checks,
         check_footer(html, source_texts, knobs["text_match"], ui_words, footer),
-        check_structure(html, outline, tables),
+        check_structure(html, None if pdf_enhanced else outline, tables),
         check_layout(data, blocked, reason),
     ]
     if browser is not None and data is None:

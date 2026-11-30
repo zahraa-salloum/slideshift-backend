@@ -63,7 +63,7 @@ from app.schemas.editor import (
     TextFitOut,
     TextIn,
 )
-from app.services import editor_creative, editor_figures, editor_look
+from app.services import course_logo, editor_creative, editor_figures, editor_look
 from app.services.model_service import ModelService
 from app.services.pipeline_runner import lesson_trace, result_state
 from app.services.usage_service import UsageService
@@ -735,15 +735,21 @@ def slide_pdf(html: str) -> bytes:
 
 
 def export_deck(
-    state: dict[str, Any], kind: str, info: dict[str, str] | None = None
+    state: dict[str, Any],
+    kind: str,
+    info: dict[str, str] | None = None,
+    template_path: Path | None = None,
+    profile: str | None = None,
 ) -> tuple[bytes, str, str]:
     from pipeline import export
 
     try:
-        if kind == "pptx_template":
-            data, media, name = export.template_pptx(state, REPEAT, info or {})
+        if kind == "pptx_template" or (kind == "pptx" and template_path is not None and profile is None):
+            data, media, name = export.template_pptx(
+                state, REPEAT, info or {}, template=template_path or "aub"
+            )
         else:
-            data, media, name = export.download(state, REPEAT, kind)
+            data, media, name = export.download(state, REPEAT, kind, profile=profile)
     except ValueError as exc:
         raise EditRejectedError(str(exc)) from exc
     except RuntimeError as exc:
@@ -1061,7 +1067,7 @@ class EditorService:
         return await self._out(project, state)
 
     async def download(
-        self, project_id: uuid.UUID, kind: DownloadKind, slide: int | None
+        self, project_id: uuid.UUID, kind: DownloadKind, slide: int | None, profile: str | None = None
     ) -> tuple[bytes, str, str]:
         project, _run, pid = await self._project_run(project_id)
         state = await anyio.to_thread.run_sync(_get_run, pid)
@@ -1084,8 +1090,16 @@ class EditorService:
         if not project.mode.makes_slides:
             raise EditRejectedError("An interactive lecture downloads as HTML.")
         info = None
-        if kind == "pptx_template":
-            # The AUB template carries the lecturer's own details on the cover and in the footer.
+        template_path: Path | None = None
+        if kind == "pptx":
+            # When the course has an uploaded .pptx master template (from "Match a previous deck") and
+            # this project uses that extracted course style, build directly on the course's .pptx master
+            # so every master graphic, accent colour (e.g. green), font, and logo is preserved natively.
+            course_tpl = course_logo.pptx_template_path(project.course_id) if project.course_id else None
+            used_look = str((state.get("knobs") or {}).get("slide_template") or "")
+            if course_tpl is not None and used_look.startswith("style-"):
+                template_path = course_tpl
+        if kind == "pptx_template" or template_path is not None:
             course = await self.db.get(Course, project.course_id)
             info = {
                 "title": project.title,
@@ -1094,7 +1108,9 @@ class EditorService:
                 "lecturer": self.user.full_name,
                 "department": self.user.department,
             }
-        data, media, _ = await anyio.to_thread.run_sync(export_deck, state, kind, info)
+        data, media, _ = await anyio.to_thread.run_sync(
+            export_deck, state, kind, info, template_path, profile
+        )
         return data, media, f"{safe}.pptx" if kind == "pptx_template" else f"{safe}.{kind}"
 
     # ------------------------------------------------------------- figures
@@ -1198,22 +1214,21 @@ class EditorService:
             action = {"action": "figure_place", "figure": figure_id, "place": body.place}
         return await self._figure_edit(project_id, action)
 
-    async def explain_slide(self, project_id: uuid.UUID, number: int) -> EditorOut:
-        """Explain with an animation: the run's model plans an explanation of one slide (one call, one repair
-        at most), code checks it, lays it out and draws it as a GIF, which then takes the whole slide (its
-        title stays). The editor offers Keep, Try again and Discard (two undos)."""
+    async def explain_slide(self, project_id: uuid.UUID, number: int, style: str = "transform") -> EditorOut:
+        """Explain with an animation: the slide as timed builds, like PowerPoint entrance animations (its
+        figure, then its points and equations one by one, circles on the figure's labels), made by code
+        (explain_scene.py). The editor offers Keep, Try again and Discard (two undos)."""
         project, _run, pid = await self._project_run(project_id)
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         async with _LOCKS[pid]:
             state = await anyio.to_thread.run_sync(
-                _edit, pid, {"action": "slide_explain", "slide": number, "repeat": REPEAT})
-            made = next((a for a in reversed(state.get("edits") or []) if a.get("explain")), None)
+                _edit, pid, {"action": "slide_explain", "slide": number, "repeat": REPEAT, "style": style})
+            made = next((a for a in reversed(state.get("edits") or []) if a.get("action") == "slide_explain"), None)
             if made:
                 # Shown on the slide at once, so the lecturer sees it where it will be: Keep, Try again or
-                # Discard (two undos: this choice, then the version).
+                # Discard (two undos: showing it, then the plan).
                 state = await anyio.to_thread.run_sync(
-                    _edit, pid, {"action": "explain_show", "slide": number, "image": made["image"],
-                                 "repeat": REPEAT})
+                    _edit, pid, {"action": "explain_show", "plan": made["plan_id"], "repeat": REPEAT})
         if made and made.get("cost"):
             self.db.add(
                 UsageEvent(

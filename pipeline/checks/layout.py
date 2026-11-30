@@ -11,6 +11,8 @@ is being checked.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from .. import config
 from ..diagram_render import SLIDE_PRINT
 
@@ -166,17 +168,63 @@ MEASURE_JS = r"""
     }
   }
 
-  // A figure's frame is no text or picture, so it was never compared: the border of a rebuilt code
-  // panel ran 16 px past its row onto the course footer of EECE 490 C3 slide 30 (row 295).
-  const feet = Array.from(document.querySelectorAll('div.foot-course, div.pageno, img.foot-logo'));
-  for (const fig of Array.from(document.querySelectorAll('.fig'))) {
-    if (!fig.getClientRects().length) continue;
-    const f = fig.getBoundingClientRect();
+  // Guard footer and top-right logo chrome against ALL content boxes (figures, cards, SmartArt
+  // diagrams, tables, callouts, and bullets) — never allow a card or diagram to collide with the footer.
+  const feet = Array.from(document.querySelectorAll('div.foot-course, div.pageno, img.foot-logo, img.head-logo'));
+  const hasFooter = feet.some(f => !f.classList.contains('head-logo') && f.getClientRects().length);
+  const isCover = !!document.querySelector('.cover');
+  const safeBottom = (hasFooter && !isCover) ? H - 38 : H - 4;
+  const contentBoxes = Array.from(document.querySelectorAll(
+    '.fig, ul.cards > li, .dia, .dia li, .rows > li, .callout, table, .col, .answer, .bridge, .content > ul > li, .content > ol > li, .content > p'
+  ));
+  for (const boxEl of contentBoxes) {
+    if (!boxEl.getClientRects().length) continue;
+    const bs = getComputedStyle(boxEl);
+    if (bs.display === 'none' || bs.visibility === 'hidden') continue;
+    const f = boxEl.getBoundingClientRect();
+    if (f.width < 1 || f.height < 1) continue;
+    // Enforce clean bottom safe zone above footer on content slides.
+    if (hasFooter && !isCover && f.bottom > safeBottom + 2) {
+      out.overflow.push(describe(boxEl) + ' intrudes into footer band at y=' + Math.round(f.bottom) + ' (limit ' + safeBottom + ')');
+    }
     for (const foot of feet) {
+      if (boxEl.contains(foot) || foot.contains(boxEl)) continue;
       const g = foot.getBoundingClientRect();
       if (Math.min(f.right, g.right) - Math.max(f.left, g.left) > 1 && Math.min(f.bottom, g.bottom) - Math.max(f.top, g.top) > 1) {
-        out.overlaps.push(describe(fig) + '  overlaps  ' + describe(foot));
+        out.overlaps.push(describe(boxEl) + '  overlaps  ' + describe(foot));
       }
+    }
+  }
+
+  // Diagram-specific safety rules: (1) no two SmartArt diagram nodes may overlap each other or a figure;
+  // (2) text inside cards and SmartArt diagram boxes must fit without clipping or spilling outside.
+  const diaNodes = Array.from(document.querySelectorAll('.dia li, .dia .hub-center')).filter(el => el.getClientRects().length);
+  for (let i = 0; i < diaNodes.length; i++) {
+    const a = diaNodes[i].getBoundingClientRect();
+    for (let j = i + 1; j < diaNodes.length; j++) {
+      if (diaNodes[i].contains(diaNodes[j]) || diaNodes[j].contains(diaNodes[i])) continue;
+      const b = diaNodes[j].getBoundingClientRect();
+      const ow = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const oh = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (ow > 2 && oh > 2) {
+        out.overlaps.push('diagram node ' + describe(diaNodes[i]) + '  overlaps  ' + describe(diaNodes[j]));
+      }
+    }
+    for (const fig of Array.from(document.querySelectorAll('.fig'))) {
+      if (!fig.getClientRects().length || diaNodes[i].contains(fig) || fig.contains(diaNodes[i])) continue;
+      const fb = fig.getBoundingClientRect();
+      const ow = Math.min(a.right, fb.right) - Math.max(a.left, fb.left);
+      const oh = Math.min(a.bottom, fb.bottom) - Math.max(a.top, fb.top);
+      if (ow > 2 && oh > 2) {
+        out.overlaps.push('diagram node ' + describe(diaNodes[i]) + '  overlaps  ' + describe(fig));
+      }
+    }
+  }
+  for (const boxEl of Array.from(document.querySelectorAll('ul.cards > li, .dia li, .rows > li, .callout'))) {
+    if (!boxEl.getClientRects().length) continue;
+    if (boxEl.scrollHeight > boxEl.clientHeight + 3 || boxEl.scrollWidth > boxEl.clientWidth + 3) {
+      const desc = describe(boxEl) + ' text overflows box (' + Math.round(boxEl.scrollWidth) + 'x' + Math.round(boxEl.scrollHeight) + ' > ' + Math.round(boxEl.clientWidth) + 'x' + Math.round(boxEl.clientHeight) + ')';
+      if (!out.clipped.includes(desc)) out.clipped.push(desc);
     }
   }
 
@@ -370,14 +418,23 @@ class LayoutChecker:
             self._page.emulate_media(media="screen")
         return data, seen
 
-    def probe_page(self, html: str, script: str, argument: object) -> object:
+    @staticmethod
+    def _load_chapter(page, html: str | Path) -> None:
+        if isinstance(html, Path):
+            url = html.resolve().as_uri()
+            page.route(url, lambda route: route.continue_())
+            page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        else:
+            page.set_content(html, wait_until="load", timeout=30000)
+
+    def probe_page(self, html: str | Path, script: str, argument: object) -> object:
         """Load `html` at 1280 by 720 and return what the fixed `script` (our code) finds on it."""
         if not self.available:
             raise RuntimeError(self.reason or "No browser is available to check the page")
         page = self._fresh_page()
         try:
             page.set_viewport_size({"width": 1600, "height": 960})
-            page.set_content(html, wait_until="load", timeout=30000)
+            self._load_chapter(page, html)
             return page.evaluate(script, argument)
         finally:
             page.close()
@@ -385,7 +442,7 @@ class LayoutChecker:
     # Papermorph's engine (video_assets/papermorph): rebuild beat b, then draw the frame at time t.
     SEEK_JS = "([b, t]) => { if (window.__beat !== b) { seek(b, false); window.__beat = b; } P.t = t; evalTo(t); }"
 
-    def film(self, html: str, frames, on_frame) -> None:
+    def film(self, html: str | Path, frames, on_frame) -> None:
         """Draw the chapter page's stage (1600 by 900) at each (beat, time) of `frames` with the engine's
         seek() and evalTo(), and hand each picture (JPEG) to `on_frame`, for the MP4 of a chapter (video.py).
         The times of one beat go forward, so the beat is built once and its tweens run on."""
@@ -394,7 +451,7 @@ class LayoutChecker:
         page = self._fresh_page()
         try:
             page.set_viewport_size({"width": 1600, "height": 960})
-            page.set_content(html, wait_until="load", timeout=30000)
+            self._load_chapter(page, html)
             page.evaluate("() => { window.__beat = -1; const c = document.getElementById('cover'); if (c) c.hidden = true; }")
             # The capture page puts the stage unscaled at the top left (video_render.page, capture=True).
             # A screenshot of the element waited for it to stand still, and the engine's own CSS animations

@@ -17,13 +17,18 @@ from . import board_math, icons
 from .checks.text_source import tokens
 from .schemas import Item, SlideIR, SlideSpec
 
-DIAGRAMS = ("process", "cycle", "hub", "pyramid", "timeline", "matrix")
+DIAGRAMS = ("process", "cycle", "hub", "pyramid", "timeline", "matrix", "blocks", "hexagons")
 ROOM_W, ROOM_H = 1152, 470          # the content area under the heading of a 1280 x 720 slide
-COUNTS = {"process": (2, 6), "cycle": (3, 6), "hub": (2, 6), "pyramid": (2, 5), "timeline": (2, 6), "matrix": (4, 4)}
+COUNTS = {
+    "process": (2, 6), "cycle": (3, 6), "hub": (2, 6), "pyramid": (2, 5),
+    "timeline": (2, 6), "matrix": (4, 4), "blocks": (3, 6), "hexagons": (3, 6),
+}
 
 CSS = """
-.dia{position:relative;width:100%;height:470px}
-.dia.short{height:400px}
+.dia{position:relative;width:100%;height:450px}
+.dia.short{height:385px}
+.content:has(.bridge) .dia{height:410px}
+.content:has(.bridge) .dia.short{height:350px}
 .withfig.diagram-content{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .withfig.diagram-content.left{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .diagram-content .dia .box{padding:8px;gap:0.2em}
@@ -45,9 +50,9 @@ CSS = """
 .dia .core{position:absolute;display:flex;align-items:safe center;justify-content:center;text-align:center;
   padding:8px 14px;border-radius:18px;background:var(--primary);color:var(--background);font-weight:700;
   font-size:1.05em;overflow:hidden;overflow-wrap:anywhere}
-ol.process{counter-reset:step;display:flex;align-items:center;gap:34px;height:100%;margin:0;padding:0}
-ol.process>li{counter-increment:step;flex:1 1 0;min-width:0;min-height:300px;max-height:100%;position:relative;margin:0;
-  padding:22px 16px 18px 16px;justify-content:center;
+ol.process{counter-reset:step;display:flex;align-items:stretch;gap:34px;height:100%;margin:0;padding:12px 0}
+ol.process>li{counter-increment:step;flex:1 1 0;min-width:0;min-height:240px;max-height:100%;position:relative;margin:0;
+  padding:20px 18px;justify-content:center;
   display:flex;flex-direction:column;align-items:center;text-align:center;gap:0.4em;border-radius:14px;
   background:var(--primary-soft);border-top:8px solid var(--primary)}
 ol.process>li:nth-child(even){border-top-color:var(--accent)}
@@ -76,6 +81,27 @@ ol.process>li:not(:last-child)::after{content:"";position:absolute;right:-30px;t
 .matrix>.q{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:0.35em;padding:16px 22px;
   border-radius:14px;background:var(--primary-soft);border-left:10px solid var(--primary)}
 .matrix>.q:nth-child(2),.matrix>.q:nth-child(3){background:var(--accent-soft);border-left-color:var(--accent)}
+/* PowerPoint SmartArt Gallery: Basic Block List (balanced shaded blocks, odd last row centered) */
+.dia .blocks{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:14px 18px;height:100%;margin:0;padding:4px 0;list-style:none}
+.dia .blocks>li{flex:0 1 calc(33.33% - 14px);min-height:110px;max-height:148px;margin:0;padding:14px 18px;border-radius:14px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:0.25em;
+  background:var(--primary);color:var(--background);box-shadow:0 4px 12px var(--line);overflow:hidden}
+.dia .blocks.two-col>li{flex:0 1 calc(46% - 12px);min-height:104px;max-height:122px}
+.dia .blocks>li::before{content:none}
+.dia .blocks>li .pt,.dia .blocks>li .icon,.dia .blocks>li .subs,.dia .blocks>li .subs li{color:var(--background)}
+.dia .blocks>li:nth-child(even){background:var(--accent);color:var(--background)}
+.dia .blocks>li:nth-child(3n){background:var(--primary-soft);color:var(--text);border:3px solid var(--primary)}
+.dia .blocks>li:nth-child(3n) .pt,.dia .blocks>li:nth-child(3n) .icon,.dia .blocks>li:nth-child(3n) .subs,.dia .blocks>li:nth-child(3n) .subs li{color:var(--text)}
+/* PowerPoint SmartArt Gallery: Alternating Hexagons (exported as native MSO_SHAPE.HEXAGON) */
+.dia .hexagons{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:14px 20px;height:100%;margin:0;padding:0;list-style:none}
+.dia .hexagons>li{flex:0 1 285px;height:184px;margin:0;padding:22px 36px;
+  clip-path:polygon(14% 0%,86% 0%,100% 50%,86% 100%,14% 100%,0% 50%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:0.25em;
+  background:var(--primary);color:var(--background);overflow:hidden}
+.dia .hexagons>li::before{content:none}
+.dia .hexagons>li .pt,.dia .hexagons>li .icon,.dia .hexagons>li .subs,.dia .hexagons>li .subs li{color:var(--background)}
+.dia .hexagons>li:nth-child(even){background:var(--primary-soft);color:var(--text)}
+.dia .hexagons>li:nth-child(even) .pt,.dia .hexagons>li:nth-child(even) .icon,.dia .hexagons>li:nth-child(even) .subs,.dia .hexagons>li:nth-child(even) .subs li{color:var(--text)}
 """
 
 ICON_CSS = """
@@ -111,11 +137,22 @@ def _points(spec: SlideSpec) -> list[str]:
     return [_point(item, name) for item, name in zip(spec.items, icon_names(spec.items))]
 
 
-def _li(item: Item, body: str, classes: str = "", style: str = "") -> str:
-    names = (classes + (" plain" if not item.bullet else "")).strip()
+def _li(item: Item, body: str, classes: str = "", style: str = "", at: float | None = None) -> str:
+    """One shape of a diagram. With `at` (Explain with an animation) it appears at that second, as a timed
+    build the page plays and pptx_export turns into a PowerPoint entrance animation."""
+    names = (classes + (" plain" if not item.bullet else "") + (" build" if at is not None else "")).strip()
     cls = f' class="{names}"' if names else ""
+    if at is not None:
+        style = (style + ";" if style else "") + f"--at:{at:.2f}s"
     position = f' style="{style}"' if style else ""
-    return f"<li{cls}{position}>{body}</li>"
+    timed = f' data-at="{at:.2f}"' if at is not None else ""
+    return f"<li{cls}{position}{timed}>{body}</li>"
+
+
+def _at(spec: SlideSpec, index: int) -> float | None:
+    """The second item `index` appears at, on an explained slide (spec.builds["times"]); None on any other."""
+    times = (spec.builds or {}).get("times") or []
+    return float(times[index]) if index < len(times) else None
 
 
 def _arrowhead(x: float, y: float, angle: float, size: float = 14) -> str:
@@ -142,7 +179,7 @@ def _ring_boxes(spec: SlideSpec, spots: list[tuple[float, float, float]], width:
     for index, (item, point, (x, y, _)) in enumerate(zip(spec.items, _points(spec), spots)):
         style = (f"left:{100 * x / ROOM_W:.3f}%;top:{y:.0f}px;width:{100 * width / ROOM_W:.3f}%;"
                  f"max-height:{height:.0f}px")
-        boxes.append(_li(item, point, "box alt" if index % 2 else "box", style))
+        boxes.append(_li(item, point, "box alt" if index % 2 else "box", style, _at(spec, index)))
     return f'<ul class="points">{"".join(boxes)}</ul>'
 
 
@@ -182,7 +219,7 @@ def hub(spec: SlideSpec) -> str:
 
 
 def process(spec: SlideSpec) -> str:
-    items = "".join(_li(item, point) for item, point in zip(spec.items, _points(spec)))
+    items = "".join(_li(item, point, at=_at(spec, k)) for k, (item, point) in enumerate(zip(spec.items, _points(spec))))
     return f'<div class="dia"><ol class="process">{items}</ol></div>'
 
 
@@ -192,7 +229,7 @@ def pyramid(spec: SlideSpec) -> str:
     rows = []
     for k, (item, point) in enumerate(zip(spec.items, _points(spec))):
         width = 42 + (100 - 42) * (k / max(1, n - 1))
-        rows.append(_li(item, point, "lvl alt" if k % 2 else "lvl", f"width:{width:.0f}%"))
+        rows.append(_li(item, point, "lvl alt" if k % 2 else "lvl", f"width:{width:.0f}%", _at(spec, k)))
     return f'<div class="dia"><ol class="pyramid">{"".join(rows)}</ol></div>'
 
 
@@ -203,14 +240,29 @@ def timeline(spec: SlideSpec) -> str:
     for index, (item, point) in enumerate(zip(spec.items, _points(spec))):
         slot = "slot down" if index % 2 else "slot"
         dot = "dot alt" if index % 2 else "dot"
-        events.append(_li(item, f'<div class="{slot}">{point}</div><span class="{dot}" aria-hidden="true"></span>'))
+        events.append(_li(item, f'<div class="{slot}">{point}</div><span class="{dot}" aria-hidden="true"></span>',
+                          at=_at(spec, index)))
     columns = f"grid-template-columns:repeat({n},minmax(0,1fr))"
     return f'<div class="dia"><ol class="timeline" style="{columns}">{"".join(events)}</ol></div>'
 
 
 def matrix(spec: SlideSpec) -> str:
-    cells = "".join(_li(item, point, "q") for item, point in zip(spec.items, _points(spec)))
+    cells = "".join(_li(item, point, "q", at=_at(spec, k)) for k, (item, point) in enumerate(zip(spec.items, _points(spec))))
     return f'<div class="dia"><ul class="matrix">{cells}</ul></div>'
+
+
+def blocks(spec: SlideSpec) -> str:
+    """PowerPoint SmartArt 'Basic Block List': bold balanced blocks (2+2+1 for 5, 2+2 for 4, 3 for 3)."""
+    n = len(spec.items)
+    cls = "blocks two-col" if n in (4, 5) else "blocks"
+    cells = "".join(_li(item, point, at=_at(spec, k)) for k, (item, point) in enumerate(zip(spec.items, _points(spec))))
+    return f'<div class="dia"><ul class="{cls}">{cells}</ul></div>'
+
+
+def hexagons(spec: SlideSpec) -> str:
+    """PowerPoint SmartArt 'Alternating Hexagons': honeycomb tiles exported as native HEXAGON shapes."""
+    cells = "".join(_li(item, point, at=_at(spec, k)) for k, (item, point) in enumerate(zip(spec.items, _points(spec))))
+    return f'<div class="dia"><ul class="hexagons">{cells}</ul></div>'
 
 
 def html(spec: SlideSpec) -> str:
@@ -218,7 +270,7 @@ def html(spec: SlideSpec) -> str:
     hub, which show it in the middle)."""
     lead = f'<p class="caption lead">{escape(spec.text)}</p>' if spec.text and spec.layout not in ("cycle", "hub") else ""
     drawn = {"process": process, "cycle": cycle, "hub": hub, "pyramid": pyramid, "timeline": timeline,
-                   "matrix": matrix}[spec.layout](spec)
+             "matrix": matrix, "blocks": blocks, "hexagons": hexagons}[spec.layout](spec)
     return lead + (drawn.replace('<div class="dia', '<div class="dia short', 1) if lead else drawn)
 
 
@@ -243,7 +295,11 @@ ORDERED_PHRASE = re.compile(r"\b(?:followed by|in this order|one after another|t
 REPEATS = re.compile(r"\b(?:cycle|feedback loop|repeat(?:s|ed|ing)?|again)\b", re.I)
 
 
-def has_arrow_evidence(layout: str, slide: SlideIR) -> bool:
+_DERIVATION_STEP = re.compile(r"^\s*(?:\(\d{1,2}\)|\d{1,2}[.)])\s+")
+_DERIVATION_VERB = re.compile(r"\b(?:determine|solve|verify|calculate|derive|find|hence|therefore|using\s*\()\b|⇒", re.I)
+
+
+def has_arrow_evidence(layout: str, slide: SlideIR, *, allow_derivation: bool = False) -> bool:
     """Require evidence of order for arrows and repetition for a closed loop."""
     if layout not in ("process", "cycle"):
         return True
@@ -252,8 +308,14 @@ def has_arrow_evidence(layout: str, slide: SlideIR) -> bool:
     if layout == "cycle":
         return bool(REPEATS.search(source))
     outline = slide.outline() or [{"text": line} for line in lines]
-    return (bool(ORDERED_TITLE.search(slide.title) or ORDERED_PHRASE.search(source))
-            or sum(bool(ORDERED_START.search(line["text"])) for line in outline) >= 2)
+    if (bool(ORDERED_TITLE.search(slide.title) or ORDERED_PHRASE.search(source))
+            or sum(bool(ORDERED_START.search(line["text"])) for line in outline) >= 2):
+        return True
+    if allow_derivation:
+        numbered = sum(bool(_DERIVATION_STEP.search(line["text"])) for line in outline)
+        verbs = len(_DERIVATION_VERB.findall(source))
+        return numbered >= 2 or verbs >= 2
+    return False
 
 
 def without_arrows(spec: SlideSpec, slide: SlideIR, allowed: list[str]) -> SlideSpec | None:

@@ -26,9 +26,10 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import config, icons, illustrated_video, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, tts, video_code, video_render
+from . import config, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
+from .checks import math_narration
 from .checks.lesson_text import Source
 from .checks.text_source import tokens
 from .checks.narration import MARK, check_script, spoken
@@ -37,7 +38,7 @@ from .llm import LLMError
 from .lesson_render import render_lesson
 from .schemas import Theme
 
-FILES = ("video.html", "video.srt", "video.mp4", "script.json", "animation.json", "measure.json")
+FILES = ("video.html", "video.srt", "video.mp4", "script.json", "animation.json", "measure.json", "education_plan.json", "semantic-scenes.json")
 MAX_MARK_ACTIONS = 12
 MAX_PHRASE_CHARS = 80
 MAX_EXPLAIN_CHARS = 400
@@ -55,12 +56,29 @@ marks    put [[name]] right before the word where something should happen on scr
          {"reveal": n} shows the first n parts of the section's list, so a list is built step by step.
 explain  {explain_rule}
 
+Open with the first idea the learner needs to understand. Limit the course title and administrative context to one
+short opening sentence in total. Preserve each substantive source objective. Briefly connect each new beat to the
+previous idea instead of repeating the title or reading a second outline.
+Write in clear US English, including transitions and examples. Keep names and technical terminology as written.
 The whole chapter is at most {seconds} seconds, about {total_words} words."""
 
 EXPLAIN_ON = ("optional, at most one short sentence in your own words that helps a student understand the section, "
               "such as an everyday example. It is shown as AI added and checked by the lecturer. Use it in at most 3 "
               "beats of the whole chapter, only where it helps most, and leave it empty everywhere else.")
 EXPLAIN_OFF = "always empty. Explanations are switched off."
+MATH_TEACHING = """
+
+For each worked math problem, start with what we want to find and what the symbols count or measure.
+Break the reasoning into short beats. Ask the learner to notice the relevant cases, region or quantities in the
+figure. Explain why we count, add, subtract, condition or integrate before saying the result in English.
+Let the board carry formulas and intermediate arithmetic. Speak a key value only if it helps interpret the result.
+For a magnitude or resultant, first identify the displacement and why it is broken into components. Explain what
+combining those components measures before giving the source result. Use normalization only if the source explains it.
+Use simple prompts such as "Which counts are inside this interval?" followed by the reason and the next action.
+Introduce each exercise before solving it and finish it before moving on. Say each calculation once.
+Check calculations, rounding, support, and whether a conditioning event has positive probability or density.
+When printed answers disagree, use the independently verified calculation or explain the method without an unverified total.
+Never copy broken PDF symbols, read long equation chains, or switch the language in an example."""
 # Teacher narration (knob narration_style "teacher"): "say" explains like a teacher, its numbers and names the book's
 # (checks/narration.py). Replaces the "say" rule of SYSTEM_VIDEO.
 SAY_BOOK = ('what the voice says, one to three short sentences, at most {scene_words} words. Every fact, name and number '
@@ -71,7 +89,11 @@ SAY_TEACHER = ("what the voice says, at most {scene_words} words: explain the se
                "arithmetic out: name what is found, why, and from which parts, then its result (\"the divider R1 and R2 "
                "sets the base voltage, so we find Vth first: 1.36V\"). Use your own sentences, but every number, "
                "symbol and part name (R1, VB, 2N3904, 1kHz) exactly as the section writes it, in digits, and no fact "
-               "the section does not give. Never read a heading or a list of labels aloud.")
+               "the section does not give. Never read a heading or a list of labels aloud. One idea at a time: when "
+               "a section lists several rules, examples or steps, give EACH its own beat in the list's order, saying "
+               "what it states, why it holds or when it is used, and walking through the section's own example of it "
+               "(\"log_2(8) = 3: we ask which power of 2 gives 8, and 2 cubed is 8\"). Never sum a list up in one "
+               "sentence, and never name two rules in one breath.")
 
 USER_VIDEO = """The chapter "{title}", as numbered sections of its lesson:
 
@@ -97,6 +119,27 @@ class VideoError(RuntimeError):
     """A chapter video that could not be made. The message is shown to the lecturer."""
 
 
+def outline_of(spec: dict) -> list[str]:
+    """The sections the video covers, for its cover and its closing scene: the headings of the plan, in order, without
+    the quiz and without repeats ("1. What Is a Logarithm?" becomes "What Is a Logarithm?")."""
+    out: list[str] = []
+    for section in spec.get("sections") or []:
+        heading = re.sub(r"^\s*\d{1,2}[.)]\s*", "", (section.get("heading") or "").strip())
+        if heading and section.get("component") != "quiz" and heading not in out:
+            out.append(heading)
+    return out
+
+
+def heading_of(spec: dict, number: int, title: str) -> str:
+    """The heading a scene of section `number` shows: its own, or the one of the nearest section before it that has
+    one (a callout or a list of points under "1. What Is a Logarithm?"), and the chapter's title only before any."""
+    sections = spec.get("sections") or []
+    for index in range(min(number, len(sections)) - 1, -1, -1):
+        if (sections[index].get("heading") or "").strip():
+            return sections[index]["heading"]
+    return title
+
+
 def values_of(knobs: dict) -> dict:
     return {"voice": knobs.get("video_voice", "edge"), "minutes": knobs.get("video_minutes", 6),
             "scene_words": knobs.get("video_scene_words", 45), "explanations": bool(knobs.get("video_explanations", True)),
@@ -106,7 +149,94 @@ def values_of(knobs: dict) -> dict:
             "ai_images": bool(knobs.get("video_ai_images", True)),
             "visuals": knobs.get("video_visuals", "balanced"),
             "questions": bool(knobs.get("video_questions", True)),
-            "teacher": knobs.get("narration_style", "book") == "teacher"}
+            "comprehension": float(knobs.get("video_comprehension", 2.5)),
+            "teacher": knobs.get("narration_style", "book") == "teacher",
+            "spoken": bool(knobs.get("video_spoken_words", True))}
+
+
+# Words for the ear (Razan, 29 November 2026): the voice read "v_be" and "≠" as they are printed. After the script
+# passes its checks, one call rewrites each beat as a lecturer would SAY it; the script (captions of the book's names,
+# the checks) is unchanged. Code keeps a rewrite only when its numbers and [[marks]] are the beat's and it is not much
+# longer; any other beat is said by readable.for_voice.
+SYSTEM_EAR = """You turn a video narration into words for a voice to speak aloud, smoothly, as the lecturer of this course
+would say them in English. Keep the prose, the language and the meaning fixed. You get the course chapter's title, the lines of the book that use its symbols, and the narration.
+For each line, rewrite only how symbols and notation are said, never what is said:
+- a symbol is said by what it means in THIS chapter. Look it up in book_lines first: when a line names it ("VBE is the
+  base to emitter voltage", "the collector current I_C"), say that name ("the base to emitter voltage"). The same
+  letters mean different things in different courses, so the book's meaning wins over what you know. When book_lines
+  do not name it, use the standard meaning in this chapter's subject only if you are sure, otherwise say its letters
+  ("V B E", "I C"), never the word "underscore". Greek letters by name ("β" is "beta", "r_π" is "r pi");
+- every symbol in words: "=" is "equals" or "is", ">" is "greater than", "<" is "less than";
+- "≠" is "is different from", "≈" is "is about", "=" in a sentence is "is" or "equals", "→" is "gives" or "leads to",
+  "≫" is "much larger than", "x^2" is "x squared", "a/b" is "a over b";
+- part names that are a letter and a number stay as they are (R1, Q1, C2, 2N3904);
+- keep every number in digits exactly as written (1.36, 0.7, 10), with its unit in words ("1.36 volts", "2 milliamps").
+Keep every [[mark]] exactly once and in the same place. Add no fact, drop no fact, change no word that is not
+notation: every ordinary word stays as written. Each line at most a few words longer.
+Reply with JSON only: {"spoken": ["line 1", "line 2", ...]}, one line per input line, in order."""
+
+
+def ear_check(said: str, ear: str) -> str | None:
+    """Why the rewrite of one beat can not be spoken, or None when it can."""
+    if not isinstance(ear, str) or not ear.strip():
+        return "empty"
+    if MARK.findall(ear) != MARK.findall(said):
+        return "marks moved or lost"
+    if sorted(numbers_in(spoken(ear))) != sorted(numbers_in(spoken(said))):
+        return "numbers changed"
+    if len(spoken(ear).split()) > len(spoken(said).split()) * 1.8 + 12:
+        return "much longer"
+    # Accept pronunciation expansions of notation, while keeping the approved prose in order.
+    prose = re.sub(r"\b(?:V(?:th|out|in|ref|bias)|I(?:bias|ref|out|in)|R(?:th|eq))\b", "", spoken(said))
+    ordinary = re.findall(r"(?<![A-Za-z0-9_])[A-Z]?[a-z]{2,}(?![A-Za-z0-9_])", prose)
+    read = iter(re.findall(r"(?<![A-Za-z0-9_])[A-Za-z]{2,}(?![A-Za-z0-9_])", spoken(ear).lower()))
+    if any(not any(word.lower() == candidate for candidate in read) for word in ordinary):
+        return "explanation changed"
+    return None
+
+
+def symbol_lines(source_texts: list[str], beats: list[dict], limit: int = 6000) -> list[str]:
+    """The book's lines that use a symbol of the narration (VBE, I_C, β, g_m), so the model learns what each one means in
+    this course, not in another."""
+    from .checks.narration import symbols
+
+    said = " ".join(beat["say"] for beat in beats)
+    names = {n.lower() for n in symbols(said)} | {m.lower() for m in re.findall(r"[A-Za-zα-ωΑ-Ω]+_\{?\w+\}?", said)}
+    names |= {c for c in said if "Ͱ" <= c <= "Ͽ"}
+    out, size = [], 0
+    for line in dict.fromkeys(" ".join(t.split()) for t in source_texts):
+        low = line.lower()
+        if line and any(n in low for n in names) and size + len(line) < limit:
+            out.append(line)
+            size += len(line)
+    return out
+
+
+def for_the_ear(beats: list[dict], ask: Callable[[str, str, dict], object], title: str = "",
+                source_texts: list[str] | None = None) -> tuple[list[str | None], list[str]]:
+    """Each beat's narration as it is said (one call for the chapter), None where the rewrite was refused, and why.
+    The model reads the chapter's title and the book's lines that use the symbols, so a symbol is said by what it means
+    in this course."""
+    lines = [beat["say"] for beat in beats]
+    user = json.dumps({"chapter": title, "book_lines": symbol_lines(source_texts or [], beats), "lines": lines},
+                      ensure_ascii=False)
+    try:
+        result = ask(SYSTEM_EAR, user, {"mode": "video_ear", "effort": "low"})
+        reply, _ = replies.read_object(result.text)
+        ears = reply.get("spoken") if isinstance(reply, dict) else None
+    except LLMError:
+        return [None] * len(beats), ["The pronunciation rewrite was unavailable. Used the approved narration."]
+    except Exception as error:  # noqa: BLE001 - no rewrite: every beat is said by code
+        return [None] * len(beats), [f"the words for the voice could not be made ({str(error)[:100]})"]
+    if not isinstance(ears, list) or len(ears) != len(beats):
+        return [None] * len(beats), ["the words for the voice did not match the beats"]
+    out, notes = [], []
+    for k, (said, ear) in enumerate(zip(lines, ears), start=1):
+        why = ear_check(said, ear)
+        out.append(None if why else " ".join(ear.split()))
+        if why:
+            notes.append(f"beat {k}: {why}, said by code")
+    return out, notes
 
 
 # -------------------------------------------------------------- the script
@@ -170,6 +300,8 @@ def parse_script(reply: str, last_section: int) -> tuple[list[dict] | None, list
                 marks[str(name)] = action
         explain = " ".join(str(item.get("explain") or "").split())[:MAX_EXPLAIN_CHARS]
         beat = {"section": section, "say": say, "marks": marks, "explain": explain}
+        if scene := video_plan.parse_scene(item.get("scene")):
+            beat["scene"] = scene
         if planned := illustrated_video.visual_plan(item.get("visual")):
             beat["visual"] = planned
         if picture := video_visuals.picture_text(item.get("picture")):
@@ -197,11 +329,37 @@ def steps_of(spec: dict) -> dict[int, int]:
 def check_beats(beats: list[dict], spec: dict, source_texts: list[str], page_html: str,
                 values: dict) -> tuple[list[dict], list[dict]]:
     sections = spec.get("sections") or []
-    return check_script(beats, source_texts, page_html, steps_of(spec), values["strictness"],
+    content = values.get("education_plan")
+    verified_numbers = {n: number_set([item["equation"] for item in video_plan.board_calculations(beat, content)])
+                        for n, beat in enumerate(beats, 1)} if content else None
+    checks, cleaned = check_script(beats, source_texts, page_html, steps_of(spec), values["strictness"],
                         values["minutes"] * 60, tts.MOCK_SECONDS_PER_WORD, values["explanations"],
                         headings=[s.get("heading") or "" for s in sections],
                         unspoken={n for n, s in enumerate(sections, start=1) if s.get("component") == "quiz"},
-                        teacher=bool(values.get("teacher")), beat_words=int(values["scene_words"]))
+                        teacher=bool(values.get("teacher")), beat_words=int(values["scene_words"]),
+                        verified_numbers=verified_numbers)
+    if content:
+        findings = video_plan.check_scenes(cleaned, content)
+        checks.append({"name": "education_scenes", "label": "Scene plan and verified claims",
+                       "status": "fail" if findings else "pass",
+                       "summary": f"{len(findings)} scene(s) need revision" if findings else "Scenes cite checked claims",
+                       "findings": findings[:25]})
+    if content or math_scenes.looks_mathematical(" ".join(source_texts)):
+        conflicts = math_narration.source_conflicts(source_texts)
+        findings = []
+        support_by_section = values.get("density_support", {})
+        for number, beat in enumerate(cleaned, 1):
+            for text in (beat["say"], beat["explain"]):
+                result = math_narration.check(text, conflicts, explain=bool(values.get("teacher")),
+                                              support=support_by_section.get(beat["section"]))
+                if result:
+                    kind, detail = result
+                    findings.append({"kind": kind, "beat": number, "detail": f"Beat {number}: {detail}"})
+        checks.append({"name": "math_narration", "label": "Math reasoning and accuracy",
+                       "status": "fail" if findings else "pass",
+                       "summary": f"{len(findings)} issue(s) to revise" if findings else "Math narration passed its checks",
+                       "findings": findings[:25]})
+    return checks, cleaned
 
 
 def split_long(beats: list[dict], words: int) -> list[dict]:
@@ -225,6 +383,32 @@ def split_long(beats: list[dict], words: int) -> list[dict]:
     return out
 
 
+# Pace (logarithms sheet, 29 November 2026): five rules were named in one beat of 15 seconds and the student could
+# not follow. A section that lists several things gets at least PACE_WORDS words of narration for each of them.
+PACE_WORDS = 22
+
+
+def pace_check(beats: list[dict], spec: dict) -> dict:
+    """Sections whose list (items, table rows, groups) is narrated too fast to be explained."""
+    said: dict[int, int] = {}
+    for beat in beats:
+        said[beat["section"]] = said.get(beat["section"], 0) + len(tokens(spoken(beat["say"])))
+    findings = []
+    for number, count in steps_of(spec).items():
+        section = (spec.get("sections") or [])[number - 1]
+        if count < 3 or section.get("component") == "quiz" or number not in said:
+            continue
+        if said[number] < PACE_WORDS * count:
+            findings.append({"kind": "rushed", "section": number,
+                             "detail": f'Section {number} ("{section.get("heading", "")}") lists {count} things but '
+                                       f"its narration has {said[number]} words, too fast to follow: give each one "
+                                       f"its own beat of about {PACE_WORDS} words or more, saying what it states "
+                                       "and walking through the section's example of it."})
+    return {"name": "pace", "label": "Pace", "status": "fail" if findings else "pass",
+            "summary": f"{len(findings)} section(s) rushed" if findings else "Every listed section is explained one item at a time",
+            "findings": findings}
+
+
 def evaluate(reply: str, spec: dict, source_texts: list[str], page_html: str, values: dict) -> dict:
     last = len(spec.get("sections") or [])
     beats, problems = parse_script(reply, last)
@@ -233,6 +417,8 @@ def evaluate(reply: str, spec: dict, source_texts: list[str], page_html: str, va
     if values.get("teacher"):
         beats = split_long(beats, int(values["scene_words"]))
     checks, cleaned = check_beats(beats, spec, source_texts, page_html, values)
+    if values.get("teacher"):
+        checks.append(pace_check(cleaned, spec))
     return {"raw": reply, "beats": cleaned, "checks": [format_check([])] + checks}
 
 
@@ -315,7 +501,7 @@ def read_failing_beats(best: dict, spec: dict, slides: list, title: str, source_
     """When the only failure left is beats whose words are not from the book, those beats are read from
     the book by code and the script is checked again. Otherwise the outcome is returned unchanged."""
     failing = [check for check in best["checks"] if check["status"] == "fail"]
-    if best["beats"] is None or [check["name"] for check in failing] != ["narration_source"]:
+    if values.get("education_plan") or best["beats"] is None or [check["name"] for check in failing] != ["narration_source"]:
         return best
     wrong = set(failing[0].get("beats") or [])
     used: set[str] = set()              # a line read by one beat is not read again by the next (one slide, two sections)
@@ -343,6 +529,7 @@ def write_script(spec: dict, title: str, source_texts: list[str], page_html: str
                                          "total_words": str(total_words), "say_rule": say_rule,
                                          "explain_rule": EXPLAIN_ON if values["explanations"] else EXPLAIN_OFF})
     if values.get("animation") == "illustrated":
+        system += math_scenes.PROMPT
         system += """
 
 Also give each scene a visual field, for example
@@ -367,12 +554,45 @@ would show to help a student see the idea, for example "a cube built from 64 sma
 Describe only what the narration is about. No words, letters, numbers or labels in the picture.
 Leave it out for a scene whose section has its own figure."""
     user = prompts.fill(USER_VIDEO, {"title": title, "plan": lesson.numbered_plan(spec)})
+    if math_scenes.looks_mathematical(" ".join(source_texts)):
+        if values.get("teacher"):
+            system += MATH_TEACHING
+        corrections = math_narration.source_conflicts(source_texts)
+        if corrections and not values.get("education_plan"):
+            user += "\n\nChecked calculations that disagree with the worksheet:\n" + "\n".join(
+                f"- {item.calculation} (the worksheet prints {item.printed})." for item in corrections[:10])
+    if re.search(r"\b(?:vector algebra|position vector|differential volume|planes intersection)\b",
+                 " ".join(source_texts), re.I):
+        system += ("\nFor Cartesian vectors, describe the supplied point and how to reach it along x, y and z "
+                   "before moving to the resultant. Describe the perpendicular planes, differential length, "
+                   "areas and volume in separate beats. State the original coordinates and the dimensions in "
+                   "the same order the drawing builds them. For a worked Cartesian vector, introduce a_x, a_y and a_z "
+                   "as the unit directions. Explain one signed component at a time in x, y, z order. Say each source "
+                   "value next to its direction, using a short phrase such as 'move 3 units along x'. End by connecting "
+                   "the origin to the point and explaining why the components add to the position vector. Preserve the "
+                   "source example and skip that example when the source does not give a point.")
+    if content := values.get("education_plan"):
+        system += video_plan.SCENES
+        if mechanism := values.get("semantic_system"):
+            system += "\n" + semantic_scenes.PROMPTS[mechanism["system"]]
+            system += ("\nEach beat teaches one numbered section. All scene claim_ids must be in that section's "
+                       "allowed list below, even when two sections cite the same PDF page. Use separate beats "
+                       "for claims in different lists. On repair, check every beat against the list again.")
+            allowed: dict[int, list[str]] = {}
+            for claim_id, claim in content["approved"].items():
+                allowed.setdefault(claim["section"], []).append(claim_id)
+            user += "\n\nClaim IDs allowed per section:\n" + "\n".join(
+                f"Section {n}: {', '.join(ids)}" for n, ids in sorted(allowed.items()))
+        user += "\n\nChecked content and objectives. Content requiring review may not be narrated as fact:\n" + json.dumps(
+            {key: content[key] for key in ("subject", "level", "topics", "approved", "findings")}, ensure_ascii=False)
     listed_art = video_art.prompt_of(values.get("art_choices", {}))
     if listed_art:
         system += "\nYou may add visual.asset as one of the asset IDs offered for this section. Use it only to clarify what is narrated. Avoid repeating the same illustration. Omit it when the built-in animation explains the idea better."
         user += "\n\nAvailable local SVGs:\n" + listed_art
     context = {"mode": "video_script", "spec": spec, "scene_words": values["scene_words"],
                "explanations": values["explanations"], "repair": False, "attempt": 0}
+    if values.get("education_plan"):
+        context |= {"response_schema": video_plan.response_schema(video_plan.Script), "effort": "low"}
     result = ask(system, user, context)
     best = evaluate(result.text, spec, source_texts, page_html, values)
     attempts = [_attempt(result, "generate", best["checks"])]
@@ -417,6 +637,11 @@ Leave it out for a scene whose section has its own figure."""
         except LLMError as error:
             attempts.append({"kind": "coverage", "note": f"Coverage call failed: {error}", "input_tokens": 0,
                              "output_tokens": 0, "latency": 0.0, "raw": "", "checks": {}})
+    # A script still rushed after its repairs is made all the same, flagged for the lecturer: no video at all
+    # would be worse than a fast one.
+    for check in best.get("checks") or []:
+        if check["name"] == "pace" and check["status"] == "fail":
+            check["status"] = "warn"
     return best, attempts
 
 
@@ -509,13 +734,16 @@ def stage_figures(spec: dict, sources: dict) -> dict[str, str]:
 
 
 def stage_check(probe: dict | None, count: int, source_texts: list[str], strictness: float, theme: Theme,
-                reason: str, coded: set[int] = frozenset(), *, density: bool = False) -> dict:
+                reason: str, coded: set[int] = frozenset(), *, density: bool = False,
+                extra_colors: set[str] = frozenset()) -> dict:
     """Every beat of the finished chapter, as it will play (the model's code or the fallback).
     `coded` are the beats (1 based) that play the model's code."""
     if probe is None:
         return {"name": "stage", "label": "Every beat is drawn cleanly", "status": "skipped",
                 "summary": reason or "No browser to measure the animation", "findings": []}
-    found = check_frames(probe, set(range(count)), source_texts, strictness, video_render.allowed_colors(theme),
+    # A maths scene's named colours ("4 white balls") are the book's (math_scenes.py, R85).
+    allowed = video_render.allowed_colors(theme) | {video_render._rgb(c) for c in extra_colors}
+    found = check_frames(probe, set(range(count)), source_texts, strictness, allowed,
                          coded={n - 1 for n in coded})
     findings = [{"kind": item["kind"], "detail": f"Beat {beat + 1}: {item['detail']}", "beat": beat + 1}
                 for beat, items in sorted(found.items()) for item in items]
@@ -625,7 +853,8 @@ def _section_figures(spec: dict, slides: list, figures: dict[str, str]) -> dict[
         for slide_number in section.get("source_slides") or []:
             slide = by_number.get(slide_number)
             for figure in slide.figures if slide else []:
-                if figure.id in figures and not (figure.logo or figure.cover or figure.slot or figure.scan):
+                if (figure.id in figures and not (figure.logo or figure.cover or figure.slot or figure.scan)
+                        and not equation_picture(figure)):
                     about = ("labels: " + ", ".join(figure.labels[:8])) if figure.labels else \
                         f"a picture on the slide titled {slide.title[:80]!r}"
                     own.append({"id": figure.id, "about": about})
@@ -634,12 +863,13 @@ def _section_figures(spec: dict, slides: list, figures: dict[str, str]) -> dict[
 
 
 def direct_pictures(spec: dict, beats: list[dict], slides: list, figures: dict[str, str], drawn: dict,
-                    knobs: dict, theme: Theme, title: str, ask, fallbacks: dict, scenes: dict) -> dict:
+                    knobs: dict, theme: Theme, title: str, ask, fallbacks: dict, scenes: dict,
+                    keep: set[int] = frozenset()) -> dict:
     """The visual director's pictures (row R45): one call plans them, code checks the plan, the AI
     images it asks for are made, and each beat of a part is drawn with its picture and camera.
     Changes `figures`, `fallbacks` and `scenes`. Returns what was done, for the chapter record."""
     done = {"beats": [], "images": 0, "cost": 0.0, "failed": [], "ai_images": [], "attempts": [], "check": None}
-    if not knobs.get("video_director", True):
+    if not knobs.get("video_director", True) or len(keep) == len(beats):
         return done
     limit = int(knobs.get("video_ai_image_limit", 10)) if knobs.get("video_ai_images", True) else 0
 
@@ -654,6 +884,8 @@ def direct_pictures(spec: dict, beats: list[dict], slides: list, figures: dict[s
     provider = config.get_provider(knobs.get("image_provider") or "mock")
     model = knobs.get("image_model") or "mock-image"
     for index, part in enumerate(plan, start=1):
+        if all(n in keep for n in part["beats"]):
+            continue
         visual = part["visual"]
         first_section = spec["sections"][part["sections"][0] - 1]
         if visual["kind"] == "image":
@@ -675,6 +907,8 @@ def direct_pictures(spec: dict, beats: list[dict], slides: list, figures: dict[s
             key = visual["figure"]
         previous = "whole"
         for n in part["beats"]:
+            if n in keep:
+                continue
             _, section = drawn.get(n, (None, None))
             points = ([text for text in video_render._items(section) if video_render._drawn_equation_ok(text)]
                       if section else [])
@@ -695,14 +929,66 @@ def direct_pictures(spec: dict, beats: list[dict], slides: list, figures: dict[s
     return done
 
 
+# Characters of written maths: digits, signs, and the maths letters a PDF writes equations in (𝑪, 𝟗).
+_MATH_CHARS = set("0123456789=+-−×÷·/^_()[]{},.<>≤≥≈≠∑∫√%") | {chr(c) for c in range(0x1D400, 0x1D800)}
+
+
+def equation_picture(figure) -> bool:
+    """A "figure" that is only written maths: a row of equations the PDF drew as shapes ("f(0,0) = C²₄/C²₉ = 0.02777,
+    ..."). It was taken for the chapter's circuit and stayed on all 32 scenes of a probability video, its pieces read
+    as labels (run d1cb809b6390). Its maths belongs on the board, never as the picture a scene is about."""
+    if figure.vision_kind == "calculation":
+        return True
+    if figure.vision_kind in ("circuit", "chart", "photo", "illustration"):
+        return False
+    text = "".join(figure.labels or []).replace(" ", "")
+    if len(text) < 30:                 # a short label on a graph ("24sin(30)=12") is the graph's
+        return False
+    letters = [c for c in text if c.isalpha() and ord(c) < 0x1D400]
+    words = re.findall(r"[A-Za-z]{4,}", "".join(figure.labels or []))
+    return sum(c in _MATH_CHARS for c in text) / len(text) >= 0.45 and len(words) <= 1 and len(letters) < len(text) * 0.4
+
+
+def draw_math_scenes(beats: list[dict], drawn: dict, assets: list[list[dict]], title: str, fallbacks: dict,
+                     scenes: dict, protected: set[int], media: list[dict] | None = None) -> None:
+    """Beats with a checked maths scene are drawn as it, last, so no director or art library replaces it, and the
+    critic leaves them alone (keep). The beat's equations are written beside the scene."""
+    for n, beat in enumerate(beats, 1):
+        checked, section = drawn.get(n, ({}, None))
+        if not checked.get("math"):
+            continue
+        heading = (section or {}).get("heading") or title
+        equations = [asset for asset in assets[n - 1] if "equation" in asset]
+        plan = checked["math"]
+        geometry = plan["scene"] in vector_scenes.TITLES
+        if geometry or plan["scene"] == "intervals":
+            equations = []   # dimensions or intervals are drawn by the scene itself
+        cue = None
+        if geometry and media:
+            clip = media[n - 1]
+            if plan["scene"] == "components":
+                cue = vector_scenes.component_cues(plan, clip)
+                plan = {**plan, "component_cues": cue}
+            else:
+                plan = {**plan, "phases": vector_scenes.timing(plan, clip)}
+        fallbacks[n] = illustrated_video.math_scene(heading, plan, equations)
+        scenes[n] = {"scene": ("geometry " if geometry else "math ") + plan["scene"],
+                     "extras": ["equation build"] * bool(equations),
+                     "visual": "drawn diagram"}
+        if cue:
+            scenes[n]["component_cues"] = cue
+        protected.add(n)
+
+
 def circuit_ids(slides: list) -> set[str]:
     """The book's circuits and drawn diagrams: what a worked example is about, shown instead of any AI picture."""
     return {f.id for slide in slides for f in slide.figures
-            if (f.vision_kind == "circuit" or f.drawn) and not (f.logo or f.cover or f.slot or f.scan)}
+            if (f.vision_kind == "circuit" or f.drawn) and not (f.logo or f.cover or f.slot or f.scan)
+            and not equation_picture(f)}
 
 
 def section_anchors(spec: dict, beats: list[dict], slides: list, figures: dict[str, str], knobs: dict,
-                    theme: Theme, ask) -> tuple[dict, dict]:
+                    theme: Theme, ask, skip_sections: set[int] = frozenset()) -> tuple[dict, dict]:
     """Resolve section pictures once, before any storyboard or critic requests."""
     offered = _section_figures(spec, slides, figures)
     sections = spec.get("sections") or []
@@ -713,7 +999,8 @@ def section_anchors(spec: dict, beats: list[dict], slides: list, figures: dict[s
     briefs = {}
     attempts = []
     shots = {}
-    for figure_id in dict.fromkeys(f["id"] for group in offered.values() for f in group):
+    for figure_id in dict.fromkeys(f["id"] for n, group in offered.items()
+                                   if n not in skip_sections for f in group):
         try:
             shots[figure_id] = video_critic.small_png(base64.b64decode(figures[figure_id].split(",", 1)[1]))
         except (ValueError, IndexError, RuntimeError):
@@ -723,7 +1010,8 @@ def section_anchors(spec: dict, beats: list[dict], slides: list, figures: dict[s
     reviewed = set()
     if shots:
         candidates = {n: [f for f in offered[n] if f["id"] in shots]
-                      for n, section in enumerate(sections, 1) if section.get("component") != "quiz"}
+                      for n, section in enumerate(sections, 1)
+                      if n not in skip_sections and section.get("component") != "quiz"}
         lines = ["Pictures, in attachment order: " + ", ".join(shots)]
         for n, options in candidates.items():
             section = sections[n - 1]
@@ -765,7 +1053,7 @@ def section_anchors(spec: dict, beats: list[dict], slides: list, figures: dict[s
         if has_equations and earlier:
             chosen[n] = [{"id": earlier[-1], "about": "the circuit this derivation is about"}]
     limit = int(knobs.get("video_ai_image_limit", 10)) if knobs.get("video_ai_images", True) else 0
-    requests = video_visuals.anchor_requests(spec, beats, chosen, limit, briefs)
+    requests = video_visuals.anchor_requests(spec, beats, chosen, limit, briefs, skip_sections)
     anchors = {}
     info = {"images": 0, "cost": 0.0, "failed": [], "ai_images": [], "attempts": attempts, "reviewed": reviewed}
     provider = config.get_provider(knobs.get("image_provider") or "mock")
@@ -938,11 +1226,14 @@ def _locate_figure_anchors(slides: list, figures: dict[str, str], deck_dir: Path
 
 
 def draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes, safe,
-                         figure_anchors: dict[str, dict[str, tuple[float, float]]] | None = None) -> None:
+                         figure_anchors: dict[str, dict[str, tuple[float, float]]] | None = None,
+                         skip: set[int] = frozenset()) -> None:
     """Use a section's image persistently across its beats, layering on-figure badges and step equations."""
     carried_by_section: dict[int, list[dict]] = {}
     board_by_anchor: dict[str, list[dict]] = {}       # the equations written so far beside this figure
     for n, beat in enumerate(beats, 1):
+        if n in skip:
+            continue
         sec_num = beat["section"]
         anchor = anchors.get(sec_num)
         if not anchor:
@@ -1042,7 +1333,7 @@ def direct_storyboard(spec: dict, beats: list[dict], slides: list, figures: dict
         own = section.get("source_slides") or ([1] if not beat["section"] else [])
         book = [text for number in own if number in by_number
                 for text in by_number[number].source_texts(knobs["include_notes"])]
-        heading = (drawn.get(n, (None, None))[1] or {}).get("heading") or section.get("heading") or title
+        heading = heading_of(spec, beat["section"], title)
         books[n] = book
         found = icons.shortlist(" ".join([heading, spoken(beat["say"])] + book[:6]), 20)
         shortlists[n] = list(dict.fromkeys(found + storyboard.CORE_ICONS))[:45]
@@ -1232,25 +1523,61 @@ def printed_text(deck_dir: Path | None, slides: list) -> list[str]:
 def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Theme, knobs: dict, sources: dict,
                  browser, ask: Callable[[str, str, dict], object],
                  stage: Callable[[str], None] = lambda name: None, *, number: int = 1,
-                 deck_dir: Path | None = None) -> dict:
+                 deck_dir: Path | None = None, next_title: str = "", use_source_plan: bool = False) -> dict:
     """Script, voice, animation, checks and files of one chapter whose lesson passed its checks.
     Returns the chapter's video record. Raises LLMError when the model can not be reached.
     `stage(name)` is told when "script", "voice", "animation" and "video" start, for the progress page."""
     values = values_of(knobs)
     source_texts = lesson.source_texts(slides, knobs["include_notes"]) + printed_text(deck_dir, slides)
+    if math_scenes.looks_mathematical(" ".join(source_texts)):
+        slide_text = {slide.number: slide.source_texts(knobs["include_notes"]) for slide in slides}
+        values["density_support"] = {
+            n: math_narration.rectangular_support([line for page in section.get("source_slides", [])
+                                                    for line in slide_text.get(page, [])])
+            for n, section in enumerate(spec.get("sections") or [], 1)
+        }
     font = knobs.get("font", "")
     folder.mkdir(parents=True, exist_ok=True)
     for name in FILES:
         (folder / name).unlink(missing_ok=True)
+
+    content = None
+    mechanism = {}
+    review_checks = []
+    if use_source_plan:
+        stage("plan")
+        content = video_plan.analyze(title, spec, slides, knobs["include_notes"], ask)
+        values["education_plan"] = content
+        (folder / "education_plan.json").write_text(json.dumps({key: value for key, value in content.items()
+                                                                if key != "attempts"}, ensure_ascii=False, indent=1),
+                                                   encoding="utf-8")
+        bad = content["status"] == "fail" or not content["approved"]
+        review_checks = [{"name": "education_review", "label": "Source understanding and verification",
+                          "status": "fail" if bad else content["status"],
+                          "summary": f"{len(content['approved'])} claim(s) approved, {len(content['blocked'])} withheld",
+                          "findings": content["findings"][:25]}]
+        if bad:
+            reason = next((item["detail"] for item in content["findings"]), "No claims could be verified.")
+            return _tokens({"status": "fail", "checks": review_checks, "beats": None, "attempts": content["attempts"],
+                            "voice": values["voice"], "seconds": None, "has_player": False, "has_mp4": False,
+                            "note": f"Source review stopped the chapter. {reason}",
+                            "ai_texts": [], "questions": 0, "animation": {"model": 0, "code": 0}})
 
     stage("script")
     illustrated = values["animation"] == "illustrated"
     online_art = illustrated and values["online_art"]
     art_choices = video_art.for_sections(spec) if illustrated and not online_art else {}
     values["art_choices"] = art_choices
+    if illustrated and content:
+        entries, _ = video_plan.source_entries(slides, knobs["include_notes"])
+        mechanism = semantic_scenes.source_system(entries, content)
+        values["semantic_system"] = mechanism
     page_html = lesson_page(spec, slides, theme, knobs, sources)
     best, attempts = write_script(spec, title, source_texts, page_html, values, ask, knobs.get("repair_loops", 1))
     best = read_failing_beats(best, spec, slides, title, source_texts, page_html, values, knobs["include_notes"])
+    if content:
+        attempts = content["attempts"] + attempts
+        best["checks"] = review_checks + best["checks"]
     record = {"status": "fail", "checks": best["checks"], "beats": best["beats"], "attempts": attempts,
               "voice": values["voice"], "seconds": None, "has_player": False, "has_mp4": False, "note": "",
               "ai_texts": [], "questions": 0, "animation": {"model": 0, "code": 0}}
@@ -1258,25 +1585,47 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         record["note"] = "The script still failed its checks, so no video was made for this chapter."
         return _tokens(record)
     beats = best["beats"]
+    # Give the maths planner each beat's narration so a diagram changes with the subject.
+    math_plans = {}
+    density_beats = set()
+    if illustrated and math_scenes.looks_mathematical(" ".join(source_texts)):
+        density_beats = math_scenes.density_derivations(beats)
+        try:
+            math_plans, math_result = math_scenes.plan_beats(spec.get("sections") or [], beats, ask, video_render._items)
+            if math_result is not None:
+                attempts.append(_attempt(math_result, "math_scenes", []))
+        except LLMError:
+            pass
+    # Every scene shows a heading: a section with none (a callout, a list of points) shows the one before it, not
+    # the chapter's title (heading_of). The script was checked against the plan as it was.
+    spec = {**spec, "sections": [
+        section if (section.get("heading") or "").strip() or section.get("component") == "quiz"
+        else {**section, "heading": heading_of(spec, number, title)}
+        for number, section in enumerate(spec.get("sections") or [], start=1)]}
 
     stage("voice")
+    ears, ear_notes = (for_the_ear(beats, ask, title, source_texts) if values["spoken"] and values["voice"] != "mock"
+                       else ([None] * len(beats), []))
+    for beat, ear in zip(beats, ears):
+        if ear:
+            beat["spoken"] = ear                       # kept with the beat, so the lecturer sees what was said
 
     def voice_all(voice: str) -> list[dict]:
         media = []
-        for beat in beats:
-            # The voice hears formulas in words and no broken symbols (readable.py); the script keeps the
-            # book's text, which the checks compared.
-            say = readable.for_voice(beat["say"])
+        for beat, ear in zip(beats, ears):
+            # The voice hears the beat as a lecturer says it (for_the_ear), then formulas in words and no broken
+            # symbols (readable.py); the script keeps the book's text, which the checks compared.
+            say = readable.for_voice(ear or beat["say"])
             explain = readable.for_voice(beat["explain"]) if beat["explain"] else ""
             text = spoken(say) + (" " + explain if explain else "")
             speech = tts.speak(text, voice)
             section = _section(spec, beat["section"]) or {}
             media.append({"audio": speech.audio, "extension": speech.extension, "voice": speech.duration,
                           "length": round(speech.duration + video_render.HOLD, 3),
-                          "title": (section.get("heading") or title)[:60],
+                          "title": ((beat.get("scene") or {}).get("title") or section.get("heading") or title)[:80],
                           "marks": video_render.mark_times(say, explain, speech.words),
                           "cues": beat_cues(speech.words, spoken(say), explain, speech.duration),
-                          "words": speech.words})
+                          "words": speech.words, "estimated_timing": speech.estimated_timing})
         return media
 
     voice_note = None
@@ -1312,38 +1661,91 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         printed = number_set(source_texts)
         assets = [[a for a in group if "equation" not in a or set(numbers_in(a["equation"])) <= printed]
                   for group in assets]
+        if content:
+            equation_figures = {f.id for slide in slides for f in slide.figures if equation_picture(f)}
+            assets = [[asset for asset in group if "figure" in asset and asset["figure"] not in equation_figures]
+                      + video_plan.verified_source_equations(beat, content, group)
+                      + video_plan.board_calculations(beat, content) for beat, group in zip(beats, assets)]
+            source_texts += [asset["equation"] for group in assets for asset in group if "equation" in asset]
+            source_texts += [cell for claim in content["approved"].values() if (table := claim.get("table"))
+                             for row in table["cells"] for cell in row]
     fallbacks = {}
     safe: dict[int, str] = {}        # the safe scene of each beat, used when its own scene fails (row R39)
     scenes: dict[int, dict] = {}
     drawn: dict[int, tuple[dict, dict | None]] = {}    # illustrated: each beat's checked plan and book section
     used_art = {}
     web_credits = {}
+    math_notes: list[str] = []
+    blocked_sections = {item["section"] for item in content["blocked"]} if content else set()
     checked_topics = set()
+    geometry_source = {
+        slide.number: " ".join([*slide.source_texts(knobs["include_notes"]),
+                                *(label for figure in slide.figures for label in figure.labels)])
+        for slide in slides
+    } if illustrated else {}
     for n, beat in enumerate(beats, start=1):
         original = _section(spec, beat["section"])
         section = book_section(original, slides, book, knobs["include_notes"])
+        if content and beat["section"] in blocked_sections:
+            # Avoid drawing the conflicting page text through the legacy safe fallback.
+            section = {"heading": (section or {}).get("heading") or title, "items": []}
         if illustrated:
             # Every planning label must appear verbatim in this section's source slides.
             own = set((original or {}).get("source_slides") or [])
-            source = " ".join(text for slide in slides if slide.number in own
-                              for text in slide.source_texts(knobs["include_notes"]))
+            section_text = [text for slide in slides if slide.number in own
+                            for text in slide.source_texts(knobs["include_notes"])]
+            source = " ".join(section_text)
             source_words = f" {' '.join(tokens(source))} "
-            plan = beat.get("visual") or {}
+            script_plan = beat.get("visual") or {}
+            plan = math_plans.get(n, script_plan)
+            if content and plan.get("scene") == "table" and (table := video_plan.verified_table(beat, content)):
+                same_axes = plan["rows"] == table["rows"] and plan["cols"] == table["columns"]
+                plan = {**plan, "rows": table["rows"], "cols": table["columns"], "cells": table["cells"],
+                        "highlight": plan["highlight"] if same_axes else []}
+                source += " " + " ".join(table["rows"] + table["columns"] + sum(table["cells"], []))
+            if plan.get("kind") == "math":
+                if (n in density_beats and plan["scene"] == "bars") or not math_scenes.applies_to_beat(plan, spoken(beat["say"])):
+                    plan = {}
+                else:
+                    scene, notes = math_scenes.check(plan, source)
+                    math_notes.extend(f"Beat {n}: {note}" for note in notes)
+                    plan = scene or {}
+            if n in density_beats and (intervals := math_scenes.piecewise_density(section_text)):
+                plan = intervals
+                section = {**(section or {}), "heading": "Probability density"}
             nodes = []
             for node in plan.get("nodes") or []:
                 label = " ".join(tokens(node["label"]))
                 if label and f" {label} " in source_words:
                     nodes.append(node)
+            if content and beat.get("scene"):
+                proposed_title = beat["scene"]["title"]
+                if len(tokens(proposed_title)) <= 6 or book.covers(proposed_title):
+                    if set(numbers_in(proposed_title)) <= book.numbers:
+                        section = {**(section or {}), "heading": proposed_title}
+            if own:
+                vicinity = " ".join(text for page, text in geometry_source.items()
+                                    if any(abs(page - member) <= 1 for member in own))
+                if geometry := vector_scenes.infer(beat["say"], vicinity):
+                    plan = geometry
+                    section = {**(section or {}), "heading": vector_scenes.TITLES[geometry["scene"]]}
+                    source_texts.extend(f"{coord:g}" for coord in geometry.get("point", []))
             heading = (section or {}).get("heading") or title
             callout = illustrated_video.checked_callout(beat, source_words, heading)
             checked = {**beat, "visual": {**plan, "nodes": nodes}, "callout": callout}
+            if plan.get("kind") == "math":
+                checked["math"] = plan
+                beat["visual"] = plan
+            elif script_plan.get("kind") == "math":
+                beat.pop("visual", None)
             power = illustrated_video.narrated_power(spoken(beat["say"]), source)
             if power:
                 checked["power"] = power
             requested = plan.get("asset", "")
             # Keep the custom motion when the narration animates subatomic particles or routing.
             topic = f"{heading} {spoken(beat['say'])}".lower()
-            custom_motion = bool(power) or ("static code" in topic and "intelligent agents" in topic) or (
+            custom_motion = bool(power) or plan.get("scene") in vector_scenes.TITLES or (
+                "static code" in topic and "intelligent agents" in topic) or (
                 len(nodes) > 1 and any(illustrated_video.choose_icon(node["label"]) in
                                       {"proton", "neutron", "electron", "nucleus"} for node in nodes)
             )
@@ -1377,9 +1779,21 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             fallbacks[n] = video_render.fallback_code(beat, section, title, ids)
             scenes[n] = {"scene": "figure" if ids else "lines", "extras": []}
         safe[n] = video_render.safe_code(section, title, ids)
+    semantic = {}
+    if mechanism:
+        for n, (beat, clip) in enumerate(zip(beats, media), start=1):
+            if drawn[n][0].get("math"):
+                continue
+            if scene := semantic_scenes.plan(mechanism, beat, clip, content, semantic.get(n - 1)):
+                heading = clip["title"]
+                semantic[n] = scene
+                fallbacks[n] = semantic_scenes.render(heading, scene)
+                scenes[n] = {"scene": "semantic " + scene["system"], "visual": "drawn diagram",
+                             "extras": ["equation"] if scene.get("equation") else []}
+
     visuals = None
     anchors = None
-    protected = set()
+    protected = set(semantic)
     reviewed = set()
     figure_anchors = _locate_figure_anchors(slides, figures, deck_dir) if illustrated else {}
     if illustrated:
@@ -1389,11 +1803,14 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         headings = {n: (section or {}).get("heading") or title for n, (_, section) in drawn.items()}
         anchor_info = {"images": 0, "cost": 0.0, "failed": [], "ai_images": [], "attempts": []}
         if knobs.get("video_storyboard", True) and knobs.get("video_director", True):
-            anchors, anchor_info = section_anchors(spec, beats, slides, figures, knobs, theme, ask)
+            geometries = {n for n in drawn if n in semantic or drawn[n][0].get("math", {}).get("scene") in vector_scenes.TITLES}
+            geometry_sections = {beats[n - 1]["section"] for n in geometries} - {
+                beat["section"] for n, beat in enumerate(beats, 1) if n not in geometries}
+            anchors, anchor_info = section_anchors(spec, beats, slides, figures, knobs, theme, ask, geometry_sections)
             reviewed = anchor_info["reviewed"]
             for n, beat in enumerate(beats, 1):
                 section_number = beat["section"]
-                if section_number not in reviewed:
+                if n in semantic or section_number not in reviewed:
                     continue
                 key = (anchors.get(section_number) or {}).get("figure")
                 prior = assets[n - 1]
@@ -1407,21 +1824,25 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                              "visual": video_visuals.visual_of(checked, relevant)}
                 safe[n] = video_render.safe_code(section, title, [asset["figure"] for asset in relevant if "figure" in asset])
             draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes, safe,
+                                 skip=set(semantic),
                                  figure_anchors=figure_anchors)
             # Keep intact equations and extra source figures when a storyboard would replace them.
-            protected = {n for n, beat in enumerate(beats, 1)
+            protected |= {n for n, beat in enumerate(beats, 1)
                          if drawn[n][0].get("power") or any("equation" in asset or ("figure" in asset and asset["figure"] !=
                                 (anchors.get(beat["section"]) or {}).get("figure")) for asset in assets[n - 1])}
+            protected.update(n for n, (checked, _) in drawn.items() if checked.get("math"))
             directed = direct_storyboard(spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks,
                                          scenes, media, anchors=anchors, keep=protected, reviewed=reviewed,
                                          figure_anchors=figure_anchors)
             curtailed = limit_icon_runs(beats, drawn, title, fallbacks, scenes)
+            draw_math_scenes(beats, drawn, assets, title, fallbacks, scenes, protected, media)
             if curtailed and directed["check"]:
                 directed["check"]["findings"] += curtailed
                 directed["check"]["status"] = "warn"
             have = {n: scenes[n].get("visual", "") for n in drawn}
         else:
-            directed = direct_pictures(spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks, scenes)
+            directed = direct_pictures(spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks, scenes,
+                                       keep=set(semantic))
         for n in directed["beats"]:
             have[n] = scenes[n]["visual"]
         # What the director left without a picture is filled as before, within what is left of the limit.
@@ -1438,7 +1859,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             fallbacks[n] = illustrated_video.draw_with_assets(checked, section, title, with_image)
             scenes[n] = {**illustrated_video.scene_of(checked, section, with_image), "visual": "AI image"}
             have[n] = "AI image"
-        visuals = video_visuals.visuals_check(have, len(beats), knobs.get("video_visuals", "balanced"), failed)
+        visuals = (knobs.get("video_visuals", "balanced"), failed)
         record["ai_images"] = anchor_info["ai_images"] + directed["ai_images"] + [
             {"id": f"img{n}", "beat": n, "approved": False,
              "text": f"{video_visuals.AI_CAPTION}: " + (beats[n - 1].get("picture") or headings.get(n, ""))[:160]}
@@ -1459,10 +1880,12 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         made = {"codes": {}, "fallback": {}, "attempts": [], "findings": {}}
     codes = made["codes"]
     used = {n: ("model" if n in codes else "code") for n in range(1, len(beats) + 1)}
-    questions = video_render.questions_of(spec, beats) if values["questions"] else []
+    questions = video_render.questions_of(spec, beats) if values["questions"] and (
+        not content or content["status"] == "pass") else []
     def render_page(questions: list[dict], *, capture: bool = False) -> str:
         return video_render.page(title, theme, media, codes, fallbacks, figures, questions, font,
-                                 capture=capture, number=number, illustrated=illustrated)
+                                 capture=capture, number=number, illustrated=illustrated,
+                                 outline=outline_of(spec), next_title=next_title)
 
     def measure_stage() -> dict | None:
         if not drawing:
@@ -1474,18 +1897,29 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         return probe
 
     reason = "" if drawing else (getattr(browser, "reason", "") if browser is not None else "") or "No browser"
+    if illustrated:
+        draw_math_scenes(beats, drawn, assets, title, fallbacks, scenes, protected, media)
+        for n, (checked, _) in drawn.items():
+            plan = checked.get("math") or {}
+            if plan.get("scene") in {"components", "differential length", "differential area",
+                                     "differential volume", "intervals", "urn"}:
+                clip = media[n - 1]
+                clip["comprehension"] = values["comprehension"]
+                clip["length"] = round(clip["voice"] + max(video_render.HOLD, clip["comprehension"]), 3)
+    named = set().union(*[math_scenes.colors(d[0]["math"]) for d in drawn.values() if d[0].get("math")]) if illustrated else set()
     critic = None
     if illustrated and drawing and knobs.get("video_director", True) and knobs.get("video_critic", True):
         critic = critic_pass(beats, media, scenes, render_page, browser, ask, knobs, record,
                              lambda only, notes, left: direct_storyboard(
                                  spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks, scenes,
-                                 media, only=only, critique=notes, image_limit=left, anchors=anchors, keep=set(),
+                                 media, only=only, critique=notes, image_limit=left, anchors=anchors,
+                                 keep=set(semantic) | {n for n in drawn if drawn[n][0].get("math")},
                                  reviewed=reviewed, figure_anchors=figure_anchors),
                              fallbacks)
         attempts = attempts + critic.pop("attempts")
     probe = measure_stage()
     stage_result = stage_check(probe, len(beats), source_texts, values["strictness"], theme, reason, set(codes),
-                               density=illustrated)
+                               density=illustrated, extra_colors=named)
     redrawn: list[dict] = []
     if stage_result["status"] == "fail":
         # One bad beat no longer fails the chapter (row R39): each failing beat is drawn again as its safe
@@ -1498,20 +1932,81 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             failed = {"scene": "model code", "extras": []} if n in codes else scenes.get(n, {})
             scenes[n] = {**failed, "safe": True}
             fallbacks[n] = safe[n]
+            media[n - 1].pop("comprehension", None)
             codes.pop(n, None)
             used[n] = "code"
         probe = measure_stage()
         stage_result = stage_check(probe, len(beats), source_texts, values["strictness"], theme, reason, set(codes),
-                                   density=illustrated)
+                                   density=illustrated, extra_colors=named)
     record["checks"] = best["checks"] + [animation_check(used, made["fallback"], values["animation"])]
+    if illustrated:
+        drawn_math = sorted(n for n in drawn if drawn[n][0].get("math") and not scenes[n].get("safe"))
+        record["checks"].append({
+            "name": "math_scenes", "label": "Maths scenes", "status": "warn" if math_notes else "pass",
+            "summary": (f"{len(drawn_math)} beat(s) drawn as a maths scene"
+                        + (f"; {len(math_notes)} number(s) or colour(s) not in the book left out" if math_notes else "")),
+            "findings": [{"kind": "math", "detail": note} for note in math_notes[:20]]})
+    if illustrated and any(scene.get("scene", "").startswith("geometry ") for scene in scenes.values()):
+        built = sum(scene.get("scene", "").startswith("geometry ") and not scene.get("safe")
+                    for scene in scenes.values())
+        record["checks"].append({"name": "geometry", "label": "Cartesian constructions",
+                                 "status": "pass" if built else "warn",
+                                 "summary": f"{built} scene(s) use source-grounded geometry",
+                                 "findings": []})
+    if illustrated:
+        component_rows = [{"beat": n, **scene["component_cues"]} for n, scene in scenes.items()
+                          if scene.get("component_cues") and not scene.get("safe")]
+        if component_rows:
+            count = sum(row["source"] == "word timings" for row in component_rows)
+            record["checks"].append({
+                "name": "component_timing", "label": "Vector components follow the narration",
+                "status": "pass" if count == len(component_rows) else "warn",
+                "summary": f"{count} of {len(component_rows)} vector construction(s) use word timings",
+                "findings": [{"kind": "timing", "beat": row["beat"],
+                              "detail": f"Component reveals use {row['source']}."} for row in component_rows
+                             if row["source"] != "word timings"],
+                "scenes": component_rows,
+            })
+    if mechanism:
+        findings = []
+        rendered = {n: scene for n, scene in semantic.items() if not scenes[n].get("safe")}
+        for n, scene in semantic.items():
+            if n not in rendered or scene["timing"] == "estimated staging":
+                detail = ("The semantic drawing failed the stage check. The source preview is shown."
+                          if n not in rendered else "The animation uses estimated staging because speech cues were missing.")
+                findings.append({"kind": "semantic_scene", "beat": n, "detail": f"Beat {n}: {detail}"})
+        if not rendered:
+            findings.append({"kind": "semantic_scene", "detail": "No supported state-driven scene was rendered."})
+        elif mechanism["system"] == semantic_scenes.SERIES and not mechanism["equation"]:
+            findings.append({"kind": "semantic_scene",
+                             "detail": "The circuit is shown without a numerical plot because its equation was not approved."})
+        record["checks"].append({
+            "name": "semantic_scene", "label": "Source-grounded mechanisms",
+            "status": "warn" if findings else "pass",
+            "summary": f"{len(rendered)} of {len(semantic)} mechanism scenes rendered",
+            "findings": findings,
+        })
+        (folder / "semantic-scenes.json").write_text(json.dumps({
+            "version": semantic_scenes.VERSION, "source_system": mechanism,
+            "scenes": [{"beat": n, "rendered": n in rendered, **scene} for n, scene in semantic.items()],
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
     if voice_note:
         record["checks"].append(voice_note)
+    if values["spoken"] and values["voice"] != "mock":
+        kept = sum(1 for ear in ears if ear)
+        record["checks"].append({"name": "spoken_words", "label": "Words for the voice",
+                                 "status": "warn" if ear_notes else "pass",
+                                 "summary": f"{kept} of {len(beats)} beats said in words for the ear" + (
+                                     f"; {len(beats) - kept} said by code" if kept < len(beats) else ""),
+                                 "findings": [{"kind": "spoken", "detail": note} for note in ear_notes]})
     if record.get("director"):
         record["checks"].append(record.pop("director"))
     if critic:
         record["checks"].append(critic["check"])
     if visuals:
-        record["checks"].append(visuals)
+        level, failed = visuals
+        final_visuals = {n: scene.get("visual", "") for n, scene in scenes.items() if not scene.get("safe")}
+        record["checks"].append(video_visuals.visuals_check(final_visuals, len(beats), level, failed))
     if redrawn:
         count = len({f["beat"] for f in redrawn})
         record["checks"].append({"name": "safe_scene", "label": "Beats drawn again simply", "status": "warn",
@@ -1535,9 +2030,23 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     # An AI image waits for the lecturer's approval like an AI explanation, in the same list.
     record["ai_texts"] += record.get("ai_images") or []
     record["attempts"] = attempts + [{**a, "kind": "animation_" + a["kind"]} for a in made["attempts"]]
-    record["measure"] = measure.beat_rows(record["beats"], spec, slides, record["checks"],
-                                          {n: ({"scene": "model code", "extras": []} if used[n] == "model" else scene)
-                                           for n, scene in scenes.items()})
+    stage_reasons = {}
+    for finding in redrawn:
+        stage_reasons.setdefault(finding["beat"], []).append(finding["detail"])
+    for n, how in used.items():
+        scene = scenes[n]
+        if n in stage_reasons:
+            scene.update(render_mode="fallback", render_reason=" ".join(stage_reasons[n]))
+        elif how == "model":
+            scenes[n] = {"scene": "model code", "extras": [], "render_mode": "custom",
+                         "render_reason": "Model code passed the animation checks."}
+        elif n in made["fallback"]:
+            scene.update(render_mode="fallback", render_reason=made["fallback"][n])
+        else:
+            reason = ("Validated source and narration selected a state-driven scene." if n in semantic
+                      else f"Selected by {values['animation']} mode.")
+            scene.update(render_mode="procedural", render_reason=reason)
+    record["measure"] = measure.beat_rows(record["beats"], spec, slides, record["checks"], scenes)
     (folder / "measure.json").write_text(json.dumps(record["measure"], ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "script.json").write_text(json.dumps(record["beats"], ensure_ascii=False, indent=1), encoding="utf-8")
     (folder / "animation.json").write_text(json.dumps({"codes": codes, "fallbacks": fallbacks, "fallback": made["fallback"]},
@@ -1566,7 +2075,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             record["has_mp4"] = True
         except (RuntimeError, OSError, subprocess.SubprocessError) as error:
             record["note"] = f"No MP4: {error}"
-    record["status"] = "review" if record["ai_texts"] else "pass"
+    record["status"] = "review" if record["ai_texts"] or (content and content["status"] == "warn") else "pass"
     return _tokens(record)
 
 

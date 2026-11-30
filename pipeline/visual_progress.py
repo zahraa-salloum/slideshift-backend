@@ -30,33 +30,36 @@ from .llm import LLMError, LLMResult
 from .schemas import Deck, Figure, SlideIR, Theme
 
 MAX_SLIDES = 24
-MAX_AI_EDITS = 4
+MAX_AI_IMAGES = 5
 MAX_CALLOUTS = 6
 
-PLAN_SYSTEM = """You are a visual teaching director reviewing a complete ordered slide deck derived from a lecture PDF.
-Some slides already have a source figure (circuit schematic, model, chart, or photo). Other slides explain
-calculations, circuit transformations, or step-by-step derivations with NO figure yet.
+PLAN_SYSTEM = """You are an autonomous visual & illustration director reviewing a complete ordered slide deck
+derived from a lecture PDF. Some slides already have a source figure (circuit schematic, model, chart, or photo).
+Other slides explain concepts, analogies, calculations, or circuit transformations with NO figure yet.
 
 Walk through the slides in order from slide 1 to the end, keeping MEMORY of:
 1. Which reference figure from earlier slides is currently being analyzed or transformed;
 2. What node voltages, currents, parameters, or circuit modifications were already solved on prior slides;
-3. What NEW change or calculation happens on the current slide.
+3. What NEW change, calculation, or concept happens on the current slide and how it connects to the next slide.
 
-For every slide that currently has NO figure (unless it is a pure cover/divider), propose an explanatory visual:
-- "mode": "annotate" when the same reference figure applies and the slide solves or verifies values on it
-  (carry forward 1-2 key prior values with "is_new": false, and highlight the NEW values solved on THIS
-  slide with "is_new": true).
-- "mode": "edit_image" ONLY when the circuit topology, equivalent model, or physical state actually changes
-  from the original reference image (for example: opening a coupling capacitor for DC analysis, shorting
-  capacitors and grounding VCC for AC small-signal analysis, or illustrating DC+AC waveform superposition).
-  Provide a concise "image_prompt" describing how to modify the original reference figure cleanly on a pure
-  white background.
-- "mode": "none" only if no visual would help the slide.
+For every slide that currently has NO figure (unless it is a pure cover/divider), AUTONOMOUSLY decide the best visual:
+- "mode": "annotate" when an earlier reference figure applies and this slide solves or verifies values on it
+  (carry forward 1-2 key prior values with "is_new": false, and highlight NEW values solved on THIS slide
+  with "is_new": true).
+- "mode": "edit_image" when an earlier reference figure physically or topologically changes on this slide
+  (for example: opening a coupling capacitor for DC analysis, shorting capacitors and grounding VCC for AC
+  small-signal analysis, or illustrating DC+AC superposition). Provide a concise "image_prompt" describing
+  how to modify the original reference figure cleanly on a pure white background.
+- "mode": "illustrate" ONLY when the slide teaches a physical/conceptual system, analogy, or real-world
+  phenomenon where NO earlier schematic applies and a text-free illustration genuinely helps intuition.
+  NEVER use "illustrate" on pure mathematics, probability, integral, algebra, or derivation calculation slides
+  (return "mode": "none" for pure math/equation steps so equations stay clean and uncluttered!).
+- "mode": "none" when the slide is pure math/equations, already dense, or a decorative visual would add no value.
 
 Rules:
 - Only use exact numbers, labels, and facts that appear in the deck's slides. Never invent values.
-- Only reference a "source_figure" ID that exists in the provided Reference Figures list (or "" if none fits).
-- Keep "change_summary" under 90 characters (plain text explaining what changed on this slide).
+- Only reference a "source_figure" ID that exists in the provided Reference Figures list (or "" for illustrate).
+- Keep "change_summary" under 90 characters (plain text using Unicode symbols like rπ, β, α, Ω, ≈, ≠, →).
 - Keep each callout "label" under 18 chars and "value" under 22 chars; at most 5 callouts per slide.
 
 Reply with one JSON object and nothing else:
@@ -70,10 +73,17 @@ Reply with one JSON object and nothing else:
       "callouts": [
         {"label": "VB (prev)", "value": "1.36V", "is_new": false},
         {"label": "VE", "value": "0.66V", "is_new": true},
-        {"label": "IE ≈ IC", "value": "0.66mA", "is_new": true},
         {"label": "VOUT(DC)", "value": "8.5V", "is_new": true}
       ],
       "image_prompt": ""
+    },
+    {
+      "slide": 3,
+      "source_figure": "",
+      "mode": "illustrate",
+      "change_summary": "Visual analogy of one-way non-reciprocal current flow",
+      "callouts": [],
+      "image_prompt": "Minimalist flat vector illustration of a sleek one-way valve regulating glowing current flow"
     }
   ]
 }"""
@@ -240,7 +250,7 @@ def parse_plan(text: str, valid_slides: set[int], valid_figures: set[str]) -> li
         if type(num) is not int or num not in valid_slides or num in seen:
             continue
         mode = str(row.get("mode") or "none").strip().lower()
-        if mode not in ("annotate", "edit_image", "none"):
+        if mode not in ("annotate", "edit_image", "illustrate", "none"):
             mode = "annotate"
         if mode == "none":
             continue
@@ -260,7 +270,7 @@ def parse_plan(text: str, valid_slides: set[int], valid_figures: set[str]) -> li
         prompt = " ".join(str(row.get("image_prompt") or "").split())[:400]
         if not src_fig and mode == "annotate":
             continue
-        if mode == "edit_image" and not prompt:
+        if mode in ("edit_image", "illustrate") and not prompt:
             mode = "annotate" if src_fig else "none"
             if mode == "none":
                 continue
@@ -284,8 +294,8 @@ def _deck_summary(deck: Deck) -> tuple[str, dict[str, tuple[int, Figure]], set[i
     for slide in deck.slides[:MAX_SLIDES]:
         own = [f for f in slide.figures if not f.cover and not f.logo and not f.slot]
         for fig in own:
-            # Only real circuits, diagrams, charts, or photos serve as visual references (never equation crops).
-            if fig.vision_kind != "calculation":
+            # Only real raster circuits, diagrams, charts, or photos serve as visual references (never equation crops or SVGs).
+            if fig.vision_kind not in ("calculation", "edu_visual") and not fig.file.lower().endswith(".svg"):
                 refs[fig.id] = (slide.number, fig)
         lines = [line for line in slide.source_texts(False) if line.strip()][:10]
         if not own and lines:
@@ -319,6 +329,7 @@ def enrich(
         "planned": 0,
         "annotated": 0,
         "edited": 0,
+        "illustrated": 0,
         "fallbacks": 0,
         "input_tokens": 0,
         "output_tokens": 0,
@@ -327,7 +338,7 @@ def enrich(
         "error": "",
     }
     user, refs, missing_slides = _deck_summary(deck)
-    if not missing_slides or not refs:
+    if not missing_slides:
         return deck, report
     context = {"mode": "visual_progress", "slides": sorted(missing_slides), "figures": list(refs)}
     try:
@@ -345,7 +356,7 @@ def enrich(
     folder = config.DECKS_DIR / deck.id
     folder.mkdir(parents=True, exist_ok=True)
     slide_by_num = {s.number: s for s in deck.slides}
-    ai_edits_used = 0
+    ai_images_used = 0
     changed = False
 
     for entry in plan:
@@ -363,7 +374,7 @@ def enrich(
         width = height = 0
         used_mode = entry["mode"]
 
-        if used_mode == "edit_image" and image_provider and image_model and ai_edits_used < MAX_AI_EDITS:
+        if used_mode == "edit_image" and image_provider and image_model and ai_images_used < MAX_AI_IMAGES:
             try:
                 prompt = (
                     f"{entry['image_prompt']} Keep a clean pure white background, sharp high-contrast lines, "
@@ -371,8 +382,22 @@ def enrich(
                 )
                 generated = image_gen.generate(image_provider, image_model, prompt, ref_png)
                 png, width, height = generated.png, generated.width, generated.height
-                ai_edits_used += 1
+                ai_images_used += 1
                 report["edited"] += 1
+                report["cost"] = round(report["cost"] + (generated.cost or 0.0), 6)
+            except (LLMError, OSError):
+                report["fallbacks"] += 1
+                used_mode = "annotate"
+        elif used_mode == "illustrate" and image_provider and image_model and ai_images_used < MAX_AI_IMAGES:
+            try:
+                prompt = image_gen.plain_background(
+                    image_gen.creative_prompt(slide.title, entry["image_prompt"], "flat", "", theme.colors()),
+                    True,
+                )
+                generated = image_gen.generate(image_provider, image_model, prompt, None)
+                png, width, height = generated.png, generated.width, generated.height
+                ai_images_used += 1
+                report["illustrated"] += 1
                 report["cost"] = round(report["cost"] + (generated.cost or 0.0), 6)
             except (LLMError, OSError):
                 report["fallbacks"] += 1
@@ -399,8 +424,9 @@ def enrich(
             width=width,
             height=height,
             drawn=True,
-            vision_kind=ref_fig.vision_kind if ref_fig and ref_fig.vision_kind else "circuit",
-            vision_name=entry["change_summary"] or f"Step visual for {slide.title}",
+            vision_kind="illustration" if used_mode == "illustrate"
+                        else (ref_fig.vision_kind if ref_fig and ref_fig.vision_kind else "circuit"),
+            vision_name=entry["change_summary"] or f"Visual for {slide.title}",
             vision_place="right",
         ))
         report["slides"].append({"slide": slide.number, "figure": fig_id, "mode": used_mode,

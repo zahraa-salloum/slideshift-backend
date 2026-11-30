@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from . import board_math, video_art, video_render as draw, video_visuals
+from . import board_math, math_scenes, vector_scenes, video_art, video_render as draw, video_visuals
 from .checks import equations
 from .checks.narration import MARK
 from .checks.text_source import tokens
@@ -140,27 +140,81 @@ function SS_FOCUS(p, id, box, from, to, t0, dur) {
   g._box = box;
   return g;
 }
+function SS_RICH(p, html, {x, y, w, size = 30, weight = 500, fill = COL.chalk, align = 'left', o = 1} = {}) {
+  // A line with maths in it: the book's words and its equations as MathML (board_math), so a formula is written
+  // the same way on every scene (logarithms sheet: some scenes showed maths, others "log_b" as typed).
+  const g = G(p, {o});
+  const fo = mk('foreignObject', {x, y, width: w, height: 400}, g);
+  const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+  div.style.cssText = `font: ${weight} ${size}px 'Segoe UI', sans-serif; font-size: ${size}px; line-height: 1.3;` +
+                      `color: ${fill}; width: ${w}px; text-align: ${align}`;
+  div.innerHTML = html;
+  div.querySelectorAll('math').forEach((m) => { m.setAttribute('display', 'inline');
+    m.style.fontFamily = "'Cambria Math', Cambria, serif"; m.style.fontSize = '1.08em'; });
+  fo.appendChild(div);
+  while (div.scrollWidth > w + 2 && size > 14) { size -= 2; div.style.fontSize = size + 'px'; }   // a long equation fits its room
+  let high = div.offsetHeight || div.scrollHeight || size * 1.4;
+  while (high > 400 && size > 16) {               // never taller than its room
+    size -= 2; div.style.fontSize = size + 'px'; high = div.offsetHeight || high;
+  }
+  fo.setAttribute('height', high + 6);
+  g._box = [x, y, w, high + 6];
+  g._high = high;
+  return g;
+}
+function SS_MATHCARD(p, mathml, { y = 420, size = 64, error = false, o = 0 } = {}) {
+  // An equation of the book written as maths on a card, centred (it replaces the piece-by-piece build when the
+  // line can be written as maths: "log_b(M^k) = k · log_b(M)").
+  const g = SS_LIFT(G(p, {o})), maxW = 1340;
+  const card = mk('rect', {x: 0, y: 0, width: 10, height: 10, rx: 22, fill: COL.board, stroke: COL.faint,
+                           'stroke-width': 2, 'stroke-opacity': .3}, g);
+  const fo = mk('foreignObject', {x: 130, y: y - size, width: maxW, height: 400}, g);
+  const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+  div.style.cssText = `font: 600 ${size}px 'Cambria Math', Cambria, serif; font-size: ${size}px; color: ` +
+                      `${error ? COL.bad : COL.task}; width: max-content; white-space: nowrap`;
+  div.innerHTML = mathml;
+  fo.appendChild(div);
+  let wide = div.offsetWidth || maxW, s = size;
+  if (wide > maxW) { s = Math.max(24, Math.floor(size * maxW / wide * .96)); div.style.fontSize = s + 'px'; wide = div.offsetWidth || maxW; }
+  const high = div.offsetHeight || s * 1.5, left = 800 - wide / 2;
+  fo.setAttribute('x', left); fo.setAttribute('y', y - high / 2); fo.setAttribute('width', wide + 4); fo.setAttribute('height', high + 4);
+  for (const [k, v] of Object.entries({x: left - 48, y: y - high / 2 - 24, width: wide + 96, height: high + 48})) card.setAttribute(k, v);
+  g._box = [left - 48, y - high / 2 - 24, wide + 96, high + 48];
+  if (error) {
+    const label = T(g, 'Common error', {x: 800, y: y - high / 2 - 40, size: 30, weight: 700, fill: COL.bad, anchor: 'middle'});
+  }
+  return g;
+}
 function SS_COLUMN(p, items, box, t0, D) {
-  // The book's points of a part, one by one in a column beside its picture, in pages that fit.
+  // The book's points of a part, one by one in a column beside its picture, in pages that fit. A point with
+  // maths in it comes as {text, html} and is written by SS_RICH.
   const [x, y, w, h] = box, gap = 18, pages = [];
   let page = [], used = 0;
-  for (const text of items) {
-    const fit = SS_fit(text, w - 34, h, 30, 500), height = fit.lines.length * fit.step;
+  for (const item of items) {
+    const text = typeof item === 'string' ? item : item.text;
+    const html = typeof item === 'string' ? '' : (item.html || '');
+    const fit = SS_fit(text, w - 34, h, 30, 500);
+    const height = html ? fit.lines.length * fit.step * 1.25 : fit.lines.length * fit.step;
     if (page.length && used + gap + height > h) { pages.push(page); page = []; used = 0; }
     used += (page.length ? gap : 0) + height;
-    page.push({text, fit});
+    page.push({text, html, fit});
   }
   if (page.length) pages.push(page);
   const slot = Math.max(.5, D - t0) / Math.max(1, pages.length);
   pages.forEach((pg, i) => {
     const g = G(p, {o: 0}), start = t0 + i * slot + (i ? .35 : 0);
     let top = y;
-    pg.forEach(({text, fit}, j) => {
+    pg.forEach(({text, html, fit}, j) => {
       const item = SS_LIFT(G(g, {o: 0}), true);
       mk('circle', {cx: x + 8, cy: top + fit.size * .62, r: 7, fill: COL.whole}, item);
-      LINES(item, text, {x: x + 34, y: top + fit.size, w: w - 34, h, size: fit.size, o: 1});
+      if (html) {
+        const rich = SS_RICH(item, html, {x: x + 34, y: top + 2, w: w - 34, size: fit.size});
+        top += rich._high + gap;
+      } else {
+        LINES(item, text, {x: x + 34, y: top + fit.size, w: w - 34, h, size: fit.size, o: 1});
+        top += fit.lines.length * fit.step + gap;
+      }
       show(item, start + .1 + .6 * slot * j / pg.length, .35);
-      top += fit.lines.length * fit.step + gap;
     });
     show(g, start, .25);
     if (i < pages.length - 1) hide(g, t0 + (i + 1) * slot, .25);
@@ -376,14 +430,15 @@ function SS_ANNOTATED(p, s, D) {
     s.equations.forEach((eq) => {
       const g = G(board, {o: 0});
       const at = eq.past ? 0 : .35 + k * slot * .6;
-      if (eq.step && eq.step !== lastStep) {
-        // The book's own step, written above its maths.
+      const group = eq.head || eq.step || 0;
+      if (group && group !== lastStep) {
+        // The book's own step, or the name of the table row the line is from, written above its maths.
         y += lastStep === -1 ? 0 : 10;
         const title = block(g, `font: 700 ${Math.round(size * .66)}px 'Segoe UI', sans-serif; font-size: ${Math.round(size * .66)}px;` +
                                `color: ${COL.dim}`,
-                            (div) => { div.textContent = eq.step_text ? `Step ${eq.step} · ${eq.step_text}` : `Step ${eq.step}`; });
+                            (div) => { div.textContent = eq.head ? eq.head : (eq.step_text ? `Step ${eq.step} · ${eq.step_text}` : `Step ${eq.step}`); });
         if (eq.past) title.style.opacity = '.55';
-        lastStep = eq.step;
+        lastStep = group;
       }
       const fo = block(g, `font: ${eq.past ? 400 : 600} ${size}px 'Cambria Math', 'Cambria', serif; font-size: ${size}px;` +
                           `line-height: 1.25; color: ${eq.error ? COL.bad : (eq.past ? COL.dim : COL.task)}`,
@@ -649,7 +704,7 @@ def part_scene(heading: str, key: str, previous: tuple, region: tuple, ai: bool,
                   f"y: {box[1] + box[3] + 30}, w: 600, h: 34, size: 22, anchor: 'middle', middle: true, fill: COL.dim}});",
                   "show(caption, .1, .4);"]
     if points:
-        lines.append(f"SS_COLUMN(p, {draw.js_json(points)}, [1020, 175, 500, 640], .6, D);")
+        lines.append(f"SS_COLUMN(p, {draw.js_json(rich_points(points))}, [1020, 175, 500, 640], .6, D);")
     return "\n".join(lines)
 
 
@@ -658,6 +713,8 @@ ICONS = {"agent", "code", "book", "chart", "compass", "dial", "layers", "branch"
 
 def visual_plan(value: object) -> dict:
     """Accept a tiny vocabulary of drawing instructions. Labels are checked against the source later."""
+    if isinstance(value, dict) and value.get("kind") == "math":
+        return math_scenes.parse(value)            # a maths scene drawn by code (math_scenes.py)
     if not isinstance(value, dict) or not isinstance(value.get("kind"), str) or value["kind"] not in VISUAL_KINDS:
         return {}
     raw = value.get("nodes")
@@ -813,7 +870,15 @@ def equation_parts(text: str) -> list[tuple[str, str]]:
 def equation_pieces(equation: str) -> list[str]:
     """The pieces an equation is built from on the stage, one after the other: "6² = 6 × 6 = 36" is
     "6²", "= 6", "× 6", "= 36". More than nine pieces are joined at the end, so it stays readable."""
-    pieces = [piece for piece in re.split(r"\s+(?=[=≈×÷+−] )", equation.strip()) if piece.strip()]
+    split = [piece for piece in re.split(r"\s+(?=[=≈×÷+−] )", equation.strip()) if piece.strip()]
+    pieces = []
+    depth = 0
+    for piece in split:
+        if depth > 0:
+            pieces[-1] += " " + piece
+        else:
+            pieces.append(piece)
+        depth += sum(piece.count(mark) for mark in "([{") - sum(piece.count(mark) for mark in ")]}")
     if len(pieces) > MAX_EQUATION_PIECES:
         pieces = pieces[:MAX_EQUATION_PIECES - 1] + [" ".join(pieces[MAX_EQUATION_PIECES - 1:])]
     return pieces
@@ -825,20 +890,26 @@ def book_equations(texts: list[str]) -> list[dict]:
     found: list[dict] = []
     for index, text in enumerate(texts):
         near = " ".join(texts[max(0, index - 1):index + 3])
-        parts = equation_parts(text) or [(equation, "") for equation in plain_equations(text)]
-        for equation, words in parts:
-            equation = EQUATION_TAG.sub("", equation).strip()
-            if not equations.sound(equation) or any(item["equation"] == equation for item in found):
-                continue
-            found.append({"equation": equation, "words": words, "error": bool(_WRONG.search(near)),
-                          **step_of(text, equation)})
+        # A table row is read cell by cell: its name ("Product Rule") is the title above its maths, each formula
+        # cell its own line. Whole rows went to the board as one equation, the name drawn as "R_ule" (logarithms).
+        cells = [c.strip() for c in re.split(r"\s+\|\s+", " ".join(text.split()))]
+        head = cells[0] if len(cells) > 1 and not re.search(r"[=≈]", cells[0]) else ""
+        for cell in (cells[1:] if head else cells):
+            parts = equation_parts(cell) or [(equation, "") for equation in plain_equations(cell)]
+            for equation, words in parts:
+                equation = EQUATION_TAG.sub("", equation).strip()
+                if not equations.sound(equation) or any(item["equation"] == equation for item in found):
+                    continue
+                found.append({"equation": equation, "words": words, "error": bool(_WRONG.search(near)),
+                              **({"head": head[:60]} if head else step_of(text, equation))})
     return found
 
 
 # A book's equation numbers after a formula: "(5.93), (4)", "(5.98),(10)", "(5)". Not part of the maths.
-EQUATION_TAG = re.compile(r"(\s*,?\s*\(\d{1,2}(\.\d{1,3})?\))+\s*$")
+EQUATION_TAG = re.compile(r"((?:\s+|\s*,\s*)\(\d{1,2}(\.\d{1,3})?\))+\s*$")
 PROSE_AFTER = re.compile(r"\s+(?:as|which|where|so|then|and|since|because|with|for|is|are|this|that|from|using)\s+[a-z]{2,}")
-_QUANTITY_FIRST = re.compile(r"^[A-Za-zα-ωΑ-Ω][\w,πα-ω]{0,8}(\([A-Za-z,]{1,8}\))?\s*=")
+_QUANTITY_FIRST = re.compile(r"^(?:[A-Za-zα-ωΑ-Ω][\w,πα-ω]{0,8}(\([A-Za-z,]{1,8}\))?"
+                             r"|(?:log|ln|sin|cos|tan|exp)(?:_\{?\w+\}?)?\([^()=]{1,30}\))\s*=")
 
 
 def plain_equations(text: str) -> list[str]:
@@ -977,6 +1048,39 @@ def part_rings(eqs: list[dict], label_map: dict[str, tuple[float, float]]) -> li
     return rings[:6]
 
 
+def math_scene(heading: str, scene: dict, equations: list[dict]) -> str:
+    """A beat drawn as a maths scene (math_scenes.py): the heading, the scene built over the beat, and the beat's
+    equations written as maths beside it, one after the other."""
+    quoted = draw.js_string
+    eqs = [{"text": e["equation"], "html": f'<span class="math-eq">{m}</span>' if (m := board_math.mathml(e["equation"]))
+            else board_math.inline_html(e["equation"])} for e in equations[:5]]
+    if scene["scene"] == "urn":
+        scene = {**scene, "groups": [{**group, "color": math_scenes.NAMED.get(group["color"], "")}
+                                    for group in scene["groups"]]}
+    elif scene["scene"] == "intervals":
+        scene = {**scene, "ranges": [{**segment, "math": board_math.mathml(segment["expression"])}
+                                     for segment in scene["ranges"]]}
+    box = [60, 150, 860, 690] if eqs else [260, 150, 1080, 690]
+    lines = ["const p = panel(0);",
+             f"const head = LINES(p, {quoted(heading)}, {{x: 800, y: 95, w: 1360, h: 80, size: 44, weight: 700, "
+             "anchor: 'middle', middle: true, fill: COL.task, o: 1});",
+             f"{'SS_GEOMETRY' if scene['scene'] in vector_scenes.TITLES else 'SS_MATH'}"
+             f"(p, {draw.js_json(scene)}, D, {box});"]
+    if eqs:
+        lines.append(f"SS_COLUMN(p, {draw.js_json(eqs)}, [960, 190, 580, 620], Math.min(D * .52, 7), D);")
+    return "\n".join(lines)
+
+
+def rich_points(points: list[str]) -> list:
+    """The book's points for SS_COLUMN: a point with maths in it ("Example 1: log_2(8) = 3 because 2³ = 8") goes
+    with its MathML (board_math.inline_html, escaped), so every scene writes maths the same way."""
+    out = []
+    for point in points:
+        html = board_math.inline_html(point)
+        out.append({"text": point, "html": html} if "<math" in html else point)
+    return out
+
+
 def annotated_figure_scene(heading: str, key: str, ai: bool, badges: list[dict],
                            eqs: list[dict], points: list[str], rings: list[dict] | None = None,
                            aspect: float = 0.0, opens: list[dict] | None = None,
@@ -999,9 +1103,9 @@ def annotated_figure_scene(heading: str, key: str, ai: bool, badges: list[dict],
         "equations": [{"equation": re.sub(r"\s*\*\s*", " · ", e["equation"]), "mathml": board_math.mathml(e["equation"]),
                        "error": bool(e.get("error")), "past": bool(e.get("past")),
                        # The book's own step above its maths: "Step 2 · Determine the ... of the divider".
-                       "step": e.get("step") or 0, "step_text": e.get("step_text") or ""}
+                       "step": e.get("step") or 0, "step_text": e.get("step_text") or "", "head": e.get("head") or ""}
                       for e in [e for e in eqs if not re.match(r"\s*(DC|AC)\b", e["equation"])][-6:]],
-        "points": [] if eqs else points[:5],
+        "points": [] if eqs else rich_points(points[:5]),
     }
     return f"const p = panel(0);\nSS_ANNOTATED(p, {draw.js_json(data)}, D);"
 
@@ -1078,8 +1182,16 @@ def draw_with_assets(beat: dict, section: dict | None, title: str, assets: list[
             last_equals = max((i for i, piece in enumerate(pieces) if piece[:1] in "=≈"), default=len(pieces))
             y = 470 if callout else 420
             build = "Math.max(.6, slot * .55)"
-            visual = (f"SS_EQ(root, {draw.js_json(pieces)}, {{y: {y}, t0: {start} + .14, dur: {build}, "
-                      f"from: {last_equals}, error: {'true' if asset.get('error') else 'false'}}})")
+            # Plain arithmetic ("6² = 6 × 6 = 36") still builds piece by piece (row R44); a line with notation plain
+            # text can not show (a subscript, a ^ power, a fraction) is written as maths.
+            written = board_math.mathml(asset["equation"]) if re.search(r"[_^/]", asset["equation"]) else None
+            if written:
+                # Written as maths, as on the board (logarithms sheet: "log_b(M^k)" was built from typed pieces).
+                visual = (f"SS_MATHCARD(root, {draw.js_string(written)}, {{y: {y}, "
+                          f"error: {'true' if asset.get('error') else 'false'}}})")
+            else:
+                visual = (f"SS_EQ(root, {draw.js_json(pieces)}, {{y: {y}, t0: {start} + .14, dur: {build}, "
+                          f"from: {last_equals}, error: {'true' if asset.get('error') else 'false'}}})")
             if asset.get("words"):
                 caption = (f"LINES(root, {draw.js_string(asset['words'])}, {{x: 800, y: {y + 120}, w: 1300, h: 150, "
                            "size: 34, anchor: 'middle'})")

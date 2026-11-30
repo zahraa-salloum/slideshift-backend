@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from . import icons, images, replies, video_render, video_visuals
+from . import icons, illustrated_video, images, replies, video_render, video_visuals
 from .checks.lesson_text import Source
 from .checks.narration import spoken
 from .checks.text_source import tokens
@@ -97,6 +97,9 @@ def prompt_user(spec: dict, beats: list[dict], books: dict[int, list[str]], figu
             continue                              # a quiz, or a beat not planned again
         lines.append(f"Beat {n}, section {beat['section']}: {section.get('heading') or 'the chapter opening'}")
         lines.append(f"  Narration: {spoken(beat['say'])[:500]}")
+        if scene := beat.get("scene"):
+            lines.append(f"  Learning objective: {scene['objective']}. Visual action: {scene['visual_purpose']}. "
+                         f"Transition: {scene['transition']}.")
         book = " | ".join(books.get(n) or [])[:900]
         if book:
             lines.append(f"  Book text: {book}")
@@ -320,8 +323,11 @@ def scene_code(scene: dict, keys: dict, words: list, length: float, points: list
         data["a"] = {"key": key_of(scene["a"]), "label": scene["a"]["label"], "note": scene["a"]["note"], "at": a_at}
         cycle, last = [], b_at
         for item in scene["b"]["cycle"]:
-            last = max(last + 1.0, cue(words, item["at"], last + 1.5))
-            cycle.append({"label": item["label"], "at": round(min(last, max(length - 0.5, 0.5)), 2)})
+            at = min(max(last + 1.0, cue(words, item["at"], last + 1.5)), length - .5)
+            if at - last < .65:
+                break
+            cycle.append({"label": item["label"], "at": round(at, 2)})
+            last = at
         data["b"] = {"key": key_of(scene["b"]), "label": scene["b"]["label"], "note": scene["b"]["note"], "at": b_at,
                      "cycle": cycle}
         call = "SS_TRANSFORM"
@@ -329,7 +335,7 @@ def scene_code(scene: dict, keys: dict, words: list, length: float, points: list
         left_at = cue(words, scene["left"]["at"], 0.3)
         right_at = max(left_at + 1.2, cue(words, scene["right"]["at"], max(left_at + 1.2, length * 0.45)))
         for side, when in (("left", left_at), ("right", right_at)):
-            data[side] = {"key": key_of(scene[side]), "label": scene[side]["label"], "points": scene[side]["points"],
+            data[side] = {"key": key_of(scene[side]), "label": scene[side]["label"], "points": illustrated_video.rich_points(scene[side]["points"]),
                           "at": when}
         call = "SS_COMPARE"
     elif kind == "timeline":

@@ -485,8 +485,9 @@ def latex_to_mathml(latex: str) -> str:
     allowed. Inside \\text{} it copies text as it is, so < and > there are refused (an apostrophe
     in text is harmless, it never reaches an attribute).
     A prime was refused before, so every g'(z) fell back to its picture (run c857eb6220db)."""
-    if (FORBIDDEN_LATEX.search(latex) or any(c in latex for c in "&\"")
-            or any(c in argument for argument in _text_arguments(latex) for c in "<>")):
+    has_math_env = bool(re.search(r"\\begin\{(?:cases|aligned|matrix|pmatrix|bmatrix|vmatrix)\}", latex))
+    if (FORBIDDEN_LATEX.search(latex) or '"' in latex or ("&" in latex and not has_math_env)
+            or any(c in argument for argument in _text_arguments(latex) for c in "<>&")):
         raise DiagramError("the equation uses commands that are not allowed (colors, links or markup)")
     latex = latex.replace("<", r" \lt ").replace(">", r" \gt ")
     depth = 0

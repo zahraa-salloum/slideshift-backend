@@ -1,7 +1,11 @@
 """Video mode: the chapter videos of a project, their files, and approving explanations."""
 
+import json
 import uuid
+from decimal import Decimal
 from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
 
 import anyio
 from fastapi import APIRouter, Path, Query
@@ -9,9 +13,11 @@ from fastapi.responses import Response
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.api.v1.editor import PAGE_CSP, _owned_run
-from app.core.errors import NotFoundError
+from app.core.errors import AppError, NotFoundError
+from app.models import ProjectMode, UsageEvent, UsageKind
 from app.schemas.video import ChaptersOut, DetectedChapter, VideoOut
-from app.services import video_service
+from app.services import video_service, video_studio
+from app.services.usage_service import UsageService
 from app.services.video_service import VideoService
 
 router = APIRouter(tags=["video"])
@@ -59,23 +65,138 @@ async def decide(
 async def chapter_file(
     project_id: uuid.UUID,
     number: Annotated[int, Path(ge=1, le=500)],
-    kind: Literal["mp4", "srt", "html"],
+    kind: Literal["mp4", "srt", "html", "json"],
     db: DbDep,
     settings: SettingsDep,
     token: Annotated[str, Query(min_length=20, max_length=2000)],
     download: bool = False,
+    revision: Annotated[str | None, Query(pattern=r"^(?:original|[a-f0-9]{32})$")] = None,
+    scene: Annotated[int | None, Query(ge=1, le=500)] = None,
+    export: Literal["draft", "reviewed", "verified"] = "draft",
 ) -> Response:
     """A chapter's MP4, captions or player page. Opened with the page token, since a <video> or an
     iframe can not send the bearer token."""
-    _, run = await _owned_run(project_id, token, db, settings)
-    name, media = video_service.FILES[kind]
-    path = video_service.chapter_folder(str(run.pipeline_run_id), number) / name
-    if not await anyio.to_thread.run_sync(path.is_file):
+    project, run = await _owned_run(project_id, token, db, settings)
+    if project.mode is not ProjectMode.VIDEO:
         raise NotFoundError("Not found.")
+    data, media = await anyio.to_thread.run_sync(
+        _studio_file, str(run.pipeline_run_id), number, kind, revision, scene, export, download,
+    )
     headers = dict(PLAYER_HEADERS) if kind == "html" else {
         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"}
     if download or kind != "html":
         headers["Content-Disposition"] = (
             f'{"attachment" if download else "inline"}; filename="chapter-{number:02d}.{kind}"'
         )
-    return Response(await anyio.to_thread.run_sync(path.read_bytes), media_type=media, headers=headers)
+    if download:
+        headers["X-SlideShift-Review"] = export
+    return Response(data, media_type=media, headers=headers)
+
+
+def _studio_file(run_id, number, kind, revision, scene, export, download):
+    run, studio = video_studio.load(run_id, number)
+    active, folder, chapter = studio.current()
+    if download and (revision or scene):
+        raise AppError("Download from the active chapter after completing your review.")
+    if kind == "json" or download and export != "draft":
+        state = studio.view(run)
+        # Review decisions and files must describe the same active version.
+        if state["active"] != active or not state["exports"][export]:
+            raise AppError("Resolve the required evidence and technical checks for this export.",
+                           code="video_export_blocked")
+        if kind == "json":
+            report = {"chapter": number, "revision": active, "export": export,
+                      "claims": state["claims"], "checks": chapter.get("checks", [])}
+            return json.dumps(report, ensure_ascii=False).encode("utf-8"), "application/json"
+    if revision is not None and revision != active:
+        with studio.db() as storage:
+            folder, chapter = studio.get(storage, revision)
+    name, media = video_service.FILES[kind]
+    path = folder / name
+    if not path.is_file():
+        raise NotFoundError("Not found.")
+    if kind == "html" and scene is not None:
+        from pipeline.video_revision import preview_scene
+        if not 1 <= scene <= len(chapter.get("beats", [])):
+            raise NotFoundError("Scene not found.")
+        return preview_scene(path.read_text(encoding="utf-8"), scene).encode("utf-8"), media
+    return path.read_bytes(), media
+
+
+class StudioProposal(BaseModel):
+    beat: int = Field(ge=1, le=500)
+    action: Literal["narration", "prompt", "source_visual"]
+    text: str = Field(default="", max_length=1200)
+    expected: str = Field(pattern=r"^(?:original|[a-f0-9]{32})$")
+
+
+class StudioApply(BaseModel):
+    revision: str = Field(pattern=r"^(?:original|[a-f0-9]{32})$")
+    expected: str = Field(pattern=r"^(?:original|[a-f0-9]{32})$")
+    restore: bool = False
+
+
+class StudioDecision(BaseModel):
+    claim: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
+    status: Literal["PENDING", "APPROVED", "REJECTED", "DEFERRED"]
+
+
+async def _review(project_id, number, user, db, settings):
+    _, run = await VideoService(db, user, settings)._project_run(project_id)
+    data, studio = await anyio.to_thread.run_sync(video_studio.load, str(run.pipeline_run_id), number)
+    return run, data, studio
+
+
+@router.get("/projects/{project_id}/video/chapters/{number}/studio")
+async def studio_view(project_id: uuid.UUID, number: int, user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
+    _, run, studio = await _review(project_id, number, user, db, settings)
+    return await anyio.to_thread.run_sync(studio.view, run)
+
+
+@router.post("/projects/{project_id}/video/chapters/{number}/studio/propose")
+async def studio_propose(project_id: uuid.UUID, number: int, body: StudioProposal,
+                         user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
+    record, run, studio = await _review(project_id, number, user, db, settings)
+    if body.action != "source_visual" and not body.text.strip():
+        raise AppError("Enter a revision before requesting a preview.")
+    if body.action == "prompt":
+        await UsageService(db, settings).ensure_within_limit(user)
+    revision, (input_tokens, output_tokens) = await anyio.to_thread.run_sync(
+        studio.propose, run, body.beat, body.action, body.text, body.expected,
+    )
+    if input_tokens or output_tokens:
+        from pipeline import config, pipeline
+        cost = pipeline.cost_fields(config.get_provider(run["provider"]), run["model"], input_tokens, output_tokens, 0)["cost"]
+        db.add(UsageEvent(user_id=user.id, project_id=record.project_id, kind=UsageKind.PATCH,
+                          model=run["model"][:80], input_tokens=input_tokens, output_tokens=output_tokens,
+                          cost_usd=Decimal(str(cost or 0)).quantize(Decimal("0.0001"))))
+    return {"revision": revision, "studio": await anyio.to_thread.run_sync(studio.view, run)}
+
+
+@router.post("/projects/{project_id}/video/chapters/{number}/studio/apply")
+async def studio_apply(project_id: uuid.UUID, number: int, body: StudioApply,
+                       user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
+    _, run, studio = await _review(project_id, number, user, db, settings)
+    await anyio.to_thread.run_sync(lambda: studio.apply(body.revision, body.expected, restore=body.restore))
+    return await anyio.to_thread.run_sync(studio.view, run)
+
+
+@router.post("/projects/{project_id}/video/chapters/{number}/studio/decision")
+async def studio_decide(project_id: uuid.UUID, number: int, body: StudioDecision,
+                        user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
+    _, run, studio = await _review(project_id, number, user, db, settings)
+    await anyio.to_thread.run_sync(studio.decide, run, body.claim, body.status)
+    return await anyio.to_thread.run_sync(studio.view, run)
+
+
+class StudioLock(BaseModel):
+    beat: int = Field(ge=1, le=500)
+    locked: bool
+
+
+@router.post("/projects/{project_id}/video/chapters/{number}/studio/lock")
+async def studio_lock(project_id: uuid.UUID, number: int, body: StudioLock,
+                      user: CurrentUser, db: DbDep, settings: SettingsDep) -> dict:
+    _, run, studio = await _review(project_id, number, user, db, settings)
+    await anyio.to_thread.run_sync(studio.lock, body.beat, body.locked)
+    return await anyio.to_thread.run_sync(studio.view, run)

@@ -210,7 +210,14 @@ class WizardService:
             status=RunStatus.QUEUED,
             model=model,
             request=build_request(
-                data, deck, self.settings, model, image_model, course.code, self._logo(course)
+                data,
+                deck,
+                self.settings,
+                model,
+                image_model,
+                course.code,
+                self._logo(course),
+                style_guide=str((course.defaults or {}).get("style_guide") or ""),
             ),
             progress={"done": 0, "total": len(data.slides), "message": "Waiting to start"},
             summary={},

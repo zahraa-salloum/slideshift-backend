@@ -258,7 +258,8 @@ class Column(BaseModel):
 
 
 Layout = Literal["title", "bullets", "steps", "two_column", "table", "callout", "quiz", "figure", "cards",
-                 "key_point", "process", "cycle", "hub", "pyramid", "timeline", "matrix"]
+                 "key_point", "process", "cycle", "hub", "pyramid", "timeline", "matrix", "blocks", "hexagons",
+                 "explained"]
 
 
 def uneven_rows(headers: list[str], rows: list[list[str]]) -> bool:
@@ -288,6 +289,10 @@ SHOWN_FIELDS: dict[str, set[str]] = {
     "pyramid": {"items", "text"},
     "timeline": {"items", "text"},
     "matrix": {"items", "text"},
+    "blocks": {"items", "text"},
+    "hexagons": {"items", "text"},
+    # Explain with an animation (explain_scene.py): set by code, never by the model.
+    "explained": {"items"},
     "figure": {"text"},
     "quiz": {"question", "options", "explanation"},
 }
@@ -297,6 +302,7 @@ class SlideSpec(BaseModel):
     """One slide as described by the model in template mode."""
     layout: Layout
     title: str = ""
+    bridge: str = ""
     subtitle: str = ""
     text: str = ""
     items: list[Item] = Field(default_factory=list)
@@ -312,6 +318,8 @@ class SlideSpec(BaseModel):
     # The lecturer removed every text but the title in Edit text: the slide is kept with only
     # its title, so what the layout needs no longer applies. Set by code (text_edits), never by the model.
     emptied: bool = False
+    # The timed builds of an explained slide (explain_scene.plan): set by code only.
+    builds: dict = Field(default_factory=dict)
 
     model_config = {"extra": "ignore"}
 
@@ -328,7 +336,7 @@ class SlideSpec(BaseModel):
     def problems(self, allowed_layouts: list[str]) -> list[str]:
         """Rules that the JSON types alone can not express."""
         issues: list[str] = []
-        if self.layout not in allowed_layouts:
+        if self.layout not in allowed_layouts and self.layout != "explained":   # code's own layout
             issues.append(f"layout '{self.layout}' is not in the allowed list {allowed_layouts}")
         if self.emptied:
             return issues
@@ -340,7 +348,7 @@ class SlideSpec(BaseModel):
                 issues.append(f"layout '{self.layout}' does not show '{name}', so that text would be lost. "
                               f"Put it in a field this layout shows ({', '.join(sorted(shown))}) or choose "
                               "another layout")
-        if self.layout in ("process", "cycle", "hub", "pyramid", "timeline", "matrix"):
+        if self.layout in ("process", "cycle", "hub", "pyramid", "timeline", "matrix", "blocks", "hexagons"):
             from .smart import problems as diagram_problems
             issues += diagram_problems(self)
         if self.layout == "cards" and not 2 <= len(self.items) <= MAX_CARDS:

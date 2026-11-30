@@ -68,7 +68,8 @@ class _TextCollector(HTMLParser):
 
     @staticmethod
     def _marks(tag: str, attrs: list) -> str:
-        if dict(attrs).get("data-role") == "figure":
+        role = dict(attrs).get("data-role")
+        if role in ("figure", "bridge"):
             return "figure"
         if tag in PLACE_TAGS:
             return tag

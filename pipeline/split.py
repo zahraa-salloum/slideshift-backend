@@ -32,7 +32,7 @@ from .llm import LLMError, LLMResult
 from .schemas import Deck, Figure, SlideIR
 
 MAX_LINES = 14            # a page with more lines than this is dense whatever its word count
-PART_WORDS = 120          # what one slide holds at a readable size, the plan's target: full, not sparse
+PART_WORDS = 165          # healthy teaching slide target: coherent grouped steps, never sparse micro-slides
 STOP = set("the a an of and or to in on at for with is are was were be this that these those it its as by from "
            "into than then each".split())
 
@@ -69,29 +69,35 @@ Ask = Callable[[str, str, dict], LLMResult]
 # Fits(title, line texts, figure ids) -> whether that slide fits at a readable size, measured in the browser.
 Fits = Callable[[str, list[str], list[str]], bool]
 DEFAULT_LIMIT = 150      # the PDF to slides mode splits pages with more words than this (run_settings)
-MAX_HALVING = 3          # a slide that does not fit is cut in two, at most this many times over
+MAX_HALVING = 3          # split only overflowing parts, with a hard depth limit per input slide
 WHOLE_PDF_MAX_PAGES = 10 # review the whole PDF at once up to this many pages for a cohesive deck outline
 
-DECK_SYSTEM = """You are reviewing a WHOLE lecture or textbook PDF before creating slides. Your goal is a
-polished, ready-to-teach presentation on the very first version so the lecturer does not have to edit it.
-You never invent facts: you organize the document's exact lines and figures into logical slides, each with
-a unique, descriptive title made from the document's own words.
+DECK_SYSTEM = """You are an expert educational presentation designer planning slides from a WHOLE lecture or
+exercise-sheet PDF. Do NOT summarize away content and do NOT fragment one problem across 8-9 sparse slides.
+Your job is to group the document's exact lines and figures into cohesive, classroom-ready teaching slides.
 
 Every line has an id like 2.4 (fourth line of page 2). Lines starting with "-" are bullets.
 
 Reply with one JSON object and nothing else:
 {"slides": [{"title": "a clear unique title", "lines": ["1.1", "1.2"], "figures": ["s1f1"]}]}
 
-How to design the whole deck:
-- Review all pages first to understand the complete teaching flow across the PDF.
-- Use every line exactly once, in document order. Keep sub-bullets with their parent bullet.
-- Group related steps/ideas into crisp slides of 3 to 6 points (about {words} words max) so diagrams,
-  processes, cards and steps render cleanly without crowding.
-- Give EVERY slide a distinct, specific title (at most 8 words, using words from the document) — never
-  repeat the same title across consecutive slides.
-- Pair each figure id (e.g. s1f1, s2f1, s3f2) with the exact lines that introduce or explain it. Put at
-  most one figure on a slide; give standalone lab photos or simulation charts their own clean slide with
-  their printed heading."""
+Stage 1 — Understand the whole PDF first:
+- Identify every exercise, problem statement, given data, formula, calculation sequence, table, and final result.
+- Keep related steps, sub-parts, and derivations together so every slide teaches one complete, coherent idea.
+
+Stage 2 — Plan a concise, pedagogically structured deck:
+- Use EVERY meaningful line once in document order. Never drop intermediate steps, equations, or final answers.
+- Group each exercise or topic into roughly 2 to 4 well-filled slides (about {words} words max per slide):
+  * e.g. Slide A: Exercise problem statement, given values & initial setup
+  * e.g. Slide B: Grouped step-by-step calculations & intermediate steps
+  * e.g. Slide C: Completed probability/summary table, marginal/conditional results & final answer
+- Aim for roughly 2 to 4 slides per dense PDF page (e.g. a 4-page exercise sheet -> ~10 to 15 rich slides,
+  NEVER 30+ tiny slides). NEVER create a slide with just 1 or 2 short lines when they belong on an adjacent slide.
+- Give EVERY slide a distinct, descriptive pedagogical title (at most 8 words, using words from the document) —
+  e.g. "Exercise 1: Problem & Joint Probabilities", "Exercise 2: Normalization Constant k".
+  NEVER repeat the same title across consecutive slides and NEVER use "(cont.)" or a filename.
+- Pair each figure id (e.g. s1f1, s2f1) with the exact lines that introduce or explain it (at most one figure
+  per slide)."""
 
 DECK_USER = """Review this entire {pages}-page PDF and organize it into a cohesive slide deck ({lines} lines, about {count} words).
 
@@ -230,7 +236,41 @@ def check(planned: list[dict], lines: list[dict], page_title: str, limit: int,
         rows.append({"title": title, "lines": [], "figures": [figure_id], "picture": ""})
     rows = [row for row in rows if row["lines"] or row["figures"]]
     rows.sort(key=lambda r: min((order[i] for i in r["lines"]), default=len(order)))
-    return rows, findings
+    # Never mix two different Exercise/Problem headers on the same split slide: split cleanly at each new Exercise header!
+    ex_hdr = re.compile(r"^\s*(?:exercise|problem)\s+(\d+)\b", re.IGNORECASE)
+    isolated_rows: list[dict] = []
+    for row in rows:
+        r_lines = row["lines"]
+        split_at: list[int] = []
+        seen_ex: str | None = None
+        for idx, lid in enumerate(r_lines):
+            m_ex = ex_hdr.match(text.get(lid, ""))
+            if m_ex:
+                ex_num = m_ex.group(1)
+                if seen_ex is not None and ex_num != seen_ex and idx > 0:
+                    split_at.append(idx)
+                elif seen_ex is None and idx > 0:
+                    # A new Exercise header starting mid-slide after previous exercise's trailing lines!
+                    split_at.append(idx)
+                seen_ex = ex_num
+        if not split_at:
+            isolated_rows.append(row)
+            continue
+        cuts = [0] + split_at + [len(r_lines)]
+        for ci in range(len(cuts) - 1):
+            chunk_ids = r_lines[cuts[ci]:cuts[ci + 1]]
+            if not chunk_ids:
+                continue
+            first_txt = text.get(chunk_ids[0], "").strip()
+            m_ex = ex_hdr.match(first_txt)
+            chunk_title = first_txt[:60] if m_ex else row["title"]
+            isolated_rows.append({
+                "title": chunk_title,
+                "lines": chunk_ids,
+                "figures": row["figures"] if ci == 0 else [],
+                "picture": row.get("picture", "") if ci == 0 else "",
+            })
+    return isolated_rows, findings
 
 
 def cut(lines: list[dict], figures: list[str], page_title: str, limit: int) -> list[dict]:
@@ -284,9 +324,19 @@ def fit(rows: list[dict], lines: list[dict], fits: Fits | None, limit: int) -> t
         if len(row["lines"]) < 2 or depth >= MAX_HALVING or ok(row):
             out.append(row)
             return
+        parts = halves(row, text)
+        if len(row["lines"]) <= 3 and sum(words(text[i]) for i in row["lines"]) <= limit:
+            # When splitting already short content, both candidate slides must fit.
+            # An overflow that the cut cannot resolve should not produce sparse fragments.
+            if all(ok(part) for part in parts):
+                out.extend(parts)
+                cuts += 1
+            else:
+                out.append(row)
+            return
         cuts += 1
-        for half in halves(row, text):
-            place(half, depth + 1)
+        for part in parts:
+            place(part, depth + 1)
     for row in rows:
         place(row, 0)
     return out, cuts
@@ -478,9 +528,52 @@ def derive(deck: Deck, numbers: list[int], plans: dict[int, list[dict]]) -> tupl
     return new, became
 
 
+_PAGE_STAMP = re.compile(
+    r"^(?:page\s+\d+(?:\s*(?:of|/)\s*\d+)?|\d+\s*/\s*\d+|©\s*\d{4}\b.*|copyright\s+©?\s*\d{4}\b.*)$",
+    re.IGNORECASE,
+)
+
+
+def strip_boilerplate(deck: Deck, numbers: list[int]) -> None:
+    """Remove repeated PDF running headers/footers (e.g. 'Page 5 of 9', repeated course/author stamps
+    appearing on >= 2 pages) before splitting so slides never carry raw textbook page footers."""
+    selected = [s for s in deck.slides if s.number in numbers]
+    if len(selected) < 2:
+        return
+    counts: dict[str, int] = {}
+    for slide in selected:
+        seen_page: set[str] = set()
+        for el in slide.elements:
+            if el.kind != "text":
+                continue
+            for p in el.paragraphs:
+                norm = " ".join(p.text.split()).casefold()
+                if norm and len(norm) <= 60 and norm not in seen_page:
+                    counts[norm] = counts.get(norm, 0) + 1
+                    seen_page.add(norm)
+    repeated = {k for k, n in counts.items() if n >= 2 and not re.search(r"[=≈≡]|^\(\d+\)", k)}
+    for slide in selected:
+        kept_els = []
+        for el in slide.elements:
+            if el.kind != "text" or not el.paragraphs:
+                kept_els.append(el)
+                continue
+            kept_p = [
+                p for p in el.paragraphs
+                if not _PAGE_STAMP.fullmatch(p.text.strip())
+                and " ".join(p.text.split()).casefold() not in repeated
+            ]
+            if kept_p:
+                kept_els.append(el.model_copy(update={"paragraphs": kept_p,
+                                                      "text": "\n".join(p.text for p in kept_p)}))
+        slide.elements = kept_els
+
+
 def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | None = None) -> tuple[Deck | None, dict]:
     """(the new deck, or None when no page needs it; the record for run["split"]). Reviews the whole PDF
     holistically when 2 to WHOLE_PDF_MAX_PAGES dense pages are selected; otherwise plans per page."""
+    if is_pdf(deck):
+        strip_boilerplate(deck, numbers)
     selected = [slide for slide in deck.slides if slide.number in numbers]
     dense = [slide for slide in selected if is_dense(deck, slide.number, limit)]
     plans: dict[int, list[dict]] = {}

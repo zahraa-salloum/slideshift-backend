@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 import anyio
-from fastapi import APIRouter, File, Form, Path, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Body, File, Form, Path, Query, Request, Response, UploadFile, status
 
 from app.api.deps import CurrentUser, DbDep, SettingsDep
 from app.core.config import Settings
@@ -12,6 +12,8 @@ from app.core.security import create_page_token, decode_page_token
 from app.models import Deck
 from app.schemas.deck import DeckOut
 from app.services.deck_service import DeckService, slide_picture
+from pipeline import config as pipe_config, generation_config
+from pipeline.schemas import Deck as PipelineDeck
 
 router = APIRouter(prefix="/decks", tags=["decks"])
 
@@ -43,6 +45,30 @@ async def get_deck(
     deck_id: uuid.UUID, user: CurrentUser, db: DbDep, settings: SettingsDep
 ) -> DeckOut:
     return _with_token(await DeckService(db, user.id).get(deck_id), user.id, settings)
+
+
+@router.post("/{deck_id}/recommend-plan", response_model=generation_config.ProposedPlan)
+async def recommend_deck_plan(
+    deck_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbDep,
+    body: dict | None = Body(default=None),
+) -> generation_config.ProposedPlan:
+    """Analyze selected pages (0 extra LLM calls) and return an AI-proposed presentation & visual plan."""
+    deck_row = await db.get(Deck, deck_id)
+    if deck_row is None or deck_row.owner_id != user.id:
+        raise NotFoundError("Deck not found.")
+    deck_json = pipe_config.DECKS_DIR / deck_row.storage_id / "deck.json"
+    if not deck_json.is_file():
+        raise NotFoundError("Deck content not found.")
+    slides = body.get("slides") if isinstance(body, dict) and isinstance(body.get("slides"), list) else None
+    slide_nums = [int(n) for n in slides if isinstance(n, int) and n >= 1] if slides else None
+
+    def _compute() -> generation_config.ProposedPlan:
+        deck_ir = PipelineDeck.model_validate_json(deck_json.read_text(encoding="utf-8"))
+        return generation_config.recommend_plan(deck_ir, slide_nums)
+
+    return await anyio.to_thread.run_sync(_compute)
 
 
 @router.get("/{deck_id}/slides/{number}/picture", include_in_schema=False)

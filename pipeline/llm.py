@@ -57,6 +57,7 @@ class LLMResult:
     tool_calls: list[dict] = field(default_factory=list)
     tool_log: list[dict] = field(default_factory=list)
     rounds: int = 1
+    finish_reason: str | None = None
 
 
 def _extra(knobs: dict) -> dict:
@@ -212,6 +213,9 @@ def _openai_params(provider: dict, knobs: dict) -> dict:
     if knobs.get("json_mode") and knobs.get("output_mode") == "template" and knobs.get("slides_per_call") == 1:
         params["response_format"] = {"type": "json_object"}
     params.update({k: v for k, v in _extra(knobs).items() if k not in unsupported})
+    if schema := knobs.get("video_response_schema"):
+        params["response_format"] = {"type": "json_schema", "json_schema": {
+            "name": knobs["video_schema_name"], "schema": schema}}
     return params
 
 
@@ -389,6 +393,7 @@ def _openai_request(url: str, body: dict, headers: dict, mode: str,
         input_tokens=int(usage.get("prompt_tokens") or 0),
         output_tokens=int(usage.get("completion_tokens") or 0),
         truncated=finish == "length",
+        finish_reason=finish if isinstance(finish, str) else None,
         first_token=first,
         generation=(ended - started - first) if first is not None else None,
     )
@@ -412,6 +417,7 @@ def _parse_openai(response: httpx.Response) -> LLMResult:
         input_tokens=int(usage.get("prompt_tokens") or 0),
         output_tokens=int(usage.get("completion_tokens") or 0),
         truncated=choice.get("finish_reason") == "length",
+        finish_reason=choice["finish_reason"] if isinstance(choice.get("finish_reason"), str) else None,
         # Kept as sent, so the next request of a tool loop returns it unchanged (Gemini adds a
         # thought signature to its tool calls and wants it back).
         message=choice["message"] if calls else None,
@@ -479,6 +485,7 @@ def _call_anthropic(provider: dict, model: str, system: str, user_text: str, ima
         input_tokens=message.usage.input_tokens,
         output_tokens=message.usage.output_tokens,
         truncated=message.stop_reason == "max_tokens",
+        finish_reason=message.stop_reason,
         sent={**params, **extra},
         first_token=first,
         generation=(ended - request_started - first) if first is not None else None,

@@ -21,6 +21,13 @@ NAME = re.compile(r"[a-z0-9-]{1,60}")
 # Common words that match too many icons to say anything.
 _STOP = {"the", "and", "for", "with", "from", "that", "this", "are", "was", "its", "into", "can", "has", "have",
          "not", "all", "one", "two", "use", "used", "using", "how", "what", "which", "when", "their", "they"}
+# Literal/commercial icons that falsely match academic/scientific words ("gas exchange" -> gas-station,
+# "delivery to cells" -> truck-delivery, "coordinate planes" -> plane, "differential volume" -> audio volume).
+_BLOCKED_ICON_PREFIXES = (
+    "gas-station", "truck", "plane", "airplane", "helicopter", "volume", "speaker",
+    "car-", "bus", "bike", "brand-", "mood-", "shopping-", "burger", "pizza", "beer", "coffee",
+)
+_BLOCKED_ICON_EXACT = {"plane", "truck", "car", "volume", "gas-station", "fuel", "speakerphone"}
 
 
 @lru_cache(maxsize=1)
@@ -48,6 +55,8 @@ def shortlist(text: str, limit: int = 25) -> list[str]:
     for name, info in pack().items():
         if name.endswith("-off"):
             continue                             # "crossed out" variants confuse more than they help
+        if name in _BLOCKED_ICON_EXACT or name.startswith(_BLOCKED_ICON_PREFIXES):
+            continue
         parts = {_stem(p) for p in name.split("-")}
         tags = {_stem(t) for tag in info.get("tags") or [] for t in tag.lower().split()}
         score = 3 * len(words & parts) + len(words & tags)

@@ -72,26 +72,18 @@ def _gif(frames=3):
 
 
 def test_the_lecturer_explains_a_slide_and_chooses_it(tmp_path, monkeypatch):
+    """Explain with an animation (explain_scene.py): the slide's own lines appear one by one at their times,
+    beside its figure; nothing changes until it is shown; Discard (two undos) brings the slide back."""
     run_id = finished_run(tmp_path, monkeypatch, mode="template", figure="picture")
-
-    def fake_render(job):                     # the renderer is Node and a browser: not in the tests
-        for still in job.get("stills") or []:
-            Image.new("RGB", (64, 36), "white").save(still["out"])
-        if job.get("gif"):
-            with open(job["gif"]["out"], "wb") as f:
-                f.write(_gif())
-    monkeypatch.setattr(explain, "render", fake_render)
     before = page(run_id, 2)
     run = edits.add(run_id, {"action": "slide_explain", "slide": 2, "repeat": 1})
-    made = next(a for a in run["edits"] if a.get("explain"))
-    assert made["image"].endswith(".gif") and made["animated"] and made["visual"] == "list"
+    made = next(a for a in run["edits"] if a.get("action") == "slide_explain")
+    assert made["builds"]["parts"] and all("at" in p for p in made["builds"]["parts"])
     assert page(run_id, 2) == before                                   # nothing moves until it is shown
-    figure = next(f for f in editor_figures.figure_state(run)[0] if f.id == made["figure"])
-    assert not any(v.explained for v in figure.versions)              # not a picture version: it is the slide
-    edits.add(run_id, {"action": "explain_show", "slide": 2, "image": made["image"], "repeat": 1})
+    edits.add(run_id, {"action": "explain_show", "plan": made["plan_id"], "repeat": 1})
     html = page(run_id, 2)
-    assert "data:image/gif;base64," in html and 'class="ai-image"' in html     # planned by the model: marked AI
-    assert "<li" not in html.split("<body>", 1)[1]                      # the slide's points are in the animation
+    assert 'class="xpl' in html and 'data-at="1.00"' in html and "image/gif" not in html
+    assert "navigator.webdriver" in html                                # checks and PDF see the finished slide
     edits.undo(run_id, 1)                                               # Discard: the slide as it was
     edits.undo(run_id, 1)
     assert page(run_id, 2) == before

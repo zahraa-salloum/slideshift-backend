@@ -128,6 +128,14 @@ For slide decks with pale source figure margins on a dark canvas, the editor can
 
 Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-scripts`, no same origin, a CSP that blocks every network request). The iframe can not send the bearer token, so page and slide image URLs carry a short lived page token that only opens pages of that one project.
 
+## Video Studio
+
+Open a finished Video project and choose the Studio tab. Select a scene to see which claims it uses and where the supporting text appears in the uploaded deck. Lecturer decisions and source support are recorded separately. If the chapter contains saved claim evidence, you can preview revised narration, rebuild from surviving claims or replace the visuals with the available source material. Selecting a preview leaves the active player intact. Accepting it switches the player and captions to that revision. Scene locks protect accepted work and earlier versions can be restored.
+
+Draft player and review report downloads are available for playable chapters. User reviewed and evidence checked exports use the server's current claim and technical checks. The latter describes a check against the uploaded material. It provides no independent validation. Revised scenes currently export as HTML and captions.
+
+The Studio stores review data and immutable player versions inside the chapter's run directory. Keep this directory on persistent storage shared by API instances, with SQLite locking support. Back up the chapter directory to preserve revision history.
+
 ## Security
 
 * **Passwords** are hashed with Argon2id and upgraded automatically when the parameters change. Login spends the same time on unknown emails, and the error never says which part was wrong.
@@ -142,6 +150,7 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 * **Rate limits** on log in, sign up and password reset.
 * **Headers.** Strict CSP, nosniff, no framing, no referrer, HSTS over HTTPS, trusted hosts and a CORS allow list of one origin.
 * **Errors** follow RFC 9457 problem details with a stable `code`. Server errors never leak internals. Validation errors never echo submitted values.
+* **Video Studio.** An explicit prompt preview sends the request and the selected scene's surviving checked statements to the configured Gemini model. A narration preview sends the selected narration to the chapter's saved voice provider when it uses an online voice. Evidence review and source visual previews use saved content locally. Review decisions and versions follow the run's ownership and retention. A preview never runs code supplied by the user or by the model.
 * **Secrets** come from the environment only. Production refuses to start with a weak JWT secret, a plain HTTP frontend origin or the console mailer.
 * **Logs** are JSON with a request id on every line. They never contain passwords, tokens, query strings or slide content.
 
@@ -163,3 +172,20 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 * **Prompt changes in the worker:** edits and prompt changes run inside the API process. Moving prompt changes to the worker would keep long model calls off the API.
 * **Removing AI text:** lecturers can edit text (`pipeline/text_edits.py`) and approve or revoke AI text, but there is no action that removes an AI text outright.
 * **Real runs:** Gemini text and image runs have been made in the product (FAILURE_MATRIX rows 140 to 163). New failures found in them get a row and a test first.
+
+## Verify a saved chapter
+
+The QA command checks scene registrations, embedded audio and caption timing, illustrated assets,
+player controls and sampled frames. It reads the saved run and source deck locally. Add `--sheet` for
+a frame sheet covering the opening, construction and end of every scene.
+
+```powershell
+uv run python -m pipeline.video_qa data/runs/6208d258b316 --chapter 1 --out qa/vector --sheet
+```
+
+Use `--player` and `--measure` together to check a revised player against the same source deck. The report
+distinguishes procedural scenes, custom model code and actual fallbacks. Older exports are classified only
+where the saved settings and registrations establish a decision.
+
+The video setting `comprehension_seconds` defaults to 2.5 seconds for complex Illustrated math scenes.
+The voice and captions keep their own clock while the completed construction remains on screen.

@@ -1066,6 +1066,15 @@ function mascotEl(size = 100) {
   mk('path', { class: 'flat', d: 'M55 64H65', ...line, 'stroke-width': 3.5 }, body);
   return svg;
 }
+function questionMarkEl(size = 92) {
+  const svg = mk('svg', { class: 'mascot', viewBox: '0 0 100 100', width: size, height: size, 'aria-hidden': 'true' });
+  const ring = mk('circle', { cx: 50, cy: 50, r: 48, fill: COL.task }, svg);
+  ring.style.opacity = '.15';
+  mk('circle', { cx: 50, cy: 50, r: 38, fill: COL.task }, svg);
+  const mark = mk('text', { x: 50, y: 66, 'text-anchor': 'middle', 'font-size': 52, 'font-weight': 800, fill: COL.board }, svg);
+  mark.textContent = '?';
+  return svg;
+}
 function mood(el, m) {
   el.classList.remove('happy', 'oops');
   void el.getBoundingClientRect();  // restart the CSS animation
@@ -1083,7 +1092,9 @@ function quiz(pos, qs, done, label = translate('quickCheck')) {
     const bCheck = h('button', 'btn', [translate('check'), kbd('Enter')]), bShow = h('button', 'btn quiet', [translate('showAnswer'), kbd('S')]);
     const bNext = h('button', 'btn go', [k < qs.length - 1 ? translate('nextQuestion') : translate('continue'), kbd('Enter')]);
     bShow.hidden = bNext.hidden = true;
-    const guide = pos.cls === 'band' || pos.cls === 'side' ? mascotEl(pos.cls === 'band' ? 108 : 70) : null;
+    // SlideShift change: a question mark in the theme's colour instead of Papermorph's mascot (Razan, 29 November
+    // 2026), the same mark as the question scene behind the card.
+    const guide = pos.cls === 'band' || pos.cls === 'side' ? questionMarkEl(pos.cls === 'band' ? 92 : 64) : null;
     const say = (cls, parts) => { fb.className = 'fb ' + cls; fb.replaceChildren(rich(parts, 24)); fb.style.animation = 'none'; void fb.offsetWidth; fb.style.animation = ''; };
     const resolve = () => {
       resolved = true;

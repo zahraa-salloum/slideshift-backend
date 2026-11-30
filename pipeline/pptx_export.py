@@ -27,8 +27,8 @@ from .checks import LayoutChecker
 EMU_PER_PX = 9525
 PT_PER_PX = 0.75
 # A text box gets a little more room than its text took on the page, so a font that runs a bit
-# wider in PowerPoint does not push a word to a new line.
-SLACK_PX = 6
+# wider in PowerPoint or Google Slides does not push a word to a new line.
+SLACK_PX = 12
 NO_STYLE_TABLE = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"   # PowerPoint's "No Style, No Grid"
 PICTURE_TYPES = ("image/png", "image/jpeg", "image/jpg", "image/gif", "image/bmp")
 
@@ -93,7 +93,8 @@ READ_JS = r"""
       const s = style(node);
       if (hidden(s)) return;
       if (node.tagName === 'BR') { out.push([]); return; }
-      if (node.tagName === 'IMG' || node.tagName === 'svg' || node.tagName === 'CANVAS') return;
+      if (node.tagName === 'IMG' || node.tagName === 'svg' || node.tagName === 'CANVAS'
+          || node.tagName === 'MATH' || (node.classList && node.classList.contains('math-eq'))) return;
       if (!inline(node)) {
         if (!blocks) return;
         out.push([]);
@@ -123,7 +124,8 @@ READ_JS = r"""
   const textLike = el => [...el.childNodes].some(n =>
     (n.nodeType === 3 && n.textContent.trim()) ||
     (n.nodeType === 1 && n.tagName === 'BR') ||
-    (n.nodeType === 1 && inline(n) && !hidden(style(n)) && n.textContent.trim()));
+    (n.nodeType === 1 && n.tagName !== 'MATH' && !(n.classList && n.classList.contains('math-eq'))
+      && inline(n) && !hidden(style(n)) && n.textContent.trim()));
 
   const paraLook = s => ({ align: s.textAlign, line: lineHeight(s) });
 
@@ -131,20 +133,48 @@ READ_JS = r"""
     const b = box(el);
     if (off(b)) return;
     const radius = px(s.borderTopLeftRadius);
-    if (!/rgba?\(.*,\s*0\)$/.test(s.backgroundColor) && s.backgroundColor !== 'transparent') {
-      items.push({ kind: 'box', box: b, fill: s.backgroundColor, radius });
+    const hasFill = !/rgba?\(.*,\s*0\)$/.test(s.backgroundColor) && s.backgroundColor !== 'transparent';
+    const sideSpec = name => {
+      const w = px(s['border' + name + 'Width']);
+      const st = s['border' + name + 'Style'];
+      const col = s['border' + name + 'Color'];
+      const vis = w > 0 && st !== 'none' && st !== 'hidden' && !/rgba?\(.*,\s*0\)$/.test(col);
+      return { w: vis ? w : 0, st: vis ? st : 'none', col: vis ? col : '' };
+    };
+    const T = sideSpec('Top'), R = sideSpec('Right'), B = sideSpec('Bottom'), L = sideSpec('Left');
+    const allSameBorder = T.w > 0 && T.w === R.w && T.w === B.w && T.w === L.w
+      && T.st === R.st && T.st === B.st && T.st === L.st
+      && T.col === R.col && T.col === B.col && T.col === L.col;
+
+    // SmartArt polygon shapes (e.g. Alternating Hexagons or Chevron Process) use their native PowerPoint AutoShape.
+    const parent = el.parentElement;
+    const shapeKind = (el.tagName === 'LI' && parent && parent.classList.contains('hexagons')) ? 'hexagon'
+      : (el.tagName === 'LI' && parent && parent.classList.contains('chevrons')) ? 'chevron'
+      : 'box';
+
+    if (allSameBorder) {
+      items.push({
+        kind: shapeKind, box: b, fill: hasFill ? s.backgroundColor : null, radius,
+        stroke: { width: T.w, color: T.col, style: T.st },
+      });
+      return;
+    }
+    if (hasFill) {
+      items.push({ kind: shapeKind, box: b, fill: s.backgroundColor, radius });
     }
     const sides = [
-      ['Top', [b[0], b[1], b[2], px(s.borderTopWidth)]],
-      ['Bottom', [b[0], b[1] + b[3] - px(s.borderBottomWidth), b[2], px(s.borderBottomWidth)]],
-      ['Left', [b[0], b[1], px(s.borderLeftWidth), b[3]]],
-      ['Right', [b[0] + b[2] - px(s.borderRightWidth), b[1], px(s.borderRightWidth), b[3]]],
+      [T, [b[0], b[1], b[2], T.w]],
+      [B, [b[0], b[1] + b[3] - B.w, b[2], B.w]],
+      [L, [b[0], b[1], L.w, b[3]]],
+      [R, [b[0] + b[2] - R.w, b[1], R.w, b[3]]],
     ];
-    for (const [side, line] of sides) {
-      const color = s['border' + side + 'Color'];
-      if (px(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none'
-          && !/rgba?\(.*,\s*0\)$/.test(color)) {
-        items.push({ kind: 'box', box: line, fill: color, radius: 0 });
+    for (const [spec, line] of sides) {
+      if (spec.w > 0) {
+        if (spec.st === 'dashed' || spec.st === 'dotted') {
+          items.push({ kind: 'box', box: line, fill: null, radius: 0, stroke: { width: spec.w, color: spec.col, style: spec.st } });
+        } else {
+          items.push({ kind: 'box', box: line, fill: spec.col, radius: 0 });
+        }
       }
     }
   }
@@ -161,6 +191,19 @@ READ_JS = r"""
     b = [Math.max(l, 0), Math.max(t, 0), Math.min(r, W) - Math.max(l, 0), Math.min(d, H) - Math.max(t, 0)];
     items.push({ kind: 'shot', box: b, n: pictures, alt: el.getAttribute('aria-label') || '' });
     pictures += 1;
+  }
+
+  function equation(el, b) {
+    const m = el.tagName === 'MATH' ? el : el.querySelector('math');
+    const es = style(el);
+    if (/*EDITABLE_EQ*/true && m && m.outerHTML) {
+      items.push({
+        kind: 'omml', box: b, mathml: m.outerHTML,
+        size: px(es.fontSize) || 24, color: es.color, alt: (el.textContent || '').trim(),
+      });
+      return;
+    }
+    picture(el, b);
   }
 
   function list(el, s) {
@@ -211,6 +254,13 @@ READ_JS = r"""
     };
     add(el, 0);
     items.push({ kind: 'list', box: top, paras });
+    // Export MathML equations inside list items as native PowerPoint OMML equations (with picture fallback).
+    for (const eq of el.querySelectorAll('.math-eq')) {
+      if (!hidden(style(eq))) {
+        const eb = box(eq);
+        if (!off(eb)) equation(eq, eb);
+      }
+    }
   }
 
   function table(el) {
@@ -250,25 +300,57 @@ READ_JS = r"""
       } else picture(el, b);
       return;
     }
+    if (tag === 'MATH' || el.classList.contains('math-eq')) {
+      if (!off(b)) equation(el, b);
+      return;
+    }
     if (tag === 'svg' || tag === 'CANVAS' || tag === 'IFRAME' || tag === 'VIDEO'
         || (el.classList.contains('fig') && !el.matches('[data-kind="code"]')
             && el.querySelector('svg,canvas,[class^="dg-"],[class*=" dg-"]'))) {
       if (!off(b)) picture(el, b);
       return;
     }
+    if (el.classList.contains('dot') && el.closest('.timeline')) {
+      if (!off(b)) items.push({ kind: 'oval', box: b, fill: s.backgroundColor, border: s.borderTopColor });
+      return;
+    }
     if (tag === 'TABLE') { if (!off(b)) table(el); return; }
     if ((tag === 'UL' || tag === 'OL') && !textDone) {
       if (off(b)) return;
-      // A grid of boxed items (the cards layout, row 251) is not one column of text: each card is
-      // drawn as its own box, then its title as text and its sub-points as a list.
-      const cards = s.display === 'grid' && [...el.children].some(li => drawsBox(style(li)));
+      // SmartArt diagrams (process, cycle, hub, pyramid, timeline, matrix), icon rows, and cards are
+      // exported as individual native PowerPoint / Google Slides shapes + editable text boxes.
+      const isSmart = el.closest('.dia') !== null || el.classList.contains('rows') || el.classList.contains('cards');
+      const cards = isSmart || (s.display === 'grid' && [...el.children].some(li => drawsBox(style(li))));
       if (!cards) { list(el, s); return; }
-      for (const li of el.children) {
-        const ls = style(li);
-        if (li.tagName !== 'LI' || hidden(ls)) continue;
-        shapeOf(li, ls);
-        for (const child of li.children) visit(child, false);
+      if (el.classList.contains('timeline')) {
+        const lineColor = getComputedStyle(el, '::before').backgroundColor || s.color;
+        items.push({ kind: 'box', box: [b[0], b[1] + b[3] / 2 - 3, b[2], 6], fill: lineColor, radius: 3 });
       }
+      const listItems = [...el.children].filter(li => li.tagName === 'LI' && !hidden(style(li)));
+      listItems.forEach((li, idx) => {
+        const ls = style(li);
+        shapeOf(li, ls);
+        // Process SmartArt: native step-number badge circle + native right-arrow connector between steps.
+        if (el.classList.contains('process')) {
+          const lb = box(li);
+          const before = getComputedStyle(li, '::before');
+          const bw = px(before.width) || 36, bh = px(before.height) || 36;
+          const bx = lb[0] + (lb[2] - bw) / 2, by = lb[1] + px(ls.paddingTop);
+          items.push({ kind: 'oval', box: [bx, by, bw, bh], fill: before.backgroundColor });
+          items.push({
+            kind: 'text', box: [bx, by, bw, bh], align: 'center', valign: 'middle', line: bh,
+            size: px(before.fontSize) || 18, nowrap: true,
+            paras: [{ runs: [{ text: String(idx + 1), size: px(before.fontSize) || 18, bold: true,
+                               italic: false, underline: false, color: before.color, family: ls.fontFamily }] }],
+          });
+          if (idx < listItems.length - 1) {
+            const after = getComputedStyle(li, '::after');
+            const arrowColor = after.borderLeftColor || before.backgroundColor;
+            items.push({ kind: 'arrow', box: [lb[0] + lb[2] + 5, lb[1] + lb[3] / 2 - 12, 24, 24], fill: arrowColor });
+          }
+        }
+        for (const child of li.children) visit(child, false);
+      });
       return;
     }
     let done = textDone;
@@ -281,9 +363,11 @@ READ_JS = r"""
         const left = Math.min(c[0], ...rects.map(r => r.left));
         const right = Math.max(c[0] + c[2], ...rects.map(r => r.right));
         const t = [left, top, right - left, bottom - top];
+        const centered = s.display.includes('flex') && s.alignItems.includes('center') && s.justifyContent.includes('center');
         if (!off(t)) {
           items.push({
             kind: 'text', box: t, paras: paras.map(runs => ({ runs })), ...paraLook(s),
+            valign: centered ? 'middle' : 'top',
             title: tag === 'H1', size: px(s.fontSize), nowrap: /nowrap|pre$/.test(s.whiteSpace),
           });
         }
@@ -294,7 +378,9 @@ READ_JS = r"""
   }
 
   visit(document.body, false);
-  return { background: style(document.body).backgroundColor, items, pictures };
+  // The timed builds of an explained slide (render.explained_html): each part's box and when it appears.
+  const builds = Array.from(document.querySelectorAll('[data-at]')).map(el => ({ box: box(el), at: parseFloat(el.dataset.at) || 0 }));
+  return { background: style(document.body).backgroundColor, items, pictures, builds };
 }
 """
 
@@ -314,8 +400,9 @@ def _color(value: str | None) -> tuple[str, float] | None:
 
 def _family(value: str) -> str:
     first = (value or "").split(",")[0].strip().strip("'\"")
+    # Map Windows-only Segoe UI / generic fonts to Arial so PowerPoint and Google Slides keep identical metrics.
     generic = {"sans-serif": "Arial", "serif": "Times New Roman", "monospace": "Consolas",
-               "system-ui": "Segoe UI", "ui-sans-serif": "Arial", "ui-monospace": "Consolas"}
+               "system-ui": "Arial", "Segoe UI": "Arial", "ui-sans-serif": "Arial", "ui-monospace": "Consolas"}
     return generic.get(first, first) or "Arial"
 
 
@@ -428,12 +515,12 @@ def _marker(paragraph, para: dict) -> None:
                                         "romanUc": "romanUcPeriod"}.get(marker["style"], "arabicPlain"))
 
 
-def _frame(text_frame, wrap: bool = True) -> None:
+def _frame(text_frame, wrap: bool = True, valign: str = "top") -> None:
     from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE
 
     text_frame.word_wrap = wrap
     text_frame.auto_size = MSO_AUTO_SIZE.NONE
-    text_frame.vertical_anchor = MSO_ANCHOR.TOP
+    text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE if valign == "middle" else MSO_ANCHOR.TOP
     text_frame.margin_left = text_frame.margin_right = 0
     text_frame.margin_top = text_frame.margin_bottom = 0
 
@@ -466,7 +553,7 @@ def _text_box(slide, item: dict, size: tuple[float, float], title_used: list[boo
         tree.append(shape._element)
     else:
         shape = slide.shapes.add_textbox(*_fit(box, *size))
-    _frame(shape.text_frame, wrap)
+    _frame(shape.text_frame, wrap, item.get("valign", "top"))
     _fill_paragraphs(shape.text_frame, item["paras"], item)
 
 
@@ -478,6 +565,28 @@ def _list_box(slide, item: dict, size: tuple[float, float]) -> None:
     _fill_paragraphs(shape.text_frame, item["paras"], {})
 
 
+def _apply_stroke(shape, stroke: dict | None) -> None:
+    """Apply native PowerPoint / Google Slides outline including dashed and dotted borders."""
+    if not stroke or not stroke.get("width"):
+        shape.line.fill.background()
+        return
+    from pptx.dml.color import RGBColor
+    from pptx.enum.dml import MSO_LINE_DASH_STYLE
+    from pptx.util import Pt
+
+    color = _color(stroke.get("color"))
+    if not color:
+        shape.line.fill.background()
+        return
+    shape.line.color.rgb = RGBColor.from_string(color[0])
+    shape.line.width = Pt(max(0.75, round(float(stroke["width"]) * PT_PER_PX, 2)))
+    dash = str(stroke.get("style") or "solid").lower()
+    if dash == "dashed":
+        shape.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+    elif dash == "dotted":
+        shape.line.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT
+
+
 def _shape(slide, item: dict, size: tuple[float, float]) -> None:
     from pptx.enum.shapes import MSO_SHAPE
 
@@ -487,9 +596,21 @@ def _shape(slide, item: dict, size: tuple[float, float]) -> None:
     shape = slide.shapes.add_shape(kind, *_fit([left, top, max(width, 1), max(height, 1)], *size))
     if kind == MSO_SHAPE.ROUNDED_RECTANGLE:
         shape.adjustments[0] = min(radius / max(min(width, height), 1), 0.5)
-    _fill(shape.fill, item["fill"])
-    shape.line.fill.background()
+    if not _fill(shape.fill, item.get("fill")):
+        shape.fill.background()
+    _apply_stroke(shape, item.get("stroke"))
     # No theme style: it would add a shadow and an outline the page does not have.
+    style = shape._element.find(_qn("p:style"))
+    if style is not None:
+        shape._element.remove(style)
+
+
+def _preset_shape(slide, kind, item: dict, size: tuple[float, float]) -> None:
+    left, top, width, height = item["box"]
+    shape = slide.shapes.add_shape(kind, *_fit([left, top, max(width, 1), max(height, 1)], *size))
+    if not _fill(shape.fill, item.get("fill")):
+        shape.fill.background()
+    _apply_stroke(shape, item.get("stroke"))
     style = shape._element.find(_qn("p:style"))
     if style is not None:
         shape._element.remove(style)
@@ -598,8 +719,8 @@ def _image(slide, item: dict, size: tuple[float, float]) -> bool:
 
 # --------------------------------------------------------------------------- the deck
 
-def add_slide(deck, data: dict[str, Any], shots: dict[int, tuple[bytes, tuple]]) -> None:
-    """One slide from what READ_JS read on its page."""
+def add_slide(deck, data: dict[str, Any], shots: dict[int, tuple[bytes, tuple]], note: str = "") -> None:
+    """One slide from what READ_JS read on its page, with optional native PowerPoint speaker notes."""
     size = (1280.0, 720.0)
     has_title = any(item["kind"] == "text" and item.get("title") for item in data["items"])
     layout = deck.slide_layouts[5 if has_title else 6]          # "Title Only" or "Blank"
@@ -608,10 +729,71 @@ def add_slide(deck, data: dict[str, Any], shots: dict[int, tuple[bytes, tuple]])
     if background:
         _fill(slide.background.fill, data["background"])
     title_used = [False]
+    from pptx.enum.shapes import MSO_SHAPE
+
+    timed: list[tuple[int, float]] = []          # (shape id, seconds) of the parts that build one by one
     for item in data["items"]:
+        before = {shape.shape_id for shape in slide.shapes}
+        _add_item(slide, item, size, title_used, shots, MSO_SHAPE)
+        at = build_time(item.get("box"), data.get("builds") or [])
+        if at is not None:
+            timed += [(shape.shape_id, at) for shape in slide.shapes if shape.shape_id not in before]
+    if timed:
+        animate(slide, timed)
+    if has_title and not title_used[0]:
+        slide.shapes.title._element.getparent().remove(slide.shapes.title._element)
+    if note and note.strip():
+        notes_tf = slide.notes_slide.notes_text_frame
+        notes_tf.text = note.strip()
+
+
+def _omml_box(slide, item: dict, size: tuple[float, float]) -> None:
+    from . import omml
+
+    color = _color(item.get("color"))
+    color_hex = color[0] if color else None
+    ok = omml.add_omml_textbox(
+        slide,
+        item["box"],
+        size,
+        item.get("mathml") or "",
+        font_px=float(item.get("size") or 24.0),
+        color_hex=color_hex,
+        fallback_text=str(item.get("alt") or ""),
+        emu_fn=_emu,
+    )
+    if not ok and item.get("alt"):
+        # Clean plain-text fallback if MathML conversion could not produce OMML.
+        fallback = {
+            "kind": "text",
+            "box": item["box"],
+            "align": "left",
+            "valign": "middle",
+            "line": float(item.get("size") or 24.0) * 1.2,
+            "size": float(item.get("size") or 24.0),
+            "paras": [{"runs": [{"text": item["alt"], "size": float(item.get("size") or 24.0),
+                                 "bold": False, "italic": False, "underline": False,
+                                 "color": item.get("color") or "rgb(15, 23, 42)", "family": "Cambria Math"}]}],
+        }
+        _text_box(slide, fallback, size, [True])
+
+
+def _add_item(slide, item: dict, size: tuple[float, float], title_used: list[bool], shots: dict, MSO_SHAPE) -> None:
+    """One object of the page as a PowerPoint object."""
+    for item in (item,):
         kind = item["kind"]
         if kind == "box":
             _shape(slide, item, size)
+        elif kind == "oval":
+            _preset_shape(slide, MSO_SHAPE.OVAL, item, size)
+        elif kind == "arrow":
+            _preset_shape(slide, MSO_SHAPE.RIGHT_ARROW, item, size)
+        elif kind == "hexagon":
+            _preset_shape(slide, MSO_SHAPE.HEXAGON, item, size)
+        elif kind == "chevron":
+            _preset_shape(slide, MSO_SHAPE.CHEVRON, item, size)
+        elif kind == "trapezoid":
+            _preset_shape(slide, MSO_SHAPE.TRAPEZOID, item, size)
         elif kind == "text":
             _text_box(slide, item, size, title_used)
         elif kind == "list":
@@ -620,25 +802,139 @@ def add_slide(deck, data: dict[str, Any], shots: dict[int, tuple[bytes, tuple]])
             _table(slide, item, size)
         elif kind == "image":
             _image(slide, item, size)
+        elif kind == "omml":
+            _omml_box(slide, item, size)
         elif kind == "shot" and item["n"] in shots:
             png, box = shots[item["n"]]
             _picture(slide, png, box, size, item.get("alt", ""))
-    if has_title and not title_used[0]:
-        slide.shapes.title._element.getparent().remove(slide.shapes.title._element)
 
 
-def build(pages: list[str], browser: LayoutChecker) -> bytes:
-    """The editable .pptx of `pages`, each a 1280 by 720 slide page. Raises RuntimeError with no browser."""
+def build_time(box: list | None, builds: list[dict]) -> float | None:
+    """When the object in `box` appears: the time of the smallest timed build its centre sits in, or None."""
+    if not box or not builds:
+        return None
+    cx, cy = box[0] + box[2] / 2, box[1] + box[3] / 2
+    inside = [b for b in builds if b["box"][0] <= cx <= b["box"][0] + b["box"][2]
+              and b["box"][1] <= cy <= b["box"][1] + b["box"][3]]
+    if not inside:
+        return None
+    return min(inside, key=lambda b: b["box"][2] * b["box"][3])["at"]
+
+
+def animate(slide, timed: list[tuple[int, float]]) -> None:
+    """PowerPoint entrance animations (Fade, 0.5 s) for the shapes of an explained slide, each at its time,
+    starting by themselves when the slide is shown (no click), as the slide plays them in the editor.
+    python-pptx has no animation API, so the slide's <p:timing> is written here, as PowerPoint writes it."""
+    from lxml import etree
+
+    ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    ids = iter(range(3, 10_000))
+    effects = []
+    for shape_id, at in sorted(timed, key=lambda pair: pair[1]):
+        delay = int(round(at * 1000))
+        a, b, c, d = next(ids), next(ids), next(ids), next(ids)
+        effects.append(
+            f'<p:par><p:cTn id="{a}" fill="hold"><p:stCondLst><p:cond delay="{delay}"/></p:stCondLst><p:childTnLst>'
+            f'<p:par><p:cTn id="{b}" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" nodeType="withEffect">'
+            f'<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+            f'<p:set><p:cBhvr><p:cTn id="{c}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>'
+            f'<p:tgtEl><p:spTgt spid="{shape_id}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName>'
+            f'</p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>'
+            f'<p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="{d}" dur="500"/>'
+            f'<p:tgtEl><p:spTgt spid="{shape_id}"/></p:tgtEl></p:cBhvr></p:animEffect>'
+            f'</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>')
+    xml = (f'<p:timing xmlns:p="{ns}"><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">'
+           f'<p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq">'
+           f'<p:childTnLst><p:par><p:cTn id="{next(ids)}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/>'
+           f'<p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond></p:stCondLst><p:childTnLst>'
+           + "".join(effects) +
+           '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn>'
+           '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
+           '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>'
+           '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>')
+    timing = etree.fromstring(xml)
+    root = slide._element
+    old = root.find(f"{{{ns}}}timing")
+    if old is not None:
+        root.remove(old)
+    # <p:timing> comes after <p:clrMapOvr> and <p:transition>, before <p:extLst>.
+    ext = root.find(f"{{{ns}}}extLst")
+    if ext is not None:
+        ext.addprevious(timing)
+    else:
+        root.append(timing)
+
+
+def build_perfect_fidelity(
+    pages: list[str],
+    browser: LayoutChecker,
+    notes: list[str] | None = None,
+) -> bytes:
+    """Perfect Fidelity export profile: renders each slide as a crisp high-resolution PNG
+    embedded in a minimal, 100% standard PPTX (preserving speaker notes)."""
     from pptx import Presentation
     from pptx.util import Emu
 
     if not browser.available:
-        raise RuntimeError(browser.reason or "No browser is available to read the slides")
+        raise RuntimeError(browser.reason or "No browser is available to render slides")
     deck = Presentation()
     deck.slide_width, deck.slide_height = Emu(_emu(1280)), Emu(_emu(720))
-    for html in pages:
-        data, shots = browser.slide_parts(html, READ_JS)
-        add_slide(deck, data, shots)
+    blank = deck.slide_layouts[6]
+    for idx, html in enumerate(pages):
+        png, _ = browser.shoot(html, "() => null", None)
+        slide = deck.slides.add_slide(blank)
+        slide.shapes.add_picture(io.BytesIO(png), Emu(0), Emu(0), width=Emu(_emu(1280)), height=Emu(_emu(720)))
+        note = notes[idx] if notes and idx < len(notes) else ""
+        if note and note.strip():
+            slide.notes_slide.notes_text_frame.text = note.strip()
     out = io.BytesIO()
     deck.save(out)
     return out.getvalue()
+
+
+def build(
+    pages: list[str],
+    browser: LayoutChecker,
+    notes: list[str] | None = None,
+    editable_equations: bool = False,
+    profile: str = "universal",
+) -> bytes:
+    """Build a validated .pptx from `pages` using one of three export profiles:
+    - 'universal' (DEFAULT): PowerPoint + Google Slides + LibreOffice compatible.
+      Editable text, lists, tables, shapes, and high-DPI transparent PNG equations (0 OMML).
+    - 'native_powerpoint': Native schema-valid <mc:AlternateContent><a14:m><m:oMath> equations
+      with automatic fallback to 'universal' if OOXML validation fails.
+    - 'perfect_fidelity': High-resolution full-slide PNGs inside a minimal valid PPTX.
+    """
+    from pptx import Presentation
+    from pptx.util import Emu
+    from . import pptx_validate
+
+    if not browser.available:
+        raise RuntimeError(browser.reason or "No browser is available to read the slides")
+
+    eff_profile = profile if profile in ("universal", "native_powerpoint", "perfect_fidelity") else "universal"
+    if eff_profile == "perfect_fidelity":
+        return build_perfect_fidelity(pages, browser, notes=notes)
+
+    use_omml = (eff_profile == "native_powerpoint") or (eff_profile == "native_powerpoint" and editable_equations)
+
+    def _serialize(with_omml: bool) -> bytes:
+        deck = Presentation()
+        deck.slide_width, deck.slide_height = Emu(_emu(1280)), Emu(_emu(720))
+        js = READ_JS if with_omml else READ_JS.replace("/*EDITABLE_EQ*/true", "/*EDITABLE_EQ*/false", 1)
+        for idx, html in enumerate(pages):
+            data, shots = browser.slide_parts(html, js)
+            note = notes[idx] if notes and idx < len(notes) else ""
+            add_slide(deck, data, shots, note=note)
+        out = io.BytesIO()
+        deck.save(out)
+        return out.getvalue()
+
+    data = _serialize(use_omml)
+    report = pptx_validate.validate_pptx(data, profile=eff_profile)
+    # Bounded automatic repair: if native_powerpoint fails OOXML validation, fall back cleanly to universal
+    # (keeping all text, lists, tables, and shapes editable while rendering equations as crisp PNGs).
+    if not report["passed"] and use_omml:
+        data = _serialize(False)
+    return data

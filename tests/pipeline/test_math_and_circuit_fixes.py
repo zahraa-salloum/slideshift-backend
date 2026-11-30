@@ -503,7 +503,8 @@ def test_run_settings_defaults_include_smartart_diagrams():
     knobs = build_knobs(ProjectCreate.model_validate(body))
     for dia in DIAGRAM_LAYOUTS:
         assert dia in knobs["components"]
-    assert knobs["deck_context"] == "outline"
+    assert knobs["deck_context"] == "full"
+    assert knobs["enhancement"] == "pdf_enhance"
 
 
 def test_dedicated_page_math_transcriber_recovers_page2_and_purges_shards(tmp_path, monkeypatch):
@@ -752,3 +753,429 @@ def test_bjt_slide11_equations_and_slide9_cards_and_prose_guard():
     ])
     _, refs, _ = visual_progress._deck_summary(dk)
     assert refs == {}
+
+
+def test_pdf_enhancement_boilerplate_continuity_and_smartart_derivation():
+    from pipeline import pipeline, render, smart, split
+    from pipeline.checks.text_source import check_text
+    from pipeline.schemas import Deck, Paragraph, SlideElement, SlideIR, SlideSpec, Theme
+
+    # 1. Repeated PDF headers/footers ('Whites, EE 320', 'Lecture 14', 'Page 5 of 9') are stripped cleanly.
+    p1 = SlideIR(number=1, title="DC Bias", elements=[
+        SlideElement(id="e1", kind="text", text="Whites, EE 320\nLecture 14\nPage 1 of 9\n(1) Determine VB = 1.36V",
+                     paragraphs=[Paragraph(text="Whites, EE 320"), Paragraph(text="Lecture 14"),
+                                 Paragraph(text="Page 1 of 9"), Paragraph(text="(1) Determine VB = 1.36V")])
+    ])
+    p2 = SlideIR(number=2, title="Small-Signal Model", elements=[
+        SlideElement(id="e2", kind="text", text="Whites, EE 320\nLecture 14\nPage 2 of 9\n(1) Solve gm = 25mA/V\n(2) Find re = 40Ω",
+                     paragraphs=[Paragraph(text="Whites, EE 320"), Paragraph(text="Lecture 14"),
+                                 Paragraph(text="Page 2 of 9"), Paragraph(text="(1) Solve gm = 25mA/V"),
+                                 Paragraph(text="(2) Find re = 40Ω")])
+    ])
+    p3 = SlideIR(number=3, title="Voltage Gain", elements=[
+        SlideElement(id="e3", kind="text", text="Calculate Av = -9.62",
+                     paragraphs=[Paragraph(text="Calculate Av = -9.62")])
+    ])
+    deck = Deck(id="bjt", name="BJT", kind="pdf", slides=[p1, p2, p3])
+    split.strip_boilerplate(deck, [1, 2, 3])
+    joined = "\n".join(p2.source_texts(False))
+    assert "Whites, EE 320" not in joined and "Page 2 of 9" not in joined and "Lecture 14" not in joined
+    assert "gm = 25mA/V" in joined and "re = 40Ω" in joined
+
+    # 2. Full deck context gives BOTH the full deck outline AND previous/next slide content.
+    ctx = pipeline.deck_context(deck, [p2], {"deck_context": "full", "context_before": 1, "context_after": 1,
+                                             "instruction_style": "positive"})
+    assert "1. DC Bias" in ctx and "3. Voltage Gain" in ctx
+    assert "Determine VB = 1.36V" in ctx and "Calculate Av = -9.62" in ctx
+
+    # 3. Numbered derivations qualify for SmartArt process layout in PDF enhancement mode.
+    assert smart.has_arrow_evidence("process", p2, allow_derivation=True)
+
+    # 4. Continuity bridge renders cleanly and is not penalized by text_source checks.
+    spec = SlideSpec(
+        layout="process",
+        title="Small-Signal Parameters",
+        bridge="Builds on DC bias (VB = 1.36V) → sets up AC gain next",
+        items=["Solve gm = 25mA/V", "Find re = 40Ω"],
+    )
+    html = render.render_slide(spec, Theme(primary="#0b6e85", accent="#4f9eaf", background="#ffffff", text="#000000"), 2, 3)
+    assert 'class="bridge" data-role="bridge"' in html
+    checks = check_text(html, [spec.title, "Solve gm = 25mA/V", "Find re = 40Ω"], 0.85, [])
+    assert all(c["status"] == "pass" for c in checks)
+
+
+def test_pptx_export_exports_smartart_shapes_arrows_and_mathml_for_powerpoint_and_google_slides():
+    import io
+    from pptx import Presentation
+    from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
+    from pipeline import pptx_export, render
+    from pipeline.checks.layout import LayoutChecker
+    from pipeline.schemas import SlideSpec, Theme
+
+    theme = Theme(primary="#0b6e85", accent="#4f9eaf", background="#ffffff", text="#000000")
+    proc_spec = SlideSpec(
+        layout="process",
+        title="DC Bias Procedure",
+        bridge="From circuit schematic → verifying Active Mode",
+        items=[
+            {"text": "Open Capacitor C1", "sub": ["1/jωC = ∞ at DC"]},
+            {"text": "Find Thevenin VB", "sub": ["VB = 1.36V"]},
+            {"text": "Verify Active Mode", "sub": ["VOUT(DC) = 8.5V"]},
+        ],
+    )
+    math_spec = SlideSpec(
+        layout="steps",
+        title="Emitter Current Calculation",
+        items=["Determine IE: IE = VE / RE = 0.66V / 1kΩ = 0.66mA"],
+    )
+    html1 = render.render_slide(proc_spec, theme, 1, 2)
+    html2 = render.render_slide(math_spec, theme, 2, 2)
+    with LayoutChecker() as browser:
+        if not browser.available:
+            return
+        pptx_bytes = pptx_export.build([html1, html2], browser)
+    prs = Presentation(io.BytesIO(pptx_bytes))
+    assert len(prs.slides) == 2
+
+    # Slide 1 (SmartArt process): native shapes (step boxes, oval badges, right-arrow connectors) + safe fonts.
+    s1 = prs.slides[0]
+    auto_types = [s.auto_shape_type for s in s1.shapes if s.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE]
+    assert MSO_SHAPE.RIGHT_ARROW in auto_types, f"Expected SmartArt RIGHT_ARROW connectors, got {auto_types}"
+    assert MSO_SHAPE.OVAL in auto_types, f"Expected SmartArt step badge OVALs, got {auto_types}"
+    fonts = {run.font.name for s in s1.shapes if s.has_text_frame for p in s.text_frame.paragraphs for run in p.runs if run.font.name}
+    assert "Segoe UI" not in fonts, f"Windows-only Segoe UI should map to Google Slides/PowerPoint-safe Arial: {fonts}"
+
+    # Slide 2 (MathML equation): exported as native PowerPoint OMML (<m:oMath>) or crisp image, never flat garbled 'VERE'.
+    s2 = prs.slides[1]
+    s2_xml = s2._element.xml
+    pics = [s for s in s2.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    assert ("<m:oMath" in s2_xml) or (len(pics) >= 1), "Expected MathML equation to export as native OMML (<m:oMath>) or high-DPI picture"
+
+
+def test_visual_progress_autonomously_illustrates_conceptual_slides_without_source_figures(tmp_path, monkeypatch):
+    import io, json
+    from PIL import Image
+    from pipeline import config, images as image_gen, visual_progress
+    from pipeline.llm import LLMResult
+    from pipeline.schemas import Deck, Paragraph, SlideElement, SlideIR, Theme
+
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    folder = tmp_path / "conceptdeck"
+    folder.mkdir()
+    s1 = SlideIR(
+        number=1,
+        title="Why BJTs Are Non-Reciprocal",
+        elements=[SlideElement(id="e1", kind="text", text="Transistor behavior changes if terminals are swapped.",
+                               paragraphs=[Paragraph(text="Transistor behavior changes if terminals are swapped.")])],
+    )
+    deck = Deck(id="conceptdeck", name="Concept", kind="pdf", slides=[s1])
+    theme = Theme(primary="#0b6e85", accent="#4f9eaf", background="#ffffff", text="#000000")
+
+    def fake_ask(system, user, context):
+        return LLMResult(
+            text=json.dumps({"visuals": [{
+                "slide": 1,
+                "source_figure": "",
+                "mode": "illustrate",
+                "change_summary": "One-way valve analogy for non-reciprocal BJT terminals",
+                "callouts": [],
+                "image_prompt": "Minimalist flat vector illustration of a sleek one-way valve guiding teal current",
+            }]}),
+            input_tokens=200,
+            output_tokens=90,
+        )
+
+    def fake_generate(provider, model, prompt, png):
+        assert png is None and "one-way valve" in prompt.lower()
+        buf = io.BytesIO()
+        Image.new("RGB", (600, 400), "white").save(buf, "PNG")
+        return image_gen.ImageResult(png=buf.getvalue(), width=600, height=400, latency=0.1, cost=0.01)
+
+    monkeypatch.setattr(image_gen, "generate", fake_generate)
+    updated, report = visual_progress.enrich(
+        deck, theme, fake_ask, {"id": "gemini", "type": "gemini", "api_key": "k"}, "gemini-img"
+    )
+    assert report["illustrated"] == 1
+    assert len(updated.slides[0].figures) == 1
+    assert updated.slides[0].figures[0].vision_kind == "illustration"
+    assert (folder / updated.slides[0].figures[0].file).exists()
+
+
+def test_deck_style_extractor_and_top_right_logo_and_faithful_toggle(tmp_path):
+    import io
+    import pymupdf
+    from PIL import Image
+    from app.schemas.wizard import ProjectCreate
+    from app.services.run_settings import build_knobs
+    from pipeline import deck_style, logo as logo_tools, render
+    from pipeline.schemas import SlideSpec, Theme
+
+    # Build a synthetic PDF matching the doctor's burgundy cover + top-right logo + long rule + dashed cards.
+    pdf_path = tmp_path / "doctor_style.pdf"
+    cover_logo_buf = io.BytesIO()
+    Image.new("RGBA", (120, 48), (255, 255, 255, 255)).save(cover_logo_buf, format="PNG")
+    content_logo_buf = io.BytesIO()
+    Image.new("RGBA", (120, 48), (132, 1, 50, 255)).save(content_logo_buf, format="PNG")
+
+    with pymupdf.open() as doc:
+        p1 = doc.new_page(width=720, height=405)
+        p1.draw_rect(p1.rect, fill=(132 / 255, 1 / 255, 50 / 255), color=None)
+        p1.insert_image(pymupdf.Rect(40, 20, 180, 68), stream=cover_logo_buf.getvalue())
+        p1.insert_text((40, 240), "EECE 503P: Agentic Systems", fontsize=28, color=(1, 1, 1))
+        for pno in (2, 3):
+            pg = doc.new_page(width=720, height=405)
+            pg.draw_rect(pymupdf.Rect(0, 0, 720, 8), fill=(132 / 255, 1 / 255, 50 / 255), color=None)
+            pg.insert_image(pymupdf.Rect(560, 14, 700, 62), stream=content_logo_buf.getvalue())
+            pg.insert_text((36, 48), f"Chapter Topic {pno}", fontsize=22, color=(0, 0, 0))
+            pg.draw_rect(pymupdf.Rect(36, 56, 460, 60), fill=(132 / 255, 1 / 255, 50 / 255), color=None)
+            pg.draw_rect(pymupdf.Rect(40, 140, 240, 240), color=(132 / 255, 1 / 255, 50 / 255), dashes="[4 4] 0")
+            pg.insert_text((36, 120), "Body point explaining generative models.", fontsize=14, color=(0.3, 0.3, 0.3))
+            pg.insert_text((28, 385), "EECE 503P: Agentic Systems", fontsize=10, color=(0.35, 0.35, 0.35))
+        doc.save(pdf_path)
+
+    style = deck_style.extract_from_pdf(pdf_path, web_logo_fallback=False)
+    assert style.colors[0] == "#840132"
+    assert style.logo_place == "cover_top_right"
+    assert style.content_logo_png is not None and style.cover_logo_png is not None
+    assert style.footer == "course"
+    assert style.details["cover_solid"] and style.details["long_rule"] and style.details["dashed_cards"]
+    assert "dashed var(--primary)" in style.css
+
+    # Render cover and content slide using extracted style + cover_top_right logos.
+    theme = Theme(primary=style.colors[0], accent=style.colors[1], text=style.colors[2], background=style.colors[3])
+    logo_uri = logo_tools.data_uri(style.content_logo_png)
+    cover_uri = logo_tools.data_uri(style.cover_logo_png)
+    cover_html = render.render_slide(
+        SlideSpec(layout="title", title="BMEN 610", subtitle="Origin of Biopotentials"),
+        theme, 1, 2, template_css=style.css, logo=logo_uri, cover_logo=cover_uri, logo_place=style.logo_place,
+    )
+    body_html = render.render_slide(
+        SlideSpec(layout="bullets", title="Origins", items=["Cell resting potential"]),
+        theme, 2, 2, template_css=style.css, logo=logo_uri, cover_logo=cover_uri, logo_place=style.logo_place,
+        footer="BMEN 610",
+    )
+    assert 'class="cover-logo"' in cover_html and cover_uri in cover_html
+    assert 'class="head-logo"' in body_html and logo_uri in body_html
+
+    # Faithful mode toggle keeps enhancement='faithful' (no rewriting).
+    knobs = build_knobs(ProjectCreate.model_validate({
+        "course_id": "5aa41c26-895c-45d9-915f-1a072442fc53",
+        "deck_id": "9ab1b43f-0e92-436f-b60e-9ca9b4edd828",
+        "title": "BMEN Faithful",
+        "mode": "pdf_slides",
+        "slides": [1, 2],
+        "look": {"colors": style.colors},
+        "slides_ai": {"change_level": "faithful"},
+    }))
+    assert knobs["enhancement"] == "faithful"
+
+
+def test_clean_logo_strips_solid_padding_box_and_keeps_crisp_white_alpha():
+    import io
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from pipeline import deck_style, logo as logo_tools
+
+    # Simulate the doctor's cover logo: a huge opaque burgundy box with a crisp white seal in the center.
+    padded = Image.new("RGBA", (800, 450), (132, 0, 50, 255))
+    draw = ImageDraw.Draw(padded)
+    draw.ellipse((220, 150, 340, 270), fill=(255, 255, 255, 255))
+    draw.rectangle((370, 175, 580, 245), fill=(255, 255, 255, 255))
+    buf = io.BytesIO()
+    padded.save(buf, format="PNG")
+
+    cleaned = deck_style._clean_logo_png(buf.getvalue(), for_dark_cover=True)
+    w, h = logo_tools.size(cleaned)
+    assert w < 420 and h < 160, f"Expected tight crop removing massive solid padding, got {(w, h)}"
+    arr = np.array(Image.open(io.BytesIO(cleaned)).convert("RGBA"))
+    assert int(arr[0, 0, 3]) == 0, "Corner background must become fully transparent"
+    assert int(arr[h // 2, 60, 3]) == 255 and tuple(arr[h // 2, 60, :3]) == (255, 255, 255)
+
+    # Monochrome white synthesis from a coloured transparent logo preserves alpha cleanly.
+    coloured = Image.new("RGBA", (300, 100), (0, 0, 0, 0))
+    ImageDraw.Draw(coloured).rectangle((20, 20, 280, 80), fill=(132, 0, 50, 255))
+    cbuf = io.BytesIO()
+    coloured.save(cbuf, format="PNG")
+    white_ver = deck_style._make_white_logo_png(cbuf.getvalue())
+    warr = np.array(Image.open(io.BytesIO(white_ver)).convert("RGBA"))
+    assert int(warr[0, 0, 3]) == 0
+    assert int(warr[50, 150, 3]) == 255 and tuple(warr[50, 150, :3]) == (255, 255, 255)
+    assert deck_style._detect_institution_name(["American University of Beirut — Maroun Semaan Faculty"]) == "American University" or "University" in deck_style._detect_institution_name(["American University of Beirut"])
+
+    # Exact Office/PDF font detection & offline CSS generation (Calibri, Arial, Times New Roman, etc.).
+    from collections import Counter
+    from pipeline import fonts
+    assert deck_style._map_font(Counter({"BCDEEE+Calibri": 800, "BCDEEE+Calibri-Bold": 200})) == "Calibri"
+    assert deck_style._map_font(Counter({"ArialMT": 1200, "Arial-BoldMT": 400})) == "Arial"
+    assert deck_style._map_font(Counter({"TimesNewRomanPSMT": 900})) == "Times New Roman"
+    assert '"Calibri"' in fonts.font_css("Calibri")
+    assert '"Arial"' in fonts.font_css("Arial")
+
+
+def test_pptx_dashed_borders_smartart_hexagons_blocks_footer_guard_and_pptx_extract(tmp_path):
+    import io
+    from pptx import Presentation
+    from pptx.enum.dml import MSO_LINE_DASH_STYLE
+    from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
+    from pipeline import deck_style, pptx_export, render
+    from pipeline.checks.layout import LayoutChecker
+    from pipeline.schemas import SlideSpec, Theme
+
+    theme = Theme(primary="#840031", accent="#a6476b", background="#ffffff", text="#111111")
+    dashed_css = deck_style.build_style_css({
+        "top_strip_px": 10, "dark_title": True, "gray_body": True, "title_px": 39,
+        "body_px": 24, "long_rule": True, "dashed_cards": True, "cover_solid": True,
+    })
+    assert "var(--muted)" in dashed_css and "ul.cards>li ul.sub" in dashed_css
+
+    # 1. Dashed rounded cards must export with MSO_LINE_DASH_STYLE.DASH (not solid rectangles).
+    card_spec = SlideSpec(
+        layout="cards",
+        title="Clinical Symptoms and Epilepsy Periods",
+        items=[
+            {"text": "Ictal Period", "sub": ["Obvious clinical symptoms", "Abnormal brain discharges"]},
+            {"text": "Pre-ictal Period", "sub": ["Asymptomatic interval", "Key for prediction"]},
+        ],
+    )
+    # 2. PowerPoint SmartArt Basic Block List & Alternating Hexagons export as native AutoShapes.
+    blocks_spec = SlideSpec(
+        layout="blocks",
+        title="Epilepsy Prediction Pipeline Themes",
+        items=["Signal Filtering", "Time Domain", "Frequency Domain", "Nonlinear Entropy", "Brain Network"],
+    )
+    hex_spec = SlideSpec(
+        layout="hexagons",
+        title="EEG Feature Domains",
+        items=["Time", "Frequency", "Time-Frequency", "Nonlinear"],
+    )
+    html_cards = render.render_slide(card_spec, theme, 1, 3, template_css=dashed_css, footer="BMEN 610 · test", font_name="Arial")
+    html_blocks = render.render_slide(blocks_spec, theme, 2, 3, template_css=dashed_css, footer="BMEN 610 · test", font_name="Arial")
+    html_hex = render.render_slide(hex_spec, theme, 3, 3, template_css=dashed_css, footer="BMEN 610 · test", font_name="Arial")
+
+    with LayoutChecker() as browser:
+        if not browser.available:
+            return
+        # Footer collision rule must FAIL when a tall card intrudes into the footer band.
+        tall_card_spec = SlideSpec(
+            layout="cards",
+            title="Clinical Symptoms and Epilepsy Periods",
+            items=[
+                {"text": "Ictal Period", "sub": [f"Long clinical symptom line {i} describing epileptic seizure activity" for i in range(8)]},
+                {"text": "Pre-ictal Period", "sub": [f"Long pre-ictal detail line {i} ahead of seizure onset" for i in range(8)]},
+            ],
+        )
+        tall_html = render.render_slide(tall_card_spec, theme, 9, 41, template_css=dashed_css, footer="BMEN 610 · test", font_name="Arial")
+        tall_data, _, _ = browser.measure(tall_html, 14)
+        assert tall_data and (tall_data["overflow"] or tall_data["overlaps"]), (
+            f"Expected strict footer-overlap/overflow rule to catch colliding card, got {tall_data}"
+        )
+
+        # Clean SmartArt & dashed cards export cleanly to PPTX.
+        pptx_bytes = pptx_export.build([html_cards, html_blocks, html_hex], browser)
+
+    prs = Presentation(io.BytesIO(pptx_bytes))
+    assert len(prs.slides) == 3
+    s1_dashes = [
+        s.line.dash_style for s in prs.slides[0].shapes
+        if s.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and s.auto_shape_type == MSO_SHAPE.ROUNDED_RECTANGLE
+    ]
+    assert MSO_LINE_DASH_STYLE.DASH in s1_dashes, f"Expected dashed rounded cards in PPTX, got {s1_dashes}"
+    s3_shapes = [s.auto_shape_type for s in prs.slides[2].shapes if s.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE]
+    assert MSO_SHAPE.HEXAGON in s3_shapes, f"Expected native MSO_SHAPE.HEXAGON SmartArt shapes, got {s3_shapes}"
+
+    # 3. Direct PPTX template extraction reads exact colours, font, and dashed cards from OpenXML.
+    sample_pptx = tmp_path / "doctor_template.pptx"
+    sample_pptx.write_bytes(pptx_bytes)
+    extracted = deck_style.extract_from_pptx(sample_pptx, web_logo_fallback=False)
+    assert extracted.font == "Arial"
+    assert extracted.details["dashed_cards"] is True
+    assert extracted.colors[0] == "#840031"
+    # Embedded font-family travels inside the template CSS itself so picking the template migrates the font!
+    assert 'font-family:"Arial"' in extracted.css
+
+
+def test_llm_vision_style_and_wording_guide_extraction_and_prompt_injection(tmp_path, monkeypatch):
+    import json
+    from pathlib import Path
+    from pipeline import deck_style, knobs as knobs_mod, llm as llm_mod, pipeline as pipe
+    from pipeline.llm import LLMResult
+    from pipeline.schemas import Deck, Paragraph, SlideElement, SlideIR, Theme
+
+    # Use real aub.pptx if present, otherwise synthesize a small deck.
+    aub = Path("pipeline/pptx_templates/aub.pptx")
+    assert aub.exists()
+
+    def fake_call_llm(provider, model, system, user_text, images, knobs, context=None):
+        assert "Reference deck:" in user_text
+        return LLMResult(
+            text=json.dumps({
+                "secondary_accent": "#1e7b45",
+                "font": "Arial",
+                "card_style": "left_bar",
+                "dark_title": True,
+                "gray_body": False,
+                "cover_solid": True,
+                "writing_tone": "concise engineering lecture notes",
+                "style_guide": "Open sections with solid burgundy dividers. Use crisp 6-10 word bullets with bold lead-in terms and green callout highlights.",
+            }),
+            input_tokens=300,
+            output_tokens=110,
+        )
+
+    monkeypatch.setattr(llm_mod, "call_llm", fake_call_llm)
+    style = deck_style.extract_from_file(
+        aub,
+        web_logo_fallback=False,
+        llm_provider={"id": "gemini", "type": "openai", "api_key": "k"},
+        llm_model="gemini-test",
+    )
+    assert style.colors[0] == "#840132"
+    assert style.colors[1] == "#1e7b45"
+    assert style.font == "Arial"
+    assert 'font-family:"Arial"' in style.css
+    assert "var(--accent)" in style.css
+    assert "bold lead-in terms" in style.style_guide
+
+    # Verify style_guide is injected into the slide-generation system prompt cleanly.
+    deck = Deck(id="d", name="Test", kind="pdf", slides=[
+        SlideIR(number=1, title="Intro", elements=[SlideElement(id="e1", kind="text", text="AUB ECG", paragraphs=[Paragraph(text="AUB ECG")])])
+    ])
+    theme = Theme(primary=style.colors[0], accent=style.colors[1], text=style.colors[2], background=style.colors[3])
+    knobs = {
+        **knobs_mod.defaults(),
+        "output_mode": "template",
+        "enhancement": "diagrams",
+        "style_guide": style.style_guide,
+    }
+    sys_prompt, _, _ = pipe.build_prompt(deck, deck.slides, theme, knobs)
+    assert "Lecturer writing & presentation style guide" in sys_prompt
+    assert "bold lead-in terms" in sys_prompt
+
+
+def test_proba_math_integrals_differentials_and_split_prevents_micro_fragmentation():
+    from pipeline import board_math, split
+
+    # Integrals without '=', differentials (dx/dy), function denominators h(1), and conditional P(X | Y = 1).
+    cases = [
+        "Evaluate inner integral: k ∫_0^1 ((x^3) / 3 + y^2 x) dy",
+        "Simplify expression: k ∫_0^1 (1 / 3 + y^2) dy",
+        "∫_0^1 ∫_0^1 k(x^2 + y^2) dx dy = 1",
+        "P(0 < X ≤ 2) = F(2) - F(0) = 0.749",
+        "P(X | Y = 1) = f(x, 1) / h(1) = 0.99",
+    ]
+    for line in cases:
+        html = board_math.inline_html(line)
+        assert "<math" in html, f"Expected MathML for {line!r}, got {html!r}"
+        assert "∫_" not in html and "<msub><mi>d</mi>" not in html, f"Corrupted integral/differential in {html!r}"
+    assert r"\frac{f(x, 1)}{h(1)}" in board_math.to_latex("P(X | Y = 1) = f(x, 1) / h(1) = 0.99")
+    # Space-separated integral/evaluation limits ("∫ 0^1", "| 0^1", "| 0 → 1") must stay subscripted & unsplit.
+    assert r"\int_{0}^{1}" in board_math.to_latex("∫ 0^1 ∫ 0^1 k(x^2 + y^2) dx dy = 1")
+    assert r"|_{0}^{1}" in board_math.to_latex("k(y/3 + y^3/3) | 0^1 = 1")
+    eval_html = board_math.inline_html("g(x) = ∫ 0^1 (3/2)(x^2 + y^2) dy = (3/2)x^2 y | 0 → 1 = (3/2)x^2 + 1/2")
+    assert eval_html.count("<math") == 1 and " | " not in eval_html
+
+    # split.fit must NEVER halve short 3-line slides into sparse 1-line micro-slides.
+    lines = [{"id": f"1.{i}", "text": f"Short math step {i}"} for i in range(1, 5)]
+    rows = [{"title": "Exercise 1: Joint Setup", "lines": ["1.1", "1.2", "1.3"], "figures": [], "picture": ""}]
+    fitted, cuts = split.fit(rows, lines, fits=lambda *_: False, limit=200)
+    assert cuts == 0 and len(fitted) == 1

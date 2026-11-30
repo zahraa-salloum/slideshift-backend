@@ -1086,9 +1086,10 @@ def sources(deck_dir: Path, slides: list[SlideIR]) -> dict[str, dict]:
             if not path.exists():
                 continue
             data = base64.b64encode(path.read_bytes()).decode("ascii")
+            mime = "image/svg+xml" if path.suffix.lower() == ".svg" else "image/png"
             # The alt text is the slide title: the text checks read alt text, and anything
             # else would be text that is not on the slide.
-            found[figure.id] = {"src": "data:image/png;base64," + data, "alt": slide.title,
+            found[figure.id] = {"src": f"data:{mime};base64," + data, "alt": slide.title,
                                 "width": figure.width, "height": figure.height}
             if figure.vision_place:
                 found[figure.id]["vision_place"] = figure.vision_place

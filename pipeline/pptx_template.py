@@ -287,15 +287,51 @@ def _layout_name(spec: dict, number: int, has_figures: bool) -> str:
         return "title" if number == 1 else "section"
     if kind == "figure":
         return "figure"
-    if kind == "bullets" or kind == "callout":
+    if kind in ("bullets", "callout", "key_point"):
         return "text_image" if has_figures else ("callout" if kind == "callout" else "bullets")
-    if kind == "steps":
-        return "cards" if 2 <= len(items) <= MAX_CARDS else "steps" if len(items) == MAX_STEPS else "bullets"
+    if kind in ("steps", "process", "timeline"):
+        return "steps" if len(items) == MAX_STEPS else ("cards" if 2 <= len(items) <= MAX_CARDS else "bullets")
+    if kind in ("cards", "blocks", "hexagons", "hub", "cycle", "pyramid", "matrix"):
+        if has_figures:
+            return "text_image"
+        return "cards" if 2 <= len(items) <= MAX_CARDS else ("steps" if len(items) == MAX_STEPS else "bullets")
     if kind == "quiz":
         return "quiz" if len(spec.get("options") or []) <= MAX_OPTIONS else "bullets"
     if kind == "table":
         return "table_text" if spec.get("text") else "table"
-    return "two_column"
+    if kind == "two_column":
+        return "two_column"
+    return "bullets"
+
+
+_LAYOUT_ALIASES: dict[str, tuple[str, ...]] = {
+    "title": ("title", "title slide", "cover"),
+    "section": ("section", "section header", "title slide", "title"),
+    "bullets": ("bullets", "title and content", "content", "title only"),
+    "text_image": ("text_image", "two content", "content with caption", "title and content", "bullets"),
+    "figure": ("figure", "picture with caption", "title only", "title and content", "blank"),
+    "callout": ("callout", "statement", "title and content", "bullets"),
+    "cards": ("cards", "steps", "two content", "title and content", "bullets"),
+    "steps": ("steps", "cards", "title and content", "bullets"),
+    "quiz": ("quiz", "title and content", "bullets"),
+    "table": ("table", "title and content", "title only", "bullets"),
+    "table_text": ("table_text", "table", "title and content", "bullets"),
+    "two_column": ("two_column", "two content", "comparison", "title and content", "bullets"),
+}
+
+
+def _resolve_layout(layouts: dict[str, Any], name: str) -> tuple[str, Any]:
+    """Match a SlideShift layout name against either a SlideShift-named template (like aub.pptx)
+    or a standard PowerPoint/Google Slides master ('Title Slide', 'Title and Content', 'Two Content')."""
+    if name in layouts:
+        return name, layouts[name]
+    lower = {k.lower(): (k, v) for k, v in layouts.items()}
+    for alias in _LAYOUT_ALIASES.get(name, (name, "bullets", "title and content")):
+        if alias in lower:
+            return lower[alias]
+    # Fallback to the first non-blank layout with placeholders.
+    first_key = next(iter(layouts))
+    return first_key, layouts[first_key]
 
 
 def add_slide(prs, layouts: dict, samples: dict, spec: dict, number: int, info: Info,
@@ -303,9 +339,12 @@ def add_slide(prs, layouts: dict, samples: dict, spec: dict, number: int, info: 
     """Adds the slide (and, when its pictures do not fit beside its text, a picture slide after it).
     Returns how many slides were added."""
     figures = _figure_bytes(sources, spec.get("figures") or [])
-    name = _layout_name(spec, number, bool(figures))
-    layout = layouts[name]
-    slide = _clone(prs, layout, samples.get(name))
+    wanted = _layout_name(spec, number, bool(figures))
+    actual_key, layout = _resolve_layout(layouts, wanted)
+    slide = _clone(prs, layout, samples.get(actual_key))
+    name = wanted if actual_key == wanted else (
+        "title" if wanted == "title" else "figure" if wanted == "figure" else "bullets"
+    )
     kind, items = spec["layout"], spec.get("items") or []
     title = spec.get("title", "")
     notes = ""
@@ -383,12 +422,15 @@ def add_slide(prs, layouts: dict, samples: dict, spec: dict, number: int, info: 
 
 
 def build(specs: list[dict], info: "Info | dict | None" = None, sources: dict[str, dict] | None = None,
-          template: str = DEFAULT_TEMPLATE) -> bytes:
-    """The deck: one slide per spec (more when its pictures need a slide of their own)."""
+          template: str | Path = DEFAULT_TEMPLATE) -> bytes:
+    """The deck: one slide per spec (more when its pictures need a slide of their own).
+
+    `template` may be a built-in key (e.g. "aub") or a Path to a course's uploaded `.pptx` master template."""
     info = Info.of(info)
     if info.title and (not specs or specs[0]["layout"] != "title"):
         specs = [{"layout": "title", "title": info.title}, *specs]     # a deck opens with its cover
-    prs = Presentation(str(TEMPLATES[template]))
+    path = template if isinstance(template, Path) else TEMPLATES.get(template, Path(template))
+    prs = Presentation(str(path))
     layouts = {layout.name: layout for layout in prs.slide_layouts}
     samples = _samples(prs)
     _drop_slides(prs)

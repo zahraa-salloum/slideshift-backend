@@ -165,7 +165,8 @@ KNOBS: list[dict[str, Any]] = [
         "key": "deck_context", "group": "What the model sees", "label": "Deck context",
         "type": "select", "default": "none",
         "options": [["none", "None"], ["outline", "Titles of all slides"],
-                    ["neighbours", "Full text of nearby slides"]],
+                    ["neighbours", "Full text of nearby slides"],
+                    ["full", "Outline + previous and next slides"]],
         "help": "Whether the model is told what the rest of the deck is about. In lesson mode only when the lesson is split into parts (Slides per lesson part), since one lesson call already sees all selected slides.",
         "expect": [
             ["none", "Each slide is converted in isolation. Most predictable."],
@@ -219,8 +220,8 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "enhancement", "group": "What the model produces", "label": "Enhancement level",
         "type": "select", "default": "light",
-        "options": [["faithful", "Faithful"], ["light", "Light"], ["diagrams", "Diagrams"], ["rich", "Rich"],
-                    ["varied", "Varied"]],
+        "options": [["faithful", "Faithful"], ["light", "Light"], ["diagrams", "Diagrams"],
+                    ["pdf_enhance", "PDF enhancement"], ["rich", "Rich"], ["varied", "Varied"]],
         "help": "How far the model may go beyond a plain copy of the slide.",
         "expect": [
             ["faithful", "Closest to the original. Almost no interactivity."],
@@ -458,11 +459,14 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "video_voice", "group": "Video", "label": "Voice",
         "type": "select", "default": "edge",
-        "options": [["edge", "Edge voice (online, edge-tts)"], ["windows", "Windows voice (offline)"],
+        "options": [["edge", "Edge voice Andrew (online, edge-tts)"], ["edge_ava", "Edge voice Ava (online, most natural)"],
+                    ["edge_brian", "Edge voice Brian (online, most natural)"], ["windows", "Windows voice (offline)"],
                     ["mock", "Silent (for tests)"]],
         "help": "Who reads the narration. The model writes only the script, code makes the voice, frames and file.",
         "expect": [
             ["edge", "A natural voice with an exact timing for every word. Needs the network on the worker and sends the narration text to Microsoft."],
+            ["edge_ava", "Ava's US English neural voice. Uses Edge online."],
+            ["edge_brian", "Brian's US English neural voice. Uses Edge online."],
             ["windows", "Offline on a Windows worker. Highlights and captions follow the synthesizer's word timings."],
             ["mock", "No sound, evenly timed. For tests."],
         ],
@@ -491,6 +495,15 @@ KNOBS: list[dict[str, Any]] = [
             ["on", "More helpful narration. The lecturer approves each explanation."],
             ["off", "The voice says only what is in the book."],
         ],
+    },
+    {
+        "key": "video_spoken_words", "group": "Video", "label": "Words for the voice",
+        "type": "bool", "default": True,
+        "help": "After the script passes, one small call rewrites each beat as a lecturer says it: v_BE is "
+                "\"the base to emitter voltage\", ≠ is \"is different from\". Code keeps a rewrite only when its "
+                "numbers and marks are the beat's. The captions and checks keep the book's names.",
+        "expect": [["on", "The voice explains symbols in words. One more small model call per chapter."],
+                   ["off", "Symbols are said by code only (v_BE becomes \"v BE\")."]],
     },
     {
         "key": "narration_style", "group": "Video", "label": "Narration style",
@@ -530,6 +543,12 @@ KNOBS: list[dict[str, Any]] = [
         "type": "bool", "default": True,
         "help": "The quiz questions of the chapter's lesson appear after their section, and the video waits for an answer. Left out of the MP4.",
         "expect": [["on", "The student answers before going on."], ["off", "The video plays straight through."]],
+    },
+    {
+        "key": "video_comprehension", "group": "Video", "label": "Time to read a completed construction",
+        "type": "number", "min": 0, "max": 5, "step": 0.5, "default": 2.5,
+        "help": "Minimum seconds after the voice on complex illustrated maths scenes. The ordinary player pause still applies.",
+        "expect": [["0", "Use the ordinary pause."], ["2.5", "Give students time to read the completed construction."]],
     },
     {
         "key": "video_fps", "group": "Video", "label": "MP4 frames per second",
@@ -842,17 +861,36 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "cover_logo", "group": "Template slides", "label": "Cover logo",
+        "type": "text", "default": "",
+        "help": "Optional alternate logo PNG data URI used on dark cover slides (e.g. a white university seal on a dark cover while the main logo appears on light content slides).",
+        "expect": [
+            ["empty", "Uses the main course logo on the cover too."],
+            ["a PNG data URI", "Uses this logo on cover slides and the main logo on content slides."],
+        ],
+    },
+    {
         "key": "font", "group": "Template slides", "label": "Font",
         "type": "select", "default": "",
         "options": [["", "The template's own"], ["Inter", "Inter"], ["Plus Jakarta Sans", "Plus Jakarta Sans"],
                     ["Source Serif 4", "Source Serif 4"], ["Atkinson Hyperlegible", "Atkinson Hyperlegible"],
                     ["Source Sans 3", "Source Sans 3"], ["Lexend", "Lexend"], ["Merriweather", "Merriweather"],
-                    ["Nunito", "Nunito"], ["IBM Plex Sans", "IBM Plex Sans"]],
+                    ["Nunito", "Nunito"], ["IBM Plex Sans", "IBM Plex Sans"],
+                    ["Calibri", "Calibri"], ["Arial", "Arial"], ["Aptos", "Aptos"],
+                    ["Times New Roman", "Times New Roman"], ["Cambria", "Cambria"],
+                    ["Georgia", "Georgia"], ["Verdana", "Verdana"], ["Tahoma", "Tahoma"],
+                    ["Trebuchet MS", "Trebuchet MS"]],
         "help": "Set by the app from the project's look. The font of every slide, lecture page and download, built into the page (fonts.py), so it shows offline too.",
         "expect": [
             ["empty", "The system font, as before."],
             ["a font", "Every text in that font: about 50 KB more per page."],
         ],
+    },
+    {
+        "key": "style_guide", "group": "Template slides", "label": "Lecturer style guide",
+        "type": "text", "default": "",
+        "help": "Concise writing and formatting style extracted from a lecturer's reference deck.",
+        "expect": [["empty", "Default SlideShift phrasing."], ["set", "Matches the lecturer's wording tone and bullet rhythm."]],
     },
     {
         "key": "thank_you", "group": "Template slides", "label": "Thank you at the end",
@@ -866,8 +904,9 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "logo_place", "group": "Template slides", "label": "Logo place",
         "type": "select", "default": "cover_footer",
-        "options": [["cover_footer", "Cover and footer"], ["cover", "Cover only"], ["footer", "Footer of every slide"],
-                    ["none", "Not on slides"]],
+        "options": [["cover_footer", "Cover and footer"], ["cover_top_right", "Cover and top-right"],
+                    ["top_right", "Top-right of every slide"], ["cover", "Cover only"],
+                    ["footer", "Footer of every slide"], ["none", "Not on slides"]],
         "help": "Template mode only, with a course logo. Where code draws it: big above the cover title, small at the left of the footer (the footer text moves right of it), or both.",
         "expect": [
             ["cover_footer", "Big on the cover, small in the footer of every other slide."],
@@ -885,6 +924,48 @@ KNOBS: list[dict[str, Any]] = [
             ["14", "A reasonable lower limit."],
             ["18 or more", "Strict. Dense slides will fail and should be split."],
         ],
+    },
+    {
+        "key": "educational_mode", "group": "Prompts", "label": "Educational presentation mode",
+        "type": "select", "default": "smart_auto",
+        "options": [
+            ["smart_auto", "Smart Auto (recommended)"],
+            ["faithful_conversion", "Faithful Conversion"],
+            ["teach_from_scratch", "Teach From Scratch"],
+            ["visual_learning", "Visual Learning"],
+            ["problem_solving_workshop", "Problem-Solving Workshop"],
+            ["exam_revision", "Exam Revision"],
+            ["academic_lecture", "Academic Lecture"],
+            ["interactive_learning", "Interactive Learning"],
+        ],
+        "help": "Pedagogical goal for PDF-to-Slides presentations. Smart Auto picks the best mode from subject and document structure.",
+        "expect": [
+            ["smart_auto", "Detects worked problem sheets, conceptual lectures, or lab guides automatically."],
+            ["problem_solving_workshop", "Structures exercises into setup -> method -> derivation -> highlighted result."],
+        ],
+    },
+    {
+        "key": "audience_level", "group": "Prompts", "label": "Target audience",
+        "type": "select", "default": "university",
+        "options": [
+            ["school", "School students"],
+            ["university", "University students"],
+            ["postgraduate", "Postgraduate researchers"],
+            ["professional", "Professional training"],
+        ],
+        "help": "Adjusts explanation depth and framing without altering source scientific accuracy.",
+        "expect": [],
+    },
+    {
+        "key": "detail_level", "group": "Prompts", "label": "Level of detail",
+        "type": "select", "default": "balanced",
+        "options": [
+            ["concise", "Concise summary"],
+            ["balanced", "Balanced"],
+            ["comprehensive", "Comprehensive"],
+        ],
+        "help": "Controls pacing density while preserving all required source formulas and definitions.",
+        "expect": [],
     },
     # -------------------------------------------------------------- prompts
     {
@@ -926,6 +1007,12 @@ KNOBS: list[dict[str, Any]] = [
         "key": "repair_prompt", "group": "Prompts", "label": "Repair prompt",
         "type": "textarea", "default": prompts.REPAIR_PROMPT,
         "help": "Sent when checks fail. Placeholders: {number} {findings} {slides} {previous}",
+        "expect": [],
+    },
+    {
+        "key": "generation_config", "group": "Prompts", "label": "Generation configuration (Phase 2.0)",
+        "type": "json", "default": {},
+        "help": "Centralized GenerationConfig JSON (presentation, visualization, output controls).",
         "expect": [],
     },
 ]
@@ -979,11 +1066,14 @@ def validate(raw: dict[str, Any] | None) -> dict[str, Any]:
                     raise ValueError("pick at least one")
                 values[key] = chosen
             elif kind == "json":
-                text = str(value).strip() or "{}"
-                parsed = json.loads(text)
-                if not isinstance(parsed, dict):
-                    raise ValueError("must be a JSON object such as {}")
-                values[key] = text
+                if isinstance(value, dict):
+                    values[key] = value
+                else:
+                    text = str(value).strip() or "{}"
+                    parsed = json.loads(text)
+                    if not isinstance(parsed, dict):
+                        raise ValueError("must be a JSON object such as {}")
+                    values[key] = parsed
             else:
                 values[key] = str(value)
         except (TypeError, ValueError) as error:

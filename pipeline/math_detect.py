@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 
 from . import math_text, readable, replies
 from .schemas import SlideIR
@@ -21,24 +22,40 @@ _SPLIT_DECIMAL = re.compile(r"(?:^|[\s(])\.\d+")
 _REAL_WORD = re.compile(r"\b[A-Za-z]{4,}\b")
 _SHORT_NUM_LABEL = re.compile(r"^[A-Za-z]{1,4}\s+\d{1,3}$")
 _BROKEN_SIN_PI = re.compile(r"\b(sin|cos)\(\s*2(?:\s|[\x01-\x06])+ft\s*\)", re.IGNORECASE)
+_PIECEWISE_ROW = re.compile(r"\b(?:if|for|when|elsewhere|otherwise)\b", re.IGNORECASE)
+_LEADING_SCRIPT_SOUP = re.compile(r"^(?:[_^]\s*[\dA-Za-z{]|=\s*[-−+]?\d)")
+_UNBALANCED_BRACES = re.compile(r"[_^]\{[^}]*$|\}[_^]\{")
+_BARE_MATH_FRAGMENT = re.compile(r"^(?:[-−+]?\d+(?:\.\d+)?[⁰¹²³⁴⁵⁶⁷⁸⁹]*(?:\s*[+\-−]\s*\d+(?:\.\d+)?[⁰¹²³⁴⁵⁶⁷⁸⁹]*)?|[A-Za-z]\s*\+\s*\d+(?:\.\d+)?|\d+\s*d[xyzt]=?|[A-Za-z]\([^)]*\)\s*=)$")
+_MATH_UNICODE = re.compile(r"[∫∑≤≥≠≈∞𝑥𝑦𝑧𝑓𝑔ℎ𝑃𝐶]")
 
-MATH_TRANSCRIBE_SYSTEM = """You transcribe every section heading, numbered step, and mathematical equation from one
-lecture or textbook PDF page image. The PDF's raw text layer has scrambled equations (missing fraction bars, operators,
-Greek symbols, or reversed decimals).
+MATH_TRANSCRIBE_SYSTEM = """You transcribe every section heading, problem statement, sub-question, piecewise definition, table,
+numbered step, and mathematical equation from one educational PDF page image. The PDF's raw text layer often has
+fragmented equations (broken fractions, split integral limits, missing piecewise branches, or mangled tables).
 
-Read the page image carefully from top to bottom and output every heading, step, and equation in exact reading order.
+Read the page image carefully from top to bottom and output every content line in exact reading order.
 
 Rules:
-- Keep every exact number, variable, unit, and sentence from the page. Never invent values or skip a step.
-- Use clean Unicode math symbols (Ω, β, α, ω, π, μ, ≈, ≠, ≤, ≥, ≪, ≫, ∞, ∴, −, ×, ·, ||) — never spell out
-  "kOhm", "beta", "approx", or "infinity" as English words inside an equation.
-- Write fractions with clear parentheses and "/", e.g.:
+- Keep EVERY exact number, variable, symbol, unit, condition, and sentence from the page. Never invent values,
+  never skip a sub-question or piecewise branch, and never silently fix an arithmetic or domain error in the source
+  (transcribe what the page actually says verbatim so our verification engine can audit it honestly).
+- Preserve ambiguous source notation verbatim (for example, if the page writes "P(X/Y = 1)" or "f(X/Y = 3)", keep
+  "P(X/Y = 1)" / "f(X/Y = 3)" exactly as written rather than guessing a different symbol).
+- Keep every mathematical equation as ONE complete, indivisible line — never break an integral, fraction, or sum
+  across multiple bullet lines.
+- Write multi-branch piecewise functions on ONE complete line with semicolons separating ALL branches, e.g.:
+  "f(x) = { k e^(-x) if 0 ≤ x ≤ 2; x if 2 ≤ x ≤ 3; 0 elsewhere }"
+- Write integrals and summations with explicit limits and differentials, e.g.:
+  "∫_{0}^{1} ∫_{0}^{1} k(x^2 + y^2) dx dy = 1"
+  "P(0.5 ≤ x ≤ 1, 0.2 ≤ y ≤ 1) = ∫_{0.5}^{1} ∫_{0.2}^{1} (3/2)(x^2 + y^2) dx dy"
+- Write combinatorics and fractions cleanly with parentheses, e.g.:
+  "f(0,0) = C_2^2 / C_9^2 = 0.02777"
   "Vth = (R2 / (R1 + R2)) * Vcc = (2.7kΩ / (27kΩ + 2.7kΩ)) * 15V = 1.36V"
-  "gm = IC(Bias) / VT = 0.65mA / 26mV = 25mA/V"
-  "re = (β / (β + 1)) * (1 / gm) ≈ 1 / gm = 1 / (25mA/V) = 40Ω"
-  "vbe = vin * (re / (re + RE))"
-  "Av = vout / vin = -RC / (re + RE) = -10kΩ / (40Ω + 1kΩ) = -9.62"
-- Do NOT transcribe component labels or axis ticks that appear only inside circuit schematics or plots.
+- Write any data/probability table as clean pipe-separated rows (one row per line), e.g.:
+  "| X | 0 | 1 | 2 | 3 |"
+  "| f(x) | 0.238 | 0.535 | 0.214 | 0.011 |"
+- Use clean Unicode math symbols (Ω, β, α, ω, π, μ, ≈, ≠, ≤, ≥, ≪, ≫, ∞, ∴, −, ×, ·, ||, ∫, ∑) — never spell out
+  "kOhm", "beta", "approx", or "infinity" as English words inside an equation.
+- Do NOT transcribe component labels or axis ticks that appear only inside circuit schematics, photos, or plots.
 
 Return JSON only: {"lines": ["line 1", "line 2", ...]}"""
 
@@ -48,6 +65,16 @@ def is_corrupted_math_row(text: str) -> bool:
     raw = str(text or "")
     if not raw.strip():
         return False
+    cleaned = " ".join(raw.split())
+    norm_cleaned = unicodedata.normalize("NFKC", cleaned)
+    # Never delete valid markdown/pipe tables or valid piecewise function branches ('𝑥 𝑖𝑓 2 ≤𝑥≤3', '0 elsewhere').
+    if norm_cleaned.count("|") >= 2:
+        return False
+    if ":" not in norm_cleaned and not readable._BROKEN.search(raw):
+        if re.search(r"\b(?:elsewhere|otherwise)\b", norm_cleaned, re.IGNORECASE):
+            return False
+        if re.search(r"\b(?:if|for|when)\b", norm_cleaned, re.IGNORECASE) and re.search(r"[≤≥<>]", norm_cleaned):
+            return False
     # 1. Raw symbol-font control bytes or private-use characters (\x01..\x06, U+E000..U+F8FF).
     if readable._BROKEN.search(raw):
         return True
@@ -55,8 +82,13 @@ def is_corrupted_math_row(text: str) -> bool:
     # 2. Vertical stack of single/tiny tokens ('V\nmA\nmV\n(1)\nI\ng\nT' or '65\n.0\n)\n(').
     if len(lines) >= 3 and sum(len(line) <= 3 for line in lines) / len(lines) >= 0.6:
         return True
-    cleaned = " ".join(raw.split())
     if len(cleaned) <= 3:
+        return True
+    # 2b. Broken PyMuPDF script-soup lines ('_3 ^{+ y}²', '_2^{(x}^2', '_3^{=0.011}', '= 0.99').
+    if _LEADING_SCRIPT_SOUP.match(cleaned) or _UNBALANCED_BRACES.search(cleaned):
+        return True
+    # 2c. Bare isolated numeric/power/differential fragments ripped from stacked fractions ('0.008', '0.5³', '0.5 + 0.2').
+    if _BARE_MATH_FRAGMENT.fullmatch(cleaned):
         return True
     # 3. Backwards / detached decimal fragments like '62 .9', '81 .4', '.0'.
     if _SPLIT_DECIMAL.search(cleaned):
@@ -86,11 +118,27 @@ def is_corrupted_math_row(text: str) -> bool:
 
 
 def needs_math_vision(slide: SlideIR) -> bool:
-    """True when a PDF page holds corrupted/fragmented math rows that Vision should transcribe."""
+    """True when a PDF page holds corrupted/fragmented math rows, piecewise definitions, or
+    PyMuPDF-cropped equation blocks that Vision should cleanly transcribe."""
     rows = slide.source_texts(False)
     tiny_count = sum(1 for line in rows if len(line.strip()) <= 3)
     corrupted_count = sum(1 for line in rows if is_corrupted_math_row(line))
-    return tiny_count >= 9 or corrupted_count >= 3
+    if tiny_count >= 9 or corrupted_count >= 3:
+        return True
+    blob = "\n".join(rows)
+    # Catch pages where PyMuPDF turned Word equations into a drawn figure crop (like Page 1's f(0,0)=C_2^2/C_9^2).
+    has_drawn_eq_crop = any(
+        fig.drawn and not fig.vision_kind and fig.width > fig.height * 2.2
+        and (any(_MATH_UNICODE.search(lbl) or "=" in lbl for lbl in fig.labels)
+             or re.search(r"(?:P\(|f\(|g\(|h\(|∫|∑|≤|≥)", blob))
+        for fig in slide.figures
+    )
+    if has_drawn_eq_crop:
+        return True
+    # Catch pages containing broken piecewise functions or integral/math-italic blocks with any corruption.
+    if corrupted_count >= 1 and (_MATH_UNICODE.search(blob) or ("{" in blob and _PIECEWISE_ROW.search(blob))):
+        return True
+    return False
 
 
 def clean_math_line(text: str) -> str:
@@ -115,9 +163,9 @@ def clean_math_line(text: str) -> str:
     cleaned = re.sub(r"\binfinity\b", "∞", cleaned)
     cleaned = re.sub(r"\bjw([A-Z])\b", r"jω\1", cleaned)
     cleaned = re.sub(r"\(w\s*=\s*0\)", "(ω = 0)", cleaned)
-    # Strip leftover math braces around subscripts/superscripts like V_{OUT(DC)} -> V_OUT(DC).
-    cleaned = re.sub(r"_\{([^}]+)\}", r"_\1", cleaned)
-    cleaned = re.sub(r"\^\{([^}]+)\}", r"^\1", cleaned)
+    # Strip leftover math braces around simple alphanumeric subscripts/superscripts (keep signed bounds like _{-∞}).
+    cleaned = re.sub(r"_\{([A-Za-z0-9().]+)\}", r"_\1", cleaned)
+    cleaned = re.sub(r"\^\{([A-Za-z0-9().]+)\}", r"^\1", cleaned)
     return " ".join(cleaned.split())
 
 
@@ -131,9 +179,9 @@ def parse_math_lines(text: str) -> list[str]:
     if not isinstance(raw, list):
         return []
     out: list[str] = []
-    for item in raw[:40]:
+    for item in raw[:60]:
         if isinstance(item, str):
-            line = clean_math_line(item)[:240]
+            line = clean_math_line(item)[:360]
             if line:
                 out.append(line)
     return out

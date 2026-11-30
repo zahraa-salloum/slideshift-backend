@@ -30,7 +30,14 @@ def _clean(title: str, fallback: str) -> str:
 def ranges(starts: list[tuple[int, str]], last_page: int) -> list[dict]:
     """[(first page, title)] in page order → [{"number", "title", "first", "last"}], each ending
     before the next one starts. Pages before the first start join the first chapter."""
-    starts = sorted({page: title for page, title in starts if 1 <= page <= last_page}.items())
+    # Several starts on one page (a one page sheet with bookmarks "1. What Is a Logarithm?", "2. ...", "3. Common
+    # Special Bases"): the first names the chapter. The last one did, and every scene of chapter 1 said "3. Common
+    # Special Bases" (logarithms sheet, 29 November 2026).
+    first_title: dict[int, str] = {}
+    for page, title in starts:
+        if 1 <= page <= last_page:
+            first_title.setdefault(page, title)
+    starts = sorted(first_title.items())
     if not starts:
         return []
     chapters = []

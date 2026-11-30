@@ -24,7 +24,7 @@ from typing import Callable
 
 from pydantic import ValidationError
 
-from . import animate, background, config, creative, diagram_render, diagrams, figures as figure_tools, images, lesson, logo, pipeline, text_edits
+from . import animate, background, config, creative, diagram_render, diagrams, explain_scene, figures as figure_tools, images, lesson, logo, pipeline, text_edits
 from .llm import LLMError
 from .checks import LayoutChecker
 from .checks.lesson_text import Source
@@ -805,7 +805,7 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
         # An accepted check changes no slide (row 261). Here it was refused as a delete, so every edit
         # after an Accept anyway failed "can only delete a whole slide" (run 9db95dd785f7, row 331), as
         # in a lecture before row 275.
-        if action["action"] in FIGURE_ACTIONS or action["action"] in ("leave_line", "accept_check"):
+        if action["action"] in FIGURE_ACTIONS or action["action"] in ("leave_line", "accept_check", "slide_explain"):
             continue
         if action["action"] in ("patch", "text", "add_line", "explain_show"):
             if all(entry["slide"] != action["slide"] for entry in entries) or action["slide"] in deleted:
@@ -834,8 +834,14 @@ def _apply_template(run: dict, entries: list[dict], actions: list[dict], deck, s
             continue
         shown_explanation = explanation_on(actions, entry["slide"])
         if shown_explanation:
-            original = {"layout": "figure", "title": original.get("title") or by_number[entry["slide"]].title,
-                        "text": "", "figures": [shown_explanation["figure"]]}
+            # Explain with an animation (explain_scene.py): the slide's figure and its parts, built one by one.
+            made = next((a for a in actions if a["action"] == "slide_explain"
+                         and a.get("plan_id") == shown_explanation.get("plan")), None)
+            if made is not None:
+                builds = made["builds"]
+                original = {"layout": "explained", "title": original.get("title") or by_number[entry["slide"]].title,
+                            "items": explain_scene.items_of(builds), "builds": builds,
+                            "figures": [builds["figure"]] if builds.get("figure") else []}
         _snapshot(run, entry)
         # The slide keeps its deck number, which its figures belong to. Only the footer uses `number`.
         # Text the lecturer wrote is the source now, so the checks read the slide with it.
@@ -943,14 +949,14 @@ def add(run_id: str, action: dict) -> dict:
     elif clean["action"] == "slide_explain":
         made = _explain(run, action, clean)
         run["edits"] = list(run.get("edits") or []) + [made]
-        _save(run)                          # an explanation changes no page until it is chosen
+        _save(run)                          # an explanation changes no page until it is shown
         return run
     elif clean["action"] == "explain_show":
-        made = next((a for a in run.get("edits") or [] if a["action"] == "figure_image" and a.get("explain")
-                     and a["image"] == action.get("image")), None)
+        made = next((a for a in run.get("edits") or [] if a["action"] == "slide_explain"
+                     and a.get("plan_id") == action.get("plan")), None)
         if made is None:
             raise EditError("There is no such explanation to show.")
-        clean.update(slide=int(action.get("slide") or 0), figure=made["figure"], image=made["image"])
+        clean.update(slide=int(made["slide"]), plan=made["plan_id"])
     elif clean["action"] == "figure_animate":
         made = _animate(run, action, clean)
         run["edits"] = list(run.get("edits") or []) + [made]
@@ -1212,7 +1218,7 @@ def explained_sources(run: dict, sources: dict, every: list[dict]) -> dict:
     load = image_loader(run)
     updated = dict(sources)
     for show in shows.values():
-        image = made.get(show["image"])
+        image = made.get(show.get("image") or "")        # timed builds (explain_scene) have no GIF
         if image is None:
             continue
         base = updated.get(show["figure"]) or {"alt": "", "width": 1, "height": 1}
@@ -1222,12 +1228,91 @@ def explained_sources(run: dict, sources: dict, every: list[dict]) -> dict:
 
 
 def _explain(run: dict, action: dict, clean: dict) -> dict:
-    """slide_explain: an animated explanation of slide `slide` (explain.py), kept as a version of its figure, or
-    of a new picture place when the slide has no figure. Returns the figure_image edit that keeps it."""
-    from . import explain
-
+    """slide_explain: the explanation of slide `slide` as timed builds (explain_scene.py): its figure, its
+    points and equations appearing one by one, circles on the figure's labels. Made by code, no model call.
+    Returns the edit that keeps the plan; explain_show puts it on the slide."""
     if run["knobs"].get("output_mode") != "template":
         raise EditError("Explain with an animation works on slides for now, not on lectures.")
+    number = int(action.get("slide") or 0)
+    deck, slides, theme, sources = _context(run)
+    slide = next((s for s in slides if s.number == number), None)
+    if slide is None:
+        raise EditError(f"There is no slide {number}.")
+    provider = config.get_provider(run["provider"])
+    ask = None
+    if provider["type"] != "mock":
+        def ask(system: str, user: str, context: dict):
+            # The run's model plans the illustration with the slides before and after (explain_scene.SYSTEM).
+            return pipeline.call_llm(provider, run["model"], system, user, [], run["knobs"], context)
+    shown = shown_lines(run, number, int(action.get("repeat") or 1))
+    if action.get("style") == "illustrate":
+        builds = _illustrate(deck, slide, ask, shown)
+    else:
+        builds = explain_scene.plan(deck, slide, ask, shown)
+    if builds["figure"] and builds["figure"] not in sources:
+        builds["figure"] = ""                      # a figure with no picture on this run is not shown
+    if not builds["parts"] and not builds.get("shapes"):
+        raise EditError("This slide has no points or equations to build one by one.")
+    tokens_in, tokens_out = builds.get("input_tokens", 0), builds.get("output_tokens", 0)
+    cost = pipeline.cost_fields(provider, run["model"], tokens_in, tokens_out, 0)["cost"] if tokens_in else 0.0
+    return {**clean, "action": "slide_explain", "slide": number, "explain": True, "plan_id": uuid.uuid4().hex[:12],
+            "builds": builds, "style": "illustrate" if action.get("style") == "illustrate" else "transform",
+            "cost": cost or 0.0, "model": run["model"] if tokens_in else "",
+            "input_tokens": tokens_in, "output_tokens": tokens_out}
+
+
+def shown_lines(run: dict, number: int, repeat: int = 1) -> list[str]:
+    """The lines of slide `number` as the lecturer sees it in the editor: the lead, each point and its sub points of
+    its checked spec (the original version, before an explanation took its place). Empty when the run has none."""
+    entry = next((e for e in run.get("results") or [] if e.get("slide") == number and e.get("repeat", 1) == repeat), None)
+    if entry is None:
+        return []
+    spec = ((entry.get("original") or {}).get("spec") or entry.get("spec") or {})
+    if spec.get("layout") == "explained":
+        return []
+    lines = [spec["text"]] if isinstance(spec.get("text"), str) and spec.get("text", "").strip() else []
+    for item in spec.get("items") or []:
+        text = item.get("text") if isinstance(item, dict) else item
+        if isinstance(text, str) and text.strip():
+            lines.append(text)
+        for sub in (item.get("sub") or []) if isinstance(item, dict) else []:
+            if isinstance(sub, str) and sub.strip():
+                lines.append(sub)
+    for row in spec.get("rows") or []:
+        if isinstance(row, list):
+            lines.append(" | ".join(str(cell) for cell in row))
+    return lines
+
+
+def _illustrate(deck, slide, ask, shown: list[str] | None = None) -> dict:
+    """Explain with an animation (explain_drawing.py): the model's drawing of the slide's concept (a decision
+    tree, a network, a flow chart) built step by step, the slide's own points beside it at the same pace."""
+    from . import explain_drawing
+
+    if ask is None:
+        raise EditError("Explain with an animation needs a model: the mock provider can not draw.")
+    builds = explain_scene.plan(deck, slide, None, shown)   # the slide's points, every line kept
+    try:
+        made = explain_drawing.plan(deck, slide, ask, shown)
+    except ValueError as error:
+        raise EditError(str(error)) from error
+    drawing = made["drawing"]
+    parts = builds["parts"]
+    pace = max(0.6, (drawing["seconds"] - 1.5) / max(1, len(parts)))
+    for k, part in enumerate(parts):
+        part["at"], part["rings"] = round(explain_scene.FIRST_AT + k * pace, 2), []
+    builds.update(drawing=drawing, labels=made["labels"], findings=made["findings"], illustration="drawing",
+                  seconds=round(max(drawing["seconds"], (parts[-1]["at"] + 1.5) if parts else 0), 2),
+                  builds=len(drawing["nodes"]) + len(drawing["edges"]) + len(parts),
+                  input_tokens=made["input_tokens"], output_tokens=made["output_tokens"])
+    return builds
+
+
+def _explain_gif(run: dict, action: dict, clean: dict) -> dict:
+    """The earlier Explain with an animation: a GIF drawn by the Remotion kit (explain.py). Kept for reference;
+    the editor uses _explain (timed builds) since 29 November 2026."""
+    from . import explain
+
     number = int(action.get("slide") or 0)
     deck, slides, theme, sources = _context(run)
     slide = next((s for s in slides if s.number == number), None)
@@ -1387,7 +1472,7 @@ def undo(run_id: str, repeat: int) -> dict:
     if last is None:
         raise EditError("There is no edit to undo.")
     run["edits"] = edits[:last] + edits[last + 1:]
-    if edits[last]["action"] not in ("figure_image", "leave_line", "accept_check"):   # none changed a page
+    if edits[last]["action"] not in ("figure_image", "leave_line", "accept_check", "slide_explain"):   # none changed a page
         _rebuild(run, repeat, touched(run, edits[last]))
     _save(run)
     return run

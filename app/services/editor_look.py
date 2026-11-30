@@ -146,6 +146,7 @@ def preview(state: dict[str, Any], number: int, look: SlideLookSuggestion) -> st
             logo_place=knobs.get("logo_place", "none"),
             font_name=look.font,
             as_cover=number == state["slides"][0],
+            cover_logo=knobs.get("cover_logo", ""),
         )
 
     original_scale = float(entry.get("scale") or 1)

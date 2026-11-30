@@ -19,14 +19,18 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import config
 
-VOICES = ("edge", "windows", "mock")
-EDGE_VOICES = {"edge": "en-US-AndrewNeural"}
+# Use the English editions of the natural voices so a math clip cannot switch languages.
+VOICES = ("edge", "edge_ava", "edge_brian", "windows", "mock")
+EDGE_VOICES = {"edge": "en-US-AndrewNeural", "edge_ava": "en-US-AvaNeural",
+               "edge_brian": "en-US-BrianNeural"}
+RETRY_WAITS = (2, 5, 10, None)     # seconds between tries of an Edge voice; None: the last try
 MOCK_SECONDS_PER_WORD = 0.38       # about 160 words a minute, a calm lecture pace
 MOCK_RATE = 8000
 WORD = re.compile(r"\S+")
@@ -42,6 +46,7 @@ class Speech:
     extension: str                                   # "wav" or "mp3"
     duration: float                                  # seconds
     words: list[tuple[str, float, float]] = field(default_factory=list)   # (word, start, end)
+    estimated_timing: bool = False
 
 
 def silent_wav(seconds: float, rate: int = MOCK_RATE) -> bytes:
@@ -76,7 +81,7 @@ def spread(text: str, duration: float, lead: float = 0.0) -> list[tuple[str, flo
 def _mock(text: str) -> Speech:
     count = max(1, len(WORD.findall(text)))
     duration = round(count * MOCK_SECONDS_PER_WORD + 0.4, 3)
-    return Speech(silent_wav(duration), "wav", duration, spread(text, duration - 0.2, 0.2))
+    return Speech(silent_wav(duration), "wav", duration, spread(text, duration - 0.2, 0.2), estimated_timing=True)
 
 
 _WINDOWS_SCRIPT = r"""
@@ -136,7 +141,7 @@ def _windows(text: str) -> Speech:
         word = encoded[2 * position : 2 * max(position + length, next_position)].decode("utf-16-le").strip()
         if word and end > at:
             words.append((word, round(at, 3), round(end, 3)))
-    return Speech(audio, "wav", duration, words or spread(text, duration))
+    return Speech(audio, "wav", duration, words or spread(text, duration), estimated_timing=not words)
 
 
 def _edge(text: str, voice: str) -> Speech:
@@ -179,20 +184,22 @@ def _edge(text: str, voice: str) -> Speech:
     # Edge sends a constant bitrate MP3 stream without tags (48 kbps).
     duration = len(audio) * 8 / 48_000
     words = [(word, start, min(end, duration)) for word, start, end in words if start < duration]
-    return Speech(audio, "mp3", round(duration, 3), words or spread(text, duration))
+    return Speech(audio, "mp3", round(duration, 3), words or spread(text, duration), estimated_timing=not words)
 
 
 def _cache_paths(text: str, voice: str):
-    key = hashlib.sha1(f"word-timing-v3\n{voice}\n{text}".encode("utf-8")).hexdigest()
+    profile = EDGE_VOICES.get(voice, voice) if voice in {"edge_ava", "edge_brian"} else voice
+    key = hashlib.sha1(f"word-timing-v3\n{profile}\n{text}".encode("utf-8")).hexdigest()
     folder = config.DATA_DIR / "tts"
     return folder, folder / f"{key}.json"
 
 
 def fallback_voice(voice: str) -> str | None:
-    """The offline voice a chapter uses when `voice` can not be reached (row R41): the Windows voice,
-    which only exists on a Windows worker. None when there is no other real voice to use."""
-    if voice == "edge" and os.name == "nt":
-        return "windows"
+    """The voice a chapter uses when `voice` can not be reached: another natural Edge voice, never the Windows
+    voice. Its robotic sound made a probability video unusable when Edge sent no audio (run d1cb809b6390, Razan,
+    29 November 2026). None when there is no other natural voice."""
+    if voice in EDGE_VOICES:
+        return next(other for other in ("edge_ava", "edge_brian", "edge") if other != voice)
     return None
 
 
@@ -210,22 +217,30 @@ def speak(text: str, voice: str) -> Speech:
         try:
             meta = json.loads(index.read_text(encoding="utf-8"))
             audio = (folder / meta["file"]).read_bytes()
-            return Speech(audio, meta["extension"], meta["duration"], [tuple(w) for w in meta["words"]])
+            words = [tuple(w) for w in meta["words"]]
+            return Speech(audio, meta["extension"], meta["duration"], words,
+                          estimated_timing=meta.get("estimated_timing", words == spread(text, meta["duration"])))
         except (OSError, ValueError, KeyError):
             pass                                             # a broken cache entry is simply made again
     if voice == "windows":
         speech = _windows(text)
     else:
-        try:
-            speech = _edge(text, EDGE_VOICES[voice])
-        except VoiceError:
-            speech = _edge(text, EDGE_VOICES[voice])         # one more try: a short network drop (row R41)
+        speech = None
+        for wait in RETRY_WAITS:                          # a short network drop or a busy Edge server (row R41)
+            try:
+                speech = _edge(text, EDGE_VOICES[voice])
+                break
+            except VoiceError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
     try:
         folder.mkdir(parents=True, exist_ok=True)
         name = index.stem + "." + speech.extension
         (folder / name).write_bytes(speech.audio)
         index.write_text(json.dumps({"file": name, "extension": speech.extension, "duration": speech.duration,
-                                     "words": speech.words}), encoding="utf-8")
+                                     "words": speech.words, "estimated_timing": speech.estimated_timing}),
+                         encoding="utf-8")
     except OSError:
         pass                                                 # no cache is slower, not wrong
     return speech

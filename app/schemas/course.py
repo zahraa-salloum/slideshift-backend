@@ -44,6 +44,15 @@ Font = Literal[
     "Merriweather",
     "Nunito",
     "IBM Plex Sans",
+    "Calibri",
+    "Arial",
+    "Aptos",
+    "Times New Roman",
+    "Cambria",
+    "Georgia",
+    "Verdana",
+    "Tahoma",
+    "Trebuchet MS",
 ]
 
 
@@ -71,16 +80,16 @@ class PictureSettings(ApiModel):
 SlidesFooter = Literal["number", "course"]
 # Where code draws the course logo on template slides (pipeline/logo.py). A lesson shows it
 # above its title whenever the course has one.
-SlidesLogo = Literal["cover_footer", "cover", "footer", "none"]
+SlidesLogo = Literal["cover_footer", "cover_top_right", "top_right", "cover", "footer", "none"]
 
 
 # Layouts in Slides mode and components in an Interactive lecture, named as in the pipeline.
 SlideLayout = Literal[
     "title", "bullets", "steps", "two_column", "table", "callout", "quiz", "cards", "key_point",
     # Diagram layouts, like SmartArt (pipeline/smart.py).
-    "process", "cycle", "hub", "pyramid", "timeline", "matrix",
+    "process", "cycle", "hub", "pyramid", "timeline", "matrix", "blocks", "hexagons",
 ]
-DIAGRAM_LAYOUTS: list[SlideLayout] = ["process", "cycle", "hub", "pyramid", "timeline", "matrix"]
+DIAGRAM_LAYOUTS: list[SlideLayout] = ["process", "cycle", "hub", "pyramid", "timeline", "matrix", "blocks", "hexagons"]
 LessonComponent = Literal[
     "text",
     "key_points",
@@ -134,6 +143,16 @@ def _theme_text(value: object) -> str:
     return clean_theme_text(value)
 
 
+def _style_guide(value: object) -> str:
+    from pipeline.deck_style import clean_style_guide
+
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        return ""
+    return clean_style_guide(value)
+
+
 class CreativeSettings(ApiModel):
     """Creative slides: new slides written from the text of the deck, with AI pictures.
 
@@ -181,6 +200,8 @@ class CourseDefaults(ApiModel):
     lesson_pictures: PictureSettings = Field(default_factory=PictureSettings)
     creative: CreativeSettings = Field(default_factory=CreativeSettings)
     font: Font = "Inter"
+    # Optional concise writing & formatting guide extracted by the LLM from a lecturer's reference deck.
+    style_guide: Annotated[str, BeforeValidator(_style_guide)] = ""
     # The rest of what each wizard asks, so a course can set every choice of its three modes and a
     # new project starts from them (row 217). Courses saved before have the wizard's defaults.
     slides_layouts: list[SlideLayout] = Field(
@@ -227,6 +248,8 @@ class CourseLogo(ApiModel):
     background_removed: bool = False
     # Goes up with every change, so the page asks for the new picture.
     version: int = Field(default=1, ge=1)
+    # A second logo for dark covers (GET /courses/{id}/logo/cover), set by "Match a previous deck".
+    has_cover: bool = False
 
 
 class LogoBackgroundIn(ApiModel):

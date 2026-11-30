@@ -38,11 +38,20 @@ class VideoAiText(OutModel):
     approved: bool
 
 
+class VideoScene(OutModel):
+    title: str
+    objective: str
+    visual_purpose: str
+    transition: Literal["cut", "continue", "compare"]
+    claim_ids: list[str]
+
+
 class VideoBeat(OutModel):
     section: int
     say: str
     explain: str
     seconds: float | None = None
+    scene: VideoScene | None = None
 
 
 class VideoChapterOut(OutModel):

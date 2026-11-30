@@ -50,7 +50,7 @@ def thank_you_page(run: dict, count: int) -> str | None:
                         footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                         template_css=knobs.get("slide_template_css") or None, logo=knobs.get("logo", ""),
                         logo_place=knobs.get("logo_place", "none"), font_name=knobs.get("font", ""),
-                        as_cover=True)
+                        as_cover=True, cover_logo=knobs.get("cover_logo", ""))
 
 
 GIF_SRC = re.compile(r"data:image/gif;base64,([A-Za-z0-9+/=]+)")
@@ -79,20 +79,117 @@ def deck_pdf(pages: list[str], browser: LayoutChecker) -> bytes:
     return joined.tobytes()
 
 
-def deck_pptx(pages: list[str], browser: LayoutChecker) -> bytes:
+def deck_notes(run: dict, repeat: int) -> list[str]:
+    """Build structured instructor speaker notes for each rendered slide in `deck_pages(run, repeat)`."""
+    folder = pipeline._run_dir(run["id"])
+    entries = sorted((entry for entry in run["results"] if entry["repeat"] == repeat
+                      and entry.get("has_html") and not entry.get("deleted")), key=lambda entry: entry["slide"])
+    entries = [e for e in entries if (folder / f"s{e['slide']}_r{repeat}.html").exists()]
+
+    ped = run.get("pedagogical_plan") or {}
+    ped_by_slide: dict[int, dict] = {}
+    for item in (ped.get("slides") or ped.get("sequence") or []):
+        if isinstance(item, dict) and isinstance(item.get("slide"), int):
+            ped_by_slide[item["slide"]] = item
+
+    ev_by_slide: dict[int, list[dict]] = {}
+    ev_data = run.get("edu_visuals") or {}
+    for spec in (ev_data.get("specs") or ev_data.get("visual_specs") or []):
+        if isinstance(spec, dict) and isinstance(spec.get("slide"), int) and spec.get("status") == "generated":
+            ev_by_slide.setdefault(spec["slide"], []).append(spec)
+
+    audit_findings = (run.get("scientific_audit") or {}).get("findings") or []
+    subj_prof = run.get("subject_profile") or {}
+    subj_label = subj_prof.get("subject_label") or ped.get("subject_label") or (subj_prof.get("subject") or "general").replace("_", " ").title()
+    ex_re = re.compile(r"\b(exercise\s+\d+|problem\s+\d+)\b", re.IGNORECASE)
+    attached_finding_ids: set[str] = set()
+
+    notes: list[str] = []
+    for entry in entries:
+        snum = entry["slide"]
+        spec = entry.get("spec") or {}
+        title = str(spec.get("title") or f"Slide {snum}").strip()
+        lines: list[str] = [f"Slide {snum}: {title}"]
+
+        pinfo = ped_by_slide.get(snum)
+        if pinfo:
+            role = pinfo.get("pedagogical_role") or pinfo.get("role") or ""
+            obj = pinfo.get("learning_objective") or pinfo.get("objective") or ""
+            tip = pinfo.get("teaching_tip") or pinfo.get("key_takeaway") or ""
+            if role:
+                lines.append(f"Teaching Role: {role}")
+            if obj:
+                lines.append(f"Learning Objective: {obj}")
+            if tip:
+                lines.append(f"Instructor Tip: {tip}")
+        else:
+            lines.append(f"Subject: {subj_label} | Layout: {spec.get('layout') or 'bullets'}")
+
+        for vspec in ev_by_slide.get(snum, []):
+            vobj = vspec.get("learning_objective") or ""
+            vtype = vspec.get("semantic_type") or "visual"
+            if vobj:
+                lines.append(f"Visual Guide ({vtype}): {vobj}")
+
+        # Attach any slide-relevant source issue / provenance disclosure (strictly exercise-matched & deduplicated).
+        slide_blob = " ".join([
+            title,
+            str(spec.get("text") or ""),
+            *(str(it.get("text") if isinstance(it, dict) else it) for it in (spec.get("items") or [])),
+        ]).casefold()
+        m_slide_ex = ex_re.search(title) or ex_re.search(slide_blob)
+        slide_ex = m_slide_ex.group(1).casefold() if m_slide_ex else ""
+        for f in audit_findings:
+            if f.get("provenance") not in ("source_issue", "unresolved"):
+                continue
+            fid = str(f.get("issue_id") or f.get("summary") or "")[:60]
+            if fid in attached_finding_ids:
+                continue
+            f_ex = str(f.get("exercise") or "").casefold()
+            if slide_ex and f_ex and "exercise" in f_ex and slide_ex != f_ex:
+                continue
+            tokens = [t for t in (f.get("match_tokens") or []) if t and len(t) >= 3]
+            if any(t.casefold() in slide_blob for t in tokens):
+                note_txt = f.get("suggested_note") or f.get("summary") or ""
+                if note_txt:
+                    attached_finding_ids.add(fid)
+                    lines.append(f"[{f.get('provenance')}] {note_txt}")
+
+        notes.append("\n".join(lines))
+
+    if thank_you_page(run, len(entries)):
+        notes.append("Closing slide — summarize key takeaways and invite questions.")
+    return notes
+
+
+def deck_pptx(
+    pages: list[str],
+    browser: LayoutChecker,
+    notes: list[str] | None = None,
+    editable_equations: bool = False,
+    profile: str = "universal",
+) -> bytes:
     """An editable PowerPoint deck: every slide rebuilt from its page (pptx_export.py)."""
     from . import pptx_export
 
-    return pptx_export.build(pages, browser)
+    return pptx_export.build(
+        pages, browser, notes=notes, editable_equations=editable_equations, profile=profile
+    )
 
 
-def download(run: dict, repeat: int, kind: str) -> tuple[bytes, str, str]:
+def download(run: dict, repeat: int, kind: str, profile: str | None = None) -> tuple[bytes, str, str]:
     """(file, media type, file name) for a deck download. Raises ValueError or RuntimeError."""
     pages = deck_pages(run, repeat)
+    eff_out = ((run.get("generation_config") or {}).get("effective_config") or {}).get("output") or {}
+    knobs = run.get("knobs") or {}
+    use_notes = bool(eff_out.get("speaker_notes", knobs.get("speaker_notes", True)))
+    eff_profile = profile or str(eff_out.get("export_profile") or "universal")
+    use_omml = eff_profile == "native_powerpoint"
     with LayoutChecker() as browser:
         if kind == "pdf":
             return deck_pdf(pages, browser), "application/pdf", f"slides_{run['id']}.pdf"
-        return (deck_pptx(pages, browser),
+        notes = deck_notes(run, repeat) if use_notes else None
+        return (deck_pptx(pages, browser, notes=notes, editable_equations=use_omml, profile=eff_profile),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 f"slides_{run['id']}.pptx")
 
@@ -130,10 +227,11 @@ def university_specs(entries: list[dict], slides: list) -> list[dict]:
     return out
 
 
-def template_pptx(run: dict, repeat: int, info: dict, template: str = "aub") -> tuple[bytes, str, str]:
-    """The slides in a university's PowerPoint template, with the lecturer's details (pptx_template.py).
+def template_pptx(run: dict, repeat: int, info: dict, template: str | object = "aub") -> tuple[bytes, str, str]:
+    """The slides in a course's or university's PowerPoint template (pptx_template.py).
 
-    Built from each slide's spec, not its page: the template's layouts decide how it looks."""
+    Built from each slide's spec, not its page: the template's master layouts, theme colours (including
+    secondary green/gold accents), fonts, and logos decide how it looks."""
     from . import edits, pptx_template
     from . import pipeline as pipe
 
