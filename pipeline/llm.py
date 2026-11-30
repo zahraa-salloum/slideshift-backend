@@ -51,6 +51,11 @@ class LLMResult:
     first_token: float | None = None
     generation: float | None = None
     usage_estimated: bool = False     # the provider sent no token counts, so they were estimated
+    # Lifecycle (VIDEO_QUALITY_PLAN phase 1): which model answered, which prompt version asked, and an id that
+    # ties the saved attempt to this request. prompt_version is a hash of the system prompt.
+    model: str = ""
+    prompt_version: str = ""
+    request_id: str = ""
     # With tools (call_with_tools): the assistant message as sent, the tool calls in it, and after
     # the loop, one record per tool call (tools.Toolbox.run) and the number of model requests.
     message: dict | None = None
@@ -96,7 +101,25 @@ def call_llm(provider: dict, model: str, system: str, user_text: str, images: li
     if result.first_token is not None:
         result.first_token = round(result.first_token, 3)
         result.generation = round(result.generation or 0.0, 3)
+    stamp(result, model, system)
     return result
+
+
+def stamp(result: LLMResult, model: str, system: str) -> LLMResult:
+    """Record the model, the prompt version and a request id on a result (phase 1 lifecycle)."""
+    import hashlib
+    import uuid
+    result.model = result.model or model
+    result.prompt_version = result.prompt_version or hashlib.sha1(system.encode("utf-8")).hexdigest()[:10]
+    result.request_id = result.request_id or uuid.uuid4().hex[:12]
+    return result
+
+
+def lifecycle(result) -> dict:
+    """The lifecycle fields of a result, for a saved attempt. Results without them give empty values."""
+    return {"model": getattr(result, "model", ""), "prompt_version": getattr(result, "prompt_version", ""),
+            "request_id": getattr(result, "request_id", ""), "retries": getattr(result, "retries", 0),
+            "truncated": getattr(result, "truncated", False)}
 
 
 # ------------------------------------------------------------- with tools

@@ -178,8 +178,9 @@ def response_schema(model: type[BaseModel]) -> dict:
 def _call(ask, system, data, mode, model, attempts):
     result = ask(system, json.dumps(data, ensure_ascii=False),
                  {"mode": mode, "effort": "high", "response_schema": response_schema(model)})
+    from .llm import lifecycle
     attempts.append({"kind": mode, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
-                     "latency": result.latency, "raw": result.text[:20_000], "checks": {}})
+                     "latency": result.latency, "raw": result.text[:20_000], **lifecycle(result), "checks": {}})
     root, _ = replies.read_object(result.text)
     structure = model.model_validate(root)
     attempts[-1]["checks"]["schema"] = "pass"

@@ -654,8 +654,9 @@ def skipped_sections(outcome: dict) -> list[int]:
 
 
 def _attempt(result, kind: str, checks: list[dict]) -> dict:
+    from .llm import lifecycle
     return {"kind": kind, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
-            "latency": result.latency, "raw": result.text[:20000],
+            "latency": result.latency, "raw": result.text[:20000], **lifecycle(result),
             "checks": {check["name"]: check["status"] for check in checks}}
 
 
