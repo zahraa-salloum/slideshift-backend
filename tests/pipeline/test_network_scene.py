@@ -171,3 +171,10 @@ def test_symbols_spelled_as_words_and_a_sentence_full_stop_give_the_same_network
     assert net["sizes"] == [2, 2, 1] and net["weights"] == _net()["weights"]
     assert net["values"]["L2N1"] == 0.48 and net["values"]["error"] == 0.3486125
     assert ns.normal("partial J / partial Theta_21^(2), alpha") == "∂ J / ∂ Θ21(2), α"
+
+
+def test_a_worked_step_labelled_as_a_relationship_still_gives_the_weights():
+    """Run 32984bad8051 labelled 'Z_1^(2) = ... = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48' a relationship."""
+    review = json.loads((Path(__file__).parent / "fixtures" / "backprop_review_labelled.json").read_text(encoding="utf-8"))
+    net = ns.recognize(review)
+    assert net["weights"] == _net()["weights"] and net["values"]["L1N1"] == 0.1 and net["values"]["L2N1"] == 0.48

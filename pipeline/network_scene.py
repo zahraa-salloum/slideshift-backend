@@ -302,6 +302,11 @@ def _expand(approved: dict) -> list[tuple[str, dict]]:
     items = []
     for cid, claim in approved.items():
         parts = normal(claim.get("statement", "")).split("=")
+        # A worked step ends in its number, whatever its label: run 32984bad8051 called "Z_1^(2) = ... = (0.5 * 0.1)
+        # + (0.1 * 0.3) + 0.4 = 0.48" a relationship, and the network had no weights.
+        worked = len(parts) >= 3 and re.fullmatch(r"\s*" + _NUMBER + r"\s*[.;,]?\s*", parts[-1]) is not None
+        if worked and claim.get("kind") != "calculation":
+            claim = {**claim, "kind": "calculation"}
         if claim.get("kind") == "calculation" and len(parts) >= 3:
             lhs, middle = parts[0], parts[1]
             left = _quantities(lhs)
