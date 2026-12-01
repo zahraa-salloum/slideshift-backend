@@ -316,4 +316,9 @@ def build_and_store(run_id: str, number: int) -> Revision:
     """Build the model of a finished chapter and save it as its first (or next) version."""
     model = from_chapter(run_id, number)
     folder = config.RUNS_DIR / run_id / "chapters" / f"ch{number:02d}"
-    return Store(folder).save(model, "built", "built from the chapter's files")
+    rev = Store(folder).save(model, "built", "built from the chapter's files")
+    from . import verification_contract as vc          # phase 3: the same verification record the slides keep
+    record = vc.chapter_record(model)
+    record["label"] = vc.verified_label(record)
+    (folder / "scenes" / "verification.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+    return rev
