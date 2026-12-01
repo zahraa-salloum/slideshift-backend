@@ -102,8 +102,17 @@ def check(text: str, conflicts: list[Conflict], *, explain: bool = True,
         if (conflict.functions and functions == conflict.functions
                 and re.search(rf"(?<![\d.]){re.escape(conflict.printed)}(?!\d|\.\d)", normalized)):
             return "arithmetic", f"The source lists two inconsistent results. Use the independently checked {conflict.calculation}."
-    if explain and ("=" in plain or "\u222b" in plain):
-        prose = re.findall(r"\b[a-zA-Z]{3,}\b", plain)
-        if len(prose) < 5:
-            return "equation_dump", "Explain what the calculation measures and why the operation is used. Let the screen show the formula."
+    if explain and equation_dump(plain):
+        return "equation_dump", "Explain what the calculation measures and why the operation is used. Let the screen show the formula."
     return None
+
+
+def equation_dump(text: str) -> bool:
+    """An equation read out with fewer than five real words around it."""
+    plain = spoken(text)
+    return ("=" in plain or "\u222b" in plain) and len(re.findall(r"\b[a-zA-Z]{3,}\b", plain)) < 5
+
+
+def explains(text: str) -> bool:
+    """An explanation in words (five or more real words), so the beat's equation is explained."""
+    return len(re.findall(r"\b[a-zA-Z]{3,}\b", spoken(text or ""))) >= 5

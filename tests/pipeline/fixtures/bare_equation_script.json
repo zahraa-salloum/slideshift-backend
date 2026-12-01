@@ -1,0 +1,132 @@
+[
+ {
+  "section": 1,
+  "say": "[[a]]The problem considers a feedforward neural network to find the new values of Θ_22^(1) and Θ_21^(2) at the same epoch.",
+  "explain": ""
+ },
+ {
+  "section": 2,
+  "say": "First, [[a]]assume that the actual output is 0.03.",
+  "explain": ""
+ },
+ {
+  "section": 2,
+  "say": "Next, [[a]]the activation function used in each layer is sigmoid.",
+  "explain": ""
+ },
+ {
+  "section": 2,
+  "say": "Finally, [[a]]the learning rate is 0.01.",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Now we begin forward propagation. First, [[a]]Z_1^(2) = (Θ_11^(1) * a_1^(1)) + (Θ_12^(1) * a_2^(1)) + a_0^(1).",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Substituting the values, [[a]]Z_1^(2) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48.",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Next, [[a]]Z_2^(2) = (Θ_21^(1) * a_1^(1)) + (Θ_22^(1) * a_2^(1)) + a_1^(1).",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Evaluating this gives [[a]]Z_2^(2) = (0.62 * 0.1) + (0.2 * 0.3) − 0.1 = 0.022.",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Then we apply the sigmoid function, where [[a]]a₁⁽²⁾ = σ(Z₁⁽²⁾) = 1 / (1 + e^(-Z₁⁽²⁾)).",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "This yields [[a]]a₁⁽²⁾ = 1 / (1 + e^(-0.48)) = 0.6177.",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Similarly, [[a]]a₂⁽²⁾ = σ(Z₂⁽²⁾) = 1 / (1 + e^(-Z₂⁽²⁾)).",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Which evaluates to [[a]]a₂⁽²⁾ = 1 / (1 + e^(-0.022)) = 0.505.",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Moving to the next layer, [[a]]Z_1^(3) = (Θ_11^(2) * a_1^(2)) + (Θ_12^(2) * a_2^(2)) + a_0^(2).",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "Calculating this gives [[a]]Z_1^(3) = (−0.2 * 0.6177) + (0.3 * 0.505) + 1.83 = 1.85796.",
+  "explain": ""
+ },
+ {
+  "section": 3,
+  "say": "And the final activation relation is [[a]]a₁⁽³⁾ = σ(Z₁⁽³⁾) = 1 / (1 + e^(-Z₁⁽³⁾)).",
+  "explain": ""
+ },
+ {
+  "section": 4,
+  "say": "Continuing forward propagation, [[a]]a₁⁽³⁾ = 1 / (1 + e^(-1.85796)) = 0.865.",
+  "explain": ""
+ },
+ {
+  "section": 4,
+  "say": "We then compute the cost error as [[a]]Error = (1/2) * (0.865 − 0.03) = 0.4175.",
+  "explain": ""
+ },
+ {
+  "section": 5,
+  "say": "For backward propagation, we start by computing [[a]](∂J / ∂a_1^(3)) = 0.865 − 0.03 = 0.835.",
+  "explain": ""
+ },
+ {
+  "section": 5,
+  "say": "Next, [[a]](∂a_1^(3) / ∂Z_1^(3)) = 0.865 * (1 − 0.865) = 0.116775.",
+  "explain": ""
+ },
+ {
+  "section": 5,
+  "say": "We have [[a]](∂Z_1^(3) / ∂a_2^(2)) = 0.3.",
+  "explain": ""
+ },
+ {
+  "section": 5,
+  "say": "Then [[a]](∂a_2^(2) / ∂Z_2^(2)) = (0.505) * (1 − 0.505) = 0.25.",
+  "explain": ""
+ },
+ {
+  "section": 5,
+  "say": "And [[a]](∂Z_2^(2) / ∂θ_22^(1)) = 0.3.",
+  "explain": ""
+ },
+ {
+  "section": 5,
+  "say": "Finally, we update the weight: [[a]]θ_22^(1) = 0.2 − (0.01 * 0.00219) = 0.199978.",
+  "explain": ""
+ },
+ {
+  "section": 6,
+  "say": "For the second weight update, [[a]](∂J / ∂a_1^(3)) = 0.835.",
+  "explain": ""
+ },
+ {
+  "section": 6,
+  "say": "And [[a]](∂a_1^(3) / ∂z_1^(3)) = 0.116775.",
+  "explain": ""
+ },
+ {
+  "section": 6,
+  "say": "Finally, [[a]]Θ_13^(2) = 0.3 - 0.01(0.049241) = 0.30049.",
+  "explain": ""
+ }
+]

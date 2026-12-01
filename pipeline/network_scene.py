@@ -23,6 +23,7 @@ import re
 NETWORK = "feedforward_net"
 VERSION = 1
 MAX_NODES = 8
+LEAD = 0.2            # seconds an event appears before the word that names it
 PROMPT = ("The screen draws the network from the source: nodes for each layer and the weights between them. Name the "
           "node or weight you are computing, and say each value when it is found, so the drawing can light it up. "
           "Go forward layer by layer, then back from the error to the weight being updated.")
@@ -302,8 +303,14 @@ def plan(net: dict, beat: dict, clip: dict, review: dict, cue) -> dict:
         value = event.get("value")
         printed = net["printed"].get(cid)
         pattern = re.escape(_short(value)) if value is not None else None
-        events.append({**event, "claim": cid, "printed": printed,
-                       "at": cue(pattern, clip) if pattern else None})
+        at = cue(pattern, clip) if pattern else None
+        if at is None and value is not None:
+            # No exact word timing (an estimated voice): the subtitle that says the value places it, a moment
+            # early, so nothing is spoken before it appears (phase 6 gate).
+            from .sync_check import spoken_at
+            said = spoken_at([(c["at"], c["text"], c["end"]) for c in clip.get("cues") or []], value)
+            at = max(0.0, round(said - LEAD, 3)) if said is not None else None
+        events.append({**event, "claim": cid, "printed": printed, "at": at})
     structure = any(re.search(r"\b(network|configuration|layer|neuron)\b", review["approved"][cid].get("statement", ""), re.I)
                     for cid in ids)
     if not events and not structure:

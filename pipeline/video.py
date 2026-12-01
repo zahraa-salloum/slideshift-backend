@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import claim_evidence, config, network_scene, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
+from . import claim_evidence, config, network_scene, operation_words, sync_check, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
 from .checks import math_narration
@@ -337,6 +337,12 @@ def check_beats(beats: list[dict], spec: dict, source_texts: list[str], page_htm
     content = values.get("education_plan")
     verified_numbers = {n: number_set([item["equation"] for item in video_plan.board_calculations(beat, content)])
                         for n, beat in enumerate(beats, 1)} if content else None
+    explained = []
+    if values.get("teacher") and values.get("explanations"):
+        # Row R116: a worked exercise read as bare equations failed every beat. Code names the operation in an
+        # added explanation (fixed words, no numbers), shown as AI added.
+        beats = [dict(beat) for beat in beats]
+        explained = operation_words.explain_bare_equations(beats, math_narration.equation_dump)
     checks, cleaned = check_script(beats, source_texts, page_html, steps_of(spec), values["strictness"],
                         values["minutes"] * 60, tts.MOCK_SECONDS_PER_WORD, values["explanations"],
                         headings=[s.get("heading") or "" for s in sections],
@@ -358,15 +364,21 @@ def check_beats(beats: list[dict], spec: dict, source_texts: list[str], page_htm
         support_by_section = values.get("density_support", {})
         for number, beat in enumerate(cleaned, 1):
             for text in (beat["say"], beat["explain"]):
-                result = math_narration.check(text, conflicts, explain=bool(values.get("teacher")),
+                # The beat's own explanation explains its equation (row R116): the rule is about the beat.
+                explain = bool(values.get("teacher")) and not (text is beat["say"] and math_narration.explains(beat["explain"]))
+                result = math_narration.check(text, conflicts, explain=explain,
                                               support=support_by_section.get(beat["section"]))
                 if result:
                     kind, detail = result
                     findings.append({"kind": kind, "beat": number, "detail": f"Beat {number}: {detail}"})
         checks.append({"name": "math_narration", "label": "Math reasoning and accuracy",
-                       "status": "fail" if findings else "pass",
-                       "summary": f"{len(findings)} issue(s) to revise" if findings else "Math narration passed its checks",
-                       "findings": findings[:25]})
+                       "status": "fail" if findings else "warn" if explained else "pass",
+                       "summary": f"{len(findings)} issue(s) to revise" if findings else
+                                  f"{len(explained)} bare equation(s) explained by code" if explained else
+                                  "Math narration passed its checks",
+                       "findings": (findings + [{"kind": "explained_by_code", "beat": n,
+                                                 "detail": f"Beat {n}: the step is named in an added explanation."}
+                                                for n in explained])[:25]})
     return checks, cleaned
 
 
@@ -2184,6 +2196,17 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     timing = {"voice": [m["voice"] for m in media], "length": [m["length"] for m in media], "offsets": None}
     (folder / "timing.json").write_text(json.dumps(timing), encoding="utf-8")
     record["has_player"] = True
+    # Phase 6 gate: nothing drawn after it is spoken, and subtitles inside their beat's voice.
+    sync = sync_check.chapter(folder)
+    record["checks"].append({
+        "name": "sync", "label": "Narration and screen in step",
+        "status": "pass" if sync["ok"] else "warn",
+        "summary": (f"{sync['events']} drawn value(s) on time, subtitles within the voice" if sync["ok"] else
+                    f"{len(sync['late'])} drawn value(s) shown after they are spoken, {len(sync['subtitles'])} subtitle(s) off"),
+        "findings": ([{"kind": "late", "beat": item["beat"], "detail": f"Beat {item['beat']}: {item['value']} is shown "
+                       f"at {item['shown']} s but spoken at {item['spoken']} s."} for item in sync["late"]] +
+                     [{"kind": "subtitle", "detail": f"{item['beat']}: '{item['cue']}' runs from {item['at']} to "
+                       f"{item['end']} s, the voice is {item['voice']} s."} for item in sync["subtitles"]])[:25]})
     if _fails(record["checks"]):
         record["note"] = "The animation failed its checks, so the chapter needs a look before it is shared."
         return _tokens(record)
