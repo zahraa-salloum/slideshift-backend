@@ -16,6 +16,118 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     return trace('M' + x1 + ' ' + y + 'H' + x2 + 'm-12 -10l12 10 -12 10', color, 5);
   }
 
+  if (scene.system === 'illustration') {
+    // An illustration on every beat (pipeline/illustration.py): the server planned and checked the parts and their
+    // source labels; this fixed code lays them out, colours them from the theme and reveals each when it is said.
+    mk('rect', {x: 150, y: 165, width: 1300, height: 640, rx: 22, fill: COL.board, stroke: COL.faint, 'stroke-width': 2}, g);
+    const items = scene.items, n = items.length;
+    const at = (item, i) => Math.min(D - .3, item.at ?? D * (.08 + .72 * i / Math.max(1, n - 1)));
+    const wrap = (text, max) => {
+      const words = String(text).split(' '), lines = [''];
+      for (const w of words) {
+        const line = lines[lines.length - 1];
+        if (line && (line + ' ' + w).length > max) lines.push(w); else lines[lines.length - 1] = line ? line + ' ' + w : w;
+      }
+      return lines.slice(0, 3);
+    };
+    function words(parent, text, x, y, size, fill, max = 16) {
+      const lines = wrap(text, max), top = y - (lines.length - 1) * size * .6;
+      lines.forEach((line, k) => T(parent, line, {x, y: top + k * size * 1.2 + size * .35, size, fill, anchor: 'middle', weight: 650}));
+    }
+    function card(parent, x, y, w, h, text, color, fill = COL.board, size = 27) {
+      mk('rect', {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 18, fill, stroke: color, 'stroke-width': 4}, parent);
+      words(parent, text, x, y, size, COL.chalk, Math.max(8, Math.floor(w / (size * .55))));
+    }
+    function bubble(parent, x, y, r, text, color, fill = COL.board, size = 26) {
+      mk('circle', {cx: x, cy: y, r, fill, stroke: color, 'stroke-width': 5}, parent);
+      words(parent, text, x, y, size, COL.chalk, Math.max(6, Math.floor(2 * r / (size * .6))));
+    }
+    function arrow(parent, x1, y1, x2, y2, color = COL.task, pad = 0) {
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      const ax = x1 + ux * pad, ay = y1 + uy * pad, bx = x2 - ux * pad, by = y2 - uy * pad;
+      path(parent, 'M' + ax + ' ' + ay + 'L' + bx + ' ' + by, {stroke: color, 'stroke-width': 5});
+      path(parent, 'M' + bx + ' ' + by + 'l' + (-ux * 18 - uy * 10) + ' ' + (-uy * 18 + ux * 10) +
+        'M' + bx + ' ' + by + 'l' + (-ux * 18 + uy * 10) + ' ' + (-uy * 18 - ux * 10), {stroke: color, 'stroke-width': 5});
+    }
+    const groups = {}, centres = {};
+    const palette = [COL.task, COL.whole, COL.good, COL.int, COL.rat, COL.irr];
+    const group = (item, i) => { const el = G(g, {o: 0}); groups[item.id] = el; show(el, at(item, i), .45); return el; };
+    const L = scene.layout, cx = 800, cy = 492;
+    if (L === 'structure') {
+      const center = items.find(i => i.role === 'center'), rings = items.filter(i => i.role === 'ring');
+      const parts = items.filter(i => i.role === 'part');
+      const R0 = 70, step = rings.length ? Math.min(85, 230 / rings.length) : 0;
+      rings.forEach((ring, k) => {
+        const r = R0 + step * (k + 1) + 10, el = group(ring, items.indexOf(ring)), color = palette[(k + 1) % palette.length];
+        mk('circle', {cx, cy, r, fill: 'none', stroke: color, 'stroke-width': 4}, el);
+        for (let d = 0; d < (ring.count || 0); d++) {
+          const a = -Math.PI / 2 + 2 * Math.PI * d / ring.count;
+          mk('circle', {cx: cx + r * Math.cos(a), cy: cy + r * Math.sin(a), r: 9, fill: color}, el);
+        }
+        const lx = cx + r * Math.cos(-.35) + 18, ly = cy + r * Math.sin(-.35);
+        path(el, 'M' + (cx + r * Math.cos(-.35)) + ' ' + ly + 'L' + (lx + 30) + ' ' + (ly - 26), {stroke: color, 'stroke-width': 3});
+        words(el, ring.label, Math.min(1330, lx + 120), ly - 34, 25, COL.chalk, 18);
+        centres[ring.id] = [cx, cy - r];
+      });
+      if (center) { const el = group(center, items.indexOf(center)); bubble(el, cx, cy, R0, center.label, COL.task, COL.board, 24); centres[center.id] = [cx, cy]; }
+      const outer = R0 + step * rings.length + 10;
+      parts.forEach((part, k) => {
+        const a = Math.PI * (.8 + .6 * k / Math.max(1, parts.length - 1)) + (rings.length ? 0 : -.3);
+        const px = cx + (outer + 170) * Math.cos(a), py = cy + Math.min(240, (outer + 110) * Math.sin(a));
+        const el = group(part, items.indexOf(part)), [tx, ty] = centres[part.parent] || [cx, cy];
+        arrow(el, px, py, tx + (px - tx) * .0, ty + (py - ty) * .0, COL.faint, 0);
+        card(el, px, py, 230, 76, part.label, palette[(k + 2) % palette.length], COL.board, 24);
+      });
+    } else if (L === 'process' || L === 'cycle') {
+      const steps = items.filter(i => i.role === 'step'), m = steps.length;
+      const pos = steps.map((s, k) => L === 'cycle'
+        ? [cx + 360 * Math.cos(-Math.PI / 2 + 2 * Math.PI * k / m), cy + 215 * Math.sin(-Math.PI / 2 + 2 * Math.PI * k / m)]
+        : (m <= 4 ? [300 + 1000 * k / Math.max(1, m - 1), cy] : [330 + 940 * (k % 3) / 2, k < 3 ? 380 : 610]));
+      const w = L === 'cycle' ? 250 : (m <= 4 ? Math.min(250, 900 / m) : 260), h = 108;
+      steps.forEach((s, k) => {
+        const el = group(s, items.indexOf(s));
+        if (k > 0 || L === 'cycle') {
+          const [px, py] = pos[(k - 1 + m) % m], [qx, qy] = pos[k];
+          if (k > 0 || m > 2) arrow(el, px, py, qx, qy, COL.task, Math.max(w, h) * .62);
+        }
+        card(el, pos[k][0], pos[k][1], w, h, s.label, palette[k % palette.length]);
+        T(el, String(k + 1), {x: pos[k][0] - w / 2 + 22, y: pos[k][1] - h / 2 + 30, size: 22, fill: COL.dim, anchor: 'middle', weight: 700});
+      });
+    } else if (L === 'comparison') {
+      ['side_a', 'side_b'].forEach((side, s) => {
+        const list = items.filter(i => i.role === side), x = s ? 1110 : 490, color = s ? COL.whole : COL.task;
+        list.forEach((item, k) => {
+          const el = group(item, items.indexOf(item));
+          if (k === 0) card(el, x, 255, 470, 92, item.label, color, COL.board, 30);
+          else card(el, x, 255 + 125 * k, 440, 92, item.label, COL.faint, COL.board, 25);
+        });
+      });
+      path(g, 'M800 215V760', {stroke: COL.faint, 'stroke-width': 3, 'stroke-dasharray': '10 10'});
+    } else if (L === 'layers') {
+      const bands = items.filter(i => i.role === 'layer'), h = Math.min(105, 560 / bands.length - 12);
+      bands.forEach((b, k) => {
+        const el = group(b, items.indexOf(b)), y = 215 + k * (h + 12) + h / 2;
+        mk('rect', {x: 330 - k * 10, y: y - h / 2, width: 940 + k * 20, height: h, rx: 14,
+          fill: palette[k % palette.length], opacity: .22, stroke: palette[k % palette.length], 'stroke-width': 4}, el);
+        words(el, b.label, cx, y, 28, COL.chalk, 40);
+      });
+    } else {
+      const center = items.find(i => i.role === 'center') || items[0], parts = items.filter(i => i !== center);
+      const elc = group(center, items.indexOf(center));
+      bubble(elc, cx, cy, 100, center.label, COL.task, COL.board, 27);
+      centres[center.id] = [cx, cy];
+      parts.forEach((p, k) => {
+        const a = -Math.PI / 2 + 2 * Math.PI * k / parts.length, px = cx + 470 * Math.cos(a), py = cy + 225 * Math.sin(a);
+        const el = group(p, items.indexOf(p));
+        path(el, 'M' + (cx + 100 * Math.cos(a)) + ' ' + (cy + 100 * Math.sin(a)) + 'L' + (px - 120 * Math.cos(a)) + ' ' +
+          (py - 40 * Math.sin(a)), {stroke: palette[(k + 1) % palette.length], 'stroke-width': 4});
+        card(el, px, py, 250, 84, p.label, palette[(k + 1) % palette.length]);
+      });
+    }
+    g.dataset.illustration = L;
+    return;
+  }
+
   if (scene.system === 'series_charge') {
     rect(100, 188, 685, 473);
     rect(815, 188, 685, 473);
