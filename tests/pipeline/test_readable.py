@@ -74,3 +74,13 @@ def test_a_refused_rewrite_is_said_by_code():
     reply = '{"spoken": ["The base to emitter voltage is 0.7 volts.", "The collector current is 5 milliamps."]}'
     ears, notes = video.for_the_ear(beats, lambda s, u, c: SimpleNamespace(text=reply, input_tokens=1, output_tokens=1))
     assert ears[0].startswith("The base to emitter") and ears[1] is None and len(notes) == 1
+
+
+def test_a_bracketed_superscript_is_an_index_not_a_power():
+    """Row R107: 'Θ21⁽²⁾' was said and captioned as 'Θ21⁽ squared ⁾'."""
+    from pipeline import readable
+    assert readable.for_voice("Θ21⁽²⁾ = 0.4") == "Theta 21 superscript 2 equals 0.4"
+    assert readable.for_voice("x² + y³") == "x squared plus y cubed"
+    assert readable.for_voice("10⁻³ A") == "10 to the power -3 A"
+    assert readable.for_voice("x¹⁰") == "x to the power 10"
+    assert readable.for_voice("∂J/∂a") == "partial J over partial a"

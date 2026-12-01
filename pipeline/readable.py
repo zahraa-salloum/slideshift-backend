@@ -45,7 +45,7 @@ _SAY = [
     (r"(?i)underscore", " "), (r"≠|!=", " is different from "), (r"→|->", " gives "),
     (r"(?<=[A-Za-z])_\{?([A-Za-z0-9]+)\}?", r" \1 "), (r"(?<=\s)<(?=\s)", " less than "), (r"(?<=\s)>(?=\s)", " greater than "), (r"(?<![=<>!])=(?!=)", " equals "), (r"×", " times "), (r"÷", " divided by "),
     (r"√", " square root of "), (r"π", " pi "), (r"ω", " omega "), (r"β", " beta "), (r"α", " alpha "),
-    (r"θ", " theta "), (r"λ", " lambda "), (r"Δ", " delta "), (r"μ", " micro "), (r"Ω", " ohms "),
+    (r"θ", " theta "), (r"Θ", " Theta "), (r"σ", " sigma "), (r"Σ", " sum of "), (r"∂", " partial "), (r"λ", " lambda "), (r"Δ", " delta "), (r"μ", " micro "), (r"Ω", " ohms "),
     (r"°", " degrees "), (r"²", " squared "), (r"³", " cubed "), (r"\^", " to the power "),
     (r"(?<=\d)\s*kHz\b", " kilohertz"), (r"(?<=\d)\s*MHz\b", " megahertz"), (r"(?<=\d)\s*Hz\b", " hertz"),
     (r"(?<=\d)k\b", " k"), (r"(?<=\d)\s*mA\b", " milliamps"), (r"(?<=\d)\s*mV\b", " millivolts"), (r"(?<=\d)\s*V\b", " volts"),
@@ -55,9 +55,21 @@ _SAY = [
 ]
 
 
+_SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ", "0123456789+-ni")
+
+
+def _superscripts(text: str) -> str:
+    """A bracketed superscript is an index, not a power: "Θ⁽²⁾" is "Theta superscript 2", never "squared" (row R107,
+    a subtitle read "Θ21⁽ squared ⁾"). Other superscript runs are powers: "x³" is "x cubed", "10⁻³" "10 to the power -3"."""
+    text = re.sub(r"⁽([⁰¹²³⁴⁵⁶⁷⁸⁹ⁿⁱ⁺⁻]+)⁾", lambda m: f" superscript {m.group(1).translate(_SUPER)} ", text)
+    text = re.sub(r"(?<=[^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ])²(?![⁰¹²³⁴⁵⁶⁷⁸⁹])", " squared ", text)
+    text = re.sub(r"(?<=[^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ])³(?![⁰¹²³⁴⁵⁶⁷⁸⁹])", " cubed ", text)
+    return re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿⁱ]+", lambda m: f" to the power {m.group(0).translate(_SUPER)} ", text)
+
+
 def for_voice(text: str) -> str:
     """The narration as the voice says it: broken symbols gone, formula symbols in words. Marks ([[a]]) stay."""
-    said = clean(text)
+    said = _superscripts(clean(text))
     said = re.sub(r"\(\s*\)", " ", said)                                  # a symbol that was lost: "reactance ( )"
     said = re.sub(r"(^|[.:!?]\s+)(\(\d{1,2}\)|\d{1,2}\.(?=\s))\s*", r"\1", said)   # list numbers "(4)", "4." unsaid
     for pattern, words in _SAY:
