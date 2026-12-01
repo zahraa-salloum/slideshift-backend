@@ -272,6 +272,20 @@ def recognize(review: dict) -> dict:
                                         f"Θ{pending[1][1]}({pending[1][2]}) is not a weight of the "
                                         f"{'-'.join(map(str, sizes))} network; the update follows the gradient of "
                                         f"weight {last_edge}."})
+            if m:
+                # An update starts from its weight's value. Run e0ede4d084e0 withheld the gradient that names the
+                # weight, and 'Θ13(2) = 0.3 - ...' was put on L1:2-2, a weight of 0.2. The weight whose value is the
+                # starting value is the one updated; when none or several match, nothing is drawn.
+                old = float(m.group(1))
+                if target and target in net["weights"] and abs(net["weights"][target] - old) > 1e-9:
+                    target = ""
+                if not target:
+                    same = [e for e, w in net["weights"].items() if abs(w - old) <= 1e-9]
+                    target = same[0] if len(same) == 1 else ""
+                    if target:
+                        net["findings"].append({"claim": cid, "kind": "notation", "detail":
+                                                f"The update starts from {old:g}, the value of weight {target}, so it "
+                                                "is drawn on that weight."})
             if m and target:
                 net["events"][cid] = {"action": "update", "edge": target, "old": float(m.group(1)), "value": value}
                 net["updates"] = {**net.get("updates", {}), target: value}
@@ -486,6 +500,10 @@ def validate(net: dict, scenes: list[dict]) -> list[list[str]]:
                 gradients |= {next(iter(p.values())) for p in event.get("path") or []}
             if action == "update" and event["edge"] not in gradients and not error_seen:
                 problems.append(f"order: weight {event['edge']} is updated before its gradient")
+            if action == "update" and event["edge"] in net["weights"] and event.get("old") is not None \
+                    and abs(net["weights"][event["edge"]] - event["old"]) > 1e-9:
+                problems.append(f"values: weight {event['edge']} is {net['weights'][event['edge']]}, "
+                                f"but the update starts from {event['old']}")
             # 4 labels
             for key in ("value", "old"):
                 v = event.get(key)

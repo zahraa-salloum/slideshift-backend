@@ -178,3 +178,10 @@ def test_a_worked_step_labelled_as_a_relationship_still_gives_the_weights():
     review = json.loads((Path(__file__).parent / "fixtures" / "backprop_review_labelled.json").read_text(encoding="utf-8"))
     net = ns.recognize(review)
     assert net["weights"] == _net()["weights"] and net["values"]["L1N1"] == 0.1 and net["values"]["L2N1"] == 0.48
+
+
+def test_an_update_drawn_on_a_weight_with_another_value_is_rejected():
+    """Run e0ede4d084e0 put 'Θ13(2) = 0.3 - ...' on weight L1:2-2, whose value is 0.2."""
+    def wrong(scenes):
+        _first(scenes, "update")["edge"] = "L1:2-1"           # weight 0.1, the update starts from 0.2
+    assert any(p.startswith("values: weight") for p in _problems(wrong))
