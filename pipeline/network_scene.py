@@ -36,9 +36,16 @@ _NUMBER = r"-?\d*\.?\d+"
 def normal(text: str) -> str:
     """One notation: 'θ₂₂⁽¹⁾', 'Θ_22^(1)' and 'Θ_{22}^{(1)}' all become 'Θ22(1)'; the minus sign is '-'."""
     from .replies import unescape_literal
-    t = unescape_literal(text).translate(_SUBS).replace("_", "").replace("{", "").replace("}", "")
+    t = unescape_literal(text)
+    # Symbols spelled out as words (run 8c86f68bca6f wrote 'Theta_22^(1)', 'partial J / partial a_1^(3)', 'alpha').
+    for word, symbol in _SPELLED:
+        t = re.sub(word, symbol, t)
+    t = t.translate(_SUBS).replace("_", "").replace("{", "").replace("}", "")
     t = t.replace("^(", "(").replace("θ", "Θ")
     return re.sub(r"\^(\d)", r"(\1)", t)
+
+
+_SPELLED = [(r"\b[Tt]heta(?=[_\s]?\{?\d)", "Θ"), (r"\bpartial\b", "∂"), (r"\balpha\b", "α"), (r"\bsigma\b", "σ")]
 
 
 def _quantities(text: str) -> list[tuple[str, int, int]]:
@@ -64,7 +71,8 @@ def _num(text: str) -> float | None:
 
 
 def _result(statement: str) -> str:
-    return normal(statement).rsplit("=", 1)[-1].strip() if "=" in statement else ""
+    # "... = 0.48." ends a sentence: the full stop is not part of the number (run 8c86f68bca6f had no weights).
+    return normal(statement).rsplit("=", 1)[-1].strip().rstrip(".;,") if "=" in statement else ""
 
 
 # ------------------------------------------------------------------------------------------------------- recognize
@@ -215,7 +223,9 @@ def recognize(review: dict) -> dict:
                 net["events"][cid] = {"action": "activate", "node": node(layer, i)}
                 pending = ("activate", (layer, i), cid)
             continue
-        if kind == "relationship" and re.match(r"\s*(error|j|cost|loss)\b", lhs, re.I):
+        # "Error = ...", also after a verb: "Compute network error Error = ..." (run 8c86f68bca6f).
+        if kind == "relationship" and (re.match(r"\s*(error|j|cost|loss)\b", lhs, re.I)
+                                       or re.search(r"\b(error|cost|loss)\s*$", lhs.strip(), re.I)):
             net["events"][cid] = {"action": "error", "node": node(layers, 1)}
             pending = ("error", None, cid)
             continue

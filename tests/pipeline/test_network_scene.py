@@ -162,3 +162,12 @@ def test_the_renderers_own_words_are_not_invented_text_but_their_numbers_are_che
     assert "added_text" not in found("ui", "Forward pass: weighted sum into this node = 0.48")
     assert "added_text" in found("", "Forward pass: weighted sum into this node = 0.48")
     assert "number" in found("ui", "Forward pass: weighted sum into this node = 0.77")
+
+
+def test_symbols_spelled_as_words_and_a_sentence_full_stop_give_the_same_network():
+    """Run 8c86f68bca6f wrote 'Compute Z_1^(2) = (Theta_11^(1) * a_1^(1)) + ... = 0.48.' and 'partial J / partial a'."""
+    review = json.loads((Path(__file__).parent / "fixtures" / "backprop_review_spelled.json").read_text(encoding="utf-8"))
+    net = ns.recognize(review)
+    assert net["sizes"] == [2, 2, 1] and net["weights"] == _net()["weights"]
+    assert net["values"]["L2N1"] == 0.48 and net["values"]["error"] == 0.3486125
+    assert ns.normal("partial J / partial Theta_21^(2), alpha") == "∂ J / ∂ Θ21(2), α"
