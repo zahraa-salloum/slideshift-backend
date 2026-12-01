@@ -156,9 +156,11 @@ PROBE_JS = r"""
         }
       }
       const overlay = Boolean(el.closest && el.closest('[data-overlay]'));
+      const roleEl = el.closest && el.closest('[data-role]');
+      const role = roleEl ? roleEl.getAttribute('data-role') : '';
       seen.push({ kind: tag, textual: tag === 'text' || tag === 'image',
                   text: tag === 'text' ? el.textContent.replace(/\s+/g, ' ').trim() : '',
-                  lineGroup, overlay,
+                  lineGroup, overlay, role,
                   box: [(r.left - box.left) * sx, (r.top - box.top) * sy, r.width * sx, r.height * sy], colors });
     }
     return seen;
@@ -240,7 +242,10 @@ def check_frames(probe: dict, model_beats: set[int], source_texts: list[str], st
             if changed:
                 found[beat].append({"kind": "number", "detail": f'"{text[:120]}" {at} shows {", ".join(changed[:4])}, '
                                                                 "which is not in the book."})
-            elif len(words) > MAX_LABEL_WORDS and not source.covers(text):
+            # Interface text the fixed renderer writes (data-role ui, as in the lesson pages) is allowed; its
+            # numbers are still checked above. The network's 'Forward pass: ...' line made beat 3 of run
+            # 5aac0ee26077 a safe scene of plain book lines.
+            elif len(words) > MAX_LABEL_WORDS and o.get("role") != "ui" and not source.covers(text):
                 found[beat].append({"kind": "added_text", "detail": f'"{text[:120]}" {at} is not from the book '
                                                                     f"({source.coverage(text):.0%} of its words match)."})
             lg = o.get("lineGroup") or 0
@@ -316,6 +321,6 @@ def labels(probe: dict, source_texts: list[str], strictness: float) -> list[str]
     for frame in probe.get("frames") or []:
         for o in frame.get("objects") or []:
             text = o.get("text") or ""
-            if text and not source.covers(text) and text not in seen:
+            if text and o.get("role") != "ui" and not source.covers(text) and text not in seen:
                 seen.append(text)
     return seen[:40]

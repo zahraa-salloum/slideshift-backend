@@ -119,15 +119,14 @@ def test_products_that_are_not_the_nodes_values_are_not_drawn_as_a_network():
 
 def test_escaped_letters_and_a_missing_output_formula_still_give_the_network():
     """Run d107ecb8c28a: Greek letters arrived as escape codes written as text (row R118), and the output's formula
-    Z_1^(3) was not approved. The network is the same; the error scene is not drawn, since the output was never
-    computed on screen."""
+    Z_1^(3) was not approved. The network is the same, and every beat is drawn: a node no beat computes is a given."""
     review = json.loads((Path(__file__).parent / "fixtures" / "backprop_review_escaped.json").read_text(encoding="utf-8"))
     net = ns.recognize(review)
     assert net["sizes"] == [2, 2, 1] and net["updates"] == {"L1:2-2": 0.199978, "L2:2-1": 0.29950759}
     assert any(f["kind"] == "structure" and "Layer 3" in f["detail"] for f in net["findings"])
     scenes = [s for b in review["beats"] if (s := ns.plan(net, b, {}, review, lambda pattern, clip: None))]
-    problems = [p for ps in ns.validate(net, scenes) for p in ps]
-    assert problems == ["order: the error is computed before the output"]
+    # The output is computed by no beat, so the source's value is a given and the error scene is drawn.
+    assert ns.validate(net, scenes) == [[] for _ in scenes]
 
 
 def test_escape_codes_written_as_text_are_decoded():
@@ -135,3 +134,31 @@ def test_escape_codes_written_as_text_are_decoded():
     code = chr(92) + "u0398"
     assert replies.unescape_literal({"title": f"Update {code}_21^(2)", "n": [f"{code}"], "k": 1}) == \
         {"title": "Update Θ_21^(2)", "n": ["Θ"], "k": 1}
+
+
+def test_a_step_the_script_skipped_is_a_given_but_a_step_taught_later_is_out_of_order():
+    """Run 5aac0ee26077 never taught hidden node 2, and its later beats were refused, so the video showed plain text."""
+    net = _net()
+    scenes = _scenes(net)
+    skipped = [dict(s, events=[e for e in s["events"] if e.get("node") not in ("L2N2",)]) for s in scenes]
+    assert all(not p for p in ns.validate(net, skipped))
+    moved = copy.deepcopy(scenes)
+    output = next(s for s in moved if any(e.get("node") == "L3N1" and e["action"] == "forward" for e in s["events"]))
+    moved.remove(output)
+    moved.insert(0, output)
+    assert any(p.startswith("order") for ps in ns.validate(net, moved) for p in ps)
+
+
+def test_the_renderers_own_words_are_not_invented_text_but_their_numbers_are_checked():
+    """Run 5aac0ee26077: 'Forward pass: weighted sum into this node' was judged added text, and the network beat was
+    replaced by plain book lines."""
+    from pipeline.checks import animation
+
+    def found(role, text):
+        probe = {"defined": ["m1"], "frames": [{"beat": 0, "t": 1.0, "objects": [
+            {"kind": "text", "textual": True, "text": text, "role": role, "box": [0, 0, 10, 10], "colors": []}]}]}
+        return {f["kind"] for f in animation.check_frames(probe, {0}, ["Z = (0.5 * 0.1) + 0.4 = 0.48"], 0.8, set(),
+                                                           coded=set())[0]}
+    assert "added_text" not in found("ui", "Forward pass: weighted sum into this node = 0.48")
+    assert "added_text" in found("", "Forward pass: weighted sum into this node = 0.48")
+    assert "number" in found("ui", "Forward pass: weighted sum into this node = 0.77")

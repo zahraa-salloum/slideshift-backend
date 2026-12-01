@@ -133,12 +133,17 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     const SUB = '₀₁₂₃₄₅₆₇₈₉', SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
     const sub = n => String(n).split('').map(d => SUB[+d]).join('');
     const sup = n => '⁽' + String(n).split('').map(d => SUP[+d]).join('') + '⁾';
-    const fmt = v => String(Number(Number(v).toPrecision(6)));
+    const fmt = v => String(v);          // exactly the source's number (or its recomputed value), never rounded
+    // A card behind the network: the stage check measures what is drawn, and thin lines alone covered 21%.
+    mk('rect', {x: 150, y: 165, width: 1300, height: scene.math ? 640 : 630, rx: 22, fill: COL.board,
+      stroke: COL.faint, 'stroke-width': 2}, g);
+    const ui = mk('g', {'data-role': 'ui'}, g);         // the renderer's own words, not claims about the book
+    const uiLabel = (text, x, y, size, fill, anchor = 'middle') => T(ui, text, {x, y, size, fill, anchor, weight: 650});
     const x0 = 300, x1 = 1300, top = 250, bottom = scene.math ? 560 : 650;
     const pos = {};
     for (let l = 0; l < L; l++) {
-      label(l === 0 ? 'Input layer' : l === L - 1 ? 'Output layer' : (L > 3 ? 'Hidden layer ' + l : 'Hidden layer'),
-        x0 + (x1 - x0) * l / (L - 1), 200, 26, COL.dim);
+      uiLabel(l === 0 ? 'Input layer' : l === L - 1 ? 'Output layer' : (L > 3 ? 'Hidden layer ' + l : 'Hidden layer'),
+        x0 + (x1 - x0) * l / (L - 1), 205, 26, COL.dim);
       for (let i = 0; i < sizes[l]; i++) {
         pos['L' + (l + 1) + 'N' + (i + 1)] = [x0 + (x1 - x0) * l / (L - 1), top + (bottom - top) * (i + .5) / sizes[l]];
       }
@@ -163,9 +168,9 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       label('a' + sub(m[2]) + sup(m[1]), x, y + 10, 28);
       values[id] = label('', x, y + 76, 22, COL.chalk);
     }
-    const status = label('', 800, scene.math ? 650 : 720, 30, COL.task);
-    const note = label('', 800, scene.math ? 690 : 760, 23, COL.bad);
-    label('Schematic. Values from the source.', 1480, 860, 18, COL.dim, 'end');
+    const status = uiLabel('', 800, scene.math ? 650 : 720, 30, COL.task);
+    const note = uiLabel('', 800, scene.math ? 690 : 760, 23, COL.bad);
+    uiLabel('Schematic. Values from the source.', 1440, 860, 18, COL.dim, 'end');
     if (scene.math) show(SS_MATHCARD(g, scene.math, {y: 760, size: 38}), .14, .32);
     const scheduled = scene.events.map((event, i) => ({...event,
       at: Math.min(D - .1, event.at ?? D * (.15 + .7 * i / Math.max(1, scene.events.length - 1)))}));

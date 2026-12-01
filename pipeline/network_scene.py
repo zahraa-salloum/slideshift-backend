@@ -404,15 +404,31 @@ def validate(net: dict, scenes: list[dict]) -> list[list[str]]:
     allowed = net["numbers"]
     seen = set(node(1, i) for i in range(1, net["sizes"][0] + 1))       # given inputs
     error_seen, gradients = False, set()
+    # Where each node (and the error) is first computed on screen. Showing it before that scene is out of order. A
+    # node no scene computes was skipped by the script (run 5aac0ee26077 never taught hidden node 2): the source's
+    # value is then a given, and refusing every later scene left the video with plain text.
+    first: dict[str, int] = {}
+    for k, scene in enumerate(scenes):
+        for event in scene.get("events") or []:
+            if event["action"] in ("forward", "activate"):
+                first.setdefault(event["node"], k)
+            elif event["action"] == "error":
+                first.setdefault("error", k)
     out = []
-    for scene in scenes:
+    for k, scene in enumerate(scenes):
         problems = []
-        # Only what earlier scenes taught is known. A scene that already shows a value nobody computed yet is out
-        # of order, however its state was made.
+
+        def later(item: str) -> bool:
+            return first.get(item, -1) > k
         for key in scene.get("values", {}):
             base = "error" if key == "error" else key[:-1] if key.endswith("a") else key
             if base == "error" and not error_seen or base != "error" and base not in seen:
-                problems.append(f"order: {key} is shown before it is computed")
+                if later(base):
+                    problems.append(f"order: {key} is shown before it is computed")
+                elif base == "error":
+                    error_seen = True
+                else:
+                    seen.add(base)                         # given by the source: no scene computes it
         for event in scene.get("events") or []:
             touched = ([event["node"]] if event.get("node") else []) + (event.get("edges") or []) + \
                       ([event["edge"]] if event.get("edge") else []) + \
@@ -436,17 +452,21 @@ def validate(net: dict, scenes: list[dict]) -> list[list[str]]:
             if action in ("forward", "activate"):
                 layer = _layer(event["node"])
                 inputs = [node(int(layer) - 1, j) for j in range(1, net["sizes"][int(layer) - 2] + 1)]
-                if action == "forward" and not all(i in seen for i in inputs):
+                missing = [i for i in inputs if i not in seen]
+                if action == "forward" and any(later(i) for i in missing):
                     problems.append(f"order: {event['node']} is computed before its inputs")
-                if action == "activate" and event["node"] not in seen:
+                seen.update(missing)
+                if action == "activate" and event["node"] not in seen and later(event["node"]):
                     problems.append(f"order: {event['node']} is activated before it is computed")
                 seen.add(event["node"])
             if action == "error":
-                if node(len(net["sizes"]), 1) not in seen:
+                output = node(len(net["sizes"]), 1)
+                if output not in seen and later(output):
                     problems.append("order: the error is computed before the output")
+                seen.add(output)
                 error_seen = True
             if action == "backward":
-                if not error_seen:
+                if not error_seen and later("error"):
                     problems.append("order: a gradient is shown before the error is known")
                 gradients |= {next(iter(p.values())) for p in event.get("path") or []}
             if action == "update" and event["edge"] not in gradients and not error_seen:
