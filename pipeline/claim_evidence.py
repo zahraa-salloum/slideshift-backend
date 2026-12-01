@@ -185,8 +185,9 @@ _last_arxiv = [0.0]
 
 def _http_get(url: str, params: dict) -> dict:
     headers = {"User-Agent": AGENT}
-    if "semanticscholar" in url and os.environ.get("S2_API_KEY"):
-        headers["x-api-key"] = os.environ["S2_API_KEY"]
+    s2_key = os.environ.get("SLIDESHIFT_S2_KEY") or os.environ.get("S2_API_KEY")   # the .env names keys SLIDESHIFT_*
+    if "semanticscholar" in url and s2_key:
+        headers["x-api-key"] = s2_key
     if "arxiv.org" in url:                     # arXiv asks for one request every 3 seconds
         time.sleep(max(0.0, 3.0 - (time.monotonic() - _last_arxiv[0])))
         _last_arxiv[0] = time.monotonic()
