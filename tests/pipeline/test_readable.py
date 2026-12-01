@@ -84,3 +84,25 @@ def test_a_bracketed_superscript_is_an_index_not_a_power():
     assert readable.for_voice("10⁻³ A") == "10 to the power -3 A"
     assert readable.for_voice("x¹⁰") == "x to the power 10"
     assert readable.for_voice("∂J/∂a") == "partial J over partial a"
+
+
+def test_a_layer_index_is_not_a_power_and_products_are_said():
+    """Phase 6: 'Z_1^(2)' was said 'Z 1 to the power (2)' and '*' was not said at all."""
+    from pipeline import readable
+    assert readable.for_voice("Z_1^(2) = (0.5 * 0.1) + 0.4") == "Z 1 superscript 2 equals (0.5 times 0.1) plus 0.4"
+    assert readable.for_voice("Θ_11^(1) * a_1^(1)") == "Theta 11 superscript 1 times a 1 superscript 1"
+    assert readable.for_voice("1 / (1 + e^(-0.48))") == "1 over (1 plus e to the power (-0.48))"
+
+
+def test_captions_keep_the_books_symbols_at_the_voices_timing():
+    """The setting promises captions keep the book's symbols; they showed the voice's words."""
+    from pipeline import video
+    from pipeline.checks.narration import spoken
+    from pipeline import readable
+    say = "First, [[a]]Z_1^(2) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48."
+    voice = spoken(readable.for_voice(say))
+    words = [(w, i * 0.3, i * 0.3 + 0.25) for i, w in enumerate(voice.split())]
+    cues = video._book_cues(video.beat_cues(words, voice, "", len(words) * 0.3), {"say": say, "explain": ""})
+    assert " ".join(c["text"] for c in cues) == spoken(say)
+    assert all("superscript" not in c["text"] and "equals" not in c["text"] for c in cues)
+    assert [c["at"] for c in cues] == [c["at"] for c in video.beat_cues(words, voice, "", len(words) * 0.3)]

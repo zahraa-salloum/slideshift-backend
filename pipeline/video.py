@@ -752,6 +752,40 @@ def captions(words: list[tuple[str, float, float]], text: str, duration: float) 
     return lines
 
 
+def book_words(cues: list[dict], book: str) -> list[dict]:
+    """The same captions with the book's own words: each book word goes to the caption where the voice says it.
+    The captions were cut from the voice's words, so a subtitle read 'Z 1 superscript 2 equals 0.48' for the
+    book's 'Z_1^(2) = 0.48', although the setting promises that captions keep the book's symbols (phase 6).
+    When the voice reworded the line (words for the voice), the book's words are shared out in proportion."""
+    tokens = book.split()
+    if not cues or not tokens:
+        return cues
+    sizes = [len(cue["text"].split()) for cue in cues]
+    total = sum(sizes)
+    said = [len(readable.for_voice(token).split()) for token in tokens]
+    starts, position = [], 0
+    for count in said:
+        starts.append(position)
+        position += count
+    if position != total:                      # reworded: proportional positions
+        starts = [round(i * total / len(tokens)) for i in range(len(tokens))]
+    bounds, position = [], 0
+    for size in sizes:
+        position += size
+        bounds.append(position)
+    groups = [[] for _ in cues]
+    for token, at in zip(tokens, starts):
+        groups[next((k for k, bound in enumerate(bounds) if at < bound), len(cues) - 1)].append(token)
+    return [{**cue, "text": " ".join(group) or cue["text"]} for cue, group in zip(cues, groups)]
+
+
+def _book_cues(cues: list[dict], beat: dict) -> list[dict]:
+    """A beat's captions in the book's words (narration) and the explanation's own words (marked AI added)."""
+    said = [cue for cue in cues if not cue.get("ai")]
+    added = [cue for cue in cues if cue.get("ai")]
+    return book_words(said, spoken(beat["say"])) + book_words(added, spoken(beat.get("explain") or ""))
+
+
 def beat_cues(words: list[tuple[str, float, float]], said: str, explain: str, duration: float) -> list[dict]:
     """The captions of one beat. The explanation's captions are marked "ai", so the player shows them
     labelled AI added while they are spoken."""
@@ -1741,7 +1775,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                           "length": round(speech.duration + video_render.HOLD, 3),
                           "title": ((beat.get("scene") or {}).get("title") or section.get("heading") or title)[:80],
                           "marks": video_render.mark_times(say, explain, speech.words),
-                          "cues": beat_cues(speech.words, spoken(say), explain, speech.duration),
+                          "cues": _book_cues(beat_cues(speech.words, spoken(say), explain, speech.duration), beat),
                           "words": speech.words, "estimated_timing": speech.estimated_timing})
         return media
 

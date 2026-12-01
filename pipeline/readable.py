@@ -40,10 +40,13 @@ def speakable(text: str) -> bool:
 
 
 _SAY = [
+    # A bracketed index after a subscripted name is a layer, not a power: "Z_1^(2)" was said "Z 1 to the power (2)".
+    (r"([A-Za-zΘθ]_\{?\d+\}?)\^\{?\((\d+)\)\}?", r"\1 superscript \2 "),
+    (r"(?<=[\w)])\s*\*\s*(?=[\w(-])", " times "),
     (r"≈", " approximately "), (r">>|≫", " much greater than "), (r"<<|≪", " much less than "),
     (r"≥|>=", " greater than or equal to "), (r"≤|<=", " less than or equal to "), (r"\|\|", " in parallel with "),
     (r"(?i)underscore", " "), (r"≠|!=", " is different from "), (r"→|->", " gives "),
-    (r"(?<=[A-Za-z])_\{?([A-Za-z0-9]+)\}?", r" \1 "), (r"(?<=\s)<(?=\s)", " less than "), (r"(?<=\s)>(?=\s)", " greater than "), (r"(?<![=<>!])=(?!=)", " equals "), (r"×", " times "), (r"÷", " divided by "),
+    (r"(?<=[A-Za-zΑ-Ωα-ω])_\{?([A-Za-z0-9]+)\}?", r" \1 "), (r"(?<=\s)<(?=\s)", " less than "), (r"(?<=\s)>(?=\s)", " greater than "), (r"(?<![=<>!])=(?!=)", " equals "), (r"×", " times "), (r"÷", " divided by "),
     (r"√", " square root of "), (r"π", " pi "), (r"ω", " omega "), (r"β", " beta "), (r"α", " alpha "),
     (r"θ", " theta "), (r"Θ", " Theta "), (r"σ", " sigma "), (r"Σ", " sum of "), (r"∂", " partial "), (r"λ", " lambda "), (r"Δ", " delta "), (r"μ", " micro "), (r"Ω", " ohms "),
     (r"°", " degrees "), (r"²", " squared "), (r"³", " cubed "), (r"\^", " to the power "),
