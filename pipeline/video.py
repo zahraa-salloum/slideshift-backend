@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import claim_evidence, config, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
+from . import claim_evidence, config, network_scene, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
 from .checks import math_narration
@@ -1641,7 +1641,8 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         stage("plan")
         content = video_plan.analyze(title, spec, slides, knobs["include_notes"], ask)
         if knobs.get("video_evidence", True) and content.get("approved"):
-            stage("evidence")                  # phase 4: facts looked up in scholarly indexes, quotes checked by code
+            # Phase 4: facts looked up in scholarly indexes, quotes checked by code. It is part of the "plan" stage:
+            # the app and the frontend know a fixed list of stages, and a new name stopped a real run (row R113).
             claim_evidence.attach(content, ask)
         values["education_plan"] = content
         (folder / "education_plan.json").write_text(json.dumps({key: value for key, value in content.items()
@@ -1892,16 +1893,24 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             scenes[n] = {"scene": "figure" if ids else "lines", "extras": []}
         safe[n] = video_render.safe_code(section, title, ids)
     semantic = {}
+    network_problems = {}
     if mechanism:
+        network = mechanism["system"] == semantic_scenes.NETWORK
         for n, (beat, clip) in enumerate(zip(beats, media), start=1):
-            if drawn[n][0].get("math"):
+            if drawn[n][0].get("math") and not network:     # a network scene shows its beat's equation itself
                 continue
             if scene := semantic_scenes.plan(mechanism, beat, clip, content, semantic.get(n - 1)):
-                heading = clip["title"]
                 semantic[n] = scene
-                fallbacks[n] = semantic_scenes.render(heading, scene)
-                scenes[n] = {"scene": "semantic " + scene["system"], "visual": "drawn diagram",
-                             "extras": ["equation"] if scene.get("equation") else []}
+        if network:
+            # Phase 5: structure, direction, order, labels and values are checked before anything is drawn.
+            for n, problems in zip(sorted(semantic), network_scene.validate(mechanism, [semantic[k] for k in sorted(semantic)])):
+                if problems:
+                    network_problems[n] = problems
+                    del semantic[n]
+        for n, scene in semantic.items():
+            fallbacks[n] = semantic_scenes.render(media[n - 1]["title"], scene)
+            scenes[n] = {"scene": "semantic " + scene["system"], "visual": "drawn diagram",
+                         "extras": ["equation"] if scene.get("equation") else []}
 
     visuals = None
     anchors = None
@@ -2087,6 +2096,11 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                 detail = ("The semantic drawing failed the stage check. The source preview is shown."
                           if n not in rendered else "The animation uses estimated staging because speech cues were missing.")
                 findings.append({"kind": "semantic_scene", "beat": n, "detail": f"Beat {n}: {detail}"})
+        for n, problems in network_problems.items():
+            findings.append({"kind": "network_check", "beat": n,
+                             "detail": f"Beat {n}: the network drawing was not used ({'; '.join(problems[:3])})."})
+        for item in mechanism.get("findings") or []:
+            findings.append({"kind": "network_" + item["kind"], "detail": item["detail"]})
         if not rendered:
             findings.append({"kind": "semantic_scene", "detail": "No supported state-driven scene was rendered."})
         elif mechanism["system"] == semantic_scenes.SERIES and not mechanism["equation"]:

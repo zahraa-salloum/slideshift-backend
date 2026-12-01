@@ -1,0 +1,315 @@
+{
+ "approved": {
+  "c1": {
+   "section": 1,
+   "id": "c1",
+   "statement": "The neural network has an actual output of 0.03, uses the sigmoid activation function in each layer, and a learning rate of 0.01.",
+   "kind": "fact",
+   "sources": [
+    "p1e5"
+   ],
+   "calculation": null,
+   "table": null,
+   "evidence": {
+    "status": "warn",
+    "note": "Related papers found, none clearly states this claim.",
+    "references": [
+     {
+      "source": "arXiv",
+      "title": "A Metric for Evaluating Neural Input Representation in Supervised Learning Networks",
+      "year": 2020,
+      "doi": "",
+      "url": "http://arxiv.org/abs/2003.01588v1",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     },
+     {
+      "source": "arXiv",
+      "title": "CocoNet: A deep neural network for mapping pixel coordinates to color values",
+      "year": 2018,
+      "doi": "",
+      "url": "http://arxiv.org/abs/1805.11357v3",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     },
+     {
+      "source": "arXiv",
+      "title": "Checking extracted rules in Neural Networks",
+      "year": 2025,
+      "doi": "",
+      "url": "http://arxiv.org/abs/2509.16547v1",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     }
+    ],
+    "failed_indexes": [
+     "OpenAlex",
+     "Semantic Scholar"
+    ],
+    "query": "neural network has actual output uses sigmoid activation function layer"
+   }
+  },
+  "c2": {
+   "section": 1,
+   "id": "c2",
+   "statement": "The problem asks for the new values of Θ₂₂⁽¹⁾ and Θ₂₁⁽²⁾ at the same epoch.",
+   "kind": "fact",
+   "sources": [
+    "p1e4"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c3": {
+   "section": 2,
+   "id": "c3",
+   "statement": "Z_1^(2) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.5 * 0.1) + (0.1 * 0.3) + 0.4",
+    "result": "0.48"
+   },
+   "table": null
+  },
+  "c4": {
+   "section": 2,
+   "id": "c4",
+   "statement": "Z_2^(2) = (0.62 * 0.1) + (0.2 * 0.3) − 0.1 = 0.022",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.62 * 0.1) + (0.2 * 0.3) - 0.1",
+    "result": "0.022"
+   },
+   "table": null
+  },
+  "c5": {
+   "section": 2,
+   "id": "c5",
+   "statement": "a₁⁽²⁾ = 1 / (1 + e^(-0.48)) = 0.6177",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-0.48))",
+    "result": "0.617748"
+   },
+   "table": null
+  },
+  "c7": {
+   "section": 2,
+   "id": "c7",
+   "statement": "Z_1^(3) = (−0.2 * 0.6177) + (0.3 * 0.505) + 1.83 = 1.85796",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(-0.2 * 0.6177) + (0.3 * 0.505) + 1.83",
+    "result": "1.85796"
+   },
+   "table": null
+  },
+  "c8": {
+   "section": 2,
+   "id": "c8",
+   "statement": "a₁⁽³⁾ = 1 / (1 + e^(-1.85796)) = 0.865",
+   "kind": "calculation",
+   "sources": [
+    "p2e1",
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-1.85796))",
+    "result": "0.865"
+   },
+   "table": null
+  },
+  "c9": {
+   "section": 3,
+   "id": "c9",
+   "statement": "Error = (1/2) * (0.865 − 0.03) = 0.4175",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "0.5 * (0.865 - 0.03)^2",
+    "result": "0.3486125"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.4175",
+    "correct": "0.3486125",
+    "expression": "0.5 * (0.865 - 0.03)^2",
+    "reason": "The worksheet computes Error as 0.5 * (0.865 - 0.03) without squaring the difference."
+   }
+  },
+  "c10": {
+   "section": 3,
+   "id": "c10",
+   "statement": "∂J / ∂a_1^(3) = 0.865 − 0.03 = 0.835",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "0.865 - 0.03",
+    "result": "0.835"
+   },
+   "table": null
+  },
+  "c11": {
+   "section": 3,
+   "id": "c11",
+   "statement": "∂a_1^(3) / ∂Z_1^(3) = 0.865 * (1 − 0.865) = 0.116775",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "0.865 * (1 - 0.865)",
+    "result": "0.116775"
+   },
+   "table": null
+  },
+  "c12": {
+   "section": 3,
+   "id": "c12",
+   "statement": "∂Z_1^(3) / ∂a_2^(2) = Θ_12^(2) = 0.3",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c13": {
+   "section": 3,
+   "id": "c13",
+   "statement": "∂a_2^(2) / ∂Z_2^(2) = 0.505 * (1 − 0.505) = 0.25",
+   "kind": "calculation",
+   "sources": [
+    "p3e1",
+    "p4e1"
+   ],
+   "calculation": {
+    "expression": "0.505 * (1 - 0.505)",
+    "result": "0.249975"
+   },
+   "table": null
+  },
+  "c14": {
+   "section": 4,
+   "id": "c14",
+   "statement": "∂Z_2^(2) / ∂θ_22^(1) = a_2^(1) = 0.3",
+   "kind": "calculation",
+   "sources": [
+    "p4e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c16": {
+   "section": 4,
+   "id": "c16",
+   "statement": "θ₂₂⁽¹⁾ = 0.2 − (0.01 * 0.00219) = 0.199978",
+   "kind": "calculation",
+   "sources": [
+    "p4e1"
+   ],
+   "calculation": {
+    "expression": "0.2 - (0.01 * 0.00219)",
+    "result": "0.1999781"
+   },
+   "table": null
+  },
+  "c17": {
+   "section": 4,
+   "id": "c17",
+   "statement": "The partial derivative ∂J / ∂a₁⁽³⁾ for Θ₂₁⁽²⁾ is 0.835",
+   "kind": "fact",
+   "sources": [
+    "p4e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "evidence": {
+    "status": "warn",
+    "note": "Related papers found, none clearly states this claim.",
+    "references": [
+     {
+      "source": "Crossref",
+      "title": "Deep neural networks and partial derivative equations",
+      "year": null,
+      "doi": "10.70675/e9ad2fd1zfccez44f2z903ez6bc8abd08e82",
+      "url": "https://doi.org/10.70675/e9ad2fd1zfccez44f2z903ez6bc8abd08e82",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     }
+    ],
+    "failed_indexes": [
+     "OpenAlex",
+     "Semantic Scholar",
+     "Europe PMC"
+    ],
+    "query": "partial derivative a₁ Θ₂₁"
+   }
+  },
+  "c18": {
+   "section": 5,
+   "id": "c18",
+   "statement": "∂a₁⁽³⁾ / ∂z₁⁽³⁾ = 0.116775",
+   "kind": "relationship",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c19": {
+   "section": 5,
+   "id": "c19",
+   "statement": "∂z₁⁽³⁾ / ∂θ₂₁⁽²⁾ = a_2^(2) = 0.505",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c21": {
+   "section": 5,
+   "id": "c21",
+   "statement": "Θ₁₃⁽²⁾ = 0.3 - 0.01 * (0.049241) = 0.30049",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": {
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "result": "0.29950759"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.30049",
+    "correct": "0.29950759",
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "reason": "Gradient descent should subtract the learning rate times the gradient, but the worksheet incorrectly adds the term and uses inconsistent notation (Θ₁₃⁽²⁾ instead of Θ₂₁⁽²⁾)."
+   }
+  }
+ }
+}

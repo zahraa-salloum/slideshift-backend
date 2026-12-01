@@ -121,7 +121,7 @@ def test_the_verified_plan_is_used_before_narration_and_rendering(tmp_path):
                                "video_mp4": False, "video_ai_images": False, "video_online_art": False})
     result = video.make_chapter(tmp_path, SPEC["title"], SPEC, slides(), Theme(), settings, {}, None, ask,
                                 stage=events.append, use_source_plan=True)
-    assert events[:6] == ["plan", "video_understanding", "video_verify", "evidence", "script", "video_script"]
+    assert events[:5] == ["plan", "video_understanding", "video_verify", "script", "video_script"]
     assert result["has_player"], result["checks"]
     assert result["beats"][0]["scene"] == scene
     assert (tmp_path / "education_plan.json").exists()
@@ -256,3 +256,14 @@ def test_adjacent_source_is_reviewed_and_distant_source_stays_held():
     content = video_plan.analyze("Atomic structure", spec, source, False, ask)
     assert content["approved"]["near"]["sources"] == ["p4e1"]
     assert content["blocked"] == [{"id": "far", "section": 1}]
+
+
+def test_every_stage_the_video_reports_is_one_the_app_knows():
+    """Row R113: a new 'evidence' stage raised KeyError in the app's progress words and stopped a real run."""
+    import inspect
+    import re
+
+    from pipeline import pipeline as app_pipeline, video
+    known = set(re.search(r"words = \{([^}]*)\}", inspect.getsource(app_pipeline)).group(1).split('"')[1::4])
+    used = set(re.findall(r'\bstage\("(\w+)"\)', inspect.getsource(video)))
+    assert used <= known, used - known

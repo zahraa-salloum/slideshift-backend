@@ -126,6 +126,115 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     return;
   }
 
+  if (scene.system === 'feedforward_net') {
+    // Phase 5: the network of the source. Code places nodes and weights; every number comes from the scene data,
+    // which the server checked (structure, direction, order, labels, values) before this runs.
+    const sizes = scene.sizes, L = sizes.length;
+    const SUB = '₀₁₂₃₄₅₆₇₈₉', SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    const sub = n => String(n).split('').map(d => SUB[+d]).join('');
+    const sup = n => '⁽' + String(n).split('').map(d => SUP[+d]).join('') + '⁾';
+    const fmt = v => String(Number(Number(v).toPrecision(6)));
+    const x0 = 300, x1 = 1300, top = 250, bottom = scene.math ? 560 : 650;
+    const pos = {};
+    for (let l = 0; l < L; l++) {
+      label(l === 0 ? 'Input layer' : l === L - 1 ? 'Output layer' : (L > 3 ? 'Hidden layer ' + l : 'Hidden layer'),
+        x0 + (x1 - x0) * l / (L - 1), 200, 26, COL.dim);
+      for (let i = 0; i < sizes[l]; i++) {
+        pos['L' + (l + 1) + 'N' + (i + 1)] = [x0 + (x1 - x0) * l / (L - 1), top + (bottom - top) * (i + .5) / sizes[l]];
+      }
+    }
+    const edges = {}, weightText = {}, backArrow = {};
+    for (let l = 0; l < L - 1; l++) for (let j = 1; j <= sizes[l]; j++) for (let i = 1; i <= sizes[l + 1]; i++) {
+      const id = 'L' + (l + 1) + ':' + j + '-' + i;
+      const [ax, ay] = pos['L' + (l + 1) + 'N' + j], [bx, by] = pos['L' + (l + 2) + 'N' + i];
+      edges[id] = trace('M' + ax + ' ' + ay + 'L' + bx + ' ' + by, COL.faint, 3);
+      const t = .3, wx = ax + (bx - ax) * t, wy = ay + (by - ay) * t - 14;
+      weightText[id] = label('', wx, wy, 22, COL.dim);
+      const ux = ax - bx, uy = ay - by, n = Math.hypot(ux, uy) || 1, px = ax + (bx - ax) * .6, py = ay + (by - ay) * .6;
+      const dx = ux / n * 18, dy = uy / n * 18;
+      // The arrow head points back toward the earlier layer: a gradient flows from the error to the weights.
+      backArrow[id] = path(g, 'M' + (px + dx) + ' ' + (py + dy) + 'L' + (px - dy * .6) + ' ' + (py + dx * .6) +
+        'L' + (px + dy * .6) + ' ' + (py - dx * .6) + 'Z', {fill: COL.whole, opacity: 0});
+    }
+    const circles = {}, values = {};
+    for (const id in pos) {
+      const [x, y] = pos[id], m = id.match(/L(\d+)N(\d+)/);
+      circles[id] = mk('circle', {cx: x, cy: y, r: 44, stroke: COL.dim, fill: COL.board, 'stroke-width': 4}, g);
+      label('a' + sub(m[2]) + sup(m[1]), x, y + 10, 28);
+      values[id] = label('', x, y + 76, 22, COL.chalk);
+    }
+    const status = label('', 800, scene.math ? 650 : 720, 30, COL.task);
+    const note = label('', 800, scene.math ? 690 : 760, 23, COL.bad);
+    label('Schematic. Values from the source.', 1480, 860, 18, COL.dim, 'end');
+    if (scene.math) show(SS_MATHCARD(g, scene.math, {y: 760, size: 38}), .14, .32);
+    const scheduled = scene.events.map((event, i) => ({...event,
+      at: Math.min(D - .1, event.at ?? D * (.15 + .7 * i / Math.max(1, scene.events.length - 1)))}));
+    for (let k = 1; k < scheduled.length; k++) scheduled[k].at = Math.max(scheduled[k].at, scheduled[k - 1].at);
+    function nodeText(id, known) {
+      const z = known[id], a = known[id + 'a'];
+      if (id.startsWith('L1N')) return z !== undefined ? fmt(z) : '';
+      return [z !== undefined ? 'z = ' + fmt(z) : '', a !== undefined ? 'a = ' + fmt(a) : ''].filter(Boolean).join('   ');
+    }
+    // Highlight by width as well as colour: a theme can make every colour a shade of one brand colour.
+    const on = (el, color, width) => { el.setAttribute('stroke', color); el.setAttribute('stroke-width', width); };
+    function layout(seconds) {
+      const known = {...scene.values};
+      for (const id in edges) {
+        on(edges[id], COL.faint, 3);
+        edges[id].setAttribute('stroke-dasharray', '');
+        backArrow[id].setAttribute('opacity', 0);
+        weightText[id].setAttribute('fill', COL.dim);
+        weightText[id].textContent = id in (scene.updated || {}) ? fmt(scene.updated[id]) :
+          scene.weights[id] !== undefined ? fmt(scene.weights[id]) : '';
+      }
+      for (const id in circles) on(circles[id], COL.dim, 4);
+      let say = '', warn = '', last = '';
+      for (const event of scheduled) {
+        if (seconds < event.at) break;
+        last = event.action;
+        const v = event.value;
+        if (event.action === 'forward') {
+          event.edges.forEach(id => on(edges[id], COL.task, 7));
+          on(circles[event.node], COL.task, 9);
+          if (v != null) known[event.node] = v;
+          say = 'Forward pass: weighted sum into this node' + (v != null ? ' = ' + fmt(v) : '');
+        } else if (event.action === 'activate') {
+          on(circles[event.node], COL.good, 9);
+          if (v != null) known[event.node + 'a'] = v;
+          say = 'Sigmoid activation' + (v != null ? ' = ' + fmt(v) : '');
+        } else if (event.action === 'error') {
+          on(circles[event.node], COL.bad, 9);
+          if (v != null) known.error = v;
+          say = 'Error' + (v != null ? ' = ' + fmt(v) : '');
+        } else if (event.action === 'backward') {
+          event.path.forEach(p => {
+            if (p.node) on(circles[p.node], COL.whole, 9);
+            if (p.edge) {
+              on(edges[p.edge], COL.whole, 7);
+              edges[p.edge].setAttribute('stroke-dasharray', '14 9');
+              backArrow[p.edge].setAttribute('opacity', 1);
+            }
+          });
+          say = 'Backward pass: the gradient flows back from the error';
+        } else if (event.action === 'update') {
+          on(edges[event.edge], COL.good, 8);
+          weightText[event.edge].textContent = fmt(event.old) + ' → ' + fmt(v);
+          weightText[event.edge].setAttribute('fill', COL.good);
+          say = 'Weight update: ' + fmt(event.old) + ' → ' + fmt(v);
+        }
+        if (event.printed) warn = 'The source prints ' + event.printed + '. Recomputed, it is ' + fmt(v) + '.';
+      }
+      for (const id in values) values[id].textContent = nodeText(id, known);
+      status.textContent = say || (scene.events.length ? '' : 'The network of this exercise');
+      note.textContent = warn;
+      g.dataset.network = sizes.join('-');
+      g.dataset.networkAction = last;
+    }
+    layout(0);
+    prog(q => layout(q * D), 0, D, q => q);
+    return;
+  }
+
   if (scene.system !== 'bounded_fifo') throw Error('Unsupported semantic system');
   rect(76, 334, 277, 226, COL.task);
   rect(1247, 334, 277, 226, COL.task);

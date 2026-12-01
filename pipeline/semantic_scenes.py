@@ -8,13 +8,15 @@ from __future__ import annotations
 import math
 import re
 
-from . import board_math, illustrated_video, video_render
+from . import board_math, illustrated_video, network_scene, video_render
 from .checks.narration import spoken
 
 VERSION = 1
 SERIES = "series_charge"
 FIFO = "bounded_fifo"
+NETWORK = network_scene.NETWORK
 PROMPTS = {
+    NETWORK: network_scene.PROMPT,
     SERIES: (
         "Introduce the connected circuit and the initially uncharged capacitor. Say when the switch closes, "
         "how current and capacitor voltage change, and when the curve reaches one time constant. Explain "
@@ -47,6 +49,8 @@ def _text(value: str) -> str:
 
 def source_system(entries: dict, review: dict) -> dict:
     """Recognize one system supported by entries cited in the approved content review."""
+    if net := network_scene.recognize(review):       # phase 5: a network rebuilt from its formulas and values
+        return net
     approved_refs = {ref for claim in review["approved"].values() for ref in claim["sources"]}
     evidence = {ref: _text(row["text"]) for ref, row in entries.items()
                 if ref in approved_refs and row.get("text") and row.get("kind") != "figure"}
@@ -133,6 +137,8 @@ def plan(system: dict, beat: dict, clip: dict, review: dict, previous: dict | No
     """Select a representation and produce the same declarative envelope for either system."""
     if not system:
         return {}
+    if system["system"] == NETWORK:
+        return network_scene.plan(system, beat, clip, review, _cue)
     cited = {ref for key in (beat.get("scene") or {}).get("claim_ids", [])
              if (claim := review["approved"].get(key)) and claim["section"] == beat["section"]
              for ref in claim["sources"]}
@@ -223,6 +229,8 @@ def _timing(cues: list[float | None], still: bool) -> str:
 def render(heading: str, scene: dict) -> str:
     """Serialize trusted data. Only the fixed renderer can choose graphics or positions."""
     data = scene
+    if scene["system"] == NETWORK and scene.get("equation"):
+        data = {**scene, "math": board_math.mathml(scene["equation"]) or board_math.inline_html(scene["equation"])}
     if scene["system"] == SERIES:
         starts_here = scene["step"] in ("setup", "switch")
         eq = scene["initial_equation"] if starts_here else scene["equation"]

@@ -1,0 +1,117 @@
+"""Phase 5 gate: the backpropagation video shows its own 2-2-1 network, and wrong directions and orders are rejected."""
+import copy
+import json
+from pathlib import Path
+
+from pipeline import network_scene as ns, semantic_scenes
+
+DATA = json.loads((Path(__file__).parent / "fixtures" / "backprop_review.json").read_text(encoding="utf-8"))
+
+
+def _net():
+    return ns.recognize(DATA)
+
+
+def _scenes(net):
+    return [s for b in DATA["beats"] if (s := ns.plan(net, b, {}, DATA, lambda pattern, clip: None))]
+
+
+def test_the_network_is_rebuilt_from_the_sheets_formulas_and_values():
+    net = _net()
+    assert net["sizes"] == [2, 2, 1]
+    assert net["weights"] == {"L1:1-1": 0.5, "L1:2-1": 0.1, "L1:1-2": 0.62, "L1:2-2": 0.2, "L2:1-1": -0.2, "L2:2-1": 0.3}
+    assert net["values"]["L2N1"] == 0.48 and net["values"]["L2N1a"] == 0.6177 and net["values"]["L2N2a"] == 0.505
+    # the two sheet errors are drawn with their recomputed values, and the printed ones are kept for the note
+    assert net["values"]["error"] == 0.3486125 and net["updates"]["L2:2-1"] == 0.29950759
+    assert net["printed"] == {"c6_2": "0.4175", "c8_2": "0.30049"}
+    # Θ21⁽²⁾ would enter a second output node that does not exist; the derivative names the real weight
+    assert any(f["kind"] == "notation" and "L2:2-1" in f["detail"] for f in net["findings"])
+
+
+def test_every_beat_of_the_backprop_video_shows_the_network_and_passes_the_five_checks():
+    net = _net()
+    scenes = _scenes(net)
+    assert len(scenes) == len(DATA["beats"]) == 8
+    assert ns.validate(net, scenes) == [[] for _ in scenes]
+    actions = [e["action"] for s in scenes for e in s["events"]]
+    assert actions.index("forward") < actions.index("error") < actions.index("backward") < actions.index("update")
+    assert semantic_scenes.source_system({}, DATA)["system"] == ns.NETWORK
+    code = semantic_scenes.render("Forward pass", scenes[3])
+    assert "SS_SEMANTIC" in code and '"feedforward_net"' in code
+
+
+def _problems(mutate):
+    net = _net()
+    scenes = copy.deepcopy(_scenes(net))
+    mutate(scenes)
+    return [p for ps in ns.validate(net, scenes) for p in ps]
+
+
+def _first(scenes, action):
+    return next(e for s in scenes for e in s["events"] if e["action"] == action and e.get("value") is not None
+                or e["action"] == action == "backward")
+
+
+def test_a_gradient_drawn_forward_is_rejected():
+    def reverse(scenes):
+        event = next(e for s in scenes for e in s["events"] if e["action"] == "backward" and len(e["path"]) == 3)
+        event["path"].reverse()                         # hidden node -> weight -> output: a gradient moving forward
+    assert any(p.startswith("direction") for p in _problems(reverse))
+
+
+def test_a_forward_weight_into_the_wrong_node_is_rejected():
+    def wrong(scenes):
+        _first(scenes, "forward")["edges"] = ["L1:1-2", "L1:2-2"]   # weights of the other hidden node
+    assert any(p.startswith("direction") for p in _problems(wrong))
+
+
+def test_backward_before_the_error_is_rejected():
+    def early(scenes):
+        backward = next(s for s in scenes if any(e["action"] == "backward" for e in s["events"]))
+        scenes.remove(backward)
+        scenes.insert(3, backward)                      # gradients before the forward pass and the error
+    assert any(p.startswith("order") for p in _problems(early))
+
+
+def test_the_output_before_the_hidden_layer_is_rejected():
+    def early(scenes):
+        output = next(s for s in scenes if any(e.get("node") == "L3N1" and e["action"] == "forward" for e in s["events"]))
+        scenes.remove(output)
+        scenes.insert(0, output)
+    assert any(p.startswith("order") for p in _problems(early))
+
+
+def test_an_invented_number_a_missing_node_and_a_wrong_sum_are_rejected():
+    def invent(scenes):
+        _first(scenes, "update")["value"] = 0.7777
+    def missing(scenes):
+        _first(scenes, "forward")["node"] = "L2N3"
+    def wrong_sum(scenes):
+        event = _first(scenes, "forward")
+        event["value"] = 0.5                            # an approved number, but not what the weights give
+    assert any(p.startswith("labels") for p in _problems(invent))
+    assert any(p.startswith("structure") for p in _problems(missing))
+    assert any(p.startswith("values") for p in _problems(wrong_sum))
+
+
+def test_text_that_is_not_a_network_is_not_drawn_as_one():
+    review = {"approved": {"c1": {"statement": "Pooling reduces the spatial size.", "kind": "fact", "sources": ["p1e1"]},
+                           "c2": {"statement": "Z = 0.3 * 0.5 + 0.33 = 0.48", "kind": "calculation", "sources": ["p1e1"]}}}
+    assert ns.recognize(review) == {}
+
+
+def test_a_plan_that_states_only_worked_calculations_gives_the_same_network():
+    """Run ccfa49633080 stated 'Z_1^(2) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48' and no formula with Θ."""
+    review = json.loads((Path(__file__).parent / "fixtures" / "backprop_review_calculations.json").read_text(encoding="utf-8"))
+    net = ns.recognize(review)
+    assert net["sizes"] == [2, 2, 1] and net["weights"] == _net()["weights"]
+    assert net["updates"] == {"L1:2-2": 0.199978, "L2:2-1": 0.29950759}
+    # 'Θ13(2) = 0.3 - ...' names no weight of the network; the gradient worked out before it does
+    assert any("Θ13(2)" in f["detail"] for f in net["findings"])
+
+
+def test_products_that_are_not_the_nodes_values_are_not_drawn_as_a_network():
+    review = json.loads((Path(__file__).parent / "fixtures" / "backprop_review_calculations.json").read_text(encoding="utf-8"))
+    claim = review["approved"]["c7"]                    # Z_1^(3) = (-0.2 * 0.6177) + (0.3 * 0.505) + 1.83
+    claim["statement"] = claim["statement"].replace("0.6177", "0.7")
+    assert ns.recognize(review) == {}
