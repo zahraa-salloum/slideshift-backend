@@ -310,6 +310,13 @@ def equivalent_relationship(statement: str, cited: list[str]) -> bool:
     """A formula the source writes differently but equally (terms reordered, factored): the left sides must match
     as written, and the right sides must be equal by SymPy (math_semantics, shared with the slides' academic
     verification). Indexed names (a_1^(3), Θ_11^(1)) become plain symbols first, the same way on both sides."""
+    try:
+        return _equivalent_relationship(statement, cited)
+    except Exception:          # a comparison helper never stops a chapter (Atoms deck, runs 81aa8d2729b0, 8b09af228f2a)
+        return False
+
+
+def _equivalent_relationship(statement: str, cited: list[str]) -> bool:
     from . import math_semantics
     if statement.count("=") != 1 or "∂" in statement:
         return False
@@ -622,7 +629,10 @@ def analyze(title, spec, slides, include_notes, ask) -> dict:
         if verdict is None:
             _hold_claim(out, claim_id, section, "Gemini did not return one unambiguous verification for this claim.")
             continue
-        accepted, problem = check_claim(claim, section, source, verdict)
+        try:
+            accepted, problem = check_claim(claim, section, source, verdict)
+        except Exception as error:        # one claim's check failing holds that claim; it never stops the chapter
+            accepted, problem = None, f"The claim check could not run ({type(error).__name__}), so it is held."
         if problem:
             _hold_claim(out, claim_id, section, problem)
         else:

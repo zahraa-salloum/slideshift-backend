@@ -125,3 +125,55 @@ def test_a_reordered_formula_is_equal_by_sympy_and_a_changed_one_is_not():
     assert vp.source_relationship("Z_1^(2) = Θ_12^(1) a_2^(1) + Θ_11^(1) a_1^(1) + a_0^(1)", src)
     assert not vp.source_relationship("Z_1^(2) = Θ_12^(1) a_2^(1) + 2 Θ_11^(1) a_1^(1) + a_0^(1)", src)
     assert not vp.source_relationship("Y = Θ_12^(1) a_2^(1) + Θ_11^(1) a_1^(1) + a_0^(1)", src)
+
+
+def test_a_formula_with_more_symbols_than_letters_never_stops_the_chapter():
+    """Atoms deck (runs 81aa8d2729b0, 8b09af228f2a): the formula comparison ran out of letters and the plan failed."""
+    from pipeline import video_plan as vp
+    names = [f"{c}_{i}" for c in "ABCDEFGH" for i in range(1, 4)]
+    statement = "E = " + " + ".join(names)
+    cited = ["E = " + " + ".join(reversed(names)) + " | " + " + ".join(names) + " = Q"]
+    assert vp.equivalent_relationship(statement, cited) is False
+
+
+def test_a_claim_whose_check_crashes_is_held_and_the_rest_continue(monkeypatch):
+    """One claim's check raising must hold that claim, not fail the plan stage of the chapter."""
+    import json
+
+    from pipeline import video_plan as vp
+
+    class Result:
+        input_tokens = output_tokens = 0
+        latency = 0.0
+
+        def __init__(self, text):
+            self.text = text
+    understanding = {"subject": "Atoms", "level": "university", "topics": [
+        {"section": 1, "objective": "Atoms", "claims": [
+            {"id": "c1", "statement": "An atom has a nucleus.", "kind": "fact", "sources": ["p1e1"]},
+            {"id": "c2", "statement": "Electrons occupy orbitals.", "kind": "fact", "sources": ["p1e1"]}]}]}
+
+    def ask(system, user, knobs):
+        if knobs["mode"] == "video_understanding":
+            return Result(json.dumps(understanding))
+        return Result(json.dumps({"claims": [{"id": i, "verdict": "verified", "reason": "Printed."} for i in ("c1", "c2")]}))
+
+    class Element:
+        kind, from_picture = "text", False
+
+        def __init__(self, text):
+            self.text = text
+
+    class Slide:
+        number, title, figures, notes = 1, "", [], ""
+        elements = [Element("An atom has a nucleus. Electrons occupy orbitals.")]
+    real = vp.check_claim
+
+    def flaky(claim, *args):
+        if claim.id == "c2":
+            raise IndexError("list index out of range")
+        return real(claim, *args)
+    monkeypatch.setattr(vp, "check_claim", flaky)
+    out = vp.analyze("Atoms", {"sections": [{"heading": "Atoms", "source_slides": [1]}]}, [Slide()], False, ask)
+    assert set(out["approved"]) == {"c1"} and [b["id"] for b in out["blocked"]] == ["c2"]
+    assert "could not run" in out["findings"][-1]["detail"]
