@@ -42,7 +42,7 @@ MAX_PARTS = 24
 MAX_STEPS = 8
 
 Kind = Literal["particle", "cluster", "ring", "box", "label", "arrow", "path", "dimension", "notation", "card",
-               "chart", "grid", "code"]
+               "chart", "grid", "code", "image"]
 Tone = Literal["positive", "negative", "neutral", "accent", "muted"]
 
 
@@ -116,6 +116,10 @@ class Part(BaseModel):
     cells: list[list[str]] = Field(default_factory=list, max_length=8)                # grid
     hi: list[list[int]] = Field(default_factory=list, max_length=12)                  # grid: highlighted [row, col]
     lines: list[str] = Field(default_factory=list, max_length=14)                     # code
+    query: str = Field(default="", max_length=60)        # image: a short search phrase for a real diagram or photo
+    figure: str = Field(default="", max_length=80)       # image: a figure id of the deck (or set by code after a search)
+    credit: str = Field(default="", max_length=120)      # image: the credit line, set by code
+    point: list[float] = Field(default_factory=list, max_length=2)   # label: where it points inside its image, in %
     model_config = {"populate_by_name": True}
     _texts = field_validator("text", "sign", "sup", "sub", "to", "source", "xlabel", "ylabel",
                              mode="before")(lambda cls, v: _text(v))
@@ -167,6 +171,10 @@ slide's sentences. Build it only from these parts, placed on a 100 x 100 grid (x
 - code      {lines: ["for n in numbers:", "    if n > max:"]}                code read line by line (a step's
              counts {"code1": 2} highlights line 2)
 - box shapes: shape rect, round, diamond (a decision), circle (a node), cylinder (a database).
+- image     {figure: one of the beat's figure ids, or query: "2 to 5 word search phrase", size}   a real diagram or
+             photo, for what shapes can not show honestly: an organ, a tissue, a cell under a microscope, an
+             instrument, a real object or experiment. The image is then explained with labels on its parts, so give
+             it no labels yourself; you may add parts around it (an arrow, a chart, a card).
 tones: positive, negative, neutral, accent, muted.
 
 Then steps, in narration order: each step names the narration words that trigger it (words, copied from the
@@ -180,6 +188,9 @@ Rules:
 - Code lines are copied exactly from the source. Axis ranges and positions are yours; no other number is.
 - Draw the real objects: every visual has at least one particle, cluster, ring, box, notation or card that the
   narration talks about (an electron is a particle with sign "-"; properties of one thing are a card with rows).
+- Draw the mechanism, never a citation, a reference, an author's name or the title in a box. Abstract ideas still
+  have a shape: which dimensions a method averages over is a grid with highlighted cells, a pipeline is boxes and
+  arrows, a model's layers are stacked boxes, a comparison is two grids or cards side by side.
 - Keep it simple: at most 24 parts and 8 steps. Keep parts inside the grid (5 to 95). Put each label at least 15
   units from what it points at and away from other labels and paths.
 - If a drawing is not to scale, say so in note ("Not to scale.").
@@ -200,7 +211,7 @@ EXAMPLES_HEADER = "\n\nExamples of good visuals for this subject (patterns to fo
 
 # ------------------------------------------------------------------------------------------------------------ plan
 def plan(beats: list[dict], wanted: list[int], content: dict | None, page_texts: dict[int, str],
-         ask) -> tuple[dict[int, Visual], list[dict]]:
+         ask, page_figures: dict[int, list[str]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
     """The model's visuals for the beats in `wanted` (1 based), in batches of BATCH beats with one retry each. A broken
     reply loses only the beats it breaks: one malformed spot lost all 22 beats of an Atoms chapter (run a12b7fca9529).
     Never raises."""
@@ -212,9 +223,24 @@ def plan(beats: list[dict], wanted: list[int], content: dict | None, page_texts:
             todo = [n for n in batch if n not in found]
             if not todo:
                 break
-            got, tried = _plan_batch(beats, todo, content, page_texts, ask)
+            got, tried = _plan_batch(beats, todo, content, page_texts, ask, page_figures)
             found.update(got)
             attempts += tried
+    return found, attempts
+
+
+def repair(beats: list[dict], failing: dict[int, list[str]], content: dict | None, page_texts: dict[int, str],
+           ask, page_figures: dict[int, list[str]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
+    """One more plan for the beats whose visual failed its checks, told what failed. Never raises."""
+    found, attempts = {}, []
+    todo = sorted(failing)
+    for start in range(0, len(todo), BATCH):
+        batch = todo[start:start + BATCH]
+        note = "\n\nYour last visuals for these beats broke the rules; draw them again without these problems:\n" + \
+               "\n".join(f"beat {n}: {'; '.join(failing[n][:4])}" for n in batch)
+        got, tried = _plan_batch(beats, batch, content, page_texts, lambda sy, us, op: ask(sy + note, us, op), page_figures)
+        found.update(got)
+        attempts += tried
     return found, attempts
 
 
@@ -222,7 +248,7 @@ BATCH = 6
 
 
 def _plan_batch(beats: list[dict], wanted: list[int], content: dict | None, page_texts: dict[int, str],
-                ask) -> tuple[dict[int, Visual], list[dict]]:
+                ask, page_figures: dict[int, list[str]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
     if not wanted:
         return {}, []
     approved = (content or {}).get("approved") or {}
@@ -234,7 +260,8 @@ def _plan_batch(beats: list[dict], wanted: list[int], content: dict | None, page
         pages = sorted({int(m.group(1)) for e in refs if (m := re.match(r"p(\d+)", e))})
         request["beats"].append({"beat": n, "narration": re.sub(r"\[\[\w\]\]", "", beat.get("say", ""))[:600],
                                  "claims": [approved[c].get("statement", "")[:240] for c in ids if c in approved],
-                                 "source": " ".join(page_texts.get(p, "") for p in pages)[:1500] or None})
+                                 "source": " ".join(page_texts.get(p, "") for p in pages)[:1500] or None,
+                                 "figures": [f for p in pages for f in (page_figures or {}).get(p, [])][:3] or None})
     attempts = []
     try:
         from .llm import lifecycle
@@ -290,6 +317,8 @@ def _flatten(root):
 
 # -------------------------------------------------------------------------------------------------------- validate
 def _texts(part: Part) -> list[str]:
+    if part.kind == "image":
+        return []                         # a search phrase is not shown; the credit line is the licence's own
     return [t for t in (part.text, part.xlabel, part.ylabel, *(r.k for r in part.rows), *(s.label for s in part.series))
             if t]
 
@@ -306,6 +335,17 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
         problems.append("part ids repeat")
     if not visual.parts:
         problems.append("no parts")
+    # Too little to explain: a lone box or label (a citation box, the title repeated) scored 1 of 5 (CNN, run
+    # 0a05c681543a). A visual needs a rich part (chart, grid, code, card, image, notation, cluster, ring) or at least
+    # two objects the narration relates.
+    objects = [p for p in visual.parts if p.kind not in ("label", "arrow", "path", "dimension")]
+    rich = {"chart", "grid", "code", "card", "image", "notation", "cluster", "ring"}
+    if visual.parts and not any(p.kind in rich for p in objects) and len(objects) < 2:
+        problems.append("too little to explain: one box or label")
+    titles = {re.sub(r"\W+", " ", visual.title.lower()).strip()}
+    for part in objects:
+        if part.kind == "box" and re.sub(r"\W+", " ", part.text.lower()).strip() in titles and len(objects) < 2:
+            problems.append(f"box '{part.text}' only repeats the title")
     for part in visual.parts:
         for text in _texts(part):
             if not label_ok(text, source) and not (part.kind == "notation" and len(text) <= 3):
@@ -319,12 +359,14 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
         for ref in (part.to, part.source):
             if ref and ref not in ids:
                 problems.append(f"'{part.id}' points at unknown part '{ref}'")
-        if part.kind in ("arrow",) and not (part.source and part.to):
+        if part.kind in ("arrow",) and not ((part.source or len(part.start) == 2) and (part.to or len(part.end) == 2)):
             problems.append(f"arrow '{part.id}' needs from and to")
         if part.kind == "path" and not (part.source or part.start):
             problems.append(f"path '{part.id}' needs a start")
         if part.kind == "chart":
             problems += _chart_problems(part, source, allowed)
+        if part.kind == "image" and not (part.query or part.figure):
+            problems.append(f"image '{part.id}' needs a figure or a search phrase")
         if part.kind == "grid":
             for row in part.cells:
                 for cell in row:
@@ -355,8 +397,73 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
     return problems
 
 
+_PART_PROBLEM = re.compile(r"^(?:'(?P<text>.+?)' is not in the source|(?P<n>\S+) in '(?P<id>[^']+)' is not a number|"
+                           r"'(?P<ref>[^']+)' points at unknown part|(?:arrow|path|image|chart) '(?P<id2>[^']+)' needs|"
+                           r"chart '(?P<id3>[^']+)' has no series)")
+
+
+def prune(visual: Visual, source: str, allowed: set[str]) -> tuple[Visual, list[str]]:
+    """The visual without the parts that break a rule (an arrow with no ends, a label not in the source, a number
+    not of the source), the labels and arrows that pointed at them, and their steps. One bad arrow cost the whole
+    drawing in 15 of 26 BMEN 610 beats (run 713e4ced5ee2). Returns (visual, the problems that were pruned)."""
+    removed, pruned = set(), []
+    for _ in range(3):
+        problems = validate(visual, source, allowed)
+        bad = set()
+        for problem in problems:
+            m = _PART_PROBLEM.match(problem)
+            if not m:
+                continue
+            ident = m.group("id") or m.group("ref") or m.group("id2") or m.group("id3")
+            if m.group("text"):
+                ident = next((p.id for p in visual.parts if m.group("text") in _texts(p)), None)
+            if ident:
+                bad.add(ident)
+                pruned.append(problem)
+        if not bad:
+            break
+        removed |= bad
+        keep = [p for p in visual.parts if p.id not in removed and p.to not in removed and p.source not in removed]
+        removed |= {p.id for p in visual.parts} - {p.id for p in keep}
+        steps = [st.model_copy(update={"show": [i for i in st.show if i not in removed],
+                                       "hide": [i for i in st.hide if i not in removed],
+                                       "counts": {k: v for k, v in st.counts.items() if k not in removed}})
+                 for st in visual.steps]
+        visual = visual.model_copy(update={"parts": keep, "steps": [st for st in steps if st.show or st.hide or st.counts]})
+    return visual, pruned
+
+
 # ----------------------------------------------------------------------------------------------------------- scene
+def tidy(visual: Visual) -> Visual:
+    """Layout fixes code makes before drawing: a symbol every card shares is a placeholder, not a meaning (three
+    cards with "0" badges scored 2 of 5, run 21732bae9bf0), so it is cleared; labels that would overlap are moved
+    apart (stacked labels scored 1 of 5)."""
+    parts = list(visual.parts)
+    cards = [p for p in parts if p.kind == "card"]
+    if len(cards) > 1 and len({c.sign for c in cards}) == 1 or any(c.sign == "0" for c in cards) and len(cards) > 1:
+        parts = [p.model_copy(update={"sign": ""}) if p.kind == "card" else p for p in parts]
+    placed: list[tuple[float, float, float]] = []                      # x, y, half width of each label, grid units
+    where = {p.id: p for p in parts}
+    for k, part in enumerate(parts):
+        if part.kind != "label" or part.point:
+            continue
+        target = where.get(part.to)
+        if target and target.kind not in ("arrow", "path", "label", "image") and abs(part.x - target.x) > 12:
+            part = parts[k] = part.model_copy(update={"x": target.x})   # beside its part: pointers crossed
+        half = min(30.0, len(part.text) * 0.62 + 2)
+        y = part.y
+        for _ in range(12):
+            if not any(abs(y - oy) < 6.5 and abs(part.x - ox) < half + oh for ox, oy, oh in placed):
+                break
+            y = y + 7 if y + 7 <= 95 else max(5.0, y - 40)
+        placed.append((part.x, y, half))
+        if y != part.y:
+            parts[k] = part.model_copy(update={"y": y})
+    return visual.model_copy(update={"parts": parts})
+
+
 def scene(visual: Visual, clip: dict) -> dict:
+    visual = tidy(visual)
     steps = [{**s.model_dump(), "at": _cue(s.words, clip) if s.words else None} for s in visual.steps]
     shown_later = {ref for s in visual.steps for ref in s.show}
     parts = [{**p.model_dump(by_alias=True), "visible": p.id not in shown_later,
@@ -457,6 +564,8 @@ _SUBJECT_WORDS = {
     "biology": "biology cell dna gene protein organism mitosis ecosystem enzyme photosynthesis",
     "engineering": "engineering stress strain load truss control system signal beam structure mechanical",
     "medicine": "medicine anatomy heart blood disease clinical patient organ diagnosis treatment ecg",
+    "physiology": "neuron membrane ion ions potential nerve muscle biopotential electrode sodium potassium channel "
+                  "resting depolarization repolarization synapse axon permeable diffusion gradient nernst",
 }
 
 
@@ -477,7 +586,94 @@ def examples(subject: str) -> list[dict]:
 
 def _examples(content: dict | None, request: dict) -> str:
     text = " ".join([(content or {}).get("subject", "")] + [b.get("narration", "") for b in request["beats"]])
-    chosen = examples(subject_of(text))[:2]
+    chosen = examples(subject_of(text))[:3]
     if not chosen:
         return ""
     return EXAMPLES_HEADER + "\n".join(json.dumps(e["visual"], ensure_ascii=False) for e in chosen)
+
+
+# ------------------------------------------------------------------------------------------------------- explaining
+ANNOTATE = """This image will be shown in a narrated lesson while the narration below is spoken. Look at the image.
+
+1. Does it really show what the narration teaches? (fits: true or false; false for a different subject, a logo, a
+   chart of something else, or an image too unclear to explain.)
+2. If it fits, name the parts of the image the narration teaches, 2 to 6 of them, each with a label of 1 to 4 words
+   copied from the narration or the source, and the point of that part in the image as x, y percentages
+   (0, 0 top left; 100, 100 bottom right). Order them as the narration names them, and give the narration words that
+   name each one.
+
+Reply with JSON only: {"fits": true, "labels": [{"text": "cell membrane", "x": 30, "y": 45, "words": "membrane"}]}"""
+
+
+def _percent(value):
+    try:
+        return max(0.0, min(100.0, float(value)))
+    except (TypeError, ValueError):
+        return 50.0
+
+
+class _Spot(BaseModel):
+    text: str = Field(max_length=60)
+    x: float = Field(ge=0, le=100)
+    y: float = Field(ge=0, le=100)
+    _clamp = field_validator("x", "y", mode="before")(lambda cls, v: _percent(v))
+    words: str = Field(default="", max_length=80)
+    _texts = field_validator("text", "words", mode="before")(lambda cls, v: _text(v))
+
+
+class _Annotation(BaseModel):
+    fits: bool = False
+    labels: list[_Spot] = Field(default_factory=list, max_length=8)
+
+
+def annotate(png: bytes, narration: str, source: str, ask) -> tuple[bool, list[_Spot], list[dict]]:
+    """(fits, labels on the image, attempts): a vision call places the narration's parts on the image; code keeps a
+    label only when its words are from the source. Never raises; a failed call means the image does not fit."""
+    attempts = []
+    try:
+        from .llm import lifecycle
+        result = ask(ANNOTATE, json.dumps({"narration": narration[:700], "source": source[:900]}, ensure_ascii=False),
+                     {"mode": "video_annotate", "images": [png], "effort": "low"})
+        attempts.append({"kind": "video_annotate", "input_tokens": result.input_tokens,
+                         "output_tokens": result.output_tokens, "latency": result.latency, **lifecycle(result)})
+        root, _ = replies.read_object(result.text)
+        root = replies.unescape_literal(root)
+        spots = root.get("labels") if isinstance(root, dict) else None
+        if isinstance(spots, list):                    # pixels, not percentages (BMEN 610, run 713e4ced5ee2)
+            xs = [float(sp.get("x", 0) or 0) for sp in spots if isinstance(sp, dict) and isinstance(sp.get("x"), (int, float))]
+            ys = [float(sp.get("y", 0) or 0) for sp in spots if isinstance(sp, dict) and isinstance(sp.get("y"), (int, float))]
+            width, height = _png_size(png)
+            for sp in spots:
+                if isinstance(sp, dict) and xs and ys and (max(xs) > 100 or max(ys) > 100) and width and height:
+                    sx = 1000 if max(xs + ys) <= 1000 else width
+                    sy = 1000 if max(xs + ys) <= 1000 else height
+                    sp["x"], sp["y"] = 100 * float(sp.get("x", 0) or 0) / sx, 100 * float(sp.get("y", 0) or 0) / sy
+        found = _Annotation.model_validate(root)
+        return found.fits, [spot for spot in found.labels if label_ok(spot.text, source)], attempts
+    except Exception as error:                     # the image is simply not used
+        attempts.append({"kind": "video_annotate", "error": f"{type(error).__name__}: {str(error)[:200]}"})
+        return False, [], attempts
+
+
+def _png_size(png: bytes) -> tuple[int, int]:
+    if png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) >= 24:
+        return int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    return 0, 0
+
+
+def explain_image(visual: Visual, image: Part, spots: list[_Spot]) -> Visual:
+    """The visual with the image's labels laid out by code: a label on the left or right margin, at its point's
+    height, pointing at its point; each label revealed when the narration names it."""
+    parts, steps = list(visual.parts), list(visual.steps)
+    used_y = {"left": [], "right": []}
+    for k, spot in enumerate(sorted(spots, key=lambda s: s.y)):
+        side = "left" if spot.x < 50 else "right"
+        y = max(8.0, min(92.0, spot.y * .8 + 10))
+        while any(abs(y - other) < 9 for other in used_y[side]):
+            y += 9
+        used_y[side].append(y)
+        label_id = f"{image.id}_l{k + 1}"
+        parts.append(Part(id=label_id, kind="label", text=spot.text, to=image.id, point=[spot.x, spot.y],
+                          x=8 if side == "left" else 92, y=min(95.0, y)))
+        steps.append(Step(words=spot.words or spot.text, show=[label_id]))
+    return visual.model_copy(update={"parts": parts, "steps": steps[:MAX_STEPS + 8]})

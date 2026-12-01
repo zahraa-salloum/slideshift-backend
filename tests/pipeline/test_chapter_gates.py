@@ -148,3 +148,35 @@ def test_a_chapter_with_more_than_ten_minutes_of_text_is_split_into_parts():
     assert all(p["minutes"] <= chapters.MAX_MINUTES for p in parts) and [p["number"] for p in parts] == [1, 2, 3]
     short = chapters.fit([{"number": 1, "title": "Atoms", "first": 1, "last": 2}], deck)
     assert short[0]["title"] == "Atoms" and not short[0]["split"]
+
+
+def test_a_section_the_plan_skipped_is_reported_and_the_chapter_goes_on():
+    """CNN chapter 3 (run 0a05c681543a): 'The content plan does not cover every section' stopped the chapter."""
+    import json
+
+    class Result:
+        input_tokens = output_tokens = 0
+        latency = 0.0
+
+        def __init__(self, text):
+            self.text = text
+    understanding = {"subject": "CNN", "level": "university", "topics": [
+        {"section": 1, "objective": "Convolution", "claims": [
+            {"id": "c1", "statement": "A convolution layer applies learnable filters.", "kind": "fact", "sources": ["p1e1"]}]}]}
+
+    def ask(system, user, knobs):
+        if knobs["mode"] == "video_understanding":
+            return Result(json.dumps(understanding))
+        return Result(json.dumps({"claims": [{"id": "c1", "verdict": "verified", "reason": "Printed."}]}))
+
+    class Element:
+        def __init__(self, text):
+            self.kind, self.text, self.from_picture = "text", text, False
+
+    class Slide:
+        def __init__(self, number, text):
+            self.number, self.title, self.elements, self.figures, self.notes = number, "", [Element(text)], [], ""
+    slides = [Slide(1, "A convolution layer applies learnable filters."), Slide(2, "Pooling reduces the spatial size.")]
+    spec = {"sections": [{"heading": "Convolution", "source_slides": [1]}, {"heading": "Pooling", "source_slides": [2]}]}
+    out = vp.analyze("CNN", spec, slides, False, ask)
+    assert set(out["approved"]) == {"c1"} and any(f["kind"] == "plan_gap" for f in out["findings"])

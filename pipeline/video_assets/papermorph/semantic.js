@@ -34,6 +34,22 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     const ui = mk('g', {'data-role': 'ui'}, g);
     const text = (parent, s, x, y, size = 26, fill = COL.chalk, anchor = 'middle', weight = 650) =>
       T(parent, s, {x, y, size, fill, anchor, weight});
+    // Words broken into lines that fit a width (box text overflowed its box, LLM deck run 21732bae9bf0).
+    function wrapLines(s, width, size) {
+      const max = Math.max(6, Math.floor(width / (size * .56))), out = [];
+      String(s || '').split(/\s+/).filter(Boolean).forEach(w => {
+        const last = out[out.length - 1];
+        if (last && (last + ' ' + w).length <= max) out[out.length - 1] = last + ' ' + w; else out.push(w);
+      });
+      return out;
+    }
+    function wrapped(parent, s, x, y, width, size = 26, fill = COL.chalk, anchor = 'middle', weight = 650) {
+      let lines = wrapLines(s, width, size);
+      if (lines.length > 2) { size = Math.max(18, size * .82); lines = wrapLines(s, width, size); }
+      const lh = size * 1.18, top = y - (lines.length - 1) * lh / 2;
+      lines.forEach((line, k) => text(parent, line, x, top + k * lh, size, fill, anchor, weight));
+      return lines.length * lh;
+    }
     function glyph(parent, x, y, r, sign, color) {
       mk('circle', {cx: x, cy: y, r, fill: color, stroke: COL.board, 'stroke-width': Math.max(2, r * .08)}, parent);
       if (sign) text(parent, sign === '-' ? '−' : sign, x, y + r * .36, Math.max(12, r * 1.0), COL.board, 'middle', 800);
@@ -45,17 +61,18 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         'l' + (-ux * 16 + uy * 8) + ' ' + (-uy * 16 - ux * 8), {stroke: COL.chalk, 'stroke-width': 3});
     }
     // A circle node is wide enough for its label (a stage name overflowed a small circle).
-    const circleR = (p, w, h) => Math.max(Math.min(w, h) / 2 + 10, String(p.text || '').length * 7.6 + 16);
+    const circleR = (p, w, h) => Math.max(Math.min(w, h) / 2 + 10, Math.min(String(p.text || '').length * 7.6 + 16, 120));
     function extent(p) {
       // Half width and half height of a part, for stopping arrows at its edge.
       if (['particle', 'ring', 'cluster'].includes(p.kind)) return [R(p.size), R(p.size)];
       if (p.kind === 'box') { const slab = p.size <= 10 && p.shape === 'rect', w = slab ? Math.max(26, W(p.size) * .4) : W(p.size);
-        const h = slab ? 420 : Math.max(80, Math.min(200, w * .45));
+        const h = slab ? 420 : Math.max(80, wrapLines(p.text, w - 28, 26).length * 31 + 34, Math.min(200, w * .45));
         return p.shape === 'diamond' ? [w / 2, h * .7] : p.shape === 'circle' ? [circleR(p, w, h), circleR(p, w, h)] : [w / 2, h / 2]; }
-      if (p.kind === 'card') return [Math.max(280, W(p.size || 22)) / 2, 100 + p.rows.length * 30];
+      if (p.kind === 'card') return [Math.max(280, W(p.size || 22)) / 2, (p.sign ? 70 : 20) + 40 + p.rows.length * 35];
       if (p.kind === 'grid') { const cols = Math.max(1, ...p.cells.map(r => r.length)), w = W(p.size || 50), ch = Math.min(110, Math.max(54, w / cols * .55));
         return [w / 2, p.cells.length * ch / 2]; }
       if (p.kind === 'code') return [W(p.size || 60) / 2, (p.lines.length * 40 + 36) / 2];
+      if (p.kind === 'image') { const w = W(p.size || 55); return [w / 2, Math.min(540, w * .72) / 2]; }
       return [30, 30];
     }
     function centre(id, toward) {
@@ -101,7 +118,8 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       } else if (p.kind === 'box') {
         // A narrow box is a slab (a foil, a membrane, a wall): tall, its label above it.
         const slab = p.size <= 10 && p.shape === 'rect', w = slab ? Math.max(26, W(p.size) * .4) : W(p.size);
-        const h = slab ? 420 : Math.max(80, Math.min(200, w * .45));
+        const need = slab ? 0 : wrapLines(p.text, w - 28, 26).length * 31 + 34;
+        const h = slab ? 420 : Math.max(80, need, Math.min(200, w * .45));
         const body = {fill: c, 'fill-opacity': .18, stroke: c, 'stroke-width': 3};
         if (p.shape === 'diamond') path(el, 'M' + x + ' ' + (y - h * .7) + 'L' + (x + w / 2) + ' ' + y + 'L' + x + ' ' + (y + h * .7) +
           'L' + (x - w / 2) + ' ' + y + 'Z', body);
@@ -110,10 +128,22 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           mk('rect', {x: x - w / 2, y: y - h / 2 + 14, width: w, height: h - 14, ...body}, el);
           mk('ellipse', {cx: x, cy: y - h / 2 + 14, rx: w / 2, ry: 16, ...body, 'fill-opacity': .3}, el);
         } else mk('rect', {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: p.shape === 'round' ? h / 2 : 12, ...body}, el);
-        if (p.text) text(el, p.text, x, slab ? y - h / 2 - 18 : y + 9, 26);
+        if (p.text && slab) text(el, p.text, x, y - h / 2 - 18, 26);
+        else if (p.text) wrapped(el, p.text, x, y + 9, p.shape === 'circle' ? circleR(p, w, h) * 1.5 : p.shape === 'diamond' ? w * .62 : w - 28, 26);
       } else if (p.kind === 'label') {
         // The text sits on the far side of its point from the target; the pointer stops at the text's edge.
         let anchor = 'middle', ex = x, ey = y + 8;
+        const target = p.to && byId[p.to];
+        if (target && target.kind === 'image' && p.point && p.point.length === 2) {
+          // A part of a real image: a dot on it, a line to the label in the margin.
+          const [hw, hh] = extent(target), px = X(target.x) - hw + 2 * hw * p.point[0] / 100, py = Y(target.y) - hh + 2 * hh * p.point[1] / 100;
+          anchor = x < px ? 'end' : 'start';
+          ex = x + (x < px ? 10 : -10); ey = y - 9;
+          mk('circle', {cx: px, cy: py, r: 9, fill: COL.task, stroke: COL.board, 'stroke-width': 3}, el);
+          path(el, 'M' + px + ' ' + py + 'L' + ex + ' ' + ey, {stroke: COL.task, 'stroke-width': 3});
+          text(el, p.text, x, y, 26, COL.chalk, anchor);
+          return;
+        }
         if (p.to && byId[p.to]) {
           const [tx, ty, reach] = centre(p.to, [x, y]), dx = x - tx, dy = y - ty, len = Math.hypot(dx, dy) || 1;
           if (Math.abs(dx) > Math.abs(dy) * .6) { anchor = dx > 0 ? 'start' : 'end'; ex = x + (dx > 0 ? -10 : 10); ey = y - 9; }
@@ -205,20 +235,32 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           const t = text(el, line, left + 48, top + 18 + k * lh + 24, 24, COL.chalk, 'start', 500);
           t.setAttribute('font-family', 'ui-monospace, Consolas, monospace');
         });
+      } else if (p.kind === 'image') {
+        // A real diagram or photo (a book figure, or a credited Commons image), explained by the labels around it.
+        if (!SS_FIGURES[p.figure]) return;
+        const [hw, hh] = extent(p);
+        FIGURE(el, p.figure, {x: x - hw, y: y - hh, w: 2 * hw, h: 2 * hh, o: 1});
+        if (p.credit) text(ui, p.credit, x, y + hh + 26, 17, COL.dim, 'middle', 500);
       } else if (p.kind === 'card') {
         // A card fits its rows: at least 280 wide, and tall enough for each key and value.
-        const w = Math.max(280, W(p.size || 22)), h = 200 + p.rows.length * 60, top = Math.max(175, y - h / 2);
-        mk('rect', {x: x - w / 2, y: top, width: w, height: h, rx: 18, fill: COL.board, stroke: COL.faint, 'stroke-width': 3}, el);
-        glyph(el, x, top + 78, 50, p.sign, c);
-        text(el, p.text, x, top + 168, 28);
-        p.rows.forEach((row, k) => {
-          text(el, row.k, x, top + 212 + k * 60, 20, COL.dim, 'middle', 600);
-          text(el, row.v, x, top + 238 + k * 60, 26, COL.chalk, 'middle', 700);
+        // A card shows a symbol only when it has one (identical "0" and "+" badges scored 2 of 5, run 21732bae9bf0).
+        const head = p.sign ? 140 : 40, w = Math.max(280, W(p.size || 22));
+        const rowsH = p.rows.reduce((a, row) => a + 26 + wrapLines(row.v, w - 30, 26).length * 31, 0);
+        const titleH = wrapLines(p.text, w - 30, 28).length * 33, h = head + titleH + rowsH + 40, top = Math.max(175, y - h / 2);
+        mk('rect', {x: x - w / 2, y: top, width: w, height: h, rx: 18, fill: COL.board, stroke: p.sign ? COL.faint : c, 'stroke-width': 3}, el);
+        if (p.sign) glyph(el, x, top + 78, 50, p.sign, c);
+        wrapped(el, p.text, x, top + head + titleH / 2 + 8, w - 30, 28);
+        let ry = top + head + titleH + 30;
+        p.rows.forEach(row => {
+          text(el, row.k, x, ry, 20, COL.dim, 'middle', 600);
+          const n = wrapLines(row.v, w - 30, 26).length;
+          wrapped(el, row.v, x, ry + 26 + (n - 1) * 31 / 2, w - 30, 26, COL.chalk, 'middle', 700);
+          ry += 26 + n * 31;
         });
       }
     }
     // Draw order: rings and boxes under particles and clusters, labels and paths on top.
-    const order = {ring: 0, box: 0, chart: 0, grid: 0, code: 0, dimension: 1, cluster: 2, particle: 2, card: 2, notation: 2,
+    const order = {image: 0, ring: 0, box: 0, chart: 0, grid: 0, code: 0, dimension: 1, cluster: 2, particle: 2, card: 2, notation: 2,
       arrow: 3, path: 3, label: 4};
     [...scene.parts].sort((a, b) => order[a.kind] - order[b.kind]).forEach(p => {
       groups[p.id] = G(g, {o: p.visible ? 1 : 0});

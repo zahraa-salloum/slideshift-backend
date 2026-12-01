@@ -125,8 +125,9 @@ def test_a_row_of_equations_drawn_as_shapes_is_not_the_figure_a_video_is_about()
 def test_the_english_ava_and_fallback_voices_stay_in_one_locale():
     from pipeline import tts
 
-    assert tts.EDGE_VOICES["edge_ava"] == "en-US-AvaNeural"
-    assert tts.EDGE_VOICES[tts.fallback_voice("edge_ava")] == "en-US-BrianNeural"
+    # Natural voices only (Razan, 1 December 2026): Ava and Emma, both US English, each the other's fallback.
+    ava, other = tts.EDGE_VOICES["edge_ava"], tts.EDGE_VOICES[tts.fallback_voice("edge_ava")]
+    assert ava.startswith("en-US-Ava") and other.startswith("en-US-") and other != ava
 
 
 def test_the_words_for_the_ear_keep_the_approved_explanation():

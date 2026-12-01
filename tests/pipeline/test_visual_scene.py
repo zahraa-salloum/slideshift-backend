@@ -93,10 +93,12 @@ def test_a_broken_reply_loses_only_its_own_beats_and_is_asked_again_once():
 
 
 def test_every_subject_exemplar_passes_the_same_checks_as_a_real_visual():
-    """The library the planner learns from (math, AI, code, physics, chemistry, biology, engineering, medicine)."""
+    """The library the planner learns from (math, AI, code, physics, chemistry, biology, engineering, medicine,
+    physiology)."""
     from pipeline.checks.closeness import number_set
     library = json.loads((vs._EXAMPLES).read_text(encoding="utf-8"))
-    assert set(library) == {"math", "ai_ml", "code", "physics", "chemistry", "biology", "engineering", "medicine"}
+    assert set(library) == {"math", "ai_ml", "code", "physics", "chemistry", "biology", "engineering", "medicine",
+                            "physiology"}
     for subject, items in library.items():
         for example in items:
             visual = _plan(example["visual"])
@@ -130,3 +132,136 @@ def test_illustrative_chart_data_is_allowed_only_when_marked_and_then_noted():
     visual = _plan(raw)
     assert vs.validate(visual, SOURCE, ALLOWED) == []
     assert "Illustrative data." in vs.scene(visual, {"words": [], "estimated_timing": True})["note"]
+
+
+def test_an_image_is_kept_only_when_it_fits_and_is_explained_by_labels_on_its_parts(monkeypatch):
+    """Even a real image is explained by the illustrator: labels on its parts, revealed as the voice names them."""
+    import base64
+    import io
+
+    from PIL import Image
+
+    from pipeline import commons_images, video
+
+    buffer = io.BytesIO()
+    Image.new("RGB", (600, 400), "white").save(buffer, format="PNG")
+    uri = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+    monkeypatch.setattr(commons_images, "lookup", lambda q: {"uri": uri, "title": "Ion channel", "source": "https://x",
+                                                             "license": "CC BY-SA 4.0", "artist": "A", "credit": "Image: A, CC BY-SA, Wikimedia Commons"})
+
+    class Result:
+        input_tokens = output_tokens = 1
+        latency = 0.1
+
+        def __init__(self, text):
+            self.text = text
+            self.model, self.prompt_version, self.request_id, self.retries, self.truncated = "m", "p", "r", 0, False
+    source = "The cell membrane holds ion channels that let ions cross."
+    visual = _plan({"beat": 1, "parts": [{"id": "img", "kind": "image", "query": "ion channel membrane", "size": 50}]})
+
+    def fits(system, user, knobs):
+        assert knobs["mode"] == "video_annotate" and knobs["images"]
+        return Result(json.dumps({"fits": True, "labels": [{"text": "cell membrane", "x": 20, "y": 50, "words": "membrane"},
+                                                           {"text": "quantum tunnel", "x": 70, "y": 40}]}))
+    figures, record = {}, {}
+    explained, _, notes = video._explain_images(visual, 1, {"say": source}, figures, source, fits, record)
+    labels = [p for p in explained.parts if p.kind == "label"]
+    assert [l.text for l in labels] == ["cell membrane"] and labels[0].point == [20, 50] and labels[0].x == 8
+    assert explained.parts[0].figure in figures and "CC BY-SA" in explained.parts[0].credit
+    assert record["web_illustrations"]["1"]["license"] == "CC BY-SA 4.0"
+
+    refused, _, notes = video._explain_images(visual, 2, {"say": source}, {}, source,
+                                              lambda *a: Result('{"fits": false, "labels": []}'), {})
+    assert refused.parts == [] and notes[0]["kind"] == "image_not_fitting"
+
+
+def test_only_free_licences_are_accepted_and_the_credit_line_has_no_digits():
+    from pipeline import commons_images as ci
+    for ok in ("CC BY-SA 4.0", "CC BY 3.0", "CC0", "Public domain", "PD-US"):
+        assert ci.FREE.match(ok), ok
+    for bad in ("All rights reserved", "CC BY-NC 4.0", "Fair use", "GFDL"):
+        assert not ci.FREE.match(bad), bad
+    assert ci.credit_line("User123 <b>Jane</b>", "CC BY-SA 4.0") == "Image: User Jane, CC BY-SA, Wikimedia Commons"
+
+
+def test_a_lone_box_or_a_repeated_title_is_too_little_to_explain():
+    """CNN run 0a05c681543a: a citation box and a box repeating the title scored 1 of 5."""
+    lone = _plan({"beat": 1, "title": "Batch normalization", "parts": [
+        {"id": "b", "kind": "box", "text": "Batch normalization", "size": 30}]})
+    problems = vs.validate(lone, SOURCE + " Batch normalization", ALLOWED)
+    assert any("too little" in p for p in problems) and any("repeats the title" in p for p in problems)
+
+
+class _Result:
+    input_tokens = output_tokens = 1
+    latency = 0.1
+
+    def __init__(self, text):
+        self.text = text
+        self.model, self.prompt_version, self.request_id, self.retries, self.truncated = "m", "p", "r", 0, False
+
+
+def test_a_bad_arrow_or_label_is_dropped_and_the_rest_of_the_drawing_kept():
+    """BMEN 610 run 713e4ced5ee2: one arrow with no ends or one invented label cost the whole drawing in 15 beats."""
+    raw = json.loads(json.dumps(LITHIUM))
+    raw["parts"] += [{"id": "arr", "kind": "arrow", "text": "inflow"},                    # no ends
+                     {"id": "bad", "kind": "label", "x": 80, "y": 80, "text": "Instructor", "to": "nuc"},
+                     {"id": "sub", "kind": "label", "x": 80, "y": 70, "text": "electrons", "to": "arr"}]
+    raw["steps"].append({"words": "electrons", "show": ["arr", "bad", "sub"]})
+    visual = _plan(raw)
+    assert vs.validate(visual, SOURCE, ALLOWED)
+    pruned, removed = vs.prune(visual, SOURCE, ALLOWED)
+    assert vs.validate(pruned, SOURCE, ALLOWED) == [] and removed
+    assert [p.id for p in pruned.parts] == ["nuc", "shell", "z"]
+    assert all(set(s.show) <= {"nuc", "shell", "z"} for s in pruned.steps)
+
+
+def test_an_arrow_between_two_points_is_drawn():
+    visual = _plan({"beat": 1, "parts": [{"id": "a", "kind": "particle", "sign": "+"},
+                                         {"id": "b", "kind": "particle", "sign": "-", "x": 70},
+                                         {"id": "f", "kind": "arrow", "start": [20, 40], "end": [80, 40]}]})
+    assert vs.validate(visual, SOURCE, ALLOWED) == []
+
+
+def test_a_failing_visual_is_planned_again_once_with_its_problems():
+    seen = []
+
+    def ask(system, user, knobs):
+        seen.append(system)
+        return _Result(json.dumps({"beats": [{**ELECTRON, "beat": 2}]}))
+    beats = [{"say": "The electron has a negative charge.", "scene": {"claim_ids": []}}] * 2
+    found, _ = vs.repair(beats, {2: ["arrow 'arr' needs from and to"]}, None, {}, ask)
+    assert list(found) == [2] and "beat 2: arrow 'arr' needs from and to" in seen[0]
+
+
+def test_image_points_in_pixels_or_out_of_range_are_brought_into_the_image():
+    """BMEN 610: the vision reply gave x above 100 and the image was dropped."""
+    import io
+
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.new("RGB", (600, 400), "white").save(buffer, format="PNG")
+    reply = {"fits": True, "labels": [{"text": "cell membrane", "x": 300, "y": 200, "words": "membrane"},
+                                      {"text": "ion channels", "x": 450, "y": 100}]}
+    fits, spots, _ = vs.annotate(buffer.getvalue(), "membrane", "The cell membrane holds ion channels.",
+                                 lambda *a: _Result(json.dumps(reply)))
+    assert fits and [(s.x, s.y) for s in spots] == [(30.0, 20.0), (45.0, 10.0)]
+
+
+def test_a_physiology_deck_gets_membrane_and_image_examples():
+    assert vs.subject_of("the resting membrane potential comes from sodium and potassium ions") == "physiology"
+    assert '"image"' in vs._examples(None, {"beats": [{"narration": "potassium ions cross the membrane"}]})
+
+
+def test_placeholder_card_symbols_are_cleared_and_overlapping_labels_moved_apart():
+    """LLM deck run 21732bae9bf0: identical "0" badges on cards and stacked labels scored 1 to 2 of 5."""
+    visual = _plan({"beat": 1, "parts": [
+        {"id": "a", "kind": "card", "text": "electron", "sign": "0", "x": 25},
+        {"id": "b", "kind": "card", "text": "charge", "sign": "0", "x": 75},
+        {"id": "l1", "kind": "label", "x": 50, "y": 20, "text": "relative mass", "to": "a"},
+        {"id": "l2", "kind": "label", "x": 52, "y": 22, "text": "negative charge", "to": "a"}]})
+    tidy = vs.tidy(visual)
+    assert [p.sign for p in tidy.parts if p.kind == "card"] == ["", ""]
+    labels = [p for p in tidy.parts if p.kind == "label"]
+    assert abs(labels[0].y - labels[1].y) >= 6.5
+    assert [p.sign for p in vs.tidy(_plan(ELECTRON)).parts] == ["-"]          # one meaningful symbol stays

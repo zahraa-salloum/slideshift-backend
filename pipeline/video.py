@@ -753,6 +753,47 @@ def prefer_coverage(best: dict, candidate: dict, missing: list[int], spec: dict,
     return best
 
 
+def _explain_images(visual, n: int, beat: dict, figures: dict, source: str, ask, record: dict):
+    """Resolve each image part of a beat's visual (a deck figure, or a Commons search) and explain it with labels a
+    vision call places; an image that can not be found, or does not show the narration's idea, is left out with the
+    labels that point at it. Returns (visual, attempts, notes)."""
+    import base64
+    from . import commons_images
+    attempts, notes, keep = [], [], []
+    dropped = set()
+    for part in visual.parts:
+        if part.kind != "image":
+            keep.append(part)
+            continue
+        key, credit, found = part.figure if part.figure in figures else "", "", None
+        if not key and part.query:
+            found = commons_images.lookup(part.query)
+            if found:
+                key = f"commons:{n}:{part.id}"
+                figures[key] = found["uri"]
+                credit = found["credit"]
+        if not key:
+            dropped.add(part.id)
+            notes.append({"kind": "image_not_found", "beat": n, "detail": f"Beat {n}: no free image for '{part.query or part.figure}'."})
+            continue
+        png = video_critic.small_png(base64.b64decode(figures[key].split(",", 1)[1]))
+        fits, spots, tried = visual_scene.annotate(png, re.sub(r"\[\[\w\]\]", "", beat.get("say", "")), source, ask)
+        attempts += tried
+        if not fits:
+            dropped.add(part.id)
+            notes.append({"kind": "image_not_fitting", "beat": n, "detail": f"Beat {n}: the image did not show the narration's idea."})
+            continue
+        resolved = part.model_copy(update={"figure": key, "credit": credit})
+        keep.append(resolved)
+        visual = visual_scene.explain_image(visual.model_copy(update={"parts": keep}), resolved, spots)
+        keep = list(visual.parts)
+        if found:
+            record.setdefault("web_illustrations", {})[str(n)] = {k: found[k] for k in ("title", "source", "license", "artist")}
+    keep = [p for p in keep if p.id not in dropped and p.to not in dropped and p.source not in dropped]
+    steps = [s.model_copy(update={"show": [i for i in s.show if i not in dropped]}) for s in visual.steps]
+    return visual.model_copy(update={"parts": keep, "steps": steps}), attempts, notes
+
+
 def uncited_claims(beats: list[dict] | None, content: dict | None) -> list[str]:
     """Approved claims no beat cites, in plan order."""
     if not beats or not content:
@@ -2019,15 +2060,38 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         page_texts = {s.number: " ".join([s.title or "", *(str(getattr(e, "text", "") or "") for e in s.elements)])
                       for s in slides}
         # The general visual engine (visual_scene): ten reusable parts composed per beat by one text call.
-        visuals_planned, drawing_attempts = visual_scene.plan(beats, wanted, content, page_texts, ask)
+        page_figures = {s.number: [f.id for f in getattr(s, "figures", []) or [] if f.id in figures] for s in slides}
+        visuals_planned, drawing_attempts = visual_scene.plan(beats, wanted, content, page_texts, ask, page_figures)
         attempts = attempts + drawing_attempts
         known = illustration.allowed(content, source_texts)
         chapter_source = " ".join(source_texts + [c.get("statement", "") for c in ((content or {}).get("approved") or {}).values()]
                                   + [beat.get("say", "") for beat in beats])
+        failing = {}
+        for n in wanted:                       # a bad part is dropped, not the drawing; what still fails is replanned once
+            if visuals_planned.get(n):
+                visuals_planned[n], _ = visual_scene.prune(visuals_planned[n], chapter_source, known)
+            problems = visual_scene.validate(visuals_planned[n], chapter_source, known) if visuals_planned.get(n) else ["no plan"]
+            if problems:
+                failing[n] = problems
+        if failing:
+            again, repair_attempts = visual_scene.repair(beats, failing, content, page_texts, ask, page_figures)
+            attempts = attempts + repair_attempts
+            for n, visual in again.items():
+                visual, _ = visual_scene.prune(visual, chapter_source, known)
+                if not visual_scene.validate(visual, chapter_source, known):
+                    visuals_planned[n] = visual
         for n in wanted:
             heading = media[n - 1]["title"]
             visual = visuals_planned.get(n)
             problems = visual_scene.validate(visual, chapter_source, known) if visual else ["no plan"]
+            if not problems:
+                # A real image (a book figure or a free Commons image) is explained: a vision call checks that it shows
+                # what the narration teaches and places its labels; an image that does not fit is left out.
+                visual, image_attempts, image_notes = _explain_images(visual, n, beats[n - 1], figures, chapter_source, ask,
+                                                                       record)
+                attempts = attempts + image_attempts
+                illustration_notes += image_notes
+                problems = [] if visual.parts else ["no part left once its image was left out"]
             if not problems:
                 semantic[n] = visual_scene.scene(visual, media[n - 1])
                 fallbacks[n] = semantic_scenes.render(heading, semantic[n])

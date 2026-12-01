@@ -608,8 +608,14 @@ def analyze(title, spec, slides, include_notes, ask) -> dict:
                     _hold_claim(out, claim.id, topic.section, problem)
                 else:
                     ids[claim.id] = (topic.section, claim)
-        if {topic.section for topic in understanding.topics} != set(sections):
-            raise ValueError("The content plan does not cover every section.")
+        # A section the plan skipped is reported and the others go on: "does not cover every section" stopped a
+        # whole CNN chapter (run 0a05c681543a). The script's coverage repair asks for the missing sections later.
+        missing = sorted(set(sections) - {topic.section for topic in understanding.topics})
+        if missing and len(missing) == len(sections):
+            raise ValueError("The content plan covers no section.")
+        if missing:
+            out["findings"].append({"kind": "plan_gap", "detail": "The content plan has no claims for section(s) "
+                                                                  f"{', '.join(map(str, missing))}."})
         if not ids:
             return out
         grounded = understanding.model_dump()
