@@ -701,6 +701,33 @@ Leave it out for a scene whose section has its own figure."""
         except LLMError as error:
             attempts.append({"kind": "coverage", "note": f"Coverage call failed: {error}", "input_tokens": 0,
                              "output_tokens": 0, "latency": 0.0, "raw": "", "checks": {}})
+    # Approved steps the script did not narrate: run e0ede4d084e0 taught 5 of 14 approved claims in 85 seconds, and
+    # the drawing had nothing to show for the rest. Asked once, kept when it narrates more and fails no more checks.
+    content = values.get("education_plan")
+    uncited = uncited_claims(best.get("beats"), content)
+    if content and uncited and best["beats"] is not None and len(uncited) * 4 >= len(content["approved"]):
+        listed = "\n".join(f"  {cid}: {content['approved'][cid].get('statement', '')[:160]}" for cid in uncited[:25])
+        repair = prompts.fill(REPAIR_VIDEO, {
+            "findings": "- These approved claims are not narrated by any beat. Keep every beat you wrote and add one "
+                        "beat for each, in order, citing its claim ID in scene.claim_ids and explaining the step:\n"
+                        + listed,
+            "previous": best["raw"][:12000]}) + (REPAIR_TEACHER if values.get("teacher") else "")
+        try:
+            result = ask(system, user + "\n\n" + repair, {**context, "repair": True, "attempt": len(attempts)})
+            candidate = evaluate(result.text, spec, source_texts, page_html, values)
+            attempts.append(_attempt(result, "claims", candidate["checks"]))
+            best = prefer_claims(best, candidate, uncited, content, spec, source_texts, page_html, values)
+        except LLMError as error:
+            attempts.append({"kind": "claims", "note": f"Claim coverage call failed: {error}", "input_tokens": 0,
+                             "output_tokens": 0, "latency": 0.0, "raw": "", "checks": {}})
+    if content and best.get("beats") is not None:
+        left = uncited_claims(best["beats"], content)
+        best["checks"].append({"name": "claims_covered", "label": "Approved steps narrated",
+                               "status": "warn" if left else "pass",
+                               "summary": f"{len(content['approved']) - len(left)} of {len(content['approved'])} "
+                                          "approved claims narrated",
+                               "findings": [{"kind": "uncited", "detail": f"{cid} is not narrated: "
+                                             f"{content['approved'][cid].get('statement', '')[:120]}"} for cid in left[:25]]})
     # A script still rushed after its repairs is made all the same, flagged for the lecturer: no video at all
     # would be worse than a fast one.
     for check in best.get("checks") or []:
@@ -722,6 +749,31 @@ def prefer_coverage(best: dict, candidate: dict, missing: list[int], spec: dict,
     if _fails(candidate["checks"]) > _fails(best["checks"]):
         candidate, _ = drop_failing_beats(candidate, spec, source_texts, page_html, values)
     if _fails(candidate["checks"]) <= _fails(best["checks"]) and len(skipped_sections(candidate)) < len(missing):
+        return candidate
+    return best
+
+
+def uncited_claims(beats: list[dict] | None, content: dict | None) -> list[str]:
+    """Approved claims no beat cites, in plan order."""
+    if not beats or not content:
+        return []
+    cited = {cid for beat in beats for cid in (beat.get("scene") or {}).get("claim_ids") or []}
+    return [cid for cid in content.get("approved") or {} if cid not in cited]
+
+
+def prefer_claims(best: dict, candidate: dict, uncited: list[str], content: dict, spec: dict, source_texts: list[str],
+                  page_html: str, values: dict) -> dict:
+    """The claim coverage attempt is kept when it narrates more approved claims and fails no more checks (its failing
+    beats left out first, a rushed pace only warning), as prefer_coverage does for sections."""
+    if candidate["beats"] is None or len(uncited_claims(candidate["beats"], content)) >= len(uncited):
+        return best
+    for check in candidate["checks"]:
+        if check["name"] == "pace" and check["status"] == "fail":
+            check["status"] = "warn"
+    if _fails(candidate["checks"]) > _fails(best["checks"]):
+        candidate, _ = drop_failing_beats(candidate, spec, source_texts, page_html, values)
+    if (_fails(candidate["checks"]) <= _fails(best["checks"])
+            and len(uncited_claims(candidate["beats"], content)) < len(uncited)):
         return candidate
     return best
 

@@ -118,3 +118,18 @@ def test_a_wider_script_with_a_few_bad_beats_replaces_a_one_beat_script(monkeypa
 def test_a_coverage_script_that_covers_nothing_more_is_ignored():
     best = _covered([1, 2])
     assert video.prefer_coverage(best, _covered([1, 2]), [3, 4, 5], {}, [], "", {}) is best
+
+
+def test_uncited_claims_are_listed_in_plan_order():
+    beats = [_beat(1, ["c1"]), _beat(2, ["c3"])]
+    assert video.uncited_claims(beats, APPROVED) == ["c2"]
+
+
+def test_a_script_that_narrates_more_approved_claims_replaces_a_short_one(monkeypatch):
+    """Run e0ede4d084e0 taught 5 of 14 approved claims in 85 seconds."""
+    short = {"beats": [_beat(1, ["c1"])], "checks": [{"name": "pace", "status": "pass"}], "raw": ""}
+    longer = {"beats": [_beat(1, ["c1"]), _beat(1, ["c2"]), _beat(2, ["c3"])],
+              "checks": [{"name": "pace", "status": "fail"}], "raw": ""}
+    chosen = video.prefer_claims(short, longer, ["c2", "c3"], APPROVED, {}, [], "", {})
+    assert chosen is longer and video.uncited_claims(chosen["beats"], APPROVED) == []
+    assert video.prefer_claims(short, short, ["c2", "c3"], APPROVED, {}, [], "", {}) is short
