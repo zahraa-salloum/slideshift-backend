@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import claim_evidence, config, network_scene, operation_words, sync_check, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
+from . import chapters as chapter_limits, claim_evidence, config, network_scene, operation_words, sync_check, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
 from .checks import math_narration
@@ -141,7 +141,7 @@ def heading_of(spec: dict, number: int, title: str) -> str:
 
 
 def values_of(knobs: dict) -> dict:
-    return {"voice": knobs.get("video_voice", "edge"), "minutes": knobs.get("video_minutes", 6),
+    return {"voice": knobs.get("video_voice", "edge"), "minutes": min(int(knobs.get("video_minutes", 6) or 6), chapter_limits.MAX_MINUTES),
             "scene_words": knobs.get("video_scene_words", 45), "explanations": bool(knobs.get("video_explanations", True)),
             "strictness": knobs.get("narration_strictness", 0.8), "mp4": bool(knobs.get("video_mp4", True)),
             "animation": knobs.get("video_animation", "model"), "fps": int(knobs.get("video_fps", 24)),

@@ -133,3 +133,18 @@ def test_a_script_that_narrates_more_approved_claims_replaces_a_short_one(monkey
     chosen = video.prefer_claims(short, longer, ["c2", "c3"], APPROVED, {}, [], "", {})
     assert chosen is longer and video.uncited_claims(chosen["beats"], APPROVED) == []
     assert video.prefer_claims(short, short, ["c2", "c3"], APPROVED, {}, [], "", {}) is short
+
+
+def test_a_chapter_with_more_than_ten_minutes_of_text_is_split_into_parts():
+    """A 60 page chapter in one six minute video was rushed (1 December 2026): a video teaches at most 10 minutes."""
+    from pipeline import chapters
+    from pipeline.schemas import Deck, SlideIR
+
+    words = " ".join(["word"] * 500)                         # 500 words a page: three pages fill one video
+    deck = Deck(id="d", name="Book", kind="pdf", slides=[SlideIR(number=n, title="", notes=words) for n in range(1, 8)])
+    parts = chapters.fit([{"number": 1, "title": "Atoms", "first": 1, "last": 7}], deck)
+    assert [(p["first"], p["last"]) for p in parts] == [(1, 3), (4, 6), (7, 7)]
+    assert parts[0]["title"] == "Atoms (part 1 of 3)" and all(p["split"] for p in parts)
+    assert all(p["minutes"] <= chapters.MAX_MINUTES for p in parts) and [p["number"] for p in parts] == [1, 2, 3]
+    short = chapters.fit([{"number": 1, "title": "Atoms", "first": 1, "last": 2}], deck)
+    assert short[0]["title"] == "Atoms" and not short[0]["split"]

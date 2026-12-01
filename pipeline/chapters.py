@@ -104,8 +104,60 @@ def _pdf_of(deck: Deck) -> Path | None:
     return None
 
 
+# ---------------------------------------------------------------------------------------------- length limit
+# One video teaches at most MAX_MINUTES. A chapter of 60 pages read in six minutes was rushed: steps skipped,
+# beats packed, no room for a drawing (1 December 2026). A chapter is measured by its words, not its pages, and one
+# with more than a video can teach well is split into parts.
+MAX_MINUTES = 10
+WORDS_PER_MINUTE = 150      # source words a minute of narrated video teaches well (a voice says about 150 a minute)
+MAX_VIDEOS = 30             # more parts than this and the document is too long for one project
+
+
+def page_words(deck: Deck) -> dict[int, int]:
+    """The words on each page: title, text and speaker notes."""
+    words = {}
+    for slide in deck.slides:
+        text = " ".join([slide.title or "", *(str(getattr(e, "text", "") or "") for e in slide.elements),
+                         slide.notes or ""])
+        words[slide.number] = len(text.split())
+    return words
+
+
+def fit(chapters: list[dict], deck: Deck, minutes: int = MAX_MINUTES) -> list[dict]:
+    """Each chapter with its estimated minutes; one longer than `minutes` split into consecutive parts that fit
+    ("Atoms (part 1 of 2)"). A single page longer than the limit stays one part: it can not be split by page."""
+    words = page_words(deck)
+    budget = max(1, minutes) * WORDS_PER_MINUTE
+    out = []
+    for chapter in chapters:
+        pages = list(range(chapter["first"], chapter["last"] + 1))
+        parts, current, size = [], [], 0
+        for page in pages:
+            count = words.get(page, 0)
+            if current and size + count > budget:
+                parts.append(current)
+                current, size = [], 0
+            current.append(page)
+            size += count
+        if current:
+            parts.append(current)
+        for k, part in enumerate(parts, 1):
+            total = sum(words.get(p, 0) for p in part)
+            title = chapter["title"] if len(parts) == 1 else f"{chapter['title'][:100]} (part {k} of {len(parts)})"
+            out.append({**chapter, "title": title, "first": part[0], "last": part[-1],
+                        "minutes": round(min(total / WORDS_PER_MINUTE, 60), 1), "split": len(parts) > 1})
+    for number, chapter in enumerate(out, 1):
+        chapter["number"] = number
+    return out
+
+
 def detect(deck: Deck) -> tuple[list[dict], str]:
-    """(chapters, how they were found: "bookmarks", "titles" or "blocks")."""
+    """(chapters, how they were found: "bookmarks", "titles" or "blocks"), each short enough for one video."""
+    found, how = _detect(deck)
+    return fit(found, deck), how
+
+
+def _detect(deck: Deck) -> tuple[list[dict], str]:
     count = len(deck.slides)
     if count == 0:
         return [], "blocks"

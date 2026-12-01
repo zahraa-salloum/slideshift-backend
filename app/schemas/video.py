@@ -12,6 +12,8 @@ class DetectedChapter(OutModel):
     title: str
     first: int
     last: int
+    minutes: float = 0          # estimated from the chapter's words; at most MAX_MINUTES unless one page is longer
+    split: bool = False         # a longer chapter split into parts so each video can teach it well
 
 
 class ChaptersOut(OutModel):
@@ -20,6 +22,8 @@ class ChaptersOut(OutModel):
 
     chapters: list[DetectedChapter]
     found_by: Literal["bookmarks", "titles", "blocks"]
+    max_minutes: int = 10       # the longest video (pipeline.chapters.MAX_MINUTES)
+    max_videos: int = 30        # more chapters than this and the document is too long for one project
 
 
 class VideoCheck(OutModel):

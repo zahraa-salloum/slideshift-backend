@@ -37,7 +37,9 @@ TEXT_ID = r"^(?:b|t|img)\d{1,4}$"   # an AI explanation (b3), teacher narration 
 async def deck_chapters(deck_id: uuid.UUID, user: CurrentUser, db: DbDep) -> ChaptersOut:
     """The chapters of an uploaded deck, found by code, for the wizard's Chapters step."""
     found, how = await video_service.detected_chapters(db, user.id, deck_id)
-    return ChaptersOut(chapters=[DetectedChapter(**c) for c in found], found_by=how)  # type: ignore[arg-type]
+    from pipeline import chapters as limits
+    return ChaptersOut(chapters=[DetectedChapter(**c) for c in found], found_by=how,  # type: ignore[arg-type]
+                       max_minutes=limits.MAX_MINUTES, max_videos=limits.MAX_VIDEOS)
 
 
 @router.get("/projects/{project_id}/video", response_model=VideoOut)
