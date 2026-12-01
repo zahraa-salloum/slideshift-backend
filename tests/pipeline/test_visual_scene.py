@@ -90,3 +90,43 @@ def test_a_broken_reply_loses_only_its_own_beats_and_is_asked_again_once():
     found, attempts = vs.plan(beats, list(range(1, 9)), None, {}, ask)
     assert sorted(found) == list(range(1, 9))
     assert calls[0] == [1, 2, 3, 4, 5, 6] and calls[1] == [1, 2, 3, 4, 5, 6] and calls[2] == [7, 8]
+
+
+def test_every_subject_exemplar_passes_the_same_checks_as_a_real_visual():
+    """The library the planner learns from (math, AI, code, physics, chemistry, biology, engineering, medicine)."""
+    from pipeline.checks.closeness import number_set
+    library = json.loads((vs._EXAMPLES).read_text(encoding="utf-8"))
+    assert set(library) == {"math", "ai_ml", "code", "physics", "chemistry", "biology", "engineering", "medicine"}
+    for subject, items in library.items():
+        for example in items:
+            visual = _plan(example["visual"])
+            assert vs.validate(visual, example["source"] + " " + visual.title, number_set([example["source"]])) == [], \
+                (subject, example["name"])
+
+
+def test_a_formula_is_drawn_by_code_and_can_never_run_as_code():
+    f = vs.formula("x^2")
+    assert f(3) == 9 and vs.formula("sin(2x)")(0) == 0
+    for bad in ('__import__("os")', "x.real", "open('f')", "[x for x in ()]", "lambda: 1"):
+        assert vs.formula(bad) is None, bad
+    chart = _plan({"beat": 1, "parts": [{"id": "c", "kind": "chart", "xr": [0, 2], "yr": [0, 4],
+                                         "series": [{"expr": "x**2"}]}]}).parts[0]
+    points = vs.sample(chart)[0]["points"]
+    assert points[0] == [0, 0] and points[-1] == [2, 4]
+
+
+def test_the_planner_gets_examples_of_the_decks_subject():
+    assert vs.subject_of("the neural network training loss falls") == "ai_ml"
+    assert vs.subject_of("a binary tree algorithm in python") == "code"
+    system = vs._examples({"subject": "Calculus"}, {"beats": [{"narration": "the derivative of x squared"}]})
+    assert "Examples of good visuals" in system and "tangent" in system
+
+
+def test_illustrative_chart_data_is_allowed_only_when_marked_and_then_noted():
+    raw = {"beat": 1, "parts": [{"id": "c", "kind": "chart", "xr": [0, 10], "yr": [0, 2],
+                                 "series": [{"points": [[0, 1.7], [5, 0.3]]}]}]}
+    assert any("illustrative" in p for p in vs.validate(_plan(raw), SOURCE, ALLOWED))
+    raw["parts"][0]["illustrative"] = True
+    visual = _plan(raw)
+    assert vs.validate(visual, SOURCE, ALLOWED) == []
+    assert "Illustrative data." in vs.scene(visual, {"words": [], "estimated_timing": True})["note"]

@@ -22,7 +22,12 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     mk('rect', {x: 150, y: 165, width: 1300, height: 640, rx: 22, fill: COL.board, stroke: COL.faint, 'stroke-width': 2}, g);
     const X = v => 170 + v * 12.6, Y = v => 180 + v * 6.1, R = v => Math.max(6, v * 6.1), W = v => Math.max(20, v * 12.6);
     // Tones that contrast in every theme: a theme's accent can be pale, so negative takes the ink colour.
-    const TONE = {positive: COL.task, negative: COL.chalk, neutral: COL.dim, accent: COL.bad, muted: COL.faint};
+    const lum = hex => { const m = String(hex).match(/[0-9a-f]{2}/gi); if (!m || m.length < 3) return .5;
+      const [r, g2, b] = m.slice(0, 3).map(v => { const c = parseInt(v, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+      return .2126 * r + .7152 * g2 + .0722 * b; };
+    const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+    const strong = c => contrast(c, COL.board) >= 2.2 ? c : COL.chalk;
+    const TONE = {positive: COL.task, negative: COL.chalk, neutral: COL.dim, accent: strong(COL.bad), muted: COL.faint};
     const tone = t => TONE[t] || COL.dim;
     const byId = {}, groups = {}, live = {};
     scene.parts.forEach(p => { byId[p.id] = p; });
@@ -33,12 +38,39 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       mk('circle', {cx: x, cy: y, r, fill: color, stroke: COL.board, 'stroke-width': Math.max(2, r * .08)}, parent);
       if (sign) text(parent, sign === '-' ? '−' : sign, x, y + r * .36, Math.max(12, r * 1.0), COL.board, 'middle', 800);
     }
-    function centre(id) {
+    function arrowLine(parent, x1, y1, x2, y2) {
+      path(parent, 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2, {stroke: COL.chalk, 'stroke-width': 3});
+      const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+      path(parent, 'M' + x2 + ' ' + y2 + 'l' + (-ux * 16 - uy * 8) + ' ' + (-uy * 16 + ux * 8) + 'M' + x2 + ' ' + y2 +
+        'l' + (-ux * 16 + uy * 8) + ' ' + (-uy * 16 - ux * 8), {stroke: COL.chalk, 'stroke-width': 3});
+    }
+    // A circle node is wide enough for its label (a stage name overflowed a small circle).
+    const circleR = (p, w, h) => Math.max(Math.min(w, h) / 2 + 10, String(p.text || '').length * 7.6 + 16);
+    function extent(p) {
+      // Half width and half height of a part, for stopping arrows at its edge.
+      if (['particle', 'ring', 'cluster'].includes(p.kind)) return [R(p.size), R(p.size)];
+      if (p.kind === 'box') { const slab = p.size <= 10 && p.shape === 'rect', w = slab ? Math.max(26, W(p.size) * .4) : W(p.size);
+        const h = slab ? 420 : Math.max(80, Math.min(200, w * .45));
+        return p.shape === 'diamond' ? [w / 2, h * .7] : p.shape === 'circle' ? [circleR(p, w, h), circleR(p, w, h)] : [w / 2, h / 2]; }
+      if (p.kind === 'card') return [Math.max(280, W(p.size || 22)) / 2, 100 + p.rows.length * 30];
+      if (p.kind === 'grid') { const cols = Math.max(1, ...p.cells.map(r => r.length)), w = W(p.size || 50), ch = Math.min(110, Math.max(54, w / cols * .55));
+        return [w / 2, p.cells.length * ch / 2]; }
+      if (p.kind === 'code') return [W(p.size || 60) / 2, (p.lines.length * 40 + 36) / 2];
+      return [30, 30];
+    }
+    function centre(id, toward) {
       const p = byId[id];
       if (!p) return [800, 480, 0];
-      const reach = ['particle', 'ring', 'cluster'].includes(p.kind) ? R(p.size) : p.kind === 'card' ? W(p.size) / 2 :
-        p.kind === 'box' ? W(p.size) / 2 : 30;
-      return [X(p.x), Y(p.y), reach];
+      if (p.kind === 'arrow' || p.kind === 'path') {        // a label points at the middle of a line
+        const a = p.from && byId[p.from] ? [X(byId[p.from].x), Y(byId[p.from].y)] : [X(p.start[0] ?? 10), Y(p.start[1] ?? 50)];
+        const b = p.to && byId[p.to] ? [X(byId[p.to].x), Y(byId[p.to].y)] : [X(p.end[0] ?? 90), Y(p.end[1] ?? 50)];
+        return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 6];
+      }
+      const [hw, hh] = extent(p), x = X(p.x), y = Y(p.y);
+      if (!toward) return [x, y, Math.max(hw, hh)];
+      const dx = toward[0] - x, dy = toward[1] - y, len = Math.hypot(dx, dy) || 1, ux = Math.abs(dx / len), uy = Math.abs(dy / len);
+      const round = ['particle', 'ring', 'cluster'].includes(p.kind) || p.shape === 'circle';
+      return [x, y, round ? hw : Math.min(ux > 1e-6 ? hw / ux : 1e9, uy > 1e-6 ? hh / uy : 1e9)];
     }
     function draw(p, count) {
       const el = groups[p.id];
@@ -68,15 +100,22 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         if (p.text) text(el, p.text, x, y - r - 14, 24, COL.dim);
       } else if (p.kind === 'box') {
         // A narrow box is a slab (a foil, a membrane, a wall): tall, its label above it.
-        const slab = p.size <= 10, w = slab ? Math.max(26, W(p.size) * .4) : W(p.size);
-        const h = slab ? 420 : Math.max(80, Math.min(240, w * .45));
-        mk('rect', {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 12, fill: c, opacity: .3, stroke: c, 'stroke-width': 3}, el);
+        const slab = p.size <= 10 && p.shape === 'rect', w = slab ? Math.max(26, W(p.size) * .4) : W(p.size);
+        const h = slab ? 420 : Math.max(80, Math.min(200, w * .45));
+        const body = {fill: c, 'fill-opacity': .18, stroke: c, 'stroke-width': 3};
+        if (p.shape === 'diamond') path(el, 'M' + x + ' ' + (y - h * .7) + 'L' + (x + w / 2) + ' ' + y + 'L' + x + ' ' + (y + h * .7) +
+          'L' + (x - w / 2) + ' ' + y + 'Z', body);
+        else if (p.shape === 'circle') mk('circle', {cx: x, cy: y, r: circleR(p, w, h), ...body}, el);
+        else if (p.shape === 'cylinder') {
+          mk('rect', {x: x - w / 2, y: y - h / 2 + 14, width: w, height: h - 14, ...body}, el);
+          mk('ellipse', {cx: x, cy: y - h / 2 + 14, rx: w / 2, ry: 16, ...body, 'fill-opacity': .3}, el);
+        } else mk('rect', {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: p.shape === 'round' ? h / 2 : 12, ...body}, el);
         if (p.text) text(el, p.text, x, slab ? y - h / 2 - 18 : y + 9, 26);
       } else if (p.kind === 'label') {
         // The text sits on the far side of its point from the target; the pointer stops at the text's edge.
         let anchor = 'middle', ex = x, ey = y + 8;
         if (p.to && byId[p.to]) {
-          const [tx, ty, reach] = centre(p.to), dx = x - tx, dy = y - ty, len = Math.hypot(dx, dy) || 1;
+          const [tx, ty, reach] = centre(p.to, [x, y]), dx = x - tx, dy = y - ty, len = Math.hypot(dx, dy) || 1;
           if (Math.abs(dx) > Math.abs(dy) * .6) { anchor = dx > 0 ? 'start' : 'end'; ex = x + (dx > 0 ? -10 : 10); ey = y - 9; }
           else { ey = dy > 0 ? y - 30 : y + 10; }
           path(el, 'M' + (tx + dx / len * (reach + 6)) + ' ' + (ty + dy / len * (reach + 6)) + 'L' + ex + ' ' + ey,
@@ -84,8 +123,10 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         }
         text(el, p.text, x, y, 28, COL.chalk, anchor);
       } else if (p.kind === 'arrow' || p.kind === 'path') {
-        const [ax, ay, ra] = p.from ? centre(p.from) : [X(p.start[0] ?? 10), Y(p.start[1] ?? 50), 0];
-        let [bx, by, rb] = p.to ? centre(p.to) : [X(p.end[0] ?? 90), Y(p.end[1] ?? 50), 0];
+        const a0 = p.from ? [X(byId[p.from]?.x ?? 50), Y(byId[p.from]?.y ?? 50)] : [X(p.start[0] ?? 10), Y(p.start[1] ?? 50)];
+        const b0 = p.to ? [X(byId[p.to]?.x ?? 50), Y(byId[p.to]?.y ?? 50)] : [X(p.end[0] ?? 90), Y(p.end[1] ?? 50)];
+        const [ax, ay, ra] = p.from ? centre(p.from, b0) : [...a0, 0];
+        let [bx, by, rb] = p.to ? centre(p.to, a0) : [...b0, 0];
         const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
         const sx = ax + ux * ra, sy = ay + uy * ra, ex = bx - ux * rb, ey = by - uy * rb;
         const qx = (sx + ex) / 2 - uy * p.bend * len * .5, qy = (sy + ey) / 2 + ux * p.bend * len * .5;
@@ -104,6 +145,66 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         text(el, p.text, x, y + size * .35, size, COL.chalk, 'middle', 700);
         if (p.sup) text(el, p.sup, x - size * .55, y - size * .2, size * .55, COL.bad, 'end', 700);
         if (p.sub) text(el, p.sub, x - size * .55, y + size * .62, size * .55, COL.whole, 'end', 700);
+      } else if (p.kind === 'chart') {
+        // Axes, the source's curves (formulas sampled on the server) and labelled points. No tick numbers: the only
+        // numbers on screen are the ones the source gives, in marks.
+        const w = W(p.size || 60), h = Math.min(520, w * .6), left = x - w / 2, top = y - h / 2;
+        const [x0, x1] = p.xr.length === 2 ? p.xr : [0, 1], [y0, y1] = p.yr.length === 2 ? p.yr : [0, 1];
+        const px = v => left + (v - x0) / (x1 - x0) * w, py = v => top + h - (v - y0) / (y1 - y0) * h;
+        const ax = Math.min(Math.max(0, x0), x1), ay = Math.min(Math.max(0, y0), y1);
+        arrowLine(el, left - 10, py(ay), left + w + 22, py(ay));
+        arrowLine(el, px(ax), top + h + 10, px(ax), top - 22);
+        if (p.xlabel) text(el, p.xlabel, left + w + 30, py(ay) + 34, 24, COL.chalk, 'end');
+        if (p.ylabel) text(el, p.ylabel, px(ax) + 14, top - 24, 24, COL.chalk, 'start');
+        (p.drawn || []).forEach((ser, k) => {
+          const pts = ser.points.filter(q => q[1] >= y0 - (y1 - y0) && q[1] <= y1 + (y1 - y0));
+          const col = tone(ser.tone || (k ? 'positive' : 'accent'));
+          const clip = q => [px(q[0]), Math.max(top - 10, Math.min(top + h + 10, py(q[1])))];
+          if (ser.style === 'points') pts.forEach(q => { const [cx, cy] = clip(q); mk('circle', {cx, cy, r: 9, fill: col}, el); });
+          else if (ser.style === 'bars') pts.forEach(q => { const [bx, by] = clip(q), bw = Math.max(14, w / Math.max(4, pts.length * 1.6));
+            mk('rect', {x: bx - bw / 2, y: Math.min(by, py(ay)), width: bw, height: Math.abs(py(ay) - by), fill: col, 'fill-opacity': .7}, el); });
+          else {
+            let d = '', open = false;
+            for (const q of ser.points) {
+              const inside = q[1] >= y0 && q[1] <= y1;
+              if (inside) { d += (open ? 'L' : 'M') + px(q[0]) + ' ' + py(q[1]); open = true; } else open = false;
+            }
+            if (k === 0 && p.fill.length === 2) {
+              const inside = pts.filter(q => q[0] >= p.fill[0] && q[0] <= p.fill[1]);
+              if (inside.length > 1) path(el, 'M' + px(inside[0][0]) + ' ' + py(ay) + inside.map(q => 'L' + clip(q).join(' ')).join('') +
+                'L' + px(inside[inside.length - 1][0]) + ' ' + py(ay) + 'Z', {fill: col, 'fill-opacity': .22, stroke: 'none'});
+            }
+            path(el, d, {stroke: col, 'stroke-width': 5, fill: 'none'});
+          }
+          if (ser.label && pts.length) { const q = clip(pts[pts.length - 1]); text(el, ser.label, q[0] + 10, q[1] - 12, 22, col, 'start'); }
+        });
+        (p.marks || []).forEach(m => {
+          const mx = px(m.x), my = py(m.y);
+          path(el, 'M' + mx + ' ' + my + 'V' + py(ay) + 'M' + mx + ' ' + my + 'H' + px(ax), {stroke: COL.faint, 'stroke-width': 2, 'stroke-dasharray': '6 6'});
+          mk('circle', {cx: mx, cy: my, r: 10, fill: COL.task}, el);
+          if (m.text) text(el, m.text, mx + 16, my - 16, 24, COL.chalk, 'start');
+        });
+      } else if (p.kind === 'grid') {
+        // A matrix or table: equal cells, values centred, highlighted cells tinted.
+        const rows = p.cells.length || 1, cols = Math.max(1, ...p.cells.map(r => r.length));
+        const w = W(p.size || 50), cw = w / cols, ch = Math.min(110, Math.max(54, cw * .55)), left = x - w / 2, top = y - rows * ch / 2;
+        const hot = new Set((p.hi || []).map(q => q[0] + ',' + q[1]));
+        p.cells.forEach((row, r) => row.forEach((cell, k) => {
+          const head = (r === 0 || k === 0) && p.cells.length > 1 && !/^[-+]?[\d.,/]+$/.test(cell) && cell !== '';
+          mk('rect', {x: left + k * cw, y: top + r * ch, width: cw, height: ch, fill: hot.has(r + ',' + k) ? COL.task : COL.board,
+            'fill-opacity': hot.has(r + ',' + k) ? .35 : 1, stroke: COL.faint, 'stroke-width': 2}, el);
+          if (cell) text(el, cell, left + k * cw + cw / 2, top + r * ch + ch / 2 + 9, head ? 22 : 30, head ? COL.dim : COL.chalk, 'middle', head ? 600 : 750);
+        }));
+      } else if (p.kind === 'code') {
+        // Code from the source, one line lit at a time (a step's count names the line).
+        const w = W(p.size || 60), lh = 40, h = p.lines.length * lh + 36, left = x - w / 2, top = y - h / 2;
+        mk('rect', {x: left, y: top, width: w, height: h, rx: 14, fill: COL.chalk, 'fill-opacity': .07, stroke: COL.faint, 'stroke-width': 2}, el);
+        if (count) mk('rect', {x: left + 6, y: top + 18 + (count - 1) * lh - 4, width: w - 12, height: lh, rx: 6, fill: COL.task, 'fill-opacity': .25}, el);
+        p.lines.forEach((line, k) => {
+          text(el, String(k + 1), left + 30, top + 18 + k * lh + 24, 20, COL.dim, 'end', 500);
+          const t = text(el, line, left + 48, top + 18 + k * lh + 24, 24, COL.chalk, 'start', 500);
+          t.setAttribute('font-family', 'ui-monospace, Consolas, monospace');
+        });
       } else if (p.kind === 'card') {
         // A card fits its rows: at least 280 wide, and tall enough for each key and value.
         const w = Math.max(280, W(p.size || 22)), h = 200 + p.rows.length * 60, top = Math.max(175, y - h / 2);
@@ -117,10 +218,11 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       }
     }
     // Draw order: rings and boxes under particles and clusters, labels and paths on top.
-    const order = {ring: 0, box: 0, dimension: 1, cluster: 2, particle: 2, card: 2, notation: 2, arrow: 3, path: 3, label: 4};
+    const order = {ring: 0, box: 0, chart: 0, grid: 0, code: 0, dimension: 1, cluster: 2, particle: 2, card: 2, notation: 2,
+      arrow: 3, path: 3, label: 4};
     [...scene.parts].sort((a, b) => order[a.kind] - order[b.kind]).forEach(p => {
       groups[p.id] = G(g, {o: p.visible ? 1 : 0});
-      live[p.id] = {count: p.kind === 'cluster' ? null : p.count};
+      live[p.id] = {count: p.kind === 'cluster' || p.kind === 'code' ? (p.kind === 'code' ? 0 : null) : p.count};
       draw(p, live[p.id].count);
     });
     const caption = text(ui, '', 800, 778, 26, COL.task);
@@ -130,7 +232,7 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     for (let k = 1; k < steps.length; k++) steps[k].at = Math.max(steps[k].at, steps[k - 1].at);
     function layout(seconds) {
       const visible = {}, counts = {};
-      scene.parts.forEach(p => { visible[p.id] = p.visible; counts[p.id] = p.kind === 'cluster' ? null : p.count; });
+      scene.parts.forEach(p => { visible[p.id] = p.visible; counts[p.id] = p.kind === 'cluster' ? null : p.kind === 'code' ? 0 : p.count; });
       let words = '';
       for (const s of steps) {
         if (seconds < s.at) break;

@@ -1,0 +1,163 @@
+{
+ "math": [
+  {"name": "tangent and area", "source": "The curve y = x^2 has the tangent y = 2x - 1 at the point (1, 1). The area under the curve from 0 to 1 is 1/3.",
+   "visual": {"beat": 1, "title": "Tangent and area", "parts": [
+     {"id": "c", "kind": "chart", "x": 45, "y": 50, "size": 55, "xr": [-0.5, 2], "yr": [-1, 4], "xlabel": "x", "ylabel": "y",
+      "series": [{"label": "y = x^2", "expr": "x**2", "tone": "accent"}, {"label": "tangent", "expr": "2*x - 1", "tone": "positive"}],
+      "marks": [{"x": 1, "y": 1, "text": "(1, 1)"}], "fill": [0, 1]},
+     {"id": "a", "kind": "label", "x": 85, "y": 70, "text": "area 1/3", "to": "c"}],
+    "steps": [{"words": "curve", "show": ["c"]}, {"words": "area", "show": ["a"]}]}},
+  {"name": "matrix times vector", "source": "The matrix A = [[2, 1], [1, 3]] times the vector v = [1, 2] gives Av = [4, 7].",
+   "visual": {"beat": 2, "title": "Matrix times vector", "parts": [
+     {"id": "A", "kind": "grid", "x": 25, "y": 50, "size": 20, "cells": [["2", "1"], ["1", "3"]]},
+     {"id": "v", "kind": "grid", "x": 48, "y": 50, "size": 9, "cells": [["1"], ["2"]]},
+     {"id": "r", "kind": "grid", "x": 80, "y": 50, "size": 9, "cells": [["4"], ["7"]], "hi": [[0, 0], [1, 0]]},
+     {"id": "t", "kind": "arrow", "from": "v", "to": "r", "text": "gives"},
+     {"id": "la", "kind": "label", "x": 25, "y": 22, "text": "matrix A", "to": "A"},
+     {"id": "lr", "kind": "label", "x": 80, "y": 22, "text": "Av", "to": "r"}],
+    "steps": [{"words": "matrix", "show": ["A", "la", "v"]}, {"words": "gives", "show": ["t", "r", "lr"]}]}}
+ ],
+ "ai_ml": [
+  {"name": "network layers", "source": "A neural network passes the input layer through a hidden layer to the output layer.",
+   "visual": {"beat": 1, "title": "Layers of a network", "parts": [
+     {"id": "i1", "kind": "particle", "x": 20, "y": 35, "size": 6, "tone": "neutral"},
+     {"id": "i2", "kind": "particle", "x": 20, "y": 65, "size": 6, "tone": "neutral"},
+     {"id": "h1", "kind": "particle", "x": 50, "y": 25, "size": 6, "tone": "accent"},
+     {"id": "h2", "kind": "particle", "x": 50, "y": 50, "size": 6, "tone": "accent"},
+     {"id": "h3", "kind": "particle", "x": 50, "y": 75, "size": 6, "tone": "accent"},
+     {"id": "o1", "kind": "particle", "x": 80, "y": 50, "size": 6, "tone": "positive"},
+     {"id": "a1", "kind": "arrow", "from": "i1", "to": "h1"}, {"id": "a2", "kind": "arrow", "from": "i1", "to": "h2"},
+     {"id": "a3", "kind": "arrow", "from": "i2", "to": "h2"}, {"id": "a4", "kind": "arrow", "from": "i2", "to": "h3"},
+     {"id": "a5", "kind": "arrow", "from": "h1", "to": "o1"}, {"id": "a6", "kind": "arrow", "from": "h2", "to": "o1"},
+     {"id": "a7", "kind": "arrow", "from": "h3", "to": "o1"},
+     {"id": "l1", "kind": "label", "x": 20, "y": 90, "text": "input layer"},
+     {"id": "l2", "kind": "label", "x": 50, "y": 95, "text": "hidden layer"},
+     {"id": "l3", "kind": "label", "x": 80, "y": 75, "text": "output layer"}],
+    "steps": [{"words": "input layer", "show": ["i1", "i2", "l1"]},
+              {"words": "hidden layer", "show": ["h1", "h2", "h3", "a1", "a2", "a3", "a4", "l2"]},
+              {"words": "output layer", "show": ["o1", "a5", "a6", "a7", "l3"]}]}},
+  {"name": "confusion matrix", "source": "The confusion matrix shows 90 true positives, 10 false negatives, 5 false positives and 95 true negatives; predicted against actual.",
+   "visual": {"beat": 2, "title": "Confusion matrix", "parts": [
+     {"id": "m", "kind": "grid", "x": 50, "y": 52, "size": 50,
+      "cells": [["", "predicted positive", "predicted negative"], ["actual positive", "90", "10"], ["actual negative", "5", "95"]],
+      "hi": [[1, 1], [2, 2]]}],
+    "steps": [{"words": "true positives", "show": ["m"]}]}}
+ ],
+ "code": [
+  {"name": "flowchart", "source": "Start. Read n. Is n even? If yes, print Even; if no, print Odd. End.",
+   "visual": {"beat": 1, "title": "Even or odd", "parts": [
+     {"id": "s", "kind": "box", "shape": "round", "x": 50, "y": 8, "size": 16, "text": "Start"},
+     {"id": "r", "kind": "box", "x": 50, "y": 28, "size": 18, "text": "Read n"},
+     {"id": "d", "kind": "box", "shape": "diamond", "x": 50, "y": 52, "size": 22, "text": "n even?"},
+     {"id": "e", "kind": "box", "x": 22, "y": 76, "size": 18, "text": "print Even"},
+     {"id": "o", "kind": "box", "x": 78, "y": 76, "size": 18, "text": "print Odd"},
+     {"id": "t1", "kind": "arrow", "from": "s", "to": "r"}, {"id": "t2", "kind": "arrow", "from": "r", "to": "d"},
+     {"id": "t3", "kind": "arrow", "from": "d", "to": "e", "text": "yes"}, {"id": "t4", "kind": "arrow", "from": "d", "to": "o", "text": "no"}],
+    "steps": [{"words": "Read n", "show": ["s", "r", "t1"]}, {"words": "even", "show": ["d", "t2"]},
+              {"words": "print", "show": ["e", "o", "t3", "t4"]}]}},
+  {"name": "code trace", "source": "max = numbers[0]\nfor n in numbers:\n    if n > max:\n        max = n\nreturn max\nThe loop keeps the largest number seen so far.",
+   "visual": {"beat": 2, "title": "Finding the maximum", "parts": [
+     {"id": "code1", "kind": "code", "x": 50, "y": 45, "size": 55,
+      "lines": ["max = numbers[0]", "for n in numbers:", "    if n > max:", "        max = n", "return max"]}],
+    "steps": [{"words": "max", "counts": {"code1": 1}}, {"words": "loop", "counts": {"code1": 2}},
+              {"words": "largest", "counts": {"code1": 4}}, {"words": "return", "counts": {"code1": 5}}]}}
+ ],
+ "physics": [
+  {"name": "atom", "source": "Lithium has 3 protons, 4 neutrons and 3 electrons; the electrons occupy a shell around the nucleus.",
+   "visual": {"beat": 1, "title": "Building a lithium atom", "parts": [
+     {"id": "nuc", "kind": "cluster", "x": 50, "y": 50, "size": 14,
+      "members": [{"sign": "+", "tone": "positive", "count": 3}, {"sign": "0", "tone": "neutral", "count": 4}]},
+     {"id": "shell", "kind": "ring", "x": 50, "y": 50, "size": 32, "count": 3, "sign": "-", "tone": "negative"},
+     {"id": "ln", "kind": "label", "x": 18, "y": 20, "text": "nucleus", "to": "nuc"},
+     {"id": "le", "kind": "label", "x": 84, "y": 20, "text": "electrons", "to": "shell"}],
+    "steps": [{"words": "protons", "show": ["nuc", "ln"]}, {"words": "electrons", "show": ["shell", "le"]}],
+    "note": "Not to scale."}},
+  {"name": "wave", "source": "A wave y = A sin(x) repeats after one period T and swings between A and -A.",
+   "visual": {"beat": 2, "title": "A wave", "parts": [
+     {"id": "w", "kind": "chart", "x": 50, "y": 50, "size": 70, "xr": [0, 13], "yr": [-1.4, 1.4], "xlabel": "t", "ylabel": "y",
+      "series": [{"label": "y = A sin(x)", "expr": "sin(x)", "tone": "accent"}],
+      "marks": [{"x": 1.57, "y": 1, "text": "A"}, {"x": 4.71, "y": -1, "text": "-A"}]},
+     {"id": "T", "kind": "dimension", "x": 40, "y": 12, "size": 35, "text": "period T"}],
+    "steps": [{"words": "wave", "show": ["w"]}, {"words": "period", "show": ["T"]}]}}
+ ],
+ "chemistry": [
+  {"name": "periodic trend", "source": "Across a period from Li to Ne the atomic radius decreases: Li Be B C N O F Ne.",
+   "visual": {"beat": 1, "title": "Atomic radius across a period", "parts": [
+     {"id": "row", "kind": "grid", "x": 50, "y": 28, "size": 84, "cells": [["Li", "Be", "B", "C", "N", "O", "F", "Ne"]]},
+     {"id": "p1", "kind": "particle", "x": 13, "y": 58, "size": 9, "tone": "accent"},
+     {"id": "p2", "kind": "particle", "x": 36, "y": 58, "size": 7, "tone": "accent"},
+     {"id": "p3", "kind": "particle", "x": 60, "y": 58, "size": 5, "tone": "accent"},
+     {"id": "p4", "kind": "particle", "x": 86, "y": 58, "size": 3, "tone": "accent"},
+     {"id": "arr", "kind": "path", "start": [12, 82], "end": [88, 82]},
+     {"id": "lab", "kind": "label", "x": 50, "y": 94, "text": "atomic radius decreases"}],
+    "steps": [{"words": "period", "show": ["row"]}, {"words": "radius decreases", "show": ["p1", "p2", "p3", "p4", "arr", "lab"]}]}},
+  {"name": "water molecule", "source": "A water molecule, H2O, has one oxygen atom bonded to two hydrogen atoms.",
+   "visual": {"beat": 2, "title": "A water molecule", "parts": [
+     {"id": "o", "kind": "particle", "x": 50, "y": 45, "size": 12, "sign": "O", "tone": "positive"},
+     {"id": "h1", "kind": "particle", "x": 37, "y": 65, "size": 7, "sign": "H", "tone": "neutral"},
+     {"id": "h2", "kind": "particle", "x": 63, "y": 65, "size": 7, "sign": "H", "tone": "neutral"},
+     {"id": "lo", "kind": "label", "x": 82, "y": 25, "text": "oxygen atom", "to": "o"},
+     {"id": "lh", "kind": "label", "x": 18, "y": 88, "text": "hydrogen atoms", "to": "h1"}],
+    "steps": [{"words": "oxygen", "show": ["o", "lo"]}, {"words": "hydrogen", "show": ["h1", "h2", "lh"]}]}}
+ ],
+ "biology": [
+  {"name": "mitosis stages", "source": "Mitosis moves through interphase, prophase, metaphase, anaphase and telophase.",
+   "visual": {"beat": 1, "title": "Stages of mitosis", "parts": [
+     {"id": "s1", "kind": "box", "shape": "circle", "x": 10, "y": 50, "size": 14, "text": "interphase"},
+     {"id": "s2", "kind": "box", "shape": "circle", "x": 30, "y": 50, "size": 14, "text": "prophase"},
+     {"id": "s3", "kind": "box", "shape": "circle", "x": 50, "y": 50, "size": 14, "text": "metaphase"},
+     {"id": "s4", "kind": "box", "shape": "circle", "x": 70, "y": 50, "size": 14, "text": "anaphase"},
+     {"id": "s5", "kind": "box", "shape": "circle", "x": 90, "y": 50, "size": 14, "text": "telophase"},
+     {"id": "a1", "kind": "arrow", "from": "s1", "to": "s2"}, {"id": "a2", "kind": "arrow", "from": "s2", "to": "s3"},
+     {"id": "a3", "kind": "arrow", "from": "s3", "to": "s4"}, {"id": "a4", "kind": "arrow", "from": "s4", "to": "s5"}],
+    "steps": [{"words": "interphase", "show": ["s1"]}, {"words": "prophase", "show": ["s2", "a1"]},
+              {"words": "metaphase", "show": ["s3", "a2"]}, {"words": "anaphase", "show": ["s4", "a3"]},
+              {"words": "telophase", "show": ["s5", "a4"]}]}},
+  {"name": "base pairs", "source": "In DNA adenine (A) pairs with thymine (T) and cytosine (C) pairs with guanine (G).",
+   "visual": {"beat": 2, "title": "Base pairs", "parts": [
+     {"id": "g", "kind": "grid", "x": 40, "y": 50, "size": 30, "cells": [["A", "T"], ["T", "A"], ["C", "G"], ["G", "C"]], "hi": [[0, 0], [0, 1]]},
+     {"id": "l1", "kind": "label", "x": 80, "y": 30, "text": "adenine pairs with thymine", "to": "g"},
+     {"id": "l2", "kind": "label", "x": 80, "y": 70, "text": "cytosine pairs with guanine", "to": "g"}],
+    "steps": [{"words": "adenine", "show": ["g", "l1"]}, {"words": "cytosine", "show": ["l2"]}]}}
+ ],
+ "engineering": [
+  {"name": "feedback loop", "source": "In a feedback control system the error e(t) drives the plant G(s); the output y(t) is fed back through H(s) to the sum.",
+   "visual": {"beat": 1, "title": "Feedback control", "parts": [
+     {"id": "sum", "kind": "box", "shape": "circle", "x": 20, "y": 40, "size": 8, "text": "sum"},
+     {"id": "g", "kind": "box", "x": 52, "y": 40, "size": 20, "text": "plant G(s)"},
+     {"id": "h", "kind": "box", "x": 52, "y": 78, "size": 20, "text": "H(s)"},
+     {"id": "a1", "kind": "arrow", "from": "sum", "to": "g", "text": "error e(t)"},
+     {"id": "out", "kind": "path", "from": "g", "end": [92, 40]},
+     {"id": "fb", "kind": "arrow", "from": "h", "to": "sum"},
+     {"id": "fbin", "kind": "path", "start": [80, 40], "end": [62, 78], "bend": -0.3},
+     {"id": "ly", "kind": "label", "x": 90, "y": 25, "text": "output y(t)", "to": "out"}],
+    "steps": [{"words": "error", "show": ["sum", "g", "a1"]}, {"words": "output", "show": ["out", "ly"]},
+              {"words": "fed back", "show": ["h", "fbin", "fb"]}]}},
+  {"name": "stress strain", "source": "Stress rises with strain through the elastic region to the yield point, reaches the ultimate strength, then falls to fracture.",
+   "visual": {"beat": 2, "title": "Stress and strain", "parts": [
+     {"id": "c", "kind": "chart", "x": 50, "y": 50, "size": 70, "xr": [0, 5.5], "yr": [0, 520], "xlabel": "strain", "ylabel": "stress",
+      "illustrative": true, "series": [{"label": "", "points": [[0, 0], [1.5, 300], [2, 320], [3, 420], [3.8, 450], [4.5, 400], [5, 310]], "tone": "positive"}],
+      "marks": [{"x": 1.5, "y": 300, "text": "yield point"}, {"x": 3.8, "y": 450, "text": "ultimate strength"}, {"x": 5, "y": 310, "text": "fracture"}]}],
+    "steps": [{"words": "yield point", "show": ["c"]}]}}
+ ],
+ "medicine": [
+  {"name": "ecg", "source": "Over time the ECG shows the P wave, the QRS complex with Q, R and S, and the T wave.",
+   "visual": {"beat": 1, "title": "The ECG waveform", "parts": [
+     {"id": "e", "kind": "chart", "x": 50, "y": 50, "size": 80, "xr": [0, 10], "yr": [-0.6, 1.4], "xlabel": "time", "ylabel": "",
+      "illustrative": true, "series": [{"label": "", "tone": "positive",
+        "points": [[0, 0], [1.5, 0], [2, 0.15], [2.5, 0], [3.3, 0], [3.5, -0.2], [3.8, 1.2], [4.1, -0.4], [4.4, 0], [5.5, 0], [6.2, 0.3], [6.9, 0], [10, 0]]}],
+      "marks": [{"x": 2, "y": 0.15, "text": "P"}, {"x": 3.5, "y": -0.2, "text": "Q"}, {"x": 3.8, "y": 1.2, "text": "R"},
+                {"x": 4.1, "y": -0.4, "text": "S"}, {"x": 6.2, "y": 0.3, "text": "T"}]}],
+    "steps": [{"words": "P wave", "show": ["e"]}]}},
+  {"name": "disease mechanism", "source": "In atherosclerosis a normal artery develops plaque formation, then narrowing (stenosis), which reduces blood flow and causes ischemia.",
+   "visual": {"beat": 2, "title": "Atherosclerosis", "parts": [
+     {"id": "a", "kind": "box", "shape": "round", "x": 14, "y": 45, "size": 20, "text": "normal artery"},
+     {"id": "b", "kind": "box", "shape": "round", "x": 50, "y": 45, "size": 22, "text": "plaque formation"},
+     {"id": "c", "kind": "box", "shape": "round", "x": 86, "y": 45, "size": 20, "text": "narrowing (stenosis)"},
+     {"id": "d", "kind": "box", "x": 70, "y": 82, "size": 22, "text": "ischemia"},
+     {"id": "t1", "kind": "arrow", "from": "a", "to": "b"}, {"id": "t2", "kind": "arrow", "from": "b", "to": "c"},
+     {"id": "t3", "kind": "arrow", "from": "c", "to": "d", "text": "blood flow"}],
+    "steps": [{"words": "normal artery", "show": ["a"]}, {"words": "plaque", "show": ["b", "t1"]},
+              {"words": "narrowing", "show": ["c", "t2"]}, {"words": "ischemia", "show": ["d", "t3"]}]}}
+ ]
+}

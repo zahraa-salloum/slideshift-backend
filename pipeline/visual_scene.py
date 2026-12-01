@@ -41,7 +41,8 @@ VERSION = 1
 MAX_PARTS = 24
 MAX_STEPS = 8
 
-Kind = Literal["particle", "cluster", "ring", "box", "label", "arrow", "path", "dimension", "notation", "card"]
+Kind = Literal["particle", "cluster", "ring", "box", "label", "arrow", "path", "dimension", "notation", "card",
+               "chart", "grid", "code"]
 Tone = Literal["positive", "negative", "neutral", "accent", "muted"]
 
 
@@ -66,6 +67,24 @@ class Row(BaseModel):
     _texts = field_validator("k", "v", mode="before")(lambda cls, v: _text(v))
 
 
+class Series(BaseModel):
+    """One curve, line or set of points of a chart: a formula in x, or points [[x, y], ...]."""
+    label: str = Field(default="", max_length=40)
+    expr: str = Field(default="", max_length=80)
+    points: list[list[float]] = Field(default_factory=list, max_length=120)
+    style: Literal["line", "points", "bars", "area"] = "line"
+    tone: Tone = "accent"
+    _texts = field_validator("label", "expr", mode="before")(lambda cls, v: _text(v))
+
+
+class Mark(BaseModel):
+    """A labelled point on a chart (a maximum, an equivalence point, a value read off)."""
+    x: float
+    y: float
+    text: str = Field(default="", max_length=40)
+    _texts = field_validator("text", mode="before")(lambda cls, v: _text(v))
+
+
 class Part(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,24}$")
     kind: Kind
@@ -84,9 +103,25 @@ class Part(BaseModel):
     start: list[float] = Field(default_factory=list, max_length=2)     # a path's start point [x, y] when no "from"
     sup: str = Field(default="", max_length=8)
     sub: str = Field(default="", max_length=8)
-    rows: list[Row] = Field(default_factory=list, max_length=4)
+    rows: list[Row] = Field(default_factory=list, max_length=6)
+    shape: Literal["rect", "round", "diamond", "circle", "cylinder"] = "rect"        # box
+    xr: list[float] = Field(default_factory=list, max_length=2)                       # chart: x range
+    yr: list[float] = Field(default_factory=list, max_length=2)                       # chart: y range
+    xlabel: str = Field(default="", max_length=30)
+    ylabel: str = Field(default="", max_length=30)
+    series: list[Series] = Field(default_factory=list, max_length=4)
+    marks: list[Mark] = Field(default_factory=list, max_length=6)
+    fill: list[float] = Field(default_factory=list, max_length=2)                     # chart: shade under the first curve
+    illustrative: bool = False                                                         # chart data drawn to show a shape
+    cells: list[list[str]] = Field(default_factory=list, max_length=8)                # grid
+    hi: list[list[int]] = Field(default_factory=list, max_length=12)                  # grid: highlighted [row, col]
+    lines: list[str] = Field(default_factory=list, max_length=14)                     # code
     model_config = {"populate_by_name": True}
-    _texts = field_validator("text", "sign", "sup", "sub", "to", "source", mode="before")(lambda cls, v: _text(v))
+    _texts = field_validator("text", "sign", "sup", "sub", "to", "source", "xlabel", "ylabel",
+                             mode="before")(lambda cls, v: _text(v))
+    _cells = field_validator("cells", mode="before")(
+        lambda cls, v: [[_text(c) for c in row] for row in v] if isinstance(v, list) else [])
+    _lines = field_validator("lines", mode="before")(lambda cls, v: [_text(x) for x in v] if isinstance(v, list) else [])
 
 
 class Step(BaseModel):
@@ -125,6 +160,13 @@ slide's sentences. Build it only from these parts, placed on a 100 x 100 grid (x
 - dimension {text, size: width}                                           a measured size or distance
 - notation  {text: symbol, sup, sub}                                      a written symbol with its numbers
 - card      {text: title, sign, tone, rows: [{k, v}]}                     a column of a comparison
+- chart     {size: width, xr: [min, max], yr: [min, max], xlabel, ylabel,
+             series: [{label, expr: "x**2" (a formula in x) or points: [[x, y], ...], style: line|points|bars|area}],
+             marks: [{x, y, text}], fill: [a, b], illustrative}             a graph, a curve, a distribution, data
+- grid      {cells: [["", "Positive", "Negative"], ["Positive", "90", "10"]], hi: [[1, 1]]}   a matrix or a table
+- code      {lines: ["for n in numbers:", "    if n > max:"]}                code read line by line (a step's
+             counts {"code1": 2} highlights line 2)
+- box shapes: shape rect, round, diamond (a decision), circle (a node), cylinder (a database).
 tones: positive, negative, neutral, accent, muted.
 
 Then steps, in narration order: each step names the narration words that trigger it (words, copied from the
@@ -133,7 +175,9 @@ caption. Build up the idea: start sparse, add one meaningful thing per step.
 
 Rules:
 - Every text, label, caption and number comes from the narration, the source or the approved claims. Never invent
-  a number. If the source gives no count, do not draw a count.
+  a number. If the source gives no count, do not draw a count. A chart's formula and marked values come from the
+  source; points drawn only to show a shape (a cloud of two classes) need "illustrative": true.
+- Code lines are copied exactly from the source. Axis ranges and positions are yours; no other number is.
 - Draw the real objects: every visual has at least one particle, cluster, ring, box, notation or card that the
   narration talks about (an electron is a particle with sign "-"; properties of one thing are a card with rows).
 - Keep it simple: at most 24 parts and 8 steps. Keep parts inside the grid (5 to 95). Put each label at least 15
@@ -150,6 +194,8 @@ Every part is one flat object with "id" and "kind". Example of one beat:
  "note": "Not to scale."}
 
 Reply with JSON only: {"beats": [ ...one object per beat as above... ]}"""
+
+EXAMPLES_HEADER = "\n\nExamples of good visuals for this subject (patterns to follow, not content to copy):\n"
 
 
 # ------------------------------------------------------------------------------------------------------------ plan
@@ -192,7 +238,8 @@ def _plan_batch(beats: list[dict], wanted: list[int], content: dict | None, page
     attempts = []
     try:
         from .llm import lifecycle
-        result = ask(PROMPT, json.dumps(request, ensure_ascii=False), {"mode": "video_visual", "effort": "low"})
+        system = PROMPT + _examples(content, request)
+        result = ask(system, json.dumps(request, ensure_ascii=False), {"mode": "video_visual", "effort": "low"})
         attempts.append({"kind": "video_visual", "input_tokens": result.input_tokens,
                          "output_tokens": result.output_tokens, "latency": result.latency, **lifecycle(result)})
         root, _, notes = replies.read_object_saving(result.text)        # a broken item is left out, the rest read
@@ -243,7 +290,8 @@ def _flatten(root):
 
 # -------------------------------------------------------------------------------------------------------- validate
 def _texts(part: Part) -> list[str]:
-    return [t for t in (part.text, *(r.k for r in part.rows)) if t]
+    return [t for t in (part.text, part.xlabel, part.ylabel, *(r.k for r in part.rows), *(s.label for s in part.series))
+            if t]
 
 
 def _values(part: Part) -> list[str]:
@@ -263,7 +311,8 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
             if not label_ok(text, source) and not (part.kind == "notation" and len(text) <= 3):
                 problems.append(f"'{text}' is not in the source")
         for text in _texts(part) + _values(part) + ([str(part.count)] if part.count else []) + \
-                [str(m.count) for m in part.members if m.count > 1]:
+                [str(m.count) for m in part.members if m.count > 1] + [c for row in part.cells for c in row] + \
+                [m.text for m in part.marks]:
             for n in numbers(text):
                 if n not in allowed:
                     problems.append(f"{n} in '{part.id}' is not a number of the source")
@@ -274,6 +323,18 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
             problems.append(f"arrow '{part.id}' needs from and to")
         if part.kind == "path" and not (part.source or part.start):
             problems.append(f"path '{part.id}' needs a start")
+        if part.kind == "chart":
+            problems += _chart_problems(part, source, allowed)
+        if part.kind == "grid":
+            for row in part.cells:
+                for cell in row:
+                    if cell and not (label_ok(cell, source) or len(cell) <= 3 or re.fullmatch(r"[-+]?[\d.,/]+", cell)):
+                        problems.append(f"cell '{cell}' is not in the source")
+        if part.kind == "code":
+            code = " ".join(source.split())
+            for line in part.lines:
+                if line.strip() and " ".join(line.split()) not in code:
+                    problems.append(f"code line '{line.strip()[:40]}' is not in the source")
     for step in visual.steps:
         for ref in [*step.show, *step.hide, *step.counts]:
             if ref not in ids:
@@ -285,7 +346,10 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
             known = set(re.findall(r"[A-Za-z]{4,}", source.lower()))
             if words and sum(w in known or w.rstrip("s") in known for w in words) < .8 * len(words):
                 problems.append(f"caption '{step.caption[:40]}' is not from the source")
-        for value in step.counts.values():
+        kinds = {p.id: p.kind for p in visual.parts}
+        for ref, value in step.counts.items():
+            if kinds.get(ref) == "code":
+                continue                          # a code part's count is the line it lights, not a quantity
             if str(value) not in allowed and value not in (0, 1):
                 problems.append(f"count {value} is not a number of the source")
     return problems
@@ -295,7 +359,125 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
 def scene(visual: Visual, clip: dict) -> dict:
     steps = [{**s.model_dump(), "at": _cue(s.words, clip) if s.words else None} for s in visual.steps]
     shown_later = {ref for s in visual.steps for ref in s.show}
-    parts = [{**p.model_dump(by_alias=True), "visible": p.id not in shown_later} for p in visual.parts]
+    parts = [{**p.model_dump(by_alias=True), "visible": p.id not in shown_later,
+              **({"drawn": sample(p)} if p.kind == "chart" else {})} for p in visual.parts]
+    if any(p.kind == "chart" and p.illustrative for p in visual.parts) and "llustrative" not in visual.note:
+        visual = visual.model_copy(update={"note": (visual.note + " Illustrative data.").strip()})
     return {"version": VERSION, "system": SYSTEM, "title": visual.title, "parts": parts, "steps": steps,
             "note": visual.note, "source_refs": [],
             "timing": "word timings" if steps and all(s["at"] is not None for s in steps) else "estimated staging"}
+
+
+# ------------------------------------------------------------------------------------------------------------ charts
+import ast
+import math as _math
+
+_SAFE_NAMES = {"x": None, "pi": _math.pi, "e": _math.e, "sin": _math.sin, "cos": _math.cos, "tan": _math.tan,
+               "exp": _math.exp, "log": _math.log, "ln": _math.log, "sqrt": _math.sqrt, "abs": abs}
+_SAFE_NODES = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Call, ast.Name, ast.Load, ast.Constant, ast.Add, ast.Sub,
+               ast.Mult, ast.Div, ast.Pow, ast.USub, ast.UAdd)
+
+
+def formula(expr: str):
+    """A formula in x as a function, or None. Only numbers, x, + - * / **, and sin cos tan exp log sqrt abs pi e:
+    no names, attributes or calls beyond those, so a model's text can never run as code."""
+    text = expr.replace("^", "**").replace("\u2212", "-").strip()
+    text = re.sub(r"(?<=\d)\s*(?=[x(])", "*", text)                 # 2x -> 2*x
+    if not text or len(text) > 80:
+        return None
+    try:
+        tree = ast.parse(text, mode="eval")
+    except SyntaxError:
+        return None
+    for node in ast.walk(tree):
+        if not isinstance(node, _SAFE_NODES):
+            return None
+        if isinstance(node, ast.Name) and node.id not in _SAFE_NAMES:
+            return None
+        if isinstance(node, ast.Call) and not (isinstance(node.func, ast.Name) and callable(_SAFE_NAMES.get(node.func.id))):
+            return None
+    code = compile(tree, "<formula>", "eval")
+    names = {k: v for k, v in _SAFE_NAMES.items() if v is not None}
+
+    def f(x: float) -> float | None:
+        try:
+            value = eval(code, {"__builtins__": {}}, {**names, "x": x})        # checked tree, no builtins
+            return float(value) if isinstance(value, (int, float)) and _math.isfinite(value) else None
+        except (ArithmeticError, ValueError, TypeError):
+            return None
+    return f
+
+
+def _chart_problems(part: Part, source: str, allowed: set[str]) -> list[str]:
+    problems = []
+    if len(part.xr) != 2 or len(part.yr) != 2 or part.xr[0] >= part.xr[1] or part.yr[0] >= part.yr[1]:
+        problems.append(f"chart '{part.id}' needs ranges xr and yr")
+    for series in part.series:
+        if series.expr:
+            if formula(series.expr) is None:
+                problems.append(f"formula '{series.expr}' can not be drawn")
+            for n in numbers(series.expr.replace("**", " ")):
+                if n not in allowed and n not in {"1", "2"}:
+                    problems.append(f"formula '{series.expr}' uses {n}, not a number of the source")
+        if series.points and not part.illustrative:
+            for point in series.points:
+                for value in point[1:2]:
+                    text = f"{value:g}"
+                    if text not in allowed:
+                        problems.append(f"data value {text} is not a number of the source (mark the chart illustrative)")
+                        break
+    if not part.series:
+        problems.append(f"chart '{part.id}' has no series")
+    return problems
+
+
+def sample(part: Part) -> list[dict]:
+    """The chart's series as points the renderer draws: formulas sampled by code, points as given."""
+    out = []
+    lo, hi = (part.xr + [0, 1])[:2] if len(part.xr) == 2 else (0, 1)
+    for series in part.series:
+        points = series.points
+        if series.expr and (f := formula(series.expr)):
+            points = [[lo + (hi - lo) * k / 96, f(lo + (hi - lo) * k / 96)] for k in range(97)]
+            points = [[x, y] for x, y in points if y is not None]
+        out.append({"label": series.label, "style": series.style, "tone": series.tone, "points": points})
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------------- examples
+from pathlib import Path as _Path
+
+_EXAMPLES = _Path(__file__).with_name("visual_exemplars.json")
+_SUBJECT_WORDS = {
+    "math": "math mathematics calculus algebra geometry statistics probability derivative integral matrix vector equation",
+    "ai_ml": "machine learning neural network training loss accuracy classification regression model dataset gradient",
+    "code": "code program programming algorithm function loop python java software array tree recursion database api",
+    "physics": "physics force motion energy wave field charge circuit atom nucleus electron optics momentum",
+    "chemistry": "chemistry molecule reaction bond acid base titration element periodic compound mole",
+    "biology": "biology cell dna gene protein organism mitosis ecosystem enzyme photosynthesis",
+    "engineering": "engineering stress strain load truss control system signal beam structure mechanical",
+    "medicine": "medicine anatomy heart blood disease clinical patient organ diagnosis treatment ecg",
+}
+
+
+def subject_of(text: str) -> str:
+    """The subject whose words appear most in the chapter, for choosing examples."""
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    scores = {k: len(words & set(v.split())) for k, v in _SUBJECT_WORDS.items()}
+    best = max(scores, key=scores.get)
+    return best if scores[best] else "physics"
+
+
+def examples(subject: str) -> list[dict]:
+    try:
+        return json.loads(_EXAMPLES.read_text(encoding="utf-8")).get(subject, [])
+    except (OSError, ValueError):
+        return []
+
+
+def _examples(content: dict | None, request: dict) -> str:
+    text = " ".join([(content or {}).get("subject", "")] + [b.get("narration", "") for b in request["beats"]])
+    chosen = examples(subject_of(text))[:2]
+    if not chosen:
+        return ""
+    return EXAMPLES_HEADER + "\n".join(json.dumps(e["visual"], ensure_ascii=False) for e in chosen)
