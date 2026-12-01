@@ -105,6 +105,7 @@ class VideoAiSettings(ApiModel):
     ai_image_limit: int = Field(default=10, ge=0, le=20)
     # One small call rewrites each beat for the ear: v_BE is said "the base to emitter voltage" (R76).
     spoken_words: bool = True
+    evidence: bool = True
     chapters: list[VideoChapter] = Field(default_factory=list, max_length=100)
 
 

@@ -153,7 +153,9 @@ def _claim(cid: str, claim: dict, fidelity: Status) -> ClaimRecord:
                        source_entries=claim.get("sources") or [], source_pages=_pages(claim.get("sources") or []),
                        source_fidelity="corrected" if claim.get("correction") else fidelity, math_check=math,
                        user_approval="pending" if claim.get("correction") else "not_needed",
-                       calculation=claim.get("calculation"), correction=claim.get("correction"))
+                       calculation=claim.get("calculation"), correction=claim.get("correction"),
+                       external_evidence=(claim.get("evidence") or {}).get("status") or "not_applicable",
+                       references=(claim.get("evidence") or {}).get("references") or [])
 
 
 def from_chapter(run_id: str, number: int, runs_dir: Path | None = None) -> ChapterModel:

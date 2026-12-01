@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import config, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
+from . import claim_evidence, config, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
 from .checks import math_narration
@@ -1640,6 +1640,9 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     if use_source_plan:
         stage("plan")
         content = video_plan.analyze(title, spec, slides, knobs["include_notes"], ask)
+        if knobs.get("video_evidence", True) and content.get("approved"):
+            stage("evidence")                  # phase 4: facts looked up in scholarly indexes, quotes checked by code
+            claim_evidence.attach(content, ask)
         values["education_plan"] = content
         (folder / "education_plan.json").write_text(json.dumps({key: value for key, value in content.items()
                                                                 if key != "attempts"}, ensure_ascii=False, indent=1),

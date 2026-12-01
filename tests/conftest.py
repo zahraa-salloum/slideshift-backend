@@ -173,3 +173,13 @@ async def me_id(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
     response = await client.get("/me", headers=headers)
     value: str = response.json()["id"]
     return value
+
+
+@pytest.fixture(autouse=True)
+def no_paper_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test searches OpenAlex, Crossref or Europe PMC. Tests that need papers pass a fake `get`."""
+    from pipeline import claim_evidence
+
+    def refuse(url: str, params: dict) -> dict:
+        raise ConnectionError("A test tried to search a paper index.")
+    monkeypatch.setattr(claim_evidence, "_http_get", refuse)

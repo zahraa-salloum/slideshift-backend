@@ -32,6 +32,8 @@ def _verification(claim) -> tuple[str, str, str]:
                 f"The source prints {c.get('printed', '?')}; recomputed by code it is {c.get('correct', '?')}.")
     if claim.math_check == "printed_only":
         return "unverified", "info", "The printed value is shown as printed; code could not recompute it."
+    if claim.external_evidence == "fail":
+        return "potential_error", "critical", "A published abstract contradicts this claim; the lecturer decides."
     if claim.external_evidence == "pass":
         return "externally_supported", "info", "Supported by retrieved references."
     if claim.source_fidelity == "pass":

@@ -121,7 +121,7 @@ def test_the_verified_plan_is_used_before_narration_and_rendering(tmp_path):
                                "video_mp4": False, "video_ai_images": False, "video_online_art": False})
     result = video.make_chapter(tmp_path, SPEC["title"], SPEC, slides(), Theme(), settings, {}, None, ask,
                                 stage=events.append, use_source_plan=True)
-    assert events[:5] == ["plan", "video_understanding", "video_verify", "script", "video_script"]
+    assert events[:6] == ["plan", "video_understanding", "video_verify", "evidence", "script", "video_script"]
     assert result["has_player"], result["checks"]
     assert result["beats"][0]["scene"] == scene
     assert (tmp_path / "education_plan.json").exists()

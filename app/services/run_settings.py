@@ -260,6 +260,7 @@ def video_knobs(data: ProjectCreate, settings: Settings | None) -> dict[str, Any
         "video_ai_images": ai.ai_images,
         "video_ai_image_limit": ai.ai_image_limit,
         "video_spoken_words": ai.spoken_words,
+        "video_evidence": ai.evidence,
         "video_director": True,
         "video_director_model": settings.video_director_model if settings is not None else "",
         "video_mp4": ai.mp4 if ai.mp4 is not None else ai.animation != "illustrated",

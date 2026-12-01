@@ -497,6 +497,17 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "video_evidence", "group": "Video", "label": "Check facts in published papers",
+        "type": "bool", "default": True,
+        "help": "After the source review, each fact and relationship (up to 12 per chapter) is searched in OpenAlex, "
+                "Crossref and Europe PMC with a short query made from the claim alone, never the document. One small "
+                "call judges each abstract, and code keeps a verdict only when its quote is really in the abstract. "
+                "A contradicted claim goes to the lecturer, it is not deleted. Calculations are checked by code.",
+        "expect": [["on", "Claims show supporting papers or a contradiction. One more small call and a few seconds of "
+                          "search per chapter. Needs internet; without it claims stay unchecked."],
+                   ["off", "Claims are checked against the uploaded document only."]],
+    },
+    {
         "key": "video_spoken_words", "group": "Video", "label": "Words for the voice",
         "type": "bool", "default": True,
         "help": "After the script passes, one small call rewrites each beat as a lecturer says it: v_BE is "
