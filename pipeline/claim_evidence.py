@@ -119,8 +119,10 @@ PER_INDEX = 6
 def _openalex(query: str, get) -> list[dict]:
     params = {"search": query, "per-page": PER_INDEX, "filter": "has_abstract:true",
               "select": "id,doi,title,publication_year,abstract_inverted_index"}
-    if os.environ.get("OPENALEX_API_KEY"):     # free key; without one an IP shares a small daily budget (429)
-        params["api_key"] = os.environ["OPENALEX_API_KEY"]
+    # Free key; without one an IP shares a small daily budget (429). The project's .env names it SLIDESHIFT_OPENALEX_KEY.
+    key = os.environ.get("SLIDESHIFT_OPENALEX_KEY") or os.environ.get("OPENALEX_API_KEY")
+    if key:
+        params["api_key"] = key
     data = get("https://api.openalex.org/works", params)
     return [{"source": "OpenAlex", "title": w.get("title") or "", "year": w.get("publication_year"),
              "doi": (w.get("doi") or "").replace("https://doi.org/", ""), "url": w.get("doi") or w.get("id") or "",
