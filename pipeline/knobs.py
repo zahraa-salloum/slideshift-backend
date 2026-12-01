@@ -508,6 +508,16 @@ KNOBS: list[dict[str, Any]] = [
                    ["off", "Claims are checked against the uploaded document only."]],
     },
     {
+        "key": "video_illustrations", "group": "Video", "label": "An explanatory drawing on every beat",
+        "type": "bool", "default": True,
+        "help": "One small text call composes, for each beat with no other drawing, a visual from reusable parts "
+                "(particles, clusters, rings, boxes, labels, arrows, paths, measuring bars, notation, cards), revealed "
+                "as the voice speaks. Code checks every label and number against the source and draws it in the "
+                "theme colours; a plan that fails becomes a simple drawing made by code.",
+        "expect": [["on", "Every beat explains with a drawing. One more small call per chapter."],
+                   ["off", "Beats without a drawing show the book's figures or storyboard pictures."]],
+    },
+    {
         "key": "video_spoken_words", "group": "Video", "label": "Words for the voice",
         "type": "bool", "default": True,
         "help": "After the script passes, one small call rewrites each beat as a lecturer says it: v_BE is "

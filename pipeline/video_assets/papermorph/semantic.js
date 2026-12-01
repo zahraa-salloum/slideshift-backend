@@ -16,6 +16,141 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     return trace('M' + x1 + ' ' + y + 'H' + x2 + 'm-12 -10l12 10 -12 10', color, 5);
   }
 
+  if (scene.system === 'visual') {
+    // The general explanatory visual (pipeline/visual_scene.py): ten reusable parts on a 100 x 100 grid, revealed
+    // and changed by steps timed to the narration. Positions are the model's rough plan; drawing is code's.
+    mk('rect', {x: 150, y: 165, width: 1300, height: 640, rx: 22, fill: COL.board, stroke: COL.faint, 'stroke-width': 2}, g);
+    const X = v => 170 + v * 12.6, Y = v => 180 + v * 6.1, R = v => Math.max(6, v * 6.1), W = v => Math.max(20, v * 12.6);
+    // Tones that contrast in every theme: a theme's accent can be pale, so negative takes the ink colour.
+    const TONE = {positive: COL.task, negative: COL.chalk, neutral: COL.dim, accent: COL.bad, muted: COL.faint};
+    const tone = t => TONE[t] || COL.dim;
+    const byId = {}, groups = {}, live = {};
+    scene.parts.forEach(p => { byId[p.id] = p; });
+    const ui = mk('g', {'data-role': 'ui'}, g);
+    const text = (parent, s, x, y, size = 26, fill = COL.chalk, anchor = 'middle', weight = 650) =>
+      T(parent, s, {x, y, size, fill, anchor, weight});
+    function glyph(parent, x, y, r, sign, color) {
+      mk('circle', {cx: x, cy: y, r, fill: color, stroke: COL.board, 'stroke-width': Math.max(2, r * .08)}, parent);
+      if (sign) text(parent, sign === '-' ? '−' : sign, x, y + r * .36, Math.max(12, r * 1.0), COL.board, 'middle', 800);
+    }
+    function centre(id) {
+      const p = byId[id];
+      if (!p) return [800, 480, 0];
+      const reach = ['particle', 'ring', 'cluster'].includes(p.kind) ? R(p.size) : p.kind === 'card' ? W(p.size) / 2 :
+        p.kind === 'box' ? W(p.size) / 2 : 30;
+      return [X(p.x), Y(p.y), reach];
+    }
+    function draw(p, count) {
+      const el = groups[p.id];
+      while (el.firstChild) el.removeChild(el.firstChild);
+      const x = X(p.x), y = Y(p.y), c = tone(p.tone);
+      if (p.kind === 'particle') glyph(el, x, y, R(p.size), p.sign, c);
+      else if (p.kind === 'cluster') {
+        const list = [];
+        const members = p.members.map(m => ({...m, left: m.count}));
+        while (members.some(m => m.left > 0)) members.forEach(m => { if (m.left > 0) { list.push(m); m.left--; } });
+        // Packed on a hexagonal grid, nearest the centre first: touching, never overlapping.
+        const shown = count == null ? list : list.slice(0, count), N = Math.max(1, shown.length);
+        const pr = Math.max(16, Math.min(46, R(p.size) * 1.6 / Math.sqrt(N))), d = pr * 2.04, spots = [];
+        for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+          const sx = (i + j / 2) * d, sy = j * d * .866;
+          spots.push([sx, sy, Math.hypot(sx, sy) + (i * 7 + j * 3) * 1e-3]);
+        }
+        spots.sort((a, b) => a[2] - b[2]);
+        shown.forEach((m, k) => glyph(el, x + spots[k][0], y + spots[k][1], pr, m.sign, tone(m.tone)));
+      } else if (p.kind === 'ring') {
+        const r = R(p.size), n = count ?? p.count ?? 0;
+        mk('circle', {cx: x, cy: y, r, fill: 'none', stroke: c, 'stroke-width': 3, 'stroke-dasharray': '10 8'}, el);
+        for (let k = 0; k < n; k++) {
+          const a = -Math.PI / 2 + 2 * Math.PI * k / n;
+          glyph(el, x + r * Math.cos(a), y + r * Math.sin(a), 18, p.sign || '-', p.tone === 'neutral' ? COL.whole : c);
+        }
+        if (p.text) text(el, p.text, x, y - r - 14, 24, COL.dim);
+      } else if (p.kind === 'box') {
+        // A narrow box is a slab (a foil, a membrane, a wall): tall, its label above it.
+        const slab = p.size <= 10, w = slab ? Math.max(26, W(p.size) * .4) : W(p.size);
+        const h = slab ? 420 : Math.max(80, Math.min(240, w * .45));
+        mk('rect', {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 12, fill: c, opacity: .3, stroke: c, 'stroke-width': 3}, el);
+        if (p.text) text(el, p.text, x, slab ? y - h / 2 - 18 : y + 9, 26);
+      } else if (p.kind === 'label') {
+        // The text sits on the far side of its point from the target; the pointer stops at the text's edge.
+        let anchor = 'middle', ex = x, ey = y + 8;
+        if (p.to && byId[p.to]) {
+          const [tx, ty, reach] = centre(p.to), dx = x - tx, dy = y - ty, len = Math.hypot(dx, dy) || 1;
+          if (Math.abs(dx) > Math.abs(dy) * .6) { anchor = dx > 0 ? 'start' : 'end'; ex = x + (dx > 0 ? -10 : 10); ey = y - 9; }
+          else { ey = dy > 0 ? y - 30 : y + 10; }
+          path(el, 'M' + (tx + dx / len * (reach + 6)) + ' ' + (ty + dy / len * (reach + 6)) + 'L' + ex + ' ' + ey,
+            {stroke: COL.task, 'stroke-width': 3});
+        }
+        text(el, p.text, x, y, 28, COL.chalk, anchor);
+      } else if (p.kind === 'arrow' || p.kind === 'path') {
+        const [ax, ay, ra] = p.from ? centre(p.from) : [X(p.start[0] ?? 10), Y(p.start[1] ?? 50), 0];
+        let [bx, by, rb] = p.to ? centre(p.to) : [X(p.end[0] ?? 90), Y(p.end[1] ?? 50), 0];
+        const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+        const sx = ax + ux * ra, sy = ay + uy * ra, ex = bx - ux * rb, ey = by - uy * rb;
+        const qx = (sx + ex) / 2 - uy * p.bend * len * .5, qy = (sy + ey) / 2 + ux * p.bend * len * .5;
+        path(el, 'M' + sx + ' ' + sy + 'Q' + qx + ' ' + qy + ' ' + ex + ' ' + ey, {stroke: c === COL.dim ? COL.task : c, 'stroke-width': 5});
+        const hx = ex - qx, hy = ey - qy, hl = Math.hypot(hx, hy) || 1, vx = hx / hl, vy = hy / hl;
+        path(el, 'M' + ex + ' ' + ey + 'l' + (-vx * 20 - vy * 11) + ' ' + (-vy * 20 + vx * 11) + 'M' + ex + ' ' + ey + 'l' +
+          (-vx * 20 + vy * 11) + ' ' + (-vy * 20 - vx * 11), {stroke: c === COL.dim ? COL.task : c, 'stroke-width': 5});
+        if (p.text) text(el, p.text, qx, qy - 14, 24, COL.chalk);
+      } else if (p.kind === 'dimension') {
+        const w = W(p.size);
+        path(el, 'M' + (x - w / 2) + ' ' + y + 'H' + (x + w / 2) + 'M' + (x - w / 2) + ' ' + (y - 16) + 'v32M' + (x + w / 2) +
+          ' ' + (y - 16) + 'v32', {stroke: COL.chalk, 'stroke-width': 4});
+        text(el, p.text, x, y + 48, 30);
+      } else if (p.kind === 'notation') {
+        const size = Math.max(60, R(p.size) * 1.6);
+        text(el, p.text, x, y + size * .35, size, COL.chalk, 'middle', 700);
+        if (p.sup) text(el, p.sup, x - size * .55, y - size * .2, size * .55, COL.bad, 'end', 700);
+        if (p.sub) text(el, p.sub, x - size * .55, y + size * .62, size * .55, COL.whole, 'end', 700);
+      } else if (p.kind === 'card') {
+        // A card fits its rows: at least 280 wide, and tall enough for each key and value.
+        const w = Math.max(280, W(p.size || 22)), h = 200 + p.rows.length * 60, top = Math.max(175, y - h / 2);
+        mk('rect', {x: x - w / 2, y: top, width: w, height: h, rx: 18, fill: COL.board, stroke: COL.faint, 'stroke-width': 3}, el);
+        glyph(el, x, top + 78, 50, p.sign, c);
+        text(el, p.text, x, top + 168, 28);
+        p.rows.forEach((row, k) => {
+          text(el, row.k, x, top + 212 + k * 60, 20, COL.dim, 'middle', 600);
+          text(el, row.v, x, top + 238 + k * 60, 26, COL.chalk, 'middle', 700);
+        });
+      }
+    }
+    // Draw order: rings and boxes under particles and clusters, labels and paths on top.
+    const order = {ring: 0, box: 0, dimension: 1, cluster: 2, particle: 2, card: 2, notation: 2, arrow: 3, path: 3, label: 4};
+    [...scene.parts].sort((a, b) => order[a.kind] - order[b.kind]).forEach(p => {
+      groups[p.id] = G(g, {o: p.visible ? 1 : 0});
+      live[p.id] = {count: p.kind === 'cluster' ? null : p.count};
+      draw(p, live[p.id].count);
+    });
+    const caption = text(ui, '', 800, 778, 26, COL.task);
+    if (scene.note) text(ui, scene.note, 1440, 860, 18, COL.dim, 'end', 600);
+    const steps = scene.steps.map((s, i) => ({...s,
+      at: Math.min(D - .3, s.at ?? D * (.1 + .75 * i / Math.max(1, scene.steps.length - 1)))}));
+    for (let k = 1; k < steps.length; k++) steps[k].at = Math.max(steps[k].at, steps[k - 1].at);
+    function layout(seconds) {
+      const visible = {}, counts = {};
+      scene.parts.forEach(p => { visible[p.id] = p.visible; counts[p.id] = p.kind === 'cluster' ? null : p.count; });
+      let words = '';
+      for (const s of steps) {
+        if (seconds < s.at) break;
+        s.show.forEach(id => { visible[id] = true; });
+        s.hide.forEach(id => { visible[id] = false; });
+        Object.entries(s.counts || {}).forEach(([id, n]) => { counts[id] = n; });
+        if (s.caption) words = s.caption;
+      }
+      scene.parts.forEach(p => {
+        put(groups[p.id], {o: visible[p.id] ? 1 : 0});
+        if (counts[p.id] !== live[p.id].count) { live[p.id].count = counts[p.id]; draw(p, counts[p.id]); }
+      });
+      caption.textContent = words;
+    }
+    layout(0);
+    prog(q => layout(q * D), 0, D, q => q);
+    g.dataset.visual = scene.parts.map(p => p.kind).join(',');
+    return;
+  }
+
   if (scene.system === 'illustration') {
     // An illustration on every beat (pipeline/illustration.py): the server planned and checked the parts and their
     // source labels; this fixed code lays them out, colours them from the theme and reveals each when it is said.

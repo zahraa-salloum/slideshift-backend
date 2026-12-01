@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import chapters as chapter_limits, claim_evidence, config, illustration, network_scene, operation_words, sync_check, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
+from . import chapters as chapter_limits, claim_evidence, config, illustration, network_scene, visual_scene, operation_words, sync_check, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
 from .checks import math_narration
@@ -2012,35 +2012,38 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                          "extras": ["equation"] if scene.get("equation") else []}
 
     illustration_notes = []
-    if illustrated and knobs.get("video_illustrations", False):          # on once the drawings beat the figures
+    if illustrated and knobs.get("video_illustrations", True):     # on: 3.35 of 5 against 2.3 for the book figures (Atoms)
         # An illustration on every beat (Razan, 1 December 2026): beats with no mechanism drawing and no worked maths
         # board get a drawing planned by one text call and checked by code; a failing plan becomes a hub code builds.
         wanted = [n for n in range(1, len(beats) + 1) if n not in semantic and not drawn[n][0].get("math")]
         page_texts = {s.number: " ".join([s.title or "", *(str(getattr(e, "text", "") or "") for e in s.elements)])
                       for s in slides}
-        page_figures = {s.number: [f.id for f in getattr(s, "figures", []) or [] if f.id in figures] for s in slides}
-        plans, drawing_attempts = illustration.plan(beats, wanted, content, page_texts, page_figures, ask)
+        # The general visual engine (visual_scene): ten reusable parts composed per beat by one text call.
+        visuals_planned, drawing_attempts = visual_scene.plan(beats, wanted, content, page_texts, ask)
         attempts = attempts + drawing_attempts
         known = illustration.allowed(content, source_texts)
-        chapter_source = " ".join(source_texts + [c.get("statement", "") for c in ((content or {}).get("approved") or {}).values()])
+        chapter_source = " ".join(source_texts + [c.get("statement", "") for c in ((content or {}).get("approved") or {}).values()]
+                                  + [beat.get("say", "") for beat in beats])
         for n in wanted:
             heading = media[n - 1]["title"]
-            beat_plan = plans.get(n)
-            if beat_plan is not None and beat_plan.layout == "figure" and any(page_figures.values()):
-                continue                                   # the page's own figure: the storyboard shows it
-            problems = illustration.validate(beat_plan, chapter_source, known) if beat_plan else ["no plan"]
-            if problems:
-                illustration_notes.append({"kind": "illustration_fallback", "beat": n,
-                                           "detail": f"Beat {n}: drawn as a hub by code ({'; '.join(problems[:2])})."})
-                beat_plan = illustration.fallback(beats[n - 1], heading, chapter_source)
-            semantic[n] = illustration.scene(beat_plan, media[n - 1])
-            fallbacks[n] = semantic_scenes.render(heading, semantic[n])
-            scenes[n] = {"scene": "illustration " + beat_plan.layout, "visual": "drawn diagram", "extras": []}
-        drawn_count = sum(1 for s in semantic.values() if s.get("system") == illustration.SYSTEM)
+            visual = visuals_planned.get(n)
+            problems = visual_scene.validate(visual, chapter_source, known) if visual else ["no plan"]
+            if not problems:
+                semantic[n] = visual_scene.scene(visual, media[n - 1])
+                fallbacks[n] = semantic_scenes.render(heading, semantic[n])
+                scenes[n] = {"scene": "visual " + ",".join(sorted({p.kind for p in visual.parts})), "visual": "drawn diagram",
+                             "extras": []}
+                continue
+            # A plan that fails its checks leaves the beat to the book's figures and the storyboard: a hub of words
+            # drawn by code scored 1 of 5 where a figure scored 2 to 3 (Atoms, run f22e0bfe21d8).
+            illustration_notes.append({"kind": "visual_not_used", "beat": n,
+                                       "detail": f"Beat {n}: its visual was not used ({'; '.join(problems[:2])}); "
+                                                 "the book's figure or the storyboard shows it."})
+        drawn_count = sum(1 for s in semantic.values() if s.get("system") in (illustration.SYSTEM, visual_scene.SYSTEM))
         record["checks"].append({
             "name": "illustrations", "label": "An illustration on every beat",
             "status": "warn" if illustration_notes else "pass",
-            "summary": f"{drawn_count} beat(s) illustrated ({len(illustration_notes)} drawn by code as a hub), "
+            "summary": f"{drawn_count} beat(s) illustrated ({len(illustration_notes)} left to the book figures), "
                        f"{len(semantic) - drawn_count} by a mechanism drawing",
             "findings": illustration_notes[:25]})
 
