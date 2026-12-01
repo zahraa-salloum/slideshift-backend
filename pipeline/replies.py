@@ -8,6 +8,7 @@ still fails.
 from __future__ import annotations
 
 import json
+import re
 
 EXTRA_TEXT = "Extra text after the JSON was ignored"      # errors.py counts this as "extra_text"
 POINTS_MOVED = "Points written as text were turned into a list by code"     # and this as "points_moved"
@@ -115,3 +116,21 @@ def _without_item(text: str, pos: int) -> tuple[str, str] | None:
 def extra_note(rest: str) -> list[str]:
     """The warning for the text after the object, or nothing when there is none."""
     return [f'{EXTRA_TEXT}: "{rest[:60]}"'] if rest else []
+
+
+_BACKSLASH = chr(92)
+# A backslash, the letter u and four hex digits, written as text (no literal escape in this file: editors rewrite it).
+_LITERAL_ESCAPE = re.compile(_BACKSLASH * 2 + "u([0-9a-fA-F]{4})")
+
+
+def unescape_literal(value):
+    """Strings with escape codes written as text (backslash, u, 0398 for Greek capital theta), decoded, in any nested
+    value. Gemini double escaped Greek letters in a backpropagation plan, and a scene title showed the code as text
+    (row R118)."""
+    if isinstance(value, str):
+        return _LITERAL_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), value) if _BACKSLASH + "u" in value else value
+    if isinstance(value, list):
+        return [unescape_literal(item) for item in value]
+    if isinstance(value, dict):
+        return {key: unescape_literal(item) for key, item in value.items()}
+    return value

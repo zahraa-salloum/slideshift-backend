@@ -1,0 +1,409 @@
+{
+ "approved": {
+  "c1_1": {
+   "section": 1,
+   "id": "c1_1",
+   "statement": "The problem considers a feedforward neural network with an actual output of 0.03, sigmoid activation functions, and a learning rate of 0.01.",
+   "kind": "fact",
+   "sources": [
+    "p1e3",
+    "p1e4",
+    "p1e5"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c1_2": {
+   "section": 1,
+   "id": "c1_2",
+   "statement": "The objective is to find the new values of \\u0398_22^(1) and \\u0398_21^(2) at the same epoch.",
+   "kind": "fact",
+   "sources": [
+    "p1e4"
+   ],
+   "calculation": null,
+   "table": null,
+   "evidence": {
+    "status": "unchecked",
+    "note": "No paper about this claim was found. Not answering: OpenAlex, Semantic Scholar.",
+    "references": [],
+    "failed_indexes": [
+     "OpenAlex",
+     "Semantic Scholar"
+    ],
+    "query": "objective find new values u0398_22 u0398_21 at same epoch"
+   }
+  },
+  "c2_1": {
+   "section": 2,
+   "id": "c2_1",
+   "statement": "All calculations for the neural network updates must be shown step by step.",
+   "kind": "fact",
+   "sources": [
+    "p1e6"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c3_1": {
+   "section": 3,
+   "id": "c3_1",
+   "statement": "Z_1^(2) = (\\u0398_11^(1) * a_1^(1)) + (\\u0398_12^(1) * a_2^(1)) + a_0^(1) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.5 * 0.1) + (0.1 * 0.3) + 0.4",
+    "result": "0.48"
+   },
+   "table": null
+  },
+  "c3_2": {
+   "section": 3,
+   "id": "c3_2",
+   "statement": "Z_2^(2) = (\\u0398_21^(1) * a_1^(1)) + (\\u0398_22^(1) * a_2^(1)) + a_1^(1) = (0.62 * 0.1) + (0.2 * 0.3) - 0.1 = 0.022",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.62 * 0.1) + (0.2 * 0.3) - 0.1",
+    "result": "0.022"
+   },
+   "table": null
+  },
+  "c3_3": {
+   "section": 3,
+   "id": "c3_3",
+   "statement": "a_1^(2) = \\u03c3(Z_1^(2)) = 1 / (1 + e^(-0.48)) = 0.6177",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-0.48))",
+    "result": "0.617748"
+   },
+   "table": null
+  },
+  "c3_4": {
+   "section": 3,
+   "id": "c3_4",
+   "statement": "a_2^(2) = \\u03c3(Z_2^(2)) = 1 / (1 + e^(-0.022)) = 0.505",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-0.022))",
+    "result": "0.505499"
+   },
+   "table": null
+  },
+  "c5_1": {
+   "section": 5,
+   "id": "c5_1",
+   "statement": "Error = (1/2) * (a_1^(3) - y)^2",
+   "kind": "relationship",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c5_2": {
+   "section": 5,
+   "id": "c5_2",
+   "statement": "Error = (1/2) * (0.865 - 0.03)^2 = 0.4175",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": {
+    "expression": "0.5 * (0.865 - 0.03)^2",
+    "result": "0.3486125"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.4175",
+    "correct": "0.3486125",
+    "expression": "0.5 * (0.865 - 0.03)^2",
+    "reason": "The source formula defines squared error as (1/2)*(a-y)^2, but the evaluation computes (1/2)*(0.865 - 0.03) without squaring, resulting in 0.4175 instead of the correct value 0.3486."
+   }
+  },
+  "c6_1": {
+   "section": 6,
+   "id": "c6_1",
+   "statement": "(\\u2202J / \\u2202a_1^(3)) = a_1^(3) - y = 0.865 - 0.03 = 0.835",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": {
+    "expression": "0.865 - 0.03",
+    "result": "0.835"
+   },
+   "table": null
+  },
+  "c6_2": {
+   "section": 6,
+   "id": "c6_2",
+   "statement": "(\\u2202a_1^(3) / \\u2202Z_1^(3)) = \\u03c3(Z_1^(3)) * (1 - \\u03c3(Z_1^(3))) = 0.865 * (1 - 0.865) = 0.116775",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": {
+    "expression": "0.865 * (1 - 0.865)",
+    "result": "0.116775"
+   },
+   "table": null
+  },
+  "c6_3": {
+   "section": 6,
+   "id": "c6_3",
+   "statement": "(\\u2202Z_1^(3) / \\u2202a_2^(2)) = \\u0398_12^(2) = 0.3",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c6_4": {
+   "section": 6,
+   "id": "c6_4",
+   "statement": "(\\u2202a_2^(2) / \\u2202Z_2^(2)) = \\u03c3(Z_2^(2)) * (1 - \\u03c3(Z_2^(2))) = (0.505) * (1 - 0.505) = 0.25",
+   "kind": "calculation",
+   "sources": [
+    "p3e2",
+    "p4e2"
+   ],
+   "calculation": {
+    "expression": "0.505 * (1 - 0.505)",
+    "result": "0.249975"
+   },
+   "table": null
+  },
+  "c6_5": {
+   "section": 6,
+   "id": "c6_5",
+   "statement": "(\\u2202Z_2^(2) / \\u2202\\u0398_22^(1)) = a_2^(1) = 0.3",
+   "kind": "calculation",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c7_2": {
+   "section": 7,
+   "id": "c7_2",
+   "statement": "\\u0398_22^(1) = 0.2 - (0.01 * 0.00219) = 0.199978",
+   "kind": "calculation",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": {
+    "expression": "0.2 - (0.01 * 0.00219)",
+    "result": "0.1999781"
+   },
+   "table": null
+  },
+  "c8_1": {
+   "section": 8,
+   "id": "c8_1",
+   "statement": "(\\u2202a_1^(3) / \\u2202Z_1^(3)) = 0.116775",
+   "kind": "calculation",
+   "sources": [
+    "p4e2",
+    "p5e2"
+   ],
+   "calculation": {
+    "expression": "0.865 * (1 - 0.865)",
+    "result": "0.116775"
+   },
+   "table": null
+  },
+  "c8_2": {
+   "section": 8,
+   "id": "c8_2",
+   "statement": "(\\u2202Z_1^(3) / \\u2202\\u0398_21^(2)) = a_2^(2) = 0.505",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c8_4": {
+   "section": 8,
+   "id": "c8_4",
+   "statement": "\\u0398_13^(2) = \\u0398_13^(2) - \\u03b1 * (\\u2202J / \\u2202\\u0398_13^(2)) = 0.3 - 0.01 * (0.049241) = 0.30049",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": {
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "result": "0.29950759"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.30049",
+    "correct": "0.29950759",
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "reason": "Gradient descent requires subtracting the product of the learning rate and gradient, but the worksheet incorrectly added the term (0.3 + 0.00049), resulting in 0.30049 instead of the correct value 0.29951."
+   }
+  }
+ },
+ "beats": [
+  {
+   "section": 1,
+   "say": "Welcome to [[a]]Let us examine a backpropagation example where we consider a feedforward neural network, an actual output of 0.03, sigmoid activation functions, and a learning rate of 0.01.",
+   "scene": {
+    "title": "Problem Setup",
+    "objective": "Understand the problem setup including network architecture, actual output, activation function, and learning rate.",
+    "claim_ids": [
+     "c1_1"
+    ],
+    "visual_purpose": "Display the initial network parameters and problem statement on screen.",
+    "transition": "cut"
+   }
+  },
+  {
+   "section": 3,
+   "say": "To begin forward propagation, [[a]]Z_1^(2) evaluates to 0.48.",
+   "scene": {
+    "title": "Forward Propagation",
+    "objective": "Perform forward propagation to compute pre-activation and activation values for the hidden layer.",
+    "claim_ids": [
+     "c3_1"
+    ],
+    "visual_purpose": "Show step 1 calculation.",
+    "transition": "cut"
+   }
+  },
+  {
+   "section": 3,
+   "say": "Next, [[a]]Z_2^(2) evaluates to 0.022.",
+   "scene": {
+    "title": "Forward Propagation",
+    "objective": "Perform forward propagation to compute pre-activation and activation values for the hidden layer.",
+    "claim_ids": [
+     "c3_2"
+    ],
+    "visual_purpose": "Show step 2 calculation.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 3,
+   "say": "Then, [[a]]a_1^(2) applies the sigmoid function to reach 0.6177.",
+   "scene": {
+    "title": "Forward Propagation",
+    "objective": "Perform forward propagation to compute pre-activation and activation values for the hidden layer.",
+    "claim_ids": [
+     "c3_3"
+    ],
+    "visual_purpose": "Show step 3 calculation.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 3,
+   "say": "Finally for this stage, [[a]]a_2^(2) evaluates to 0.505.",
+   "scene": {
+    "title": "Forward Propagation",
+    "objective": "Perform forward propagation to compute pre-activation and activation values for the hidden layer.",
+    "claim_ids": [
+     "c3_4"
+    ],
+    "visual_purpose": "Show step 4 calculation.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 5,
+   "say": "We then compute the network error. [[a]]While the worksheet prints 0.4175, the correct value is 0.3486125 using the squared error expression.",
+   "scene": {
+    "title": "Compute Error",
+    "objective": "Compute the network error using the squared error cost function.",
+    "claim_ids": [
+     "c5_2"
+    ],
+    "visual_purpose": "Show error calculation and correction.",
+    "transition": "cut"
+   }
+  },
+  {
+   "section": 6,
+   "say": "For backward propagation, [[a]]the partial derivative with respect to a_1^(3) is 0.835.",
+   "scene": {
+    "title": "Backward Propagation",
+    "objective": "Perform backward propagation to compute partial derivatives for updating weight \\u0398_22^(1).",
+    "claim_ids": [
+     "c6_1"
+    ],
+    "visual_purpose": "Show step 1 derivative.",
+    "transition": "cut"
+   }
+  },
+  {
+   "section": 6,
+   "say": "Next, [[a]]the derivative of a_1^(3) with respect to Z_1^(3) is 0.116775.",
+   "scene": {
+    "title": "Backward Propagation",
+    "objective": "Perform backward propagation to compute partial derivatives for updating weight \\u0398_22^(1).",
+    "claim_ids": [
+     "c6_2"
+    ],
+    "visual_purpose": "Show step 2 derivative.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 6,
+   "say": "Then, [[a]]the derivative of Z_1^(3) with respect to a_2^(2) is 0.3.",
+   "scene": {
+    "title": "Backward Propagation",
+    "objective": "Perform backward propagation to compute partial derivatives for updating weight \\u0398_22^(1).",
+    "claim_ids": [
+     "c6_3"
+    ],
+    "visual_purpose": "Show step 3 derivative.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 6,
+   "say": "After that, [[a]]the derivative of a_2^(2) with respect to Z_2^(2) is 0.25.",
+   "scene": {
+    "title": "Backward Propagation",
+    "objective": "Perform backward propagation to compute partial derivatives for updating weight \\u0398_22^(1).",
+    "claim_ids": [
+     "c6_4"
+    ],
+    "visual_purpose": "Show step 4 derivative.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 8,
+   "say": "Then, while the worksheet prints 0.30049 for the updated weight, the correct value is 0.29950759 after properly subtracting the gradient step.",
+   "scene": {
+    "title": "Update \\u0398_21^(2)",
+    "objective": "Perform backward propagation and gradient descent to update weight \\u0398_21^(2).",
+    "claim_ids": [
+     "c8_4"
+    ],
+    "visual_purpose": "Show corrected weight update.",
+    "transition": "continue"
+   }
+  }
+ ]
+}

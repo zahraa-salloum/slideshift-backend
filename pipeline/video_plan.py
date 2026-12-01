@@ -208,6 +208,7 @@ def _call(ask, system, data, mode, model, attempts):
     attempts.append({"kind": mode, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
                      "latency": result.latency, "raw": result.text[:20_000], **lifecycle(result), "checks": {}})
     root, _ = replies.read_object(result.text)
+    root = replies.unescape_literal(root)        # row R118: Greek letters written as escape codes
     structure = model.model_validate(root)
     attempts[-1]["checks"]["schema"] = "pass"
     return structure

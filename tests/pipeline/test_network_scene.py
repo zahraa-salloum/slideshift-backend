@@ -115,3 +115,23 @@ def test_products_that_are_not_the_nodes_values_are_not_drawn_as_a_network():
     claim = review["approved"]["c7"]                    # Z_1^(3) = (-0.2 * 0.6177) + (0.3 * 0.505) + 1.83
     claim["statement"] = claim["statement"].replace("0.6177", "0.7")
     assert ns.recognize(review) == {}
+
+
+def test_escaped_letters_and_a_missing_output_formula_still_give_the_network():
+    """Run d107ecb8c28a: Greek letters arrived as escape codes written as text (row R118), and the output's formula
+    Z_1^(3) was not approved. The network is the same; the error scene is not drawn, since the output was never
+    computed on screen."""
+    review = json.loads((Path(__file__).parent / "fixtures" / "backprop_review_escaped.json").read_text(encoding="utf-8"))
+    net = ns.recognize(review)
+    assert net["sizes"] == [2, 2, 1] and net["updates"] == {"L1:2-2": 0.199978, "L2:2-1": 0.29950759}
+    assert any(f["kind"] == "structure" and "Layer 3" in f["detail"] for f in net["findings"])
+    scenes = [s for b in review["beats"] if (s := ns.plan(net, b, {}, review, lambda pattern, clip: None))]
+    problems = [p for ps in ns.validate(net, scenes) for p in ps]
+    assert problems == ["order: the error is computed before the output"]
+
+
+def test_escape_codes_written_as_text_are_decoded():
+    from pipeline import replies
+    code = chr(92) + "u0398"
+    assert replies.unescape_literal({"title": f"Update {code}_21^(2)", "n": [f"{code}"], "k": 1}) == \
+        {"title": "Update Θ_21^(2)", "n": ["Θ"], "k": 1}

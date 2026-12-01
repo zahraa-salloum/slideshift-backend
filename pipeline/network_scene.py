@@ -35,7 +35,8 @@ _NUMBER = r"-?\d*\.?\d+"
 
 def normal(text: str) -> str:
     """One notation: 'θ₂₂⁽¹⁾', 'Θ_22^(1)' and 'Θ_{22}^{(1)}' all become 'Θ22(1)'; the minus sign is '-'."""
-    t = text.translate(_SUBS).replace("_", "").replace("{", "").replace("}", "")
+    from .replies import unescape_literal
+    t = unescape_literal(text).translate(_SUBS).replace("_", "").replace("{", "").replace("}", "")
     t = t.replace("^(", "(").replace("θ", "Θ")
     return re.sub(r"\^(\d)", r"(\1)", t)
 
@@ -96,9 +97,25 @@ def recognize(review: dict) -> dict:
     for layer in range(2, layers + 1):     # every computed node has its formula, or the drawing would guess
         if any((layer, i) not in forward for i in range(1, sizes[layer - 1] + 1)):
             return {}
+    # A later layer whose formula was not approved (run d107ecb8c28a held back Z_1^(3)) is sized by the nodes the
+    # claims name (a_1^(3), z_1^(3)); its weights are drawn without values, and the drawing says so.
+    named: dict[int, int] = {}
+    for _, claim in items:
+        for kind, index, layer in _quantities(claim.get("statement", "")):
+            if kind in "az" and layer > layers:
+                named[layer] = max(named.get(layer, 0), index)
+    added = []
+    for layer in range(layers + 1, layers + 3):
+        if layer not in named or not 1 <= named[layer] <= MAX_NODES:
+            break
+        sizes.append(named[layer])
+        added.append(layer)
+    layers = len(sizes)
 
     net = {"system": NETWORK, "version": VERSION, "sizes": sizes, "weights": {}, "values": {}, "printed": {},
-           "bias": {}, "activation": {}, "events": {}, "findings": [], "order": order,
+           "bias": {}, "activation": {}, "events": {}, "order": order,
+           "findings": [{"kind": "structure", "detail": f"Layer {layer} has no approved formula; its {sizes[layer - 1]} "
+                                                       "node(s) are the ones the claims name."} for layer in added],
            "source_refs": sorted({ref for c in approved.values() for ref in c.get("sources") or []}),
            "numbers": sorted({n for c in approved.values() for n in _numbers(c)})}
 
@@ -238,6 +255,13 @@ def recognize(review: dict) -> dict:
                 net.get("aliases", {}).get(f"{pending[1][1]}({pending[1][2]})") if pending[1] else "")
             if what == "gradient" and pending[1] and not target and exists("w", pending[1][1], pending[1][2]):
                 target = edge(pending[1][2], pending[1][1] % 10, pending[1][1] // 10)
+            if m and not target and last_edge and pending[1]:
+                # "Θ13(2) = Θ13(2) - α ∂J/∂Θ13(2) = 0.3 - ...": no such weight; the gradient worked out before names it.
+                target = last_edge
+                net["findings"].append({"claim": cid, "kind": "notation", "detail":
+                                        f"Θ{pending[1][1]}({pending[1][2]}) is not a weight of the "
+                                        f"{'-'.join(map(str, sizes))} network; the update follows the gradient of "
+                                        f"weight {last_edge}."})
             if m and target:
                 net["events"][cid] = {"action": "update", "edge": target, "old": float(m.group(1)), "value": value}
                 net["updates"] = {**net.get("updates", {}), target: value}

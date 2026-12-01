@@ -275,6 +275,7 @@ def parse_script(reply: str, last_section: int) -> tuple[list[dict] | None, list
         return None, [f"The JSON is not valid: {error.msg} at character {error.pos}."]
     except ValueError:
         return None, ["The reply does not contain a JSON object."]
+    data = replies.unescape_literal(data)          # row R118: Greek letters written as escape codes
     raw = data.get("beats") if isinstance(data, dict) else None
     if not isinstance(raw, list) or not raw:
         return None, ['The reply must be {"beats": [...]} with at least one beat.']
