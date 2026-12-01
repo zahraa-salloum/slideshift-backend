@@ -461,7 +461,8 @@ def test_with_no_voice_at_all_the_chapter_is_made_silent_and_marked_for_review(t
 def test_a_voice_that_can_not_be_reached_falls_back_to_another_natural_voice_never_the_robot(monkeypatch):
     # The Windows voice made a probability video unusable when Edge sent no audio (run d1cb809b6390).
     monkeypatch.setattr(tts.os, "name", "nt")
-    assert tts.fallback_voice("edge") == "edge_ava" and tts.fallback_voice("edge_ava") == "edge_brian"
+    assert tts.fallback_voice("edge_ava") == "edge_emma" and tts.fallback_voice("edge_emma") == "edge_ava"
+    assert tts.fallback_voice("edge") == "edge_emma"            # the older Andrew choice is spoken by Ava
     assert tts.fallback_voice("windows") is None
 
 
@@ -909,3 +910,10 @@ def test_the_run_still_saves_its_terminal_state_when_the_summary_raises(monkeypa
     assert saved[0]["status"] == "error"
     assert saved[0]["failure"]["stage"] == "run summary"
     assert saved[0]["failure"]["location"]["function"] == "broken_summary"
+
+
+def test_only_natural_voices_are_offered_and_older_choices_map_to_them():
+    """Andrew and Brian sounded robotic (Razan, 1 December 2026): the wizard offers Ava and Emma."""
+    assert {tts.EDGE_VOICES[v] for v in ("edge", "edge_ava", "edge_emma", "edge_brian")} == {
+        "en-US-AvaMultilingualNeural", "en-US-EmmaMultilingualNeural"}
+    assert knob_defs.validate({"video_voice": "edge_emma"})["video_voice"] == "edge_emma"

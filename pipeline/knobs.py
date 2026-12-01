@@ -458,10 +458,10 @@ KNOBS: list[dict[str, Any]] = [
     },
     {
         "key": "video_voice", "group": "Video", "label": "Voice",
-        "type": "select", "default": "edge",
-        "options": [["edge", "Edge voice Andrew (online, edge-tts)"], ["edge_ava", "Edge voice Ava (online, most natural)"],
-                    ["edge_brian", "Edge voice Brian (online, most natural)"], ["windows", "Windows voice (offline)"],
-                    ["mock", "Silent (for tests)"]],
+        "type": "select", "default": "edge_ava",
+        "options": [["edge_ava", "Ava (online, natural)"], ["edge_emma", "Emma (online, natural)"],
+                    ["edge", "Ava (older choice Andrew)"], ["edge_brian", "Emma (older choice Brian)"],
+                    ["windows", "Windows voice (offline, robotic)"], ["mock", "Silent (for tests)"]],
         "help": "Who reads the narration. The model writes only the script, code makes the voice, frames and file.",
         "expect": [
             ["edge", "A natural voice with an exact timing for every word. Needs the network on the worker and sends the narration text to Microsoft."],

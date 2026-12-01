@@ -94,7 +94,7 @@ class VideoAiSettings(ApiModel):
     animation: Literal["model", "code", "illustrated"] = "model"
     comprehension_seconds: float = Field(default=2.5, ge=0, le=5)
     # The US English Edge voices (pipeline/tts.py): Andrew, Ava and Brian.
-    voice: Literal["worker", "edge", "edge_ava", "edge_brian"] = "worker"
+    voice: Literal["worker", "edge", "edge_ava", "edge_emma", "edge_brian"] = "worker"
     mp4: bool | None = None
     online_art: bool = False
     # How many beats show a picture, and AI images to fill the gap (pipeline/video_visuals.py).

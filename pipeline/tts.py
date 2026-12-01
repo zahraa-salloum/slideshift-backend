@@ -27,9 +27,11 @@ from dataclasses import dataclass, field
 from . import config
 
 # Use the English editions of the natural voices so a math clip cannot switch languages.
-VOICES = ("edge", "edge_ava", "edge_brian", "windows", "mock")
-EDGE_VOICES = {"edge": "en-US-AndrewNeural", "edge_ava": "en-US-AvaNeural",
-               "edge_brian": "en-US-BrianNeural"}
+VOICES = ("edge", "edge_ava", "edge_emma", "edge_brian", "windows", "mock")
+# The natural voices: Edge's multilingual Ava and Emma, which also give a timing for each word. Andrew and Brian sounded
+# robotic (Razan, 1 December 2026); an older project that chose them is spoken by Ava or Emma.
+EDGE_VOICES = {"edge": "en-US-AvaMultilingualNeural", "edge_ava": "en-US-AvaMultilingualNeural",
+               "edge_emma": "en-US-EmmaMultilingualNeural", "edge_brian": "en-US-EmmaMultilingualNeural"}
 RETRY_WAITS = (2, 5, 10, None)     # seconds between tries of an Edge voice; None: the last try
 MOCK_SECONDS_PER_WORD = 0.38       # about 160 words a minute, a calm lecture pace
 MOCK_RATE = 8000
@@ -188,7 +190,7 @@ def _edge(text: str, voice: str) -> Speech:
 
 
 def _cache_paths(text: str, voice: str):
-    profile = EDGE_VOICES.get(voice, voice) if voice in {"edge_ava", "edge_brian"} else voice
+    profile = EDGE_VOICES.get(voice, voice)
     key = hashlib.sha1(f"word-timing-v3\n{profile}\n{text}".encode("utf-8")).hexdigest()
     folder = config.DATA_DIR / "tts"
     return folder, folder / f"{key}.json"
@@ -199,7 +201,7 @@ def fallback_voice(voice: str) -> str | None:
     voice. Its robotic sound made a probability video unusable when Edge sent no audio (run d1cb809b6390, Razan,
     29 November 2026). None when there is no other natural voice."""
     if voice in EDGE_VOICES:
-        return next(other for other in ("edge_ava", "edge_brian", "edge") if other != voice)
+        return next(other for other in ("edge_ava", "edge_emma") if EDGE_VOICES[other] != EDGE_VOICES[voice])
     return None
 
 
