@@ -20,10 +20,14 @@ claim goes to the lecturer, it is not deleted), warn (papers found, none clearly
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import sqlite3
 import time
+from contextlib import closing
+from pathlib import Path
 from typing import Any, Callable, Literal
 from xml.etree import ElementTree
 
@@ -50,6 +54,9 @@ about it. Use only the abstracts given, not your own knowledge.
 
 Reply with JSON only:
 {"claims": [{"id": "c1", "papers": [{"n": 1, "verdict": "supports", "quote": "exact sentence"}]}]}"""
+
+
+PROMPT_VERSION = hashlib.sha1(JUDGE.encode("utf-8")).hexdigest()[:10]
 
 
 class PaperVerdict(BaseModel):
@@ -199,7 +206,60 @@ def overlap(paper: dict, query: str) -> float:
     return len(wanted & _stems(paper["title"] + " " + paper["abstract"])) / max(len(wanted), 1)
 
 
+# ------------------------------------------------------------------------------------------------------------ cache
+# One cache on the server for every user: lectures repeat the same facts, so the second lecturer's "batch
+# normalization allows higher learning rates" costs no search and no model call. Only public material is kept
+# (a query of a claim's words, paper metadata and abstracts, a verdict), never a document or a user.
+CACHE_PATH: Path | None = None          # tests point this at a temporary file
+FULL_DAYS = 30                          # every index answered
+PARTIAL_DAYS = 1                        # some index failed (a 429): try again soon, a fuller answer may come
+
+
+def _cache() -> sqlite3.Connection:
+    from . import config
+    path = CACHE_PATH or config.DATA_DIR / "evidence_cache.sqlite"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=10)
+    db.execute("CREATE TABLE IF NOT EXISTS cache (kind TEXT, key TEXT, value TEXT, expires REAL, PRIMARY KEY (kind, key))")
+    return db
+
+
+def cache_get(kind: str, key: str):
+    try:
+        with closing(_cache()) as db:
+            row = db.execute("SELECT value FROM cache WHERE kind = ? AND key = ? AND expires > ?",
+                             (kind, key, time.time())).fetchone()
+        return json.loads(row[0]) if row else None
+    except (sqlite3.Error, ValueError):
+        return None                     # a broken cache is a miss, never an error
+
+
+def cache_put(kind: str, key: str, value, days: float) -> None:
+    try:
+        with closing(_cache()) as db, db:
+            db.execute("INSERT OR REPLACE INTO cache VALUES (?, ?, ?, ?)",
+                       (kind, key, json.dumps(value, ensure_ascii=False), time.time() + days * 86400))
+    except sqlite3.Error:
+        pass
+
+
+def _key(*parts: str) -> str:
+    return hashlib.sha256("\x1f".join(parts).encode("utf-8")).hexdigest()
+
+
 def retrieve(query: str, get: Callable[[str, dict], dict] | None = None) -> tuple[list[dict], list[str]]:
+    """retrieve_fresh, through the cache. A search where every index failed is never kept."""
+    key = _key(_norm(query))
+    hit = cache_get("papers", key)
+    if hit is not None:
+        return hit["papers"], hit["failed"]
+    papers, failed = retrieve_fresh(query, get)
+    if len(failed) < len(INDEXES):
+        cache_put("papers", key, {"papers": papers, "failed": failed}, PARTIAL_DAYS if failed else FULL_DAYS)
+    return papers, failed
+
+
+def retrieve_fresh(query: str, get: Callable[[str, dict], dict] | None = None) -> tuple[list[dict], list[str]]:
     """Candidates from every index that answers, ranked by how much of the claim their abstract covers. A paper
     without an abstract, or about something else (less than 40% of the claim's words), is not kept: the first
     real run judged 2026 clinical papers for a dropout claim. Returns (papers, indexes that failed)."""
@@ -290,13 +350,26 @@ def attach(content: dict, ask, get: Callable[[str, dict], dict] | None = None, l
                             for n, p in enumerate(papers, 1) if p["abstract"]]}
                 for cid, (_, papers, _) in found.items()]
     to_judge = [item for item in to_judge if item["papers"]]
+    # A verdict is kept per claim wording, papers and judging prompt: a new prompt judges again.
+    verdict_keys = {item["id"]: _key(PROMPT_VERSION, _norm(item["claim"]), *(p["title"] for p in item["papers"]))
+                    for item in to_judge}
+    cache_hits = 0
+    for item in list(to_judge):
+        hit = cache_get("verdict", verdict_keys[item["id"]])
+        if hit is not None:
+            judged[item["id"]] = ClaimVerdict(id=item["id"], papers=hit)
+            to_judge.remove(item)
+            cache_hits += 1
     if to_judge:
         try:
             result = ask(JUDGE, json.dumps({"claims": to_judge}, ensure_ascii=False), {"mode": "video_evidence", "effort": "low"})
             attempts.append({"kind": "video_evidence", "input_tokens": result.input_tokens,
                              "output_tokens": result.output_tokens, "latency": result.latency, **lifecycle(result)})
             root, _ = replies.read_object(result.text)
-            judged = {c.id: c for c in Judgement.model_validate(root).claims}
+            fresh = {c.id: c for c in Judgement.model_validate(root).claims if c.id in verdict_keys}
+            judged.update(fresh)
+            for cid, verdict in fresh.items():
+                cache_put("verdict", verdict_keys[cid], [p.model_dump() for p in verdict.papers], FULL_DAYS)
         except (LLMError, ValueError, TypeError) as error:
             attempts.append({"kind": "video_evidence", "error": str(error)[:300]})
     tally = {"checked": 0, "pass": 0, "fail": 0, "warn": 0, "unchecked": 0}
@@ -309,7 +382,7 @@ def attach(content: dict, ask, get: Callable[[str, dict], dict] | None = None, l
                                          "query": query}
         tally[approved[cid]["evidence"]["status"]] += 1
         tally["checked"] += 1
-    content["evidence"] = {**tally, "queries": queries}
+    content["evidence"] = {**tally, "queries": queries, "verdicts_from_cache": cache_hits}
     content.setdefault("attempts", []).extend(attempts)
     for cid in chosen:
         if approved[cid]["evidence"]["status"] == "fail":

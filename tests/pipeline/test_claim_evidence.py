@@ -78,10 +78,11 @@ def test_a_contradiction_goes_to_the_lecturer_and_is_not_deleted():
     assert (item["verification_status"], item["severity"]) == ("potential_error", "critical")
 
 
-def test_a_paper_without_an_abstract_never_supports_and_no_network_is_unchecked():
+def test_a_paper_without_an_abstract_never_supports_and_no_network_is_unchecked(tmp_path, monkeypatch):
     content = _content()
     ce.attach(content, _ask("supports", "Max pooling reduces the spatial size"), _get(abstract=""))
     assert content["approved"]["c1"]["evidence"]["status"] == "unchecked"
+    monkeypatch.setattr(ce, "CACHE_PATH", tmp_path / "empty.sqlite")     # the search above was cached
     content = _content()
     ce.attach(content, _ask("supports", "x"))          # the autouse fixture refuses every search
     ev = content["approved"]["c1"]["evidence"]
@@ -123,3 +124,34 @@ def test_a_quote_that_only_names_the_topic_is_not_support():
     assert ce.about_the_claim("Batch Normalization allows us to use much higher learning rates and be less careful "
                               "about initialization.", "Batch normalization makes deep networks easier to train and "
                               "allows higher learning rates.")
+
+
+def test_a_second_lecturer_with_the_same_fact_costs_no_search_and_no_model_call():
+    """One server cache for every user: the same claim is searched and judged once."""
+    searches, calls = [], []
+    get = _get()
+
+    def counting_get(url, params):
+        searches.append(url)
+        return get(url, params)
+    good = _ask("supports", "Max pooling reduces the spatial size of the representation")
+
+    def counting_ask(system, user, knobs):
+        calls.append(1)
+        return good(system, user, knobs)
+    first = _content()
+    ce.attach(first, counting_ask, counting_get)
+    used = (len(searches), len(calls))
+    second = _content()
+    summary = ce.attach(second, counting_ask, counting_get)
+    assert used[1] == 1 and (len(searches), len(calls)) == used
+    assert second["approved"]["c1"]["evidence"]["status"] == "pass" and summary["verdicts_from_cache"] == 1
+
+
+def test_a_failed_search_is_not_cached():
+    content = _content()
+    ce.attach(content, _ask("supports", "x"))              # every index refuses
+    assert content["approved"]["c1"]["evidence"]["status"] == "unchecked"
+    later = _content()
+    ce.attach(later, _ask("supports", "Max pooling reduces the spatial size of the representation"), _get())
+    assert later["approved"]["c1"]["evidence"]["status"] == "pass"     # searched again, not a cached failure
