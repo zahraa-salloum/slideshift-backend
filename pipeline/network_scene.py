@@ -200,7 +200,7 @@ def recognize(review: dict) -> dict:
                 net["findings"].append({"claim": cid, "kind": "notation", "detail":
                                         f"Θ{idx}({layer}) is not a weight of the {'-'.join(map(str, sizes))} network; "
                                         f"the update follows the gradient of weight {last_edge}."})
-            pending = ("update", target)
+            pending = ("update", target, f"{idx}({layer})")
             continue
         if kind == "relationship" and len(left) == 1 and re.fullmatch(r"\s*" + _NUMBER + r"\s*", rhs or "x"):
             k, idx, layer = left[0]                        # "Θ12(2) = 0.3", "a2(1) = 0.3"
@@ -288,6 +288,13 @@ def recognize(review: dict) -> dict:
                                                 "is drawn on that weight."})
             if m and target:
                 net["events"][cid] = {"action": "update", "edge": target, "old": float(m.group(1)), "value": value}
+                # The name the sheet gives this weight, when it is not the name its forward formula gives it
+                # (the sheet's 'Θ21(2)' is Θ12(2) of 'Z1(3) = Θ11(2) a1(2) + Θ12(2) a2(2)'): the drawing says both.
+                name = pending[2] if what == "update" and len(pending) > 2 else (
+                    f"{pending[1][1]}({pending[1][2]})" if what == "gradient" and pending[1] else "")
+                m2 = re.match(r"(\d)(\d)\((\d)\)$", name)
+                if m2 and edge(int(m2.group(3)), int(m2.group(2)), int(m2.group(1))) != target:
+                    net.setdefault("sheet_names", {})[target] = "Θ" + name
                 net["updates"] = {**net.get("updates", {}), target: value}
         if printed and printed != _result(claim["statement"]) or claim.get("correction"):
             net["printed"][cid] = (claim.get("correction") or {}).get("printed", printed)
@@ -385,6 +392,7 @@ def plan(net: dict, beat: dict, clip: dict, review: dict, cue) -> dict:
             "weights": {e: v for e, v in net["weights"].items() if e in known["weights"]},
             "values": {n: v for n, v in net["values"].items() if n in known["values"]},
             "updated": {e: v for e, v in known["updated"].items()},
+            "sheet_names": dict(net.get("sheet_names") or {}),
             "events": events, "source_refs": net["source_refs"],
             "timing": "static state" if not events else
             ("word timings" if all(e["at"] is not None for e in events) else "estimated staging")}

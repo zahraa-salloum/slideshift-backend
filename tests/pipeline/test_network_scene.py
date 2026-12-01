@@ -185,3 +185,12 @@ def test_an_update_drawn_on_a_weight_with_another_value_is_rejected():
     def wrong(scenes):
         _first(scenes, "update")["edge"] = "L1:2-1"           # weight 0.1, the update starts from 0.2
     assert any(p.startswith("values: weight") for p in _problems(wrong))
+
+
+def test_the_weight_the_sheet_misnames_carries_both_names():
+    """The sheet updates 'Θ21(2)'; by its own formula Z1(3) = Θ11(2) a1(2) + Θ12(2) a2(2) that weight is Θ12(2)."""
+    net = _net()
+    assert net["sheet_names"] == {"L2:2-1": "Θ21(2)"}
+    scene = next(s for s in _scenes(net) if any(e["action"] == "update" and e["edge"] == "L2:2-1" for e in s["events"]))
+    assert scene["sheet_names"]["L2:2-1"] == "Θ21(2)"
+    assert "sheet_names" in semantic_scenes.render("Update", scene)

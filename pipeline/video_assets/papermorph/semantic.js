@@ -153,14 +153,21 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       const id = 'L' + (l + 1) + ':' + j + '-' + i;
       const [ax, ay] = pos['L' + (l + 1) + 'N' + j], [bx, by] = pos['L' + (l + 2) + 'N' + i];
       edges[id] = trace('M' + ax + ' ' + ay + 'L' + bx + ' ' + by, COL.faint, 3);
-      const t = .3, wx = ax + (bx - ax) * t, wy = ay + (by - ay) * t - 14;
-      weightText[id] = label('', wx, wy, 22, COL.dim);
+      // Where a weight's name sits: the middle of a straight or lone line; on two crossing lines, a quarter of the way
+      // along the one going down and three quarters along the one going up, so the two names never meet.
+      const crossing = sizes[l] > 1 && sizes[l + 1] > 1 && ay !== by;
+      const t = crossing ? (by > ay ? .25 : .75) : .5, wx = ax + (bx - ax) * t, wy = ay + (by - ay) * t - 14;
+      weightText[id] = label('', wx, wy, 21, COL.dim);
       const ux = ax - bx, uy = ay - by, n = Math.hypot(ux, uy) || 1, px = ax + (bx - ax) * .6, py = ay + (by - ay) * .6;
       const dx = ux / n * 18, dy = uy / n * 18;
       // The arrow head points back toward the earlier layer: a gradient flows from the error to the weights.
       backArrow[id] = path(g, 'M' + (px + dx) + ' ' + (py + dy) + 'L' + (px - dy * .6) + ' ' + (py + dx * .6) +
         'L' + (px + dy * .6) + ' ' + (py - dx * .6) + 'Z', {fill: COL.whole, opacity: 0});
     }
+    // Each weight carries its name from the sheet's forward formula: Θ_ij^(l) goes from node j of layer l to node i.
+    const theta = id => { const m = id.match(/L(\d+):(\d+)-(\d+)/); return 'Θ' + sub(m[3]) + sub(m[2]) + sup(m[1]); };
+    const sheetName = text => { const m = String(text).match(/Θ(\d+)\((\d+)\)/); return m ? 'Θ' + sub(m[1]) + sup(m[2]) : text; };
+    const weightLabel = (id, value) => theta(id) + (value !== undefined ? ' = ' + fmt(value) : '');
     const circles = {}, values = {};
     for (const id in pos) {
       const [x, y] = pos[id], m = id.match(/L(\d+)N(\d+)/);
@@ -189,8 +196,7 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         edges[id].setAttribute('stroke-dasharray', '');
         backArrow[id].setAttribute('opacity', 0);
         weightText[id].setAttribute('fill', COL.dim);
-        weightText[id].textContent = id in (scene.updated || {}) ? fmt(scene.updated[id]) :
-          scene.weights[id] !== undefined ? fmt(scene.weights[id]) : '';
+        weightText[id].textContent = weightLabel(id, id in (scene.updated || {}) ? scene.updated[id] : scene.weights[id]);
       }
       for (const id in circles) on(circles[id], COL.dim, 4);
       let say = '', warn = '', last = '';
@@ -223,11 +229,14 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           say = 'Backward pass: the gradient flows back from the error';
         } else if (event.action === 'update') {
           on(edges[event.edge], COL.good, 8);
-          weightText[event.edge].textContent = fmt(event.old) + ' → ' + fmt(v);
+          weightText[event.edge].textContent = theta(event.edge) + ': ' + fmt(event.old) + ' → ' + fmt(v);
           weightText[event.edge].setAttribute('fill', COL.good);
-          say = 'Weight update: ' + fmt(event.old) + ' → ' + fmt(v);
+          say = 'Weight update: ' + theta(event.edge) + ' = ' + fmt(event.old) + ' → ' + fmt(v);
+          const called = (scene.sheet_names || {})[event.edge];
+          if (called) warn = 'The sheet writes ' + sheetName(called) + ' for this weight.';
         }
-        if (event.printed) warn = 'The source prints ' + event.printed + '. Recomputed, it is ' + fmt(v) + '.';
+        if (event.printed) warn = (warn && event.action === 'update' ? warn + ' ' : '') +
+          'The source prints ' + event.printed + '. Recomputed, it is ' + fmt(v) + '.';
       }
       for (const id in values) values[id].textContent = nodeText(id, known);
       status.textContent = say || (scene.events.length ? '' : 'The network of this exercise');
