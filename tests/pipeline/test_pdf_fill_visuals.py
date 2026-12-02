@@ -86,3 +86,12 @@ def test_fully_illustrated_anatomy_gets_a_picture_not_a_chain_of_boxes(monkeypat
     report, _ = _run(monkeypatch, tmp_path, plan, cover_all=True)
     assert {"slide": 2, "reason": "picture_preferred"} in report["rejected"]
     assert any(row["slide"] == 2 and row["mode"] == "infographic" for row in report["slides"])
+
+
+def test_labels_never_include_the_title_and_long_sentences_give_their_terms():
+    cycle = _slide(3, "The Contraction Cycle",
+                   ["Action potential travels over the sarcolemma, down into the T tubules",
+                    "Calcium binds to troponin and the contraction cycle starts"])
+    labels = vp.slide_labels(cycle)
+    assert "The Contraction Cycle" not in labels
+    assert {"sarcolemma", "T tubules", "troponin"} <= set(labels)

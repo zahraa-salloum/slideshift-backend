@@ -2474,6 +2474,9 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     html = render_slide(cover, theme, 1, total, 1.0, knobs["min_font_px"],
                                         footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                                         template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""),
+                                        # Without the logo and its place the cover had none: its place defaulted
+                                        # to "none" (Muscular System run 7f3d963173a9, 2 December 2026).
+                                        logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
                                         cover_logo=knobs.get("cover_logo", ""))
                     _, screenshot = run_checks(html, slides[0].source_texts(False), theme.colors(), knobs, browser, None)
                     _store_result(run, slides[0], repeat, {

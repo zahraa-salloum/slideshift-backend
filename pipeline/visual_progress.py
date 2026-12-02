@@ -717,22 +717,43 @@ LIFE_SCIENCES = {"biology_medicine", "medicine_biology", "biology", "anatomy", "
 FILL_LABELS = 5
 
 
+_JOINERS = {"the", "a", "an", "of", "to", "in", "on", "over", "into", "from", "by", "with", "and", "or", "for",
+            "is", "are", "its", "their", "this", "that", "which", "each", "as", "at", "down", "up", "be", "can"}
+
+
 def slide_labels(slide: SlideIR) -> list[str]:
     """The slide's own key terms as picture labels: short phrases (one to four words) from its text, the term
-    before a colon first ("Sarcolemma: the cell membrane" gives "Sarcolemma"). The title when too few are found."""
+    before a colon first ("Sarcolemma: the cell membrane" gives "Sarcolemma"), and from a long sentence its runs
+    of up to three words between joining words that hold a term of seven letters or more ("sarcolemma",
+    "T tubules"). Never the title: a picture that writes the title is refused, and a title label let the
+    Contraction Cycle picture through with its title written in it (run 7f3d963173a9)."""
     found: list[str] = []
+    title = " ".join(slide.title.split()).lower() if slide.title else ""
+
+    def add(phrase: str) -> None:
+        if len(phrase) >= 4 and phrase.lower() != title and phrase.lower() not in {f.lower() for f in found}:
+            found.append(phrase)
+
     for line in slide.source_texts(False):
+        if " ".join(line.split()).lower() == title:
+            continue
         head = line.split(":", 1)[0] if ":" in line else line
-        for part in re.split(r"[,;•·/()]| - | and ", head):
+        for part in re.split(r"[,;•·/()]| - ", head):
             words = re.findall(r"[A-Za-z][A-Za-z'-]*", part)
-            phrase = " ".join(words)
-            if 1 <= len(words) <= 4 and len(phrase) >= 4 and phrase.lower() not in {f.lower() for f in found}:
-                found.append(phrase)
+            if 1 <= len(words) <= 4:
+                add(" ".join(words))
+            else:
+                run: list[str] = []
+                for word in [*words, ""]:
+                    if not word or word.lower() in _JOINERS:
+                        if run and len(run) <= 3 and any(len(w) >= 7 for w in run):
+                            add(" ".join(run))
+                        run = []
+                    else:
+                        run.append(word)
             if len(found) >= FILL_LABELS:
                 return found
-    if len(found) < 2 and slide.title:
-        found.insert(0, " ".join(re.findall(r"[A-Za-z][A-Za-z'-]*", slide.title)[:4]))
-    return [label for label in found if label][:FILL_LABELS]
+    return found
 
 
 def infographic_problem(png: bytes, labels: list[str], source_lines: list[str]) -> str:
