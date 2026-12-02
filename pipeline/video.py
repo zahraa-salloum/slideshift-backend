@@ -1542,7 +1542,8 @@ def tour_scenes(beats: list[dict], spec: dict, sources: dict[str, dict], figures
                 figures[picture] = video_subject.redraw_svg(layers, explained | (set(range(len(parts))) - named))
             section = sections[beats[n - 1]["section"] - 1]
             fallbacks[n] = illustrated_video.annotated_figure_scene(
-                section.get("heading") or title, picture, False, [], [], [], aspect=aspect, spots=beat_spots)
+                video_subject.plain_heading(section.get("heading") or title), picture, False, [], [], [],
+                aspect=aspect, spots=beat_spots)
             safe[n] = video_render.safe_code(section, title, [key])
             scenes[n] = {"scene": "slide tour", "extras": [], "visual": "book figure", "anchor": key,
                          "redrawn": bool(layers)}

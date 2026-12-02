@@ -251,3 +251,8 @@ def test_tour_beats_that_bring_in_a_new_part_are_not_taken_for_a_repeat():
     assert video_plan.check_scenes(tidied, content) == []
     # Without the part names all four collapse into one beat.
     assert len(video_plan.tidy_scenes(beats, content)[0]) == 1
+
+
+def test_a_tour_heading_drops_a_label_read_as_its_subscript():
+    assert video_subject.plain_heading("(b) Evaluating an alarm_{Alarm raised}") == "(b) Evaluating an alarm"
+    assert video_subject.plain_heading("Labelling EEG windows") == "Labelling EEG windows"

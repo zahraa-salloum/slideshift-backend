@@ -127,10 +127,28 @@ def _parts_points(page) -> list[dict]:
     lines = []
     for block in page.get_text("dict")["blocks"]:
         for line in block.get("lines", []):
-            spans = [span for span in line["spans"] if span["text"].strip()]
-            text = _clean("".join(span["text"] for span in line["spans"]))
-            if text:
-                lines.append({"text": text, "rect": list(line["bbox"]), "spans": spans})
+            # One PDF line may hold a heading and a label beside it ("(b) Evaluating an alarm" "Alarm raised",
+            # seizure deck): a change of font or size, or a gap, starts a new phrase.
+            groups: list[list[dict]] = []
+            for span in line["spans"]:
+                if not span["text"].strip():
+                    continue
+                last = groups[-1][-1] if groups else None
+                if (last and last["font"] == span["font"] and abs(last["size"] - span["size"]) < 0.5
+                        and span["bbox"][0] - last["bbox"][2] < 0.6 * span["size"]):
+                    groups[-1].append(span)
+                else:
+                    groups.append([span])
+            for spans in groups:
+                text = spans[0]["text"]
+                for before, span in zip(spans, spans[1:]):
+                    gap = span["bbox"][0] - before["bbox"][2] > 0.15 * span["size"]
+                    text += (" " if gap else "") + span["text"]
+                text = _clean(text)
+                rect = [min(s["bbox"][0] for s in spans), min(s["bbox"][1] for s in spans),
+                        max(s["bbox"][2] for s in spans), max(s["bbox"][3] for s in spans)]
+                if text:
+                    lines.append({"text": text, "rect": rect, "spans": spans})
     # Phrases on one line, close together, are one label.
     lines.sort(key=lambda item: (round(item["rect"][1]), item["rect"][0]))
     joined: list[dict] = []
@@ -394,6 +412,12 @@ def tour_spots(said_by_beat: list[str], parts: list[dict]) -> list[list[dict]]:
         explained += new
         out.append(spots)
     return out
+
+
+def plain_heading(heading: str) -> str:
+    """A tour heading without the slide reader's sub/superscript marks: a small label printed beside a panel title
+    was read as its subscript ("(b) Evaluating an alarm_{Alarm raised}", seizure deck) and must not be shown."""
+    return " ".join(re.sub(r"[_^]\{[^}]*\}", "", heading).split()) or heading
 
 
 def tour_objectives(beats: list[dict], labels: list[str]) -> list[dict]:
