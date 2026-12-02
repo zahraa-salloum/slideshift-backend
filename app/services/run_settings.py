@@ -145,11 +145,12 @@ def build_knobs(
     """`logo` is the course logo's knobs (course_logo.knobs): the logo and its place on slides."""
     # The font of the look, for every mode: it was saved but never sent, so pages kept the system
     # font (rows 156 and 226).
-    # Institutional branding is never auto-inserted into external documents unless explicitly
-    # enabled.
+    # PDF to Slides adds institutional branding only when its switch is on (off by default). The
+    # switch is shown only there: in Slides and lectures the course logo is the lecturer's own
+    # choice of logo and place, and it is always used (row 438).
     gen_cfg = data.generation_config
     course_display = logo or {}
-    if gen_cfg.output.institutional_branding:
+    if data.mode is not ProjectMode.PDF_SLIDES or gen_cfg.output.institutional_branding:
         branding_knobs = course_display
     else:
         # The course's closing slide is separate from institutional branding.

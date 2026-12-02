@@ -147,11 +147,10 @@ async def test_a_new_run_keeps_the_logo_and_its_place(
         await client.patch(f"/courses/{course['id']}", json={"defaults": defaults}, headers=auth)
     ).status_code == 200
     deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
-    branding = {"output": {"institutional_branding": True}}
+    # Row 438: a Slides or lecture project keeps the course logo. The branding switch is shown, and
+    # decides, only in PDF to Slides; off by default, it dropped the logo from every run.
     created = await client.post(
-        "/projects",
-        json=wizard_body(course["id"], deck["id"], generation_config=branding),
-        headers=auth,
+        "/projects", json=wizard_body(course["id"], deck["id"]), headers=auth
     )
     assert created.status_code == 201, created.text
     async with session_factory() as db:
@@ -166,11 +165,7 @@ async def test_a_new_run_keeps_the_logo_and_its_place(
 
     # A course with no logo adds nothing.
     plain = await create_course(client, auth, code="CMPS 201")
-    other = await client.post(
-        "/projects",
-        json=wizard_body(plain["id"], deck["id"], generation_config=branding),
-        headers=auth,
-    )
+    other = await client.post("/projects", json=wizard_body(plain["id"], deck["id"]), headers=auth)
     assert other.status_code == 201, other.text
     async with session_factory() as db:
         run = await db.get(Run, uuid.UUID(other.json()["run_id"]))
@@ -219,3 +214,32 @@ def test_words_for_the_voice_reach_the_video_run() -> None:
     )
     assert on["video_spoken_words"] is True
     assert off["video_spoken_words"] is False
+
+
+async def test_pdf_to_slides_adds_the_logo_only_when_branding_is_on(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    course = await create_course(client, auth)
+    await put_logo(client, auth, course["id"], emblem())
+    deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
+    knobs = {}
+    for branding in (False, True):
+        created = await client.post(
+            "/projects",
+            json=wizard_body(
+                course["id"],
+                deck["id"],
+                mode="pdf_slides",
+                generation_config={"output": {"institutional_branding": branding}},
+            ),
+            headers=auth,
+        )
+        assert created.status_code == 201, created.text
+        async with session_factory() as db:
+            run = await db.get(Run, uuid.UUID(created.json()["run_id"]))
+            assert run is not None
+            knobs[branding] = run.request["knobs"]
+    assert not knobs[False].get("logo")
+    assert knobs[True].get("logo")
