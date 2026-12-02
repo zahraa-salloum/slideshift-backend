@@ -35,6 +35,7 @@ from .schemas import Deck, Figure, SlideIR, Theme
 from .split import is_worked_example
 
 MAX_SLIDES = 24
+SECTION_REACH = 2            # slides on each side whose words a generated picture may use
 MAX_AI_IMAGES = 30           # the reference lecture decks carry a teaching graphic on nearly every slide
 MAX_CALLOUTS = 6
 _TEACHING_MECHANISM_CUES = re.compile(
@@ -640,8 +641,10 @@ def infographic_prompt(entry: dict, title: str, theme: Theme) -> str:
     labels = "; ".join(f'"{label}"' for label in entry["labels"])
     return (f"A clean, modern educational infographic for a university lecture slide about {title.strip()[:100]}. "
             f"{entry['image_prompt']} Flat vector style with simple line icons, rounded cards, clear arrows, "
-            f"generous white space, a pure white background, and {image_gen.color_name(theme.primary) or 'dark red'} "
-            f"accents. "
+            # Colourful like the lecturer's C1 deck: a teaching graphic need not match the slide template (Razan,
+            # 2 December 2026).
+            "generous white space, a pure white background, and a bright, friendly palette of several colours "
+            "that tells the parts apart. "
             f"The only text in the picture is these labels, spelled exactly, each once: {labels}. "
             "Do not write the slide's title or any heading. No other words, letters, numbers, captions, "
             "watermarks or equations; icons carry no writing.")
@@ -660,9 +663,24 @@ def sourced_figure(search: str, labels: list[str], source_lines: list[str], min_
                                 " ".join(words_in[:3]), " ".join(words_in[:2]) + " diagram"]))
     for phrase in [t for t in tries if len(t.split()) >= 2]:
         for found in commons_images.lookup_many(phrase):
-            if result := _sourced_check(found, labels, source_lines, min_terms):
+            if _names_the_figure(found.get("title", ""), search) and (
+                    result := _sourced_check(found, labels, source_lines, min_terms)):
                 return result
     return None
+
+
+_GENERIC = {"model", "models", "network", "networks", "neural", "diagram", "architecture", "figure", "schematic",
+            "structure", "overview", "system", "systems", "learning", "machine", "deep", "simple", "basic", "the",
+            "and", "for", "with", "from", "into"}
+
+
+def _names_the_figure(file_title: str, search: str) -> bool:
+    """The file's own title names what is searched for: every distinctive word of the phrase (or its stem) is in it.
+    A GAN search found nested circles titled "Artificial Intelligence relation to Generative Models" (no
+    "adversarial"); the Transformer figure is titled "The Transformer model architecture"."""
+    title = file_title.lower()
+    distinctive = [w for w in re.findall(r"[a-z]{3,}", search.lower()) if w not in _GENERIC]
+    return bool(distinctive) and all(w[:6] in title for w in distinctive)
 
 
 def _sourced_check(found: dict, labels: list[str], source_lines: list[str], min_terms: int) -> dict | None:
@@ -709,8 +727,15 @@ def infographic_problem(png: bytes, labels: list[str], source_lines: list[str]) 
         return "words not on the slide: " + ", ".join(dict.fromkeys(strange))[:120]
     found = {w.lower() for w in words}
     shown = sum(1 for label in labels if any(w.lower() in found for w in re.findall(r"[A-Za-z]{3,}", label)))
-    if shown < max(1, len(labels) // 2):
+    # Two thirds of the labels: a timeline with three of five stages blank passed at one half (2 December 2026).
+    if shown < max(1, -(-2 * len(labels) // 3)):
         return f"only {shown} of {len(labels)} labels readable"
+    title = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", title_text)] if (title_text := source_lines[0] if source_lines else "") else []
+    label_words = {w.lower() for label in labels for w in re.findall(r"[A-Za-z]{3,}", label)}
+    for line in lines:                 # the slide title written as a heading (cut off, "Evolution of Generative AI M")
+        line_words = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", line)]
+        if len(title) >= 2 and len(line_words) >= 2 and sum(w in title for w in line_words) >= .6 * len(title)                 and not set(line_words) <= label_words:
+            return "the picture writes the slide title"
     return ""
 
 
@@ -1269,7 +1294,12 @@ def enrich(
                                                infographic_prompt(entry, slide.title or "", theme), None)
                 ai_images_used += 1
                 report["cost"] = round(report["cost"] + (generated.cost or 0.0), 6)
-                allowed_lines = [slide.title or "", *slide.source_texts(False)]
+                # The words of the slide's section (it and its two neighbours on each side): a correct autoencoder
+                # picture was refused for "Encoder" and "Decoder", named on the next slide (3 slide test, 2 December
+                # 2026). A word from nowhere in the section is still refused.
+                allowed_lines = [slide.title or "", *(line for near in output.slides            # this title first
+                                                      if abs(near.number - slide.number) <= SECTION_REACH
+                                                      for line in (near.title or "", *near.source_texts(False)))]
                 problem = infographic_problem(generated.png, entry["labels"], allowed_lines)
                 if problem and ai_images_used < MAX_AI_IMAGES:
                     # Misspellings ("Langage", "contetent") refused 6 of 12 in run d5de9282c5d7: one more try, told.
