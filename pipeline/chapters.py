@@ -175,7 +175,31 @@ def _detect(deck: Deck) -> tuple[list[dict], str]:
     found = from_titles(deck)
     if found:
         return found, "titles"
-    return blocks(count), "blocks"
+    return named(blocks(count), deck), "blocks"
+
+
+_GENERIC = re.compile(r"^(introduction|intro|outline|agenda|overview|contents?|summary|conclusions?|questions\??|"
+                      r"thank you|thanks|references|review|recap|objectives?|lecture.*|chapter.*|part.*)$", re.I)
+
+
+def named(chapters: list[dict], deck: Deck) -> list[dict]:
+    """Page blocks named by their slides' own titles ("Donnan Equilibrium, Semi-Permeable Membrane"), not "Pages 1
+    to 15", which the video's cover showed as the chapter name (BMEN 610, 2 December 2026). The words are the
+    deck's; a block whose slides have no usable title keeps its pages."""
+    titles = {slide.number: " ".join(str(slide.title or "").split()) for slide in deck.slides}
+    out = []
+    for chapter in chapters:
+        picked: list[str] = []
+        for page in range(chapter["first"], chapter["last"] + 1):
+            title = titles.get(page, "").strip(" :.-")
+            if (3 <= len(title) <= 60 and not _GENERIC.match(title) and not re.search(r"\d{3,}|@|https?:", title)
+                    and title.lower() not in {t.lower() for t in picked}):
+                picked.append(title)
+            if len(picked) == 2:
+                break
+        name = ", ".join(picked)
+        out.append({**chapter, "title": name[:90]} if picked else chapter)
+    return out
 
 
 def clean(chapters: list, count: int) -> list[dict]:

@@ -328,3 +328,16 @@ def test_an_equation_is_typeset_as_maths_and_must_be_the_sources():
     changed = _plan({"beat": 1, "parts": [{"id": "eq", "kind": "equation", "math": "E = (2RT/zF) log(Qo/Wi)"}]})
     problems = vs.validate(changed, source, {"1"})
     assert any("2 in equation" in p for p in problems) and any("not in the source" in p for p in problems)
+
+
+def test_a_batch_that_breaks_twice_is_asked_one_beat_at_a_time_and_off_grid_numbers_are_kept():
+    """BMEN 610 run 61c4aaf41c08: two broken batch replies left three beats with no drawing; x 120 cost a beat."""
+    def ask(system, user, knobs):
+        wanted = [b["beat"] for b in json.loads(user)["beats"]]
+        if len(wanted) > 1:
+            return _Result('{"beats": [ {"beat": 1, "parts": [ {"id": oops} ] } ]}')
+        return _Result(json.dumps({"beats": [{**ELECTRON, "beat": wanted[0],
+                                              "parts": [{**ELECTRON["parts"][0], "x": 120}]}]}))
+    beats = [{"say": "The electron has a negative charge.", "scene": {"claim_ids": []}}] * 3
+    found, _ = vs.plan(beats, [1, 2, 3], None, {}, ask)
+    assert sorted(found) == [1, 2, 3] and found[1].parts[0].x == 100

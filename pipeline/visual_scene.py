@@ -85,6 +85,15 @@ class Mark(BaseModel):
     _texts = field_validator("text", mode="before")(lambda cls, v: _text(v))
 
 
+def _grid(value):
+    """A position or size the model wrote outside 0..100 (or as text) is brought onto the grid, not refused: one
+    such number cost a beat its whole drawing (BMEN 610 run 61c4aaf41c08)."""
+    try:
+        return max(0.0, min(100.0, float(value)))
+    except (TypeError, ValueError):
+        return 50.0
+
+
 class Part(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,24}$")
     kind: Kind
@@ -125,6 +134,7 @@ class Part(BaseModel):
     model_config = {"populate_by_name": True}
     _texts = field_validator("text", "sign", "sup", "sub", "to", "source", "xlabel", "ylabel", "math",
                              mode="before")(lambda cls, v: _text(v))
+    _on_grid = field_validator("x", "y", "size", mode="before")(lambda cls, v: _grid(v))
     _cells = field_validator("cells", mode="before")(
         lambda cls, v: [[_text(c) for c in row] for row in v] if isinstance(v, list) else [])
     _lines = field_validator("lines", mode="before")(lambda cls, v: [_text(x) for x in v] if isinstance(v, list) else [])
@@ -235,6 +245,12 @@ def plan(beats: list[dict], wanted: list[int], content: dict | None, page_texts:
             if not todo:
                 break
             got, tried = _plan_batch(beats, todo, content, page_texts, ask, page_figures)
+            found.update(got)
+            attempts += tried
+        # A batch whose reply broke twice ("Expecting ',' delimiter", BMEN 610 run 61c4aaf41c08) is asked one beat at
+        # a time: a short reply rarely breaks, and one bad beat costs only itself.
+        for n in [n for n in batch if n not in found]:
+            got, tried = _plan_batch(beats, [n], content, page_texts, ask, page_figures)
             found.update(got)
             attempts += tried
     return found, attempts
@@ -464,11 +480,15 @@ def bare(visual: Visual) -> Visual:
                                      "steps": [st for st in steps if st.show or st.hide or st.counts]})
 
 
+MIN_IMAGE = 40          # an image narrower than this showed its labels' figure too small to read (run 61c4aaf41c08)
+
+
 def tidy(visual: Visual) -> Visual:
     """Layout fixes code makes before drawing: a symbol every card shares is a placeholder, not a meaning (three
     cards with "0" badges scored 2 of 5, run 21732bae9bf0), so it is cleared; labels that would overlap are moved
     apart (stacked labels scored 1 of 5)."""
-    parts = list(visual.parts)
+    parts = [p.model_copy(update={"size": MIN_IMAGE}) if p.kind == "image" and p.size < MIN_IMAGE else p
+             for p in visual.parts]
     cards = [p for p in parts if p.kind == "card"]
     if len(cards) > 1 and len({c.sign for c in cards}) == 1 or any(c.sign in ("0", "+", "x", "X") for c in cards):
         parts = [p.model_copy(update={"sign": ""}) if p.kind == "card" else p for p in parts]
@@ -523,8 +543,15 @@ def _mathml(math: str) -> str:
 def _holds(box: Part, parts: list[Part]) -> bool:
     """A box with another part drawn inside it (a compartment holding ions)."""
     x0, y0, x1, y1 = _box(box)
-    return any(o.id != box.id and o.kind in ("particle", "cluster", "ring", "box", "notation") and x0 < o.x < x1
-               and y0 < o.y < y1 for o in parts)
+
+    def width(p: Part) -> float:
+        a, _, b, _ = _box(p)
+        return b - a
+    # Only a clearly bigger box holds: two touching circles of one size made one "hold" the other and its name
+    # jumped above it (BMEN 610 run 61c4aaf41c08, beat 9).
+    return box.shape != "circle" and any(
+        o.id != box.id and o.kind in ("particle", "cluster", "ring", "box", "notation") and x0 < o.x < x1
+        and y0 < o.y < y1 and width(box) > 1.8 * width(o) for o in parts)
 
 
 def _box(p: Part) -> tuple[float, float, float, float]:
