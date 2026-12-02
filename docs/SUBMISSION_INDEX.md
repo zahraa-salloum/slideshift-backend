@@ -7,11 +7,15 @@ path. Updated 2 December 2026.
 
 | Repository | Branch | Commit | Role |
 | --- | --- | --- | --- |
-| [slideshift-backend](https://github.com/zahraa-salloum/slideshift-backend) | main | `ef71017` | FastAPI service, worker, the generation pipeline |
-| [slideshift-frontend](https://github.com/zahraa-salloum/slideshift-frontend) | main | `a6f608c` | Angular interface |
-| [slideshift-lab](https://github.com/zahraa-salloum/slideshift-lab) | main | `184e739` | Test bench, failure matrix, threat model, evaluation plan |
+| [slideshift-backend](https://github.com/zahraa-salloum/slideshift-backend) | main | `fa139f9` | FastAPI service, worker, the generation pipeline, evaluation plan, results and costs |
+| [slideshift-frontend](https://github.com/zahraa-salloum/slideshift-frontend) | main | `abd30c2` | Angular interface |
+| [slideshift-lab](https://github.com/zahraa-salloum/slideshift-lab) | main | `184e739` | Test bench and the lab's first failure matrix and threat model |
 
-Update this table when the submission is frozen. A reviewer checks out these three commits and nothing later.
+A reviewer checks out these three commits and nothing later. Update this table if the submission changes.
+
+The held-out evaluation ([evaluation plan](../EVALUATION_PLAN.md)) ran on backend commit `3ff05e8`, an
+ancestor of the pinned commit, with the code frozen for all 27 runs. The pinned commit adds the cost report and
+PDF to Slides changes made after the evaluation.
 
 ## Set up and run
 
@@ -50,7 +54,7 @@ API, and the generated teaching graphics:
   tests/pipeline/test_visual_scene.py
 ```
 
-Expected: 159 passed (about 3 minutes, checked 2 December 2026). The full suite (`pytest`) also runs in CI on every push
+Expected: 156 passed (about 1 minute, checked 2 December 2026 on commit `fa139f9`). The full suite (`pytest`) also runs in CI on every push
 ([workflow](../.github/workflows/ci.yml)).
 
 ## One failure, replayed
@@ -74,29 +78,35 @@ Every failure found in testing has a row and a test: [failure matrix](../FAILURE
 | Video | `311781417a7e` | BMEN 610 Origin of Biopotential | Chapter 1 scene score 3.1 of 5, real diagrams explained with labels, no text screens |
 
 Run records are in `data/runs/<run id>/run.json` (effective settings, every model call with tokens and cost,
-every check and finding). The course PDFs are private teaching material and are not in the repositories; the
+every check and finding). `data/` is not committed: the run records stay on the development machine and are
+shown in the demo. The run ids of the evaluation are in [runs.csv](../evaluation/runs.csv). The course PDFs are private teaching material and are not in the repositories; the
 [benchmark registry](PDF_TO_SLIDES_BENCHMARK.md) lists each input by name and SHA-256 hash.
 
 ## Evidence by rubric criterion
 
 | # | Criterion | Evidence |
 | --- | --- | --- |
-| 1 | User and workflow | [Product vision](PRODUCT_VISION.md), [evaluation plan](https://github.com/zahraa-salloum/slideshift-lab/blob/main/EVALUATION_PLAN.md) |
-| 2 | Success and user value | [Acceptance checks](PDF_TO_SLIDES_BENCHMARK.md), [visual pilot](PDF_TO_SLIDES_VISUAL_BENCHMARK.md) |
-| 3 | Agentic design | [Architecture](ARCHITECTURE.md): the model plans, code renders and checks |
-| 4 | Baseline and test design | [Release report](PDF_TO_SLIDES_RELEASE_REPORT.md), holdout comparison: see below |
-| 5 | Task completion | [Release report](PDF_TO_SLIDES_RELEASE_REPORT.md) |
+| 1 | User and workflow | [Product vision](PRODUCT_VISION.md), [evaluation plan: the task and the user](../EVALUATION_PLAN.md#the-task-and-the-user) |
+| 2 | Success and user value | [Evaluation plan: acceptance](../EVALUATION_PLAN.md#acceptance), [acceptance checks](PDF_TO_SLIDES_BENCHMARK.md), [visual pilot](PDF_TO_SLIDES_VISUAL_BENCHMARK.md) |
+| 3 | Agentic design | [Architecture](ARCHITECTURE.md): the model plans, code renders and checks. [Simpler designs](../EVALUATION_PLAN.md#baseline-and-simpler-design) tested on the same decks |
+| 4 | Baseline and test design | [Evaluation plan](../EVALUATION_PLAN.md): 3 held-out decks, frozen code, the raw HTML baseline. [Release report](PDF_TO_SLIDES_RELEASE_REPORT.md) |
+| 5 | Task completion | [Evaluation results](../evaluation/RESULTS.md): 27 runs, from [runs.csv](../evaluation/runs.csv) by `scripts/evaluation_results.py` |
 | 6 | Tools, state, interface | [Architecture](ARCHITECTURE.md), `tests/test_failure_cases.py` |
-| 7 | Traces and diagnosis | `data/runs/<run id>/run.json` |
-| 8 | Operating constraint and cost | Cost per run in every run record and the runs CSV |
-| 9 | Failure handling | [Failure matrix](../FAILURE_MATRIX.md) |
-| 10 | Security and human control | [Threat model](https://github.com/zahraa-salloum/slideshift-lab/blob/main/THREAT_MODEL.md) |
-| 11 | Error analysis and regression | [Visual regression](PDF_TO_SLIDES_VISUAL_REGRESSION.md) |
+| 7 | Traces and diagnosis | `data/runs/<run id>/run.json` (local, see Demonstration runs), [error analysis](../EVALUATION_PLAN.md#error-analysis) |
+| 8 | Operating constraint and cost | [Costs of every real run](../evaluation/COSTS.md) by `scripts/cost_report.py`, cost per passed slide in [results](../evaluation/RESULTS.md) |
+| 9 | Failure handling | [Failure matrix](../FAILURE_MATRIX.md), [failure tests](../FAILURE_TESTS.md) |
+| 10 | Security and human control | [Threat model](../THREAT_MODEL.md), [security audit](SECURITY_AUDIT.md) |
+| 11 | Error analysis and regression | [Error analysis of the evaluation](../EVALUATION_PLAN.md#error-analysis), [visual regression](PDF_TO_SLIDES_VISUAL_REGRESSION.md) |
 | 12 | Engineering quality | [CI workflow](../.github/workflows/ci.yml) |
 | 13 | Reproducibility | This page |
 
 ## Where the evidence stops
 
-- The holdout comparison against a simple baseline on untouched documents is not finished yet.
+- The held-out comparison is done for Slides and Interactive lecture (27 runs, 3 decks). Its error analysis found
+  two check faults and one deck reader fault; the fixes and the recheck of the same saved pages are not done yet,
+  so those failures have no failure matrix row yet.
+- The evaluation runs were rated by a developer of SlideShift, by deck and mode, not slide by slide.
+- The run records and the course PDFs are not in the repositories, so the held-out runs can not be rerun from the
+  repositories alone.
 - Teaching quality is scored by one reviewer and an automatic scene critic; no second human reviewer yet.
 - The video's scene scores move by about half a point between runs of the same deck.

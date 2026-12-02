@@ -6,7 +6,9 @@ Course 503N / 798S Agentic Systems, Fall 2026. Zahraa Salloum and Razan Al Mough
 
 ## Run it
 
-You need Python 3.11, [uv](https://docs.astral.sh/uv/) and Docker Desktop.
+You need Python 3.11, [uv](https://docs.astral.sh/uv/) and Docker Desktop. To upload PowerPoint
+decks you also need Microsoft PowerPoint (Windows) or [LibreOffice](https://www.libreoffice.org/):
+a `.pptx` is turned into a PDF by one of them before it is read. PDF decks need neither.
 
 ```bash
 cp .env.example .env
@@ -20,6 +22,13 @@ docker compose up -d db
 
 ```bash
 uv sync
+```
+
+Install the browser the checks use. It measures every page (overflow, overlap, text size) and draws
+the slide pictures; without it those checks are skipped and counted as skipped, never passed:
+
+```bash
+uv run playwright install chromium
 ```
 
 ```bash
@@ -41,6 +50,24 @@ uv run python -m app.worker
 ```
 
 The seed script creates `demo@example.com` with three courses and twelve projects from the Figma design, and prints its password once (or uses `SLIDESHIFT_DEMO_PASSWORD`).
+
+The web app is in the [slideshift-frontend](https://github.com/zahraa-salloum/slideshift-frontend) repository (`npm ci`, then `npm start`, at http://localhost:4200). It talks to this API on port 8000.
+
+### Make an admin
+
+Admins see the Costs, Errors, Runs, Users, Models and Templates pages. There is no screen to become one, on purpose: the first admin is made by someone with access to the server. Create the account first (sign up in the web app, or use the seeded `demo@example.com`), then, with the database running:
+
+```bash
+uv run python -m scripts.make_admin someone@example.com
+```
+
+It prints `someone@example.com is now admin.`, or `No account with the email ...` when there is no such account yet. The account's sessions end, so sign in again to see the admin pages. To make it a lecturer again:
+
+```bash
+uv run python -m scripts.make_admin someone@example.com --remove
+```
+
+The email is matched without regard to case. Once there is one admin, other accounts can be made admins from the Users page.
 
 API docs: http://localhost:8000/docs (development only, turned off in production).
 
