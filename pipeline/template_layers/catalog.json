@@ -322,5 +322,173 @@
    "#022e57",
    "#fffafe"
   ]
+ },
+ {
+  "kind": "slides",
+  "id": "terracotta_atelier",
+  "name": "Terracotta Atelier",
+  "description": "A warm, gallery-inspired slide template with pill-framed titles, teardrop bullet markers, double-ring step badges, soft layered diagram cards, and sweeping geometric arches on the cover.",
+  "colors": [
+   "#dbe2ef",
+   "#3f72af",
+   "#f9f7f7",
+   "#112d4e"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "monolith_slab",
+  "name": "Monolith Slab",
+  "description": "A bold, architectural slide template with full-bleed split header banners, hollow square bullets, sharp square step badges, structured diagram frames, and a dual-column monolith cover.",
+  "colors": [
+   "#616f39",
+   "#a7d129",
+   "#1b1919",
+   "#f8eeb4"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "fjord_ledger",
+  "name": "Fjord Ledger",
+  "description": "A crisp, Nordic editorial slide template with a top-bordered title block, dash-and-ring list markers, pill-shaped step badges, hairline table dividers, and a vertical split-band cover.",
+  "colors": [
+   "#3a4750",
+   "#ea9215",
+   "#303841",
+   "#eeeeee"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "prism_arcade",
+  "name": "Prism Arcade",
+  "description": "A vibrant, geometric slide template with color-blocked title pills, two-tone nested square markers, rounded step badges, layered diagram cards, and a bold Bauhaus-inspired cover.",
+  "colors": [
+   "#0f52ba",
+   "#fa8072",
+   "#002366",
+   "#fee9d7"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "celestial_drift",
+  "name": "Celestial Drift",
+  "description": "A dreamy, atmospheric slide template featuring soft crescent-bordered titles, floating star-orb bullets, haloed step counters, translucent cloud-like cards, and an eclipse-ringed cover.",
+  "colors": [
+   "#6e5773",
+   "#ea9085",
+   "#4f323b",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "botanical_terrace",
+  "name": "Botanical Terrace",
+  "description": "An organic, sunlit slide template featuring leaf-curved title banners, seed-pod bullet markers, double-ringed step badges, soft terraced cards, and a sweeping botanical arch cover.",
+  "colors": [
+   "#5c5470",
+   "#b9b4c7",
+   "#352f44",
+   "#faf0e6"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "obsidian_codex",
+  "name": "Obsidian Codex",
+  "description": "An illuminated manuscript slide template featuring double-framed title banners, ancient wax-seal step counters, and parchment-soft background cards.",
+  "colors": [
+   "#8b1a3a",
+   "#d4a055",
+   "#1f1f1f",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "precision_trace",
+  "name": "Precision Trace",
+  "description": "A technical, blueprint-inspired slide template featuring bracketed title headers, chevron list markers, crisp square step badges, dashed column cards, and an orbital ring cover.",
+  "colors": [
+   "#313472",
+   "#6bc5d2",
+   "#390050",
+   "#fafffe"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "midnight-neon",
+  "name": "Midnight Neon",
+  "description": "A sleek, cyber-inspired lesson layout featuring a deep glowing gradient hero, sharp angular corner chips for cards, and glowing diamond list markers.",
+  "colors": [
+   "#87431d",
+   "#c87941",
+   "#290001",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "luminous_halo",
+  "name": "Luminous Halo",
+  "description": "A dreamy, atmospheric interactive lesson template with an eclipse-ringed hero, glowing double-halo section badges, floating orb bullets, soft gradient cards, and a sleek pill-shaped bottom dock.",
+  "colors": [
+   "#273f4f",
+   "#fe7743",
+   "#000000",
+   "#efeeea"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "pastel_pebble",
+  "name": "Pastel Pebble",
+  "description": "A cute, rounded-edge interactive lesson template featuring bubbly pill badges, stitched dashed borders, petal-shaped bullet markers, playful scalloped cards, and a candy-pill navigation dock.",
+  "colors": [
+   "#086972",
+   "#17b978",
+   "#071a52",
+   "#f8fff5"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "cloud_marshmallow",
+  "name": "Cloud Marshmallow",
+  "description": "A soft, cozy, cloud-inspired interactive lesson template featuring bubbly scalloped borders, paw-print style layered dot markers, pill-shaped sticker badges, and a squishy two-tone bottom dock.",
+  "colors": [
+   "#6e5773",
+   "#ea9085",
+   "#4f323b",
+   "#fffefa"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "kinetic_monolith",
+  "name": "Kinetic Monolith",
+  "description": "A bold, Swiss-brutalist interactive lesson template featuring high-contrast color blocking, hard offset shadows, sharp geometric badges, and a heavy-framed navigation dock.",
+  "colors": [
+   "#1f4172",
+   "#f1b4bb",
+   "#132043",
+   "#fdf0f0"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "voltage_prism",
+  "name": "Voltage Prism",
+  "description": "A high-impact, Bauhaus-inspired interactive lesson template featuring diagonal color-blocked headers, thick double-bordered badges, chevron bullet markers, and a two-tone pill navigation dock.",
+  "colors": [
+   "#3a4750",
+   "#ea9215",
+   "#303841",
+   "#eeeeee"
+  ]
  }
 ]

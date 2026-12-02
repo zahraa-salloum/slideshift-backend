@@ -24,8 +24,8 @@ def _layers(kind: str) -> list[templates.Template]:
 
 def test_the_kept_templates_are_built_in_with_their_saved_colours() -> None:
     slides, lesson = _layers("slides"), _layers("lesson")
-    assert len(slides) == 12
-    assert len(lesson) == 15
+    assert len(slides) == 20
+    assert len(lesson) == 21
     for t in slides + lesson:
         assert templates.is_built_in(t.kind, t.id), t.id
         assert not t.custom, t.id

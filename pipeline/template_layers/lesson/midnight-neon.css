@@ -1,0 +1,38 @@
+.hero{position:relative;background:linear-gradient(135deg,var(--primary),var(--accent));color:var(--background);border-radius:16px;padding:36px 28px;box-shadow:0 12px 30px var(--primary-line)}
+.hero h1,.hero p,.hero .rule{position:relative;z-index:1;color:var(--background)}
+.hero .rule{background:var(--accent)}
+.sec{margin-top:40px}
+.sec>h2{font-size:1.4rem;padding-bottom:10px;border-bottom:2px solid var(--accent);color:var(--text)}
+.sec>h2 .n{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-right:10px;border-radius:4px;background:var(--primary);color:var(--background);font-size:0.9rem}
+.card{border:1px solid var(--primary-line);background:var(--surface);border-radius:8px;padding:20px;box-shadow:0 4px 12px var(--primary-soft)}
+.chip{border:1px solid var(--accent);background:var(--accent-soft);border-radius:6px;padding:14px}
+.points>li{position:relative;padding-left:1.8em;margin-bottom:10px}
+.points>li::before{content:"";position:absolute;left:0;top:0.35em;width:8px;height:8px;background:var(--accent);transform:rotate(45deg)}
+.reveal{border:1px solid var(--primary-line);background:var(--surface);border-radius:8px;padding:16px}
+.reveal .q::after{content:"";display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;background:var(--accent);color:var(--text);border-radius:4px}
+.front{border:1px solid var(--primary-line);background:var(--primary-soft);border-radius:8px;padding:20px}
+.back{border:1px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:20px;color:var(--text)}
+.tabs{display:flex;gap:6px;border-bottom:2px solid var(--primary-line);margin-bottom:16px}
+.tab{border:1px solid var(--primary-line);background:var(--surface);border-radius:6px 6px 0 0;padding:10px 16px;color:var(--text);cursor:pointer}
+.tab.active{background:var(--primary);color:var(--background);border-color:var(--primary)}
+.timeline>li{position:relative;padding-left:2em;margin-bottom:16px}
+.timeline>li::before{content:counter(step);counter-increment:step;position:absolute;left:0;top:0;width:24px;height:24px;background:var(--accent);color:var(--text);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.8rem;font-weight:bold}
+.cols{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:600px){.cols{grid-template-columns:1fr 1fr}}
+.col{border:1px solid var(--primary-line);background:var(--surface);border-radius:8px;padding:16px}
+.col h3{margin-top:0;color:var(--text);border-bottom:1px solid var(--line);padding-bottom:8px}
+table{width:100%;border-collapse:collapse;margin:16px 0}
+th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line)}
+th{background:var(--primary);color:var(--background)}
+th:first-child{border-top-left-radius:6px}
+th:last-child{border-top-right-radius:6px}
+.quote{border-left:4px solid var(--accent);margin:0;padding:16px 20px;background:var(--surface);border-radius:0 8px 8px 0}
+.callout{border:1px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:18px;color:var(--text)}
+.opt{display:block;width:100%;text-align:left;border:1px solid var(--primary-line);background:var(--surface);color:var(--text);padding:12px 16px;margin-bottom:8px;border-radius:6px;cursor:pointer}
+.opt.right{background:var(--primary-soft);border-color:var(--primary)}
+.opt.wrong{background:var(--accent-soft);border-color:var(--accent)}
+.slides.js .nav{position:relative;margin:24px auto 16px auto;display:flex;align-items:center;justify-content:center;gap:12px;background:var(--surface);border:1px solid var(--primary-line);padding:8px 16px;border-radius:999px;box-shadow:0 8px 24px var(--primary-line);z-index:100;width:fit-content}
+.nav button{border:1px solid var(--accent);background:var(--accent);color:var(--text);padding:8px 16px;border-radius:999px;font-weight:bold;cursor:pointer}
+.nav .count{color:var(--text);font-weight:bold;font-size:0.9rem}
+.slides.js .bar{position:fixed;top:0;left:0;height:4px;background:var(--accent);z-index:101}
+html:root:root:root body .col h3{color:var(--text)}
