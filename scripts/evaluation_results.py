@@ -1,9 +1,15 @@
 """The evaluation results (EVALUATION_PLAN.md), from the runs listed in evaluation/runs.csv.
 
     uv run python scripts/evaluation_results.py
+    uv run python scripts/evaluation_results.py --traces    # from evaluation/traces only
 
 Reads each run's own record and writes evaluation/RESULTS.md. A slide is counted as the project page
 shows it (pipeline_runner.slide_states): passed, needs review or failed. No model is called.
+
+The full records (data/runs) hold the lecturers' slides and are not committed. Without them, or with
+--traces, it reads the redacted traces in evaluation/traces (scripts/export_traces.py), which carry
+every number used here and each slide's state, so a reviewer can rebuild RESULTS.md from the
+repository alone.
 """
 
 import csv
@@ -19,6 +25,7 @@ from app.services.pipeline_runner import slide_states
 from pipeline import config
 
 SHEET = ROOT / "evaluation" / "runs.csv"
+TRACES = ROOT / "evaluation" / "traces"
 OUT = ROOT / "evaluation" / "RESULTS.md"
 ACCEPTED_RATINGS = {"usable", "small edits"}
 MODES = {
@@ -36,8 +43,9 @@ def first_attempt_passed(result: dict) -> bool:
 
 
 def measure(run: dict) -> dict:
-    """The numbers of one finished run."""
-    states = slide_states(run)
+    """The numbers of one finished run, from its full record or its redacted trace."""
+    redaction = run.get("redaction") or {}
+    states = redaction["slide_states"] if "slide_states" in redaction else slide_states(run)
     slides = len(states) or 1
     passed = sum(state == "pass" for state in states.values())
     summary = run.get("summary") or {}
@@ -82,15 +90,27 @@ def accepted(row: dict, numbers: dict) -> bool | None:
     return rating in ACCEPTED_RATINGS
 
 
-def main() -> None:
+def record_path(run_id: str, traces_only: bool) -> Path | None:
+    """The run's full record, or else its redacted trace."""
+    if not config.ID_PATTERN.fullmatch(run_id):
+        return None
+    full: Path = config.RUNS_DIR / run_id / "run.json"
+    trace = TRACES / f"{run_id}.json"
+    if not traces_only and full.exists():
+        return full
+    return trace if trace.exists() else None
+
+
+def main(arguments: list[str]) -> None:
+    traces_only = "--traces" in arguments
     rows = [row for row in csv.DictReader(SHEET.open(encoding="utf-8")) if row["run_id"].strip()]
     if not rows:
         raise SystemExit(f"No run ids in {SHEET} yet.")
     measured = []
     for row in rows:
         run_id = row["run_id"].strip()
-        path = config.RUNS_DIR / run_id / "run.json"
-        if not config.ID_PATTERN.fullmatch(run_id) or not path.exists():
+        path = record_path(run_id, traces_only)
+        if path is None:
             raise SystemExit(
                 f"Run {run_id!r} ({row['deck']} {row['mode']} {row['repeat']}) was not found."
             )
@@ -192,4 +212,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

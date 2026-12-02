@@ -101,6 +101,16 @@ run.
 5. Write the results table:
    `uv run python scripts/evaluation_results.py`
    It reads `evaluation/runs.csv` and writes `evaluation/RESULTS.md`.
+6. Write the redacted traces:
+   `uv run python scripts/export_traces.py`
+   The run records (`data/runs/<run id>/run.json`) hold the lecturers' slides and are not
+   committed. This writes `evaluation/traces/<run id>.json` for every run in the sheet: the
+   settings, every call's tokens, cost and latency, each slide's layout, every check's result and
+   each slide's state, with all slide text, model replies and findings replaced by a fingerprint
+   (SHA-256 prefix and word count). It stops if any run of 6 words from a deck is left in a trace.
+   A reviewer rebuilds the results from the repository alone with
+   `uv run python scripts/evaluation_results.py --traces`; on 2 December 2026 the rebuilt
+   `RESULTS.md` was identical to the one written from the full records.
 
 ## Results
 

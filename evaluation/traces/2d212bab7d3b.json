@@ -1,0 +1,5473 @@
+{
+ "id": "2d212bab7d3b",
+ "created": "2026-12-02T22:16:17",
+ "status": "done",
+ "provider": "gemini",
+ "model": "models/gemini-3.5-flash-lite",
+ "deck_id": "73593686a440",
+ "browser": "msedge",
+ "browser_start_seconds": 0.674,
+ "deck_read_seconds": 14.471,
+ "slides": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24
+ ],
+ "theme": {
+  "primary": "#C70039",
+  "accent": "#FF6969",
+  "background": "#FFF5E0",
+  "text": "#141E46"
+ },
+ "spent": {
+  "input_tokens": 15392,
+  "output_tokens": 20460
+ },
+ "knobs": {
+  "temperature": 0.2,
+  "top_p": null,
+  "top_k": null,
+  "max_tokens": 4096,
+  "seed": null,
+  "frequency_penalty": null,
+  "presence_penalty": null,
+  "effort": null,
+  "json_mode": false,
+  "extra_params": {},
+  "input_mode": "auto",
+  "image_width": 1024,
+  "include_notes": false,
+  "deck_context": "none",
+  "context_before": 1,
+  "context_after": 1,
+  "slides_per_call": 5,
+  "output_mode": "raw_html",
+  "enhancement": "diagrams",
+  "components": [
+   "title",
+   "bullets",
+   "steps",
+   "two_column",
+   "table",
+   "callout",
+   "cards",
+   "process",
+   "cycle",
+   "hub",
+   "pyramid",
+   "timeline",
+   "matrix",
+   "blocks",
+   "hexagons",
+   "key_point",
+   "quiz",
+   "figure"
+  ],
+  "repeats": 1,
+  "academic_lesson": false,
+  "lesson_components": [
+   "text",
+   "key_points",
+   "reveal",
+   "cards",
+   "flip_cards",
+   "tabs",
+   "steps",
+   "compare",
+   "table",
+   "quote",
+   "callout",
+   "figure"
+  ],
+  "ai_explanations": false,
+  "lesson_layout": "scroll",
+  "lesson_structure": "free",
+  "lesson_part_size": 20,
+  "lesson_part_split": "count",
+  "lesson_repair_input": "focused",
+  "figure_mode": "rebuild",
+  "find_missing_figures": false,
+  "diagram_kinds": [
+   "line_chart",
+   "bar_chart",
+   "equation",
+   "flow",
+   "function_plot",
+   "code"
+  ],
+  "unverified_diagrams": "show",
+  "show_original": true,
+  "picture_mode": "keep",
+  "picture_kinds": [
+   "photo",
+   "drawing"
+  ],
+  "picture_style": "match",
+  "picture_approval": true,
+  "picture_remove_background": false,
+  "image_provider": "gemini",
+  "image_model": "gemini-3.1-flash-lite-image",
+  "video": false,
+  "video_chapters": "",
+  "video_voice": "edge_ava",
+  "video_minutes": 6,
+  "video_scene_words": 45,
+  "video_explanations": true,
+  "video_evidence": true,
+  "video_spoken_words": true,
+  "narration_style": "book",
+  "narration_strictness": 0.8,
+  "video_animation": "model",
+  "video_questions": true,
+  "video_comprehension": 2.5,
+  "video_fps": 24,
+  "video_online_art": false,
+  "video_visuals": "balanced",
+  "video_ai_images": false,
+  "video_director": true,
+  "video_storyboard": true,
+  "video_critic": true,
+  "video_director_model": "",
+  "video_ai_image_limit": 10,
+  "video_mp4": true,
+  "creative": false,
+  "creative_text": "most",
+  "creative_slides": 0,
+  "creative_pictures": 8,
+  "picture_theme": "match",
+  "picture_theme_text": "",
+  "creative_own_pictures": "keep",
+  "use_tools": false,
+  "tools": [
+   "check_output",
+   "find_text",
+   "read_figure",
+   "get_slide"
+  ],
+  "max_tool_calls": 6,
+  "auto_fit": true,
+  "split_dense_words": 0,
+  "auto_nest": true,
+  "repair_loops": 0,
+  "color_tolerance": 6,
+  "allow_neutrals": false,
+  "text_match": 0.85,
+  "ui_text": {
+   "sha": "55929794e6ac",
+   "words": 6
+  },
+  "slide_template": "panic_mode",
+  "lesson_template": "classic",
+  "slide_template_css": {
+   "sha": "a1759054e1cd",
+   "words": 504
+  },
+  "lesson_template_css": "",
+  "footer_text": {
+   "sha": "b0c3ec4e4138",
+   "words": 4
+  },
+  "logo": {
+   "sha": "369be98597a1",
+   "words": 3762
+  },
+  "cover_logo": "",
+  "opening_header": "",
+  "font": {
+   "sha": "30a4a5bca8f4",
+   "words": 1
+  },
+  "style_guide": "",
+  "thank_you": false,
+  "logo_place": "cover_footer",
+  "min_font_px": 14,
+  "educational_mode": "smart_auto",
+  "audience_level": "university",
+  "detail_level": "balanced",
+  "instruction_style": "positive",
+  "system_template": {
+   "sha": "32f723989fa7",
+   "words": 265
+  },
+  "system_raw": {
+   "sha": "b7cfce4b3d23",
+   "words": 221
+  },
+  "system_lesson": {
+   "sha": "788637147633",
+   "words": 339
+  },
+  "user_prompt": {
+   "sha": "f73a8660ce68",
+   "words": 8
+  },
+  "repair_prompt": {
+   "sha": "a07353feef38",
+   "words": 44
+  },
+  "generation_config": {
+   "output": {
+    "export_format": "both",
+    "speaker_notes": true,
+    "export_profile": "universal",
+    "knowledge_checks": false,
+    "editable_equations": false,
+    "progressive_reveals": false,
+    "institutional_branding": false,
+    "editable_charts_diagrams": true
+   },
+   "academic": {
+    "verification_level": "smart_academic",
+    "additional_examples": false,
+    "research_enrichment": false,
+    "scientific_constants_units": true,
+    "supplementary_explanations": false,
+    "external_evidence_retrieval": true,
+    "outdated_information_detection": true,
+    "scientific_factual_verification": true,
+    "mathematical_equation_verification": true,
+    "scientific_illustration_verification": true
+   },
+   "plan_action": "accept",
+   "presentation": {
+    "control_mode": "smart_auto",
+    "detail_level": "auto",
+    "audience_level": "auto",
+    "presentation_mode": "smart_auto",
+    "teaching_sequence": [],
+    "target_slide_count": null
+   },
+   "visualization": {
+    "visual_mode": "smart_auto",
+    "visual_density": "adaptive",
+    "allowed_categories": [
+     "scientific_diagrams",
+     "charts",
+     "anatomical_illustrations",
+     "mathematical_geometry",
+     "flowcharts",
+     "timelines",
+     "comparisons",
+     "concept_maps",
+     "educational_illustrations",
+     "progressive_explanations",
+     "structured_tables"
+    ]
+   }
+  }
+ },
+ "generation_config": {
+  "user_config": {
+   "presentation": {
+    "control_mode": "smart_auto",
+    "presentation_mode": "smart_auto",
+    "audience_level": "auto",
+    "detail_level": "auto",
+    "target_slide_count": null,
+    "teaching_sequence": []
+   },
+   "visualization": {
+    "visual_mode": "smart_auto",
+    "allowed_categories": [
+     "scientific_diagrams",
+     "charts",
+     "anatomical_illustrations",
+     "mathematical_geometry",
+     "flowcharts",
+     "timelines",
+     "comparisons",
+     "concept_maps",
+     "educational_illustrations",
+     "progressive_explanations",
+     "structured_tables"
+    ],
+    "visual_density": "adaptive"
+   },
+   "output": {
+    "institutional_branding": false,
+    "export_format": "both",
+    "export_profile": "universal",
+    "editable_equations": false,
+    "editable_charts_diagrams": true,
+    "speaker_notes": true,
+    "knowledge_checks": false,
+    "progressive_reveals": false
+   },
+   "academic": {
+    "verification_level": "smart_academic",
+    "scientific_factual_verification": true,
+    "mathematical_equation_verification": true,
+    "scientific_constants_units": true,
+    "scientific_illustration_verification": true,
+    "outdated_information_detection": true,
+    "external_evidence_retrieval": true,
+    "supplementary_explanations": false,
+    "additional_examples": false,
+    "research_enrichment": false
+   },
+   "plan_action": "accept"
+  },
+  "ai_decisions": {
+   "detected_subject": "computer_science",
+   "subject_label": {
+    "sha": "445ddaa59df6",
+    "words": 2
+   },
+   "document_archetype": "conceptual_lecture",
+   "recommended_mode": "academic_lecture",
+   "recommended_mode_label": {
+    "sha": "e0c7830c31ad",
+    "words": 2
+   },
+   "suggested_audience": "undergraduate",
+   "suggested_detail": "balanced",
+   "estimated_slide_count": 24,
+   "proposed_teaching_sequence": [
+    {
+     "sha": "556a4e141861",
+     "words": 3
+    },
+    {
+     "sha": "722caa66fba1",
+     "words": 4
+    },
+    {
+     "sha": "89904e1415de",
+     "words": 3
+    },
+    {
+     "sha": "bc2189de3025",
+     "words": 3
+    }
+   ],
+   "visualization_opportunities": [
+    {
+     "slide": 7,
+     "title": {
+      "sha": "c1f8b44a9a0b",
+      "words": 4
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    },
+    {
+     "slide": 8,
+     "title": {
+      "sha": "78ca69878c00",
+      "words": 4
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    },
+    {
+     "slide": 9,
+     "title": {
+      "sha": "78ca69878c00",
+      "words": 4
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    },
+    {
+     "slide": 11,
+     "title": {
+      "sha": "11f6bd530d6e",
+      "words": 3
+     },
+     "semantic_type": "comparison",
+     "category": "comparisons",
+     "reason": {
+      "sha": "1dae8ab62a0d",
+      "words": 13
+     }
+    },
+    {
+     "slide": 15,
+     "title": {
+      "sha": "b4ab791dd734",
+      "words": 3
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    }
+   ],
+   "recommended_visual_types": [
+    "timelines",
+    "comparisons"
+   ],
+   "preserved_source_figures_count": 13
+  },
+  "effective_config": {
+   "presentation": {
+    "control_mode": "smart_auto",
+    "presentation_mode": "academic_lecture",
+    "audience_level": "undergraduate",
+    "detail_level": "balanced",
+    "target_slide_count": null,
+    "teaching_sequence": [
+     {
+      "sha": "556a4e141861",
+      "words": 3
+     },
+     {
+      "sha": "722caa66fba1",
+      "words": 4
+     },
+     {
+      "sha": "89904e1415de",
+      "words": 3
+     },
+     {
+      "sha": "bc2189de3025",
+      "words": 3
+     }
+    ]
+   },
+   "visualization": {
+    "visual_mode": "smart_auto",
+    "allowed_categories": [
+     "scientific_diagrams",
+     "charts",
+     "anatomical_illustrations",
+     "mathematical_geometry",
+     "flowcharts",
+     "timelines",
+     "comparisons",
+     "concept_maps",
+     "educational_illustrations",
+     "progressive_explanations",
+     "structured_tables"
+    ],
+    "visual_density": "adaptive"
+   },
+   "output": {
+    "institutional_branding": false,
+    "export_format": "both",
+    "export_profile": "universal",
+    "editable_equations": false,
+    "editable_charts_diagrams": true,
+    "speaker_notes": true,
+    "knowledge_checks": false,
+    "progressive_reveals": false
+   },
+   "academic": {
+    "verification_level": "smart_academic",
+    "scientific_factual_verification": true,
+    "mathematical_equation_verification": true,
+    "scientific_constants_units": true,
+    "scientific_illustration_verification": true,
+    "outdated_information_detection": true,
+    "external_evidence_retrieval": true,
+    "supplementary_explanations": false,
+    "additional_examples": false,
+    "research_enrichment": false
+   },
+   "plan_action": "accept"
+  },
+  "scientific_integrity_enforced": true,
+  "source_preservation_enforced": true,
+  "render_validation_enforced": true
+ },
+ "subject_profile": {
+  "subject": "computer_science",
+  "subject_label": {
+   "sha": "445ddaa59df6",
+   "words": 2
+  },
+  "archetype": "conceptual_lecture"
+ },
+ "slide_input": {
+  "1": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "2": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "3": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "4": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "5": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "6": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "7": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "8": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "9": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "10": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "11": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "12": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "13": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "14": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "15": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "16": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "17": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "18": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "19": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "20": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "21": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "22": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "23": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "24": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  }
+ },
+ "document_ir": {
+  "source_pages": 24,
+  "sections": 21,
+  "concepts": 21,
+  "learning_objectives": 8,
+  "scientific_claims": 2,
+  "mathematical_expressions": 1,
+  "figures_and_captions": 13,
+  "tables": 0,
+  "concept_relationships": 20,
+  "mean_extraction_confidence": 0.981
+ },
+ "diagrams": [],
+ "logo_figures": 0,
+ "results": [
+  {
+   "slide": 1,
+   "repeat": 1,
+   "status": "pass",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 193,
+   "output_tokens": 818,
+   "latency": 2.755,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.171,
+    "checks": 0.001
+   },
+   "raw": {
+    "sha": "5740e0fcf8af",
+    "words": 171
+   },
+   "text": {
+    "sha": "1a345790ae49",
+    "words": 8
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "pass",
+     "summary": {
+      "sha": "7531212cf89f",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": []
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "99f0abdf301f",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.8333,
+      "words": 1.0,
+      "order": 0.5,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 193,
+     "output_tokens": 818,
+     "latency": 2.755,
+     "first_token": 1.057,
+     "generation": 2.544,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0001,
+      "browser": 0.1707,
+      "checks": 0.0014
+     },
+     "raw": {
+      "sha": "5740e0fcf8af",
+      "words": 171
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 2,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 193,
+   "output_tokens": 818,
+   "latency": 2.755,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.169,
+    "checks": 0.002
+   },
+   "raw": {
+    "sha": "211e1e47a380",
+    "words": 343
+   },
+   "text": {
+    "sha": "10b11fe1d513",
+    "words": 14
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 193,
+     "output_tokens": 818,
+     "latency": 2.755,
+     "first_token": 1.057,
+     "generation": 2.544,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0001,
+      "browser": 0.1687,
+      "checks": 0.002
+     },
+     "raw": {
+      "sha": "211e1e47a380",
+      "words": 343
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 3,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 193,
+   "output_tokens": 818,
+   "latency": 2.755,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.165,
+    "checks": 0.001
+   },
+   "raw": {
+    "sha": "beb484cee3e9",
+    "words": 208
+   },
+   "text": {
+    "sha": "6a2817b8d7d5",
+    "words": 8
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 193,
+     "output_tokens": 818,
+     "latency": 2.755,
+     "first_token": 1.057,
+     "generation": 2.544,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0001,
+      "browser": 0.1649,
+      "checks": 0.0011
+     },
+     "raw": {
+      "sha": "beb484cee3e9",
+      "words": 208
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 4,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 193,
+   "output_tokens": 818,
+   "latency": 2.755,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.173,
+    "checks": 0.003
+   },
+   "raw": {
+    "sha": "caf1b8dadae8",
+    "words": 371
+   },
+   "text": {
+    "sha": "cab56ad7b6b9",
+    "words": 65
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 193,
+     "output_tokens": 818,
+     "latency": 2.755,
+     "first_token": 1.057,
+     "generation": 2.544,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0001,
+      "browser": 0.1726,
+      "checks": 0.0028
+     },
+     "raw": {
+      "sha": "caf1b8dadae8",
+      "words": 371
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 5,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 193,
+   "output_tokens": 818,
+   "latency": 2.755,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.169,
+    "checks": 0.002
+   },
+   "raw": {
+    "sha": "df0b39ed9e5f",
+    "words": 243
+   },
+   "text": {
+    "sha": "ce2e607c8c1a",
+    "words": 32
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "bcaa62f0cccf",
+      "words": 14
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "bcaa62f0cccf",
+        "words": 14
+       },
+       "error_type": "bad_html"
+      },
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "fail",
+     "summary": {
+      "sha": "724015c0c7e4",
+      "words": 23
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.7056,
+      "words": 0.6333,
+      "order": 0.4833,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": [
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "ebed4a7ce96d",
+        "words": 25
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "427b5e22bcf9",
+        "words": 21
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "edadc2df0a42",
+        "words": 21
+       }
+      }
+     ]
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 193,
+     "output_tokens": 818,
+     "latency": 2.755,
+     "first_token": 1.057,
+     "generation": 2.544,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "bad_html",
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0001,
+      "browser": 0.1686,
+      "checks": 0.0016
+     },
+     "raw": {
+      "sha": "df0b39ed9e5f",
+      "words": 243
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 6,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 458,
+   "output_tokens": 818,
+   "latency": 3.099,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.255,
+    "checks": 0.021
+   },
+   "raw": {
+    "sha": "6db4bb511b19",
+    "words": 383
+   },
+   "text": {
+    "sha": "62ac0bd0dd19",
+    "words": 73
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "441d153b7b0f",
+      "words": 2
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "0998d9383676",
+        "words": 33
+       }
+      },
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "fd3a264b0d7f",
+        "words": 37
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 458,
+     "output_tokens": 818,
+     "latency": 3.099,
+     "first_token": 3.016,
+     "generation": 2.495,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0004,
+      "browser": 0.2552,
+      "checks": 0.0212
+     },
+     "raw": {
+      "sha": "6db4bb511b19",
+      "words": 383
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 7,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 458,
+   "output_tokens": 818,
+   "latency": 3.099,
+   "calls": 1,
+   "timings": {
+    "render": 0.002,
+    "browser": 0.247,
+    "checks": 0.009
+   },
+   "raw": {
+    "sha": "d9ec437702fd",
+    "words": 331
+   },
+   "text": {
+    "sha": "a655d632e498",
+    "words": 75
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "fail",
+     "summary": {
+      "sha": "70e712d57583",
+      "words": 10
+     },
+     "label": "No added text",
+     "findings": [
+      {
+       "kind": "added_text",
+       "detail": {
+        "sha": "b3cb34e1153a",
+        "words": 17
+       }
+      },
+      {
+       "kind": "added_text",
+       "detail": {
+        "sha": "ab92c5c06cd6",
+        "words": 17
+       }
+      }
+     ]
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "fail",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 458,
+     "output_tokens": 818,
+     "latency": 3.099,
+     "first_token": 3.016,
+     "generation": 2.495,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0021,
+      "browser": 0.2474,
+      "checks": 0.0093
+     },
+     "raw": {
+      "sha": "d9ec437702fd",
+      "words": 331
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 8,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 458,
+   "output_tokens": 818,
+   "latency": 3.099,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.231,
+    "checks": 0.006
+   },
+   "raw": {
+    "sha": "16ad19371f17",
+    "words": 254
+   },
+   "text": {
+    "sha": "95588638f31c",
+    "words": 44
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 458,
+     "output_tokens": 818,
+     "latency": 3.099,
+     "first_token": 3.016,
+     "generation": 2.495,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0003,
+      "browser": 0.2307,
+      "checks": 0.006
+     },
+     "raw": {
+      "sha": "16ad19371f17",
+      "words": 254
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 9,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 458,
+   "output_tokens": 818,
+   "latency": 3.099,
+   "calls": 1,
+   "timings": {
+    "render": 0.001,
+    "browser": 0.234,
+    "checks": 0.011
+   },
+   "raw": {
+    "sha": "c9ae4951df53",
+    "words": 402
+   },
+   "text": {
+    "sha": "fb1b6fb49088",
+    "words": 66
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "8ccd8e81e973",
+      "words": 2
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "flattened",
+       "detail": {
+        "sha": "233cb6382528",
+        "words": 28
+       }
+      },
+      {
+       "kind": "flattened",
+       "detail": {
+        "sha": "a7483db66cf4",
+        "words": 29
+       }
+      },
+      {
+       "kind": "flattened",
+       "detail": {
+        "sha": "e5c2272b175d",
+        "words": 28
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 458,
+     "output_tokens": 818,
+     "latency": 3.099,
+     "first_token": 3.016,
+     "generation": 2.495,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0005,
+      "browser": 0.2336,
+      "checks": 0.0108
+     },
+     "raw": {
+      "sha": "c9ae4951df53",
+      "words": 402
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 10,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 458,
+   "output_tokens": 818,
+   "latency": 3.099,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.221,
+    "checks": 0.002
+   },
+   "raw": {
+    "sha": "be85230e4629",
+    "words": 18
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "bcaa62f0cccf",
+      "words": 14
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "bcaa62f0cccf",
+        "words": 14
+       },
+       "error_type": "bad_html"
+      },
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "pass",
+     "summary": {
+      "sha": "7531212cf89f",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": []
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "fail",
+     "summary": {
+      "sha": "8d0388e27ec4",
+      "words": 23
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.3333,
+      "words": 0.0,
+      "order": 0.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": [
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "bbd932f45153",
+        "words": 15
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "7b7c972b021d",
+        "words": 43
+       }
+      }
+     ]
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 458,
+     "output_tokens": 818,
+     "latency": 3.099,
+     "first_token": 3.016,
+     "generation": 2.495,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "bad_html",
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0,
+      "browser": 0.2211,
+      "checks": 0.0018
+     },
+     "raw": {
+      "sha": "be85230e4629",
+      "words": 18
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 11,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 673,
+   "output_tokens": 818,
+   "latency": 3.168,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.224,
+    "checks": 0.007
+   },
+   "raw": {
+    "sha": "5891077b4e23",
+    "words": 317
+   },
+   "text": {
+    "sha": "ced34abdc23a",
+    "words": 48
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "7816909d3d78",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.9792,
+      "words": 1.0,
+      "order": 0.9375,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "d7ba843d4266",
+      "words": 4
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "flattened",
+       "detail": {
+        "sha": "a93f0a9a550b",
+        "words": 32
+       }
+      },
+      {
+       "kind": "flattened",
+       "detail": {
+        "sha": "6ae9c93a6a98",
+        "words": 32
+       }
+      },
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "89b4afb18c5c",
+        "words": 21
+       }
+      },
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "003fee26bd20",
+        "words": 21
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 673,
+     "output_tokens": 818,
+     "latency": 3.168,
+     "first_token": 2.682,
+     "generation": 2.631,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0003,
+      "browser": 0.2238,
+      "checks": 0.0069
+     },
+     "raw": {
+      "sha": "5891077b4e23",
+      "words": 317
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 12,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 673,
+   "output_tokens": 818,
+   "latency": 3.168,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.232,
+    "checks": 0.006
+   },
+   "raw": {
+    "sha": "236c0ff6f5c5",
+    "words": 363
+   },
+   "text": {
+    "sha": "8d61643a7204",
+    "words": 61
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "fail",
+     "summary": {
+      "sha": "f5de0861b730",
+      "words": 10
+     },
+     "label": "No added text",
+     "findings": [
+      {
+       "kind": "added_text",
+       "detail": {
+        "sha": "5b29413a1f6c",
+        "words": 15
+       }
+      }
+     ]
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "fail",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 673,
+     "output_tokens": 818,
+     "latency": 3.168,
+     "first_token": 2.682,
+     "generation": 2.631,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0003,
+      "browser": 0.2321,
+      "checks": 0.0065
+     },
+     "raw": {
+      "sha": "236c0ff6f5c5",
+      "words": 363
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 13,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 673,
+   "output_tokens": 818,
+   "latency": 3.168,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.231,
+    "checks": 0.008
+   },
+   "raw": {
+    "sha": "110bcd882efc",
+    "words": 318
+   },
+   "text": {
+    "sha": "3d3906d1c2c3",
+    "words": 58
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "8eae6309cde3",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.9753,
+      "words": 1.0,
+      "order": 0.9259,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 673,
+     "output_tokens": 818,
+     "latency": 3.168,
+     "first_token": 2.682,
+     "generation": 2.631,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0004,
+      "browser": 0.2307,
+      "checks": 0.0084
+     },
+     "raw": {
+      "sha": "110bcd882efc",
+      "words": 318
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 14,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 673,
+   "output_tokens": 818,
+   "latency": 3.168,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.214,
+    "checks": 0.006
+   },
+   "raw": {
+    "sha": "6aed15fcfd9e",
+    "words": 354
+   },
+   "text": {
+    "sha": "a086c8c8cbba",
+    "words": 10
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "bcaa62f0cccf",
+      "words": 14
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "bcaa62f0cccf",
+        "words": 14
+       },
+       "error_type": "bad_html"
+      },
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "b62d48b26db4",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      },
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "021acc270eca",
+        "words": 13
+       }
+      },
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "c905c30769d8",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "fail",
+     "summary": {
+      "sha": "467e09abfb90",
+      "words": 23
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.1634,
+      "words": 0.2941,
+      "order": 0.1961,
+      "numbers": 0.0
+     },
+     "label": "No lost text",
+     "findings": [
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "7a4e88294f36",
+        "words": 16
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "592e42469ee4",
+        "words": 19
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "f0617036a537",
+        "words": 16
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "b16d201ebe5f",
+        "words": 17
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "259ffd6e479a",
+        "words": 14
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "59902a246f43",
+        "words": 15
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "c5ab3aa63d6f",
+        "words": 14
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "6cc34538f1bc",
+        "words": 14
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "f7b54055d552",
+        "words": 14
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "e378bcae8c4c",
+        "words": 13
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "7f855fda7e34",
+        "words": 18
+       }
+      },
+      {
+       "kind": "lost_number",
+       "detail": {
+        "sha": "e75abe7e9fa9",
+        "words": 11
+       }
+      },
+      {
+       "kind": "lost_number",
+       "detail": {
+        "sha": "fabe9b7c0074",
+        "words": 11
+       }
+      },
+      {
+       "kind": "lost_number",
+       "detail": {
+        "sha": "a062da1281a5",
+        "words": 10
+       }
+      }
+     ]
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 673,
+     "output_tokens": 818,
+     "latency": 3.168,
+     "first_token": 2.682,
+     "generation": 2.631,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "bad_html",
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0004,
+      "browser": 0.2145,
+      "checks": 0.0056
+     },
+     "raw": {
+      "sha": "6aed15fcfd9e",
+      "words": 354
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 15,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": false,
+   "has_screenshot": false,
+   "scale": 1.0,
+   "input_tokens": 673,
+   "output_tokens": 818,
+   "latency": 3.168,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0,
+    "checks": 0
+   },
+   "raw": {
+    "sha": "77182075dac7",
+    "words": 1360
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "fail",
+     "summary": {
+      "sha": "50f0c77cd9f5",
+      "words": 20
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "50f0c77cd9f5",
+        "words": 20
+       },
+       "error_type": "no_marker"
+      },
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "fail"
+     },
+     "scale": 1.0,
+     "input_tokens": 673,
+     "output_tokens": 818,
+     "latency": 3.168,
+     "first_token": 2.682,
+     "generation": 2.631,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "no_marker",
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0
+     },
+     "raw": {
+      "sha": "77182075dac7",
+      "words": 1360
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 16,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 854,
+   "output_tokens": 818,
+   "latency": 3.193,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.275,
+    "checks": 0.018
+   },
+   "raw": {
+    "sha": "0f4bc57fc859",
+    "words": 322
+   },
+   "text": {
+    "sha": "16883af05b4b",
+    "words": 39
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "fail",
+     "summary": {
+      "sha": "4d41b456f9f7",
+      "words": 10
+     },
+     "label": "No added text",
+     "findings": [
+      {
+       "kind": "added_text",
+       "detail": {
+        "sha": "7d2e30a8c9ba",
+        "words": 20
+       }
+      },
+      {
+       "kind": "added_text",
+       "detail": {
+        "sha": "547b26e067af",
+        "words": 22
+       }
+      },
+      {
+       "kind": "added_text",
+       "detail": {
+        "sha": "bbf3fd745af7",
+        "words": 23
+       }
+      },
+      {
+       "kind": "added_text",
+       "detail": {
+        "sha": "219fc07514f3",
+        "words": 20
+       }
+      }
+     ]
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "fail",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 854,
+     "output_tokens": 818,
+     "latency": 3.193,
+     "first_token": 3.507,
+     "generation": 2.49,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0004,
+      "browser": 0.2748,
+      "checks": 0.0176
+     },
+     "raw": {
+      "sha": "0f4bc57fc859",
+      "words": 322
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 17,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 854,
+   "output_tokens": 818,
+   "latency": 3.193,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.281,
+    "checks": 0.015
+   },
+   "raw": {
+    "sha": "78d24995dea5",
+    "words": 231
+   },
+   "text": {
+    "sha": "95db66cf3ff5",
+    "words": 28
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6373c4339e85",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 1.0,
+      "words": 1.0,
+      "order": 1.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 854,
+     "output_tokens": 818,
+     "latency": 3.193,
+     "first_token": 3.507,
+     "generation": 2.49,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0003,
+      "browser": 0.2813,
+      "checks": 0.0152
+     },
+     "raw": {
+      "sha": "78d24995dea5",
+      "words": 231
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 18,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 854,
+   "output_tokens": 818,
+   "latency": 3.193,
+   "calls": 1,
+   "timings": {
+    "render": 0.004,
+    "browser": 0.291,
+    "checks": 0.018
+   },
+   "raw": {
+    "sha": "53e9d1947694",
+    "words": 377
+   },
+   "text": {
+    "sha": "a64c7dfe7000",
+    "words": 53
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "fail",
+     "summary": {
+      "sha": "f5de0861b730",
+      "words": 10
+     },
+     "label": "No added text",
+     "findings": [
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "9f01a7e059de",
+        "words": 23
+       }
+      }
+     ]
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "f23284be062e",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.6304,
+      "words": 1.0,
+      "order": 0.8913,
+      "numbers": 0.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "fail",
+     "summary": {
+      "sha": "02a6a2ea4a7e",
+      "words": 14
+     },
+     "label": "Footer as set",
+     "findings": [
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "9f01a7e059de",
+        "words": 23
+       }
+      }
+     ]
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "fail",
+      "lost_text": "pass",
+      "footer_text": "fail",
+      "structure": "fail",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 854,
+     "output_tokens": 818,
+     "latency": 3.193,
+     "first_token": 3.507,
+     "generation": 2.49,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0043,
+      "browser": 0.2915,
+      "checks": 0.0183
+     },
+     "raw": {
+      "sha": "53e9d1947694",
+      "words": 377
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 19,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 854,
+   "output_tokens": 818,
+   "latency": 3.193,
+   "calls": 1,
+   "timings": {
+    "render": 0.001,
+    "browser": 0.254,
+    "checks": 0.017
+   },
+   "raw": {
+    "sha": "1ea011c3858a",
+    "words": 383
+   },
+   "text": {
+    "sha": "499787a8c74f",
+    "words": 52
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "84629d8e699a",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.8593,
+      "words": 1.0,
+      "order": 0.5778,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 854,
+     "output_tokens": 818,
+     "latency": 3.193,
+     "first_token": 3.507,
+     "generation": 2.49,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0005,
+      "browser": 0.2539,
+      "checks": 0.0165
+     },
+     "raw": {
+      "sha": "1ea011c3858a",
+      "words": 383
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 20,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 854,
+   "output_tokens": 818,
+   "latency": 3.193,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.248,
+    "checks": 0.003
+   },
+   "raw": {
+    "sha": "4099b2863475",
+    "words": 61
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "bcaa62f0cccf",
+      "words": 14
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "bcaa62f0cccf",
+        "words": 14
+       },
+       "error_type": "bad_html"
+      },
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "pass",
+     "summary": {
+      "sha": "7531212cf89f",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": []
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "fail",
+     "summary": {
+      "sha": "b923dc4d9bec",
+      "words": 23
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.3333,
+      "words": 0.0,
+      "order": 0.0,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": [
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "5a3875f89457",
+        "words": 18
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "681d2898c503",
+        "words": 22
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "54d95aba6088",
+        "words": 29
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "5b6f7c6cf8d8",
+        "words": 20
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "592015d4195b",
+        "words": 27
+       }
+      }
+     ]
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 854,
+     "output_tokens": 818,
+     "latency": 3.193,
+     "first_token": 3.507,
+     "generation": 2.49,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "bad_html",
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0001,
+      "browser": 0.2477,
+      "checks": 0.0029
+     },
+     "raw": {
+      "sha": "4099b2863475",
+      "words": 61
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 21,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 1125,
+   "output_tokens": 1023,
+   "latency": 4.018,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.238,
+    "checks": 0.006
+   },
+   "raw": {
+    "sha": "bffa8df892a8",
+    "words": 263
+   },
+   "text": {
+    "sha": "30f28040a82d",
+    "words": 69
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "372e2b158e62",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      },
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "aa94b689aa5d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "fail",
+     "summary": {
+      "sha": "a7f6a46959c8",
+      "words": 23
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.9671,
+      "words": 0.9718,
+      "order": 0.9296,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": [
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "3c1571fd552e",
+        "words": 14
+       }
+      }
+     ]
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 1125,
+     "output_tokens": 1023,
+     "latency": 4.018,
+     "first_token": 2.883,
+     "generation": 3.291,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0003,
+      "browser": 0.2385,
+      "checks": 0.0065
+     },
+     "raw": {
+      "sha": "bffa8df892a8",
+      "words": 263
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 22,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 1125,
+   "output_tokens": 1023,
+   "latency": 4.018,
+   "calls": 1,
+   "timings": {
+    "render": 0.0,
+    "browser": 0.218,
+    "checks": 0.007
+   },
+   "raw": {
+    "sha": "9f09413e7360",
+    "words": 280
+   },
+   "text": {
+    "sha": "7e702e2e6150",
+    "words": 54
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "54612e421e86",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "6ce873ddffcd",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.9259,
+      "words": 1.0,
+      "order": 0.7778,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "pass",
+     "summary": {
+      "sha": "bff93bcccaa9",
+      "words": 8
+     },
+     "label": "Structure kept",
+     "findings": []
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "skipped",
+     "summary": {
+      "sha": "30319cd11c1c",
+      "words": 7
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "footer_text": "pass",
+      "structure": "pass",
+      "layout": "pass",
+      "figures": "skipped"
+     },
+     "scale": 1.0,
+     "input_tokens": 1125,
+     "output_tokens": 1023,
+     "latency": 4.018,
+     "first_token": 2.883,
+     "generation": 3.291,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0002,
+      "browser": 0.2184,
+      "checks": 0.0075
+     },
+     "raw": {
+      "sha": "9f09413e7360",
+      "words": 280
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 23,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 1125,
+   "output_tokens": 1023,
+   "latency": 4.018,
+   "calls": 1,
+   "timings": {
+    "render": 0.001,
+    "browser": 0.232,
+    "checks": 0.012
+   },
+   "raw": {
+    "sha": "fbadfd215120",
+    "words": 431
+   },
+   "text": {
+    "sha": "ceffbf76ca7e",
+    "words": 82
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "053cb8e03184",
+      "words": 12
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "cba97090d8de",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      },
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "982bc7cceaac",
+        "words": 13
+       }
+      },
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "7973a689d0a5",
+        "words": 13
+       }
+      },
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "6aa9563cb456",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "fail",
+     "summary": {
+      "sha": "f5de0861b730",
+      "words": 10
+     },
+     "label": "No added text",
+     "findings": [
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "c5aa97f68421",
+        "words": 23
+       }
+      }
+     ]
+    },
+    {
+     "name": "lost_text",
+     "status": "pass",
+     "summary": {
+      "sha": "41273b075e84",
+      "words": 13
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.6622,
+      "words": 1.0,
+      "order": 0.9867,
+      "numbers": 0.0
+     },
+     "label": "No lost text",
+     "findings": []
+    },
+    {
+     "name": "footer_text",
+     "status": "fail",
+     "summary": {
+      "sha": "02a6a2ea4a7e",
+      "words": 14
+     },
+     "label": "Footer as set",
+     "findings": [
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "c5aa97f68421",
+        "words": 23
+       }
+      }
+     ]
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "e0a928c5623e",
+      "words": 3
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "list_lost",
+       "detail": {
+        "sha": "d5d09642451c",
+        "words": 24
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "c3bb527d1171",
+      "words": 8
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": []
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "fail",
+      "lost_text": "pass",
+      "footer_text": "fail",
+      "structure": "fail",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 1125,
+     "output_tokens": 1023,
+     "latency": 4.018,
+     "first_token": 2.883,
+     "generation": 3.291,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0005,
+      "browser": 0.2324,
+      "checks": 0.0117
+     },
+     "raw": {
+      "sha": "fbadfd215120",
+      "words": 431
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  },
+  {
+   "slide": 24,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": true,
+   "scale": 1.0,
+   "input_tokens": 1125,
+   "output_tokens": 1023,
+   "latency": 4.018,
+   "calls": 1,
+   "timings": {
+    "render": 0.001,
+    "browser": 0.224,
+    "checks": 0.017
+   },
+   "raw": {
+    "sha": "30ab50394668",
+    "words": 480
+   },
+   "text": {
+    "sha": "d2f0e1c63335",
+    "words": 80
+   },
+   "spec": {},
+   "checks": [
+    {
+     "name": "format",
+     "status": "warn",
+     "summary": {
+      "sha": "bcaa62f0cccf",
+      "words": 14
+     },
+     "label": "Valid output",
+     "findings": [
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "bcaa62f0cccf",
+        "words": 14
+       },
+       "error_type": "bad_html"
+      },
+      {
+       "kind": "format",
+       "detail": {
+        "sha": "053cb8e03184",
+        "words": 12
+       },
+       "error_type": "truncated"
+      }
+     ]
+    },
+    {
+     "name": "colors",
+     "status": "fail",
+     "summary": {
+      "sha": "372e2b158e62",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": [
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "1d507629916d",
+        "words": 13
+       }
+      },
+      {
+       "kind": "off_theme_color",
+       "detail": {
+        "sha": "b2eef93d2601",
+        "words": 13
+       }
+      }
+     ]
+    },
+    {
+     "name": "added_text",
+     "status": "pass",
+     "summary": {
+      "sha": "059a2b539236",
+      "words": 8
+     },
+     "label": "No added text",
+     "findings": []
+    },
+    {
+     "name": "lost_text",
+     "status": "fail",
+     "summary": {
+      "sha": "587bf6283eb2",
+      "words": 23
+     },
+     "recall": 1.0,
+     "closeness": {
+      "score": 0.8692,
+      "words": 0.8598,
+      "order": 0.7477,
+      "numbers": 1.0
+     },
+     "label": "No lost text",
+     "findings": [
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "1900ee76311d",
+        "words": 23
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "427fa4f7a3f3",
+        "words": 19
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "0ceae369860c",
+        "words": 26
+       }
+      }
+     ]
+    },
+    {
+     "name": "footer_text",
+     "status": "pass",
+     "summary": {
+      "sha": "4f2b070e7e51",
+      "words": 18
+     },
+     "label": "Footer as set",
+     "findings": []
+    },
+    {
+     "name": "structure",
+     "status": "fail",
+     "summary": {
+      "sha": "501680a7f156",
+      "words": 2
+     },
+     "label": "Structure kept",
+     "findings": [
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "ecd99df6a6e1",
+        "words": 27
+       }
+      },
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "76ef382b16b6",
+        "words": 28
+       }
+      },
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "c084f1b5bdfa",
+        "words": 24
+       }
+      },
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "bfb45aad8739",
+        "words": 29
+       }
+      },
+      {
+       "kind": "split",
+       "detail": {
+        "sha": "c1f9b42708ce",
+        "words": 29
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "fail",
+     "summary": {
+      "sha": "6ad55f26740d",
+      "words": 3
+     },
+     "label": "Layout fits and nothing overlaps",
+     "findings": [
+      {
+       "kind": "small_text",
+       "detail": {
+        "sha": "ecd78e0cb160",
+        "words": 14
+       }
+      },
+      {
+       "kind": "small_text",
+       "detail": {
+        "sha": "ec3387b4cea7",
+        "words": 16
+       }
+      },
+      {
+       "kind": "small_text",
+       "detail": {
+        "sha": "e7f1905a6937",
+        "words": 14
+       }
+      },
+      {
+       "kind": "small_text",
+       "detail": {
+        "sha": "3049d50e0e20",
+        "words": 16
+       }
+      },
+      {
+       "kind": "small_text",
+       "detail": {
+        "sha": "bcb528a84661",
+        "words": 16
+       }
+      },
+      {
+       "kind": "small_text",
+       "detail": {
+        "sha": "02e38665102f",
+        "words": 13
+       }
+      }
+     ]
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "fail",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "footer_text": "pass",
+      "structure": "fail",
+      "layout": "fail"
+     },
+     "scale": 1.0,
+     "input_tokens": 1125,
+     "output_tokens": 1023,
+     "latency": 4.018,
+     "first_token": 2.883,
+     "generation": 3.291,
+     "usage_estimated": false,
+     "truncated": true,
+     "retries": 0,
+     "errors": [
+      "bad_html",
+      "truncated"
+     ],
+     "sent": {
+      "max_tokens": 4096,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0006,
+      "browser": 0.2239,
+      "checks": 0.0165
+     },
+     "raw": {
+      "sha": "30ab50394668",
+      "words": 480
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": []
+  }
+ ],
+ "summary": {
+  "first_token_mean": 2.618,
+  "tokens_per_second": 319.7,
+  "render_seconds": 0.01,
+  "browser_seconds": 5.2,
+  "check_seconds": 0.2,
+  "browser_start_seconds": 0.674,
+  "other_seconds": 2.62,
+  "deck_read_seconds": 14.471,
+  "tokens_estimated": false,
+  "slides": 24,
+  "passed": 1,
+  "failed": 23,
+  "errors": 0,
+  "checks": {
+   "format": {
+    "label": {
+     "sha": "f7dd029d59da",
+     "words": 2
+    },
+    "pass": 0,
+    "fail": 1,
+    "warn": 23,
+    "skipped": 0
+   },
+   "colors": {
+    "label": {
+     "sha": "ce9d31a90e5b",
+     "words": 3
+    },
+    "pass": 3,
+    "fail": 20,
+    "warn": 0,
+    "skipped": 0
+   },
+   "added_text": {
+    "label": {
+     "sha": "000d5f1b34b8",
+     "words": 3
+    },
+    "pass": 18,
+    "fail": 5,
+    "warn": 0,
+    "skipped": 0
+   },
+   "lost_text": {
+    "label": {
+     "sha": "39ed5cf23299",
+     "words": 3
+    },
+    "pass": 17,
+    "fail": 6,
+    "warn": 0,
+    "skipped": 0
+   },
+   "footer_text": {
+    "label": {
+     "sha": "eb82daee5e26",
+     "words": 3
+    },
+    "pass": 21,
+    "fail": 2,
+    "warn": 0,
+    "skipped": 0
+   },
+   "structure": {
+    "label": {
+     "sha": "5788bfd2d523",
+     "words": 2
+    },
+    "pass": 8,
+    "fail": 15,
+    "warn": 0,
+    "skipped": 0
+   },
+   "layout": {
+    "label": {
+     "sha": "807a595d86f4",
+     "words": 5
+    },
+    "pass": 22,
+    "fail": 1,
+    "warn": 0,
+    "skipped": 0
+   },
+   "figures": {
+    "label": {
+     "sha": "04e8929989bd",
+     "words": 4
+    },
+    "pass": 0,
+    "fail": 0,
+    "warn": 0,
+    "skipped": 9
+   }
+  },
+  "error_types": {
+   "truncated": {
+    "label": {
+     "sha": "46adc98cc049",
+     "words": 7
+    },
+    "count": 24
+   },
+   "bad_html": {
+    "label": {
+     "sha": "a5c26ae1f870",
+     "words": 7
+    },
+    "count": 5
+   },
+   "no_marker": {
+    "label": {
+     "sha": "0a2c0091e399",
+     "words": 9
+    },
+    "count": 1
+   }
+  },
+  "input_tokens": 15390,
+  "output_tokens": 20452,
+  "calls": 24,
+  "creative": null,
+  "diagrams": null,
+  "pictures": null,
+  "retries": 0,
+  "model_seconds": 77.15,
+  "wall_seconds": 85.86,
+  "cost": 0.055747,
+  "cost_per_pass": 0.055747,
+  "usage_units": null,
+  "usage_unit_name": null,
+  "usage_free_per_day": null,
+  "consistency": {},
+  "consistency_mean": null,
+  "closeness_mean": 0.8364,
+  "lesson_parts": 0,
+  "truncated_calls": 24,
+  "repair_input_tokens": 0,
+  "repairs_with_hidden_sections": 0,
+  "model_requests": 24,
+  "tool_calls": 0,
+  "tool_calls_by_name": {
+   "check_output": 0,
+   "find_text": 0,
+   "read_figure": 0,
+   "get_slide": 0
+  },
+  "tool_errors": 0,
+  "tool_seconds": 0
+ },
+ "redaction": {
+  "version": 1,
+  "from": "data/runs/2d212bab7d3b/run.json",
+  "source": {
+   "sha": "eea52879efc4",
+   "words": 1772
+  },
+  "slide_states": {
+   "1": "review",
+   "2": "fail",
+   "3": "fail",
+   "4": "fail",
+   "5": "fail",
+   "6": "fail",
+   "7": "fail",
+   "8": "fail",
+   "9": "fail",
+   "10": "fail",
+   "11": "fail",
+   "12": "fail",
+   "13": "fail",
+   "14": "fail",
+   "15": "fail",
+   "16": "fail",
+   "17": "fail",
+   "18": "fail",
+   "19": "fail",
+   "20": "fail",
+   "21": "fail",
+   "22": "fail",
+   "23": "fail",
+   "24": "fail"
+  }
+ }
+}

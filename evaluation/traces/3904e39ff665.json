@@ -1,0 +1,5329 @@
+{
+ "id": "3904e39ff665",
+ "created": "2026-12-02T20:58:16",
+ "status": "done",
+ "provider": "gemini",
+ "model": "models/gemini-3.5-flash-lite",
+ "deck_id": "8fe69bab6ee2",
+ "browser": "msedge",
+ "browser_start_seconds": 0.687,
+ "deck_read_seconds": 22.296,
+ "slides": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30,
+  31,
+  32,
+  33,
+  34,
+  35,
+  36,
+  37,
+  38,
+  39,
+  40,
+  41,
+  42,
+  43,
+  44,
+  45,
+  46,
+  47,
+  48,
+  49
+ ],
+ "theme": {
+  "primary": "#840132",
+  "accent": "#BDBE5E",
+  "background": "#FFFFFF",
+  "text": "#1F1F1F"
+ },
+ "spent": {
+  "input_tokens": 40388,
+  "output_tokens": 14270
+ },
+ "knobs": {
+  "temperature": 0.2,
+  "top_p": null,
+  "top_k": null,
+  "max_tokens": 16384,
+  "seed": null,
+  "frequency_penalty": null,
+  "presence_penalty": null,
+  "effort": null,
+  "json_mode": false,
+  "extra_params": {
+   "sha": "44136fa355b3",
+   "words": 0
+  },
+  "input_mode": "auto",
+  "image_width": 1024,
+  "include_notes": false,
+  "deck_context": "none",
+  "context_before": 1,
+  "context_after": 1,
+  "slides_per_call": 5,
+  "output_mode": "lesson",
+  "enhancement": "light",
+  "components": [
+   "title",
+   "bullets",
+   "steps",
+   "two_column",
+   "table",
+   "callout",
+   "cards",
+   "key_point",
+   "process",
+   "cycle",
+   "hub",
+   "pyramid",
+   "timeline",
+   "matrix",
+   "blocks",
+   "hexagons",
+   "figure",
+   "quiz"
+  ],
+  "repeats": 1,
+  "academic_lesson": false,
+  "lesson_components": [
+   "text",
+   "key_points",
+   "reveal",
+   "cards",
+   "flip_cards",
+   "tabs",
+   "steps",
+   "compare",
+   "table",
+   "quote",
+   "callout",
+   "figure",
+   "quiz"
+  ],
+  "ai_explanations": false,
+  "lesson_layout": "slides",
+  "lesson_structure": "free",
+  "lesson_part_size": 20,
+  "lesson_part_split": "count",
+  "lesson_repair_input": "focused",
+  "figure_mode": "rebuild",
+  "find_missing_figures": false,
+  "diagram_kinds": [
+   "bar_chart",
+   "line_chart",
+   "equation",
+   "flow",
+   "code",
+   "function_plot"
+  ],
+  "unverified_diagrams": "show",
+  "show_original": true,
+  "picture_mode": "keep",
+  "picture_kinds": [
+   "photo",
+   "drawing"
+  ],
+  "picture_style": "match",
+  "picture_approval": true,
+  "picture_remove_background": false,
+  "image_provider": "gemini",
+  "image_model": "gemini-3.1-flash-lite-image",
+  "video": false,
+  "video_chapters": "",
+  "video_voice": "edge_ava",
+  "video_minutes": 6,
+  "video_scene_words": 45,
+  "video_explanations": true,
+  "video_evidence": true,
+  "video_spoken_words": true,
+  "narration_style": "book",
+  "narration_strictness": 0.8,
+  "video_animation": "model",
+  "video_questions": true,
+  "video_comprehension": 2.5,
+  "video_fps": 24,
+  "video_online_art": false,
+  "video_visuals": "balanced",
+  "video_ai_images": false,
+  "video_director": true,
+  "video_storyboard": true,
+  "video_critic": true,
+  "video_director_model": "",
+  "video_ai_image_limit": 10,
+  "video_mp4": true,
+  "creative": false,
+  "creative_text": "most",
+  "creative_slides": 0,
+  "creative_pictures": 8,
+  "picture_theme": "match",
+  "picture_theme_text": "",
+  "creative_own_pictures": "keep",
+  "use_tools": false,
+  "tools": [
+   "check_output",
+   "find_text",
+   "read_figure",
+   "get_slide"
+  ],
+  "max_tool_calls": 6,
+  "auto_fit": true,
+  "split_dense_words": 0,
+  "auto_nest": true,
+  "repair_loops": 1,
+  "color_tolerance": 6,
+  "allow_neutrals": false,
+  "text_match": 0.85,
+  "ui_text": {
+   "sha": "55929794e6ac",
+   "words": 6
+  },
+  "slide_template": "classic",
+  "lesson_template": "studio",
+  "slide_template_css": "",
+  "lesson_template_css": {
+   "sha": "351db5ee554b",
+   "words": 511
+  },
+  "footer_text": "",
+  "logo": {
+   "sha": "2efbf52e8fcb",
+   "words": 9899
+  },
+  "cover_logo": "",
+  "opening_header": "",
+  "font": {
+   "sha": "30a4a5bca8f4",
+   "words": 1
+  },
+  "style_guide": "",
+  "thank_you": true,
+  "logo_place": "cover_footer",
+  "min_font_px": 14,
+  "educational_mode": "smart_auto",
+  "audience_level": "university",
+  "detail_level": "balanced",
+  "instruction_style": "positive",
+  "system_template": {
+   "sha": "32f723989fa7",
+   "words": 265
+  },
+  "system_raw": {
+   "sha": "b7cfce4b3d23",
+   "words": 221
+  },
+  "system_lesson": {
+   "sha": "788637147633",
+   "words": 339
+  },
+  "user_prompt": {
+   "sha": "f73a8660ce68",
+   "words": 8
+  },
+  "repair_prompt": {
+   "sha": "a07353feef38",
+   "words": 44
+  },
+  "generation_config": {
+   "output": {
+    "export_format": "both",
+    "speaker_notes": true,
+    "export_profile": "universal",
+    "knowledge_checks": false,
+    "editable_equations": false,
+    "progressive_reveals": false,
+    "institutional_branding": false,
+    "editable_charts_diagrams": true
+   },
+   "academic": {
+    "verification_level": "smart_academic",
+    "additional_examples": false,
+    "research_enrichment": false,
+    "scientific_constants_units": true,
+    "supplementary_explanations": false,
+    "external_evidence_retrieval": true,
+    "outdated_information_detection": true,
+    "scientific_factual_verification": true,
+    "mathematical_equation_verification": true,
+    "scientific_illustration_verification": true
+   },
+   "plan_action": "accept",
+   "presentation": {
+    "control_mode": "smart_auto",
+    "detail_level": "auto",
+    "audience_level": "auto",
+    "presentation_mode": "smart_auto",
+    "teaching_sequence": [],
+    "target_slide_count": null
+   },
+   "visualization": {
+    "visual_mode": "smart_auto",
+    "visual_density": "adaptive",
+    "allowed_categories": [
+     "scientific_diagrams",
+     "charts",
+     "anatomical_illustrations",
+     "mathematical_geometry",
+     "flowcharts",
+     "timelines",
+     "comparisons",
+     "concept_maps",
+     "educational_illustrations",
+     "progressive_explanations",
+     "structured_tables"
+    ]
+   }
+  }
+ },
+ "generation_config": {
+  "user_config": {
+   "presentation": {
+    "control_mode": "smart_auto",
+    "presentation_mode": "smart_auto",
+    "audience_level": "auto",
+    "detail_level": "auto",
+    "target_slide_count": null,
+    "teaching_sequence": []
+   },
+   "visualization": {
+    "visual_mode": "smart_auto",
+    "allowed_categories": [
+     "scientific_diagrams",
+     "charts",
+     "anatomical_illustrations",
+     "mathematical_geometry",
+     "flowcharts",
+     "timelines",
+     "comparisons",
+     "concept_maps",
+     "educational_illustrations",
+     "progressive_explanations",
+     "structured_tables"
+    ],
+    "visual_density": "adaptive"
+   },
+   "output": {
+    "institutional_branding": false,
+    "export_format": "both",
+    "export_profile": "universal",
+    "editable_equations": false,
+    "editable_charts_diagrams": true,
+    "speaker_notes": true,
+    "knowledge_checks": false,
+    "progressive_reveals": false
+   },
+   "academic": {
+    "verification_level": "smart_academic",
+    "scientific_factual_verification": true,
+    "mathematical_equation_verification": true,
+    "scientific_constants_units": true,
+    "scientific_illustration_verification": true,
+    "outdated_information_detection": true,
+    "external_evidence_retrieval": true,
+    "supplementary_explanations": false,
+    "additional_examples": false,
+    "research_enrichment": false
+   },
+   "plan_action": "accept"
+  },
+  "ai_decisions": {
+   "detected_subject": "mathematics_statistics",
+   "subject_label": {
+    "sha": "5cba5f3caf06",
+    "words": 2
+   },
+   "document_archetype": "conceptual_lecture",
+   "recommended_mode": "academic_lecture",
+   "recommended_mode_label": {
+    "sha": "e0c7830c31ad",
+    "words": 2
+   },
+   "suggested_audience": "undergraduate",
+   "suggested_detail": "balanced",
+   "estimated_slide_count": 49,
+   "proposed_teaching_sequence": [
+    {
+     "sha": "556a4e141861",
+     "words": 3
+    },
+    {
+     "sha": "722caa66fba1",
+     "words": 4
+    },
+    {
+     "sha": "89904e1415de",
+     "words": 3
+    },
+    {
+     "sha": "bc2189de3025",
+     "words": 3
+    }
+   ],
+   "visualization_opportunities": [
+    {
+     "slide": 5,
+     "title": {
+      "sha": "72d14e56792c",
+      "words": 3
+     },
+     "semantic_type": "structure_function",
+     "category": "concept_maps",
+     "reason": {
+      "sha": "ef4369f9627c",
+      "words": 12
+     }
+    },
+    {
+     "slide": 6,
+     "title": {
+      "sha": "e58c97efd62b",
+      "words": 3
+     },
+     "semantic_type": "structure_function",
+     "category": "concept_maps",
+     "reason": {
+      "sha": "ef4369f9627c",
+      "words": 12
+     }
+    },
+    {
+     "slide": 9,
+     "title": {
+      "sha": "27d9a00a0aea",
+      "words": 3
+     },
+     "semantic_type": "structure_function",
+     "category": "concept_maps",
+     "reason": {
+      "sha": "ef4369f9627c",
+      "words": 12
+     }
+    },
+    {
+     "slide": 12,
+     "title": {
+      "sha": "56e16655c947",
+      "words": 4
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    },
+    {
+     "slide": 16,
+     "title": {
+      "sha": "436da172f13b",
+      "words": 4
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    },
+    {
+     "slide": 36,
+     "title": {
+      "sha": "af37ade8b864",
+      "words": 4
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    },
+    {
+     "slide": 46,
+     "title": {
+      "sha": "90a9023258c2",
+      "words": 3
+     },
+     "semantic_type": "timeline",
+     "category": "timelines",
+     "reason": {
+      "sha": "7b04704a508b",
+      "words": 8
+     }
+    }
+   ],
+   "recommended_visual_types": [
+    "concept_maps",
+    "timelines"
+   ],
+   "preserved_source_figures_count": 5
+  },
+  "effective_config": {
+   "presentation": {
+    "control_mode": "smart_auto",
+    "presentation_mode": "academic_lecture",
+    "audience_level": "undergraduate",
+    "detail_level": "balanced",
+    "target_slide_count": null,
+    "teaching_sequence": [
+     {
+      "sha": "556a4e141861",
+      "words": 3
+     },
+     {
+      "sha": "722caa66fba1",
+      "words": 4
+     },
+     {
+      "sha": "89904e1415de",
+      "words": 3
+     },
+     {
+      "sha": "bc2189de3025",
+      "words": 3
+     }
+    ]
+   },
+   "visualization": {
+    "visual_mode": "smart_auto",
+    "allowed_categories": [
+     "scientific_diagrams",
+     "charts",
+     "anatomical_illustrations",
+     "mathematical_geometry",
+     "flowcharts",
+     "timelines",
+     "comparisons",
+     "concept_maps",
+     "educational_illustrations",
+     "progressive_explanations",
+     "structured_tables"
+    ],
+    "visual_density": "adaptive"
+   },
+   "output": {
+    "institutional_branding": false,
+    "export_format": "both",
+    "export_profile": "universal",
+    "editable_equations": false,
+    "editable_charts_diagrams": true,
+    "speaker_notes": true,
+    "knowledge_checks": false,
+    "progressive_reveals": false
+   },
+   "academic": {
+    "verification_level": "smart_academic",
+    "scientific_factual_verification": true,
+    "mathematical_equation_verification": true,
+    "scientific_constants_units": true,
+    "scientific_illustration_verification": true,
+    "outdated_information_detection": true,
+    "external_evidence_retrieval": true,
+    "supplementary_explanations": false,
+    "additional_examples": false,
+    "research_enrichment": false
+   },
+   "plan_action": "accept"
+  },
+  "scientific_integrity_enforced": true,
+  "source_preservation_enforced": true,
+  "render_validation_enforced": true
+ },
+ "subject_profile": {
+  "subject": "mathematics_statistics",
+  "subject_label": {
+   "sha": "5cba5f3caf06",
+   "words": 2
+  },
+  "archetype": "conceptual_lecture"
+ },
+ "slide_input": {
+  "1": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "2": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "3": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "4": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "5": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "6": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "7": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "8": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "9": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "10": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "11": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "12": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "13": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "14": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "15": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "16": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "17": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "18": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "19": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "20": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "21": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "22": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "23": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "24": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "25": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "26": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "27": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "28": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "29": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "30": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "31": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "32": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "33": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "34": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "35": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "36": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "37": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "38": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "39": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "40": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "41": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "42": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "43": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "44": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "45": {
+   "sha": "ff7772053abf",
+   "words": 1
+  },
+  "46": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "47": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "48": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  },
+  "49": {
+   "sha": "982d9e3eb996",
+   "words": 1
+  }
+ },
+ "document_ir": {
+  "source_pages": 49,
+  "sections": 41,
+  "concepts": 39,
+  "learning_objectives": 8,
+  "scientific_claims": 2,
+  "mathematical_expressions": 77,
+  "figures_and_captions": 5,
+  "tables": 1,
+  "concept_relationships": 38,
+  "mean_extraction_confidence": 0.963
+ },
+ "diagrams": [
+  {
+   "figure": "s7f1",
+   "slide": 7,
+   "kind": "",
+   "status": "fallback",
+   "labels": "",
+   "reason": {
+    "sha": "8e504e0f3e36",
+    "words": 19
+   },
+   "input_tokens": 1920,
+   "output_tokens": 425,
+   "latency": 2.924,
+   "cached": false,
+   "raw": {
+    "sha": "d15180882cf9",
+    "words": 106
+   }
+  },
+  {
+   "figure": "s10f1",
+   "slide": 10,
+   "kind": "",
+   "status": "fallback",
+   "labels": "",
+   "reason": {
+    "sha": "8e504e0f3e36",
+    "words": 19
+   },
+   "input_tokens": 1927,
+   "output_tokens": 263,
+   "latency": 1.673,
+   "cached": false,
+   "raw": {
+    "sha": "447cdd99fd57",
+    "words": 82
+   }
+  },
+  {
+   "figure": "s14f1",
+   "slide": 14,
+   "kind": "flow",
+   "status": "fallback",
+   "labels": "unverified",
+   "reason": {
+    "sha": "b89f2db34c42",
+    "words": 24
+   },
+   "input_tokens": 1950,
+   "output_tokens": 275,
+   "latency": 2.361,
+   "cached": false,
+   "raw": {
+    "sha": "5dba2378384a",
+    "words": 67
+   }
+  },
+  {
+   "figure": "s25f1",
+   "slide": 25,
+   "kind": "keep",
+   "status": "kept",
+   "labels": "",
+   "reason": {
+    "sha": "ef176f4eb39b",
+    "words": 9
+   },
+   "input_tokens": 1939,
+   "output_tokens": 31,
+   "latency": 1.434,
+   "cached": false,
+   "picture": "other",
+   "raw": {
+    "sha": "4ddbb30fefea",
+    "words": 15
+   }
+  },
+  {
+   "figure": "s26f1",
+   "slide": 26,
+   "kind": "keep",
+   "status": "kept",
+   "labels": "",
+   "reason": {
+    "sha": "42d52c23ac69",
+    "words": 21
+   },
+   "input_tokens": 1939,
+   "output_tokens": 53,
+   "latency": 1.323,
+   "cached": false,
+   "picture": "other",
+   "raw": {
+    "sha": "f6841fbd4cb9",
+    "words": 27
+   }
+  }
+ ],
+ "logo_figures": 0,
+ "results": [
+  {
+   "slide": 0,
+   "repeat": 1,
+   "status": "fail",
+   "error_type": "",
+   "has_html": true,
+   "has_screenshot": false,
+   "scale": 0.899,
+   "input_tokens": 30713,
+   "output_tokens": 13223,
+   "latency": 49.784,
+   "calls": 6,
+   "timings": {
+    "render": 0.178,
+    "browser": 6.147,
+    "checks": 0.656
+   },
+   "raw": {
+    "sha": "a593f8aa3640",
+    "words": 2576
+   },
+   "text": {
+    "sha": "245dd68243ae",
+    "words": 3118
+   },
+   "spec": {
+    "title": {
+     "sha": "da20b526f7b9",
+     "words": 5
+    },
+    "subtitle": {
+     "sha": "d26aeb16c239",
+     "words": 4
+    },
+    "sections": [
+     {
+      "component": "key_points",
+      "id": "s1",
+      "heading": {
+       "sha": "ed0e5b20b15e",
+       "words": 2
+      },
+      "reason": {
+       "sha": "5cd21c56b8bc",
+       "words": 13
+      },
+      "source_slides": [
+       1,
+       2
+      ],
+      "text": {
+       "sha": "accade84c2c3",
+       "words": 4
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "7f73e9efd708",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "58285017a385",
+         "words": 5
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "37238c0be41f",
+          "words": 4
+         },
+         {
+          "sha": "99d8de5aa861",
+          "words": 9
+         }
+        ]
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s2",
+      "heading": {
+       "sha": "155e17f3a073",
+       "words": 4
+      },
+      "reason": {
+       "sha": "179dfb83f1ba",
+       "words": 10
+      },
+      "source_slides": [
+       3
+      ],
+      "text": {
+       "sha": "960122639631",
+       "words": 7
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "41f6b9daefc1",
+         "words": 2
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "1ac925a2f712",
+         "words": 3
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "809eecf6d735",
+         "words": 3
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "e366cba18eae",
+         "words": 3
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s3",
+      "heading": {
+       "sha": "5733488be2d1",
+       "words": 2
+      },
+      "reason": {
+       "sha": "c76005be10b3",
+       "words": 9
+      },
+      "source_slides": [
+       4
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "67d640d931bb",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "855c586e4499",
+         "words": 16
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "2abcdc689c0a",
+         "words": 4
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "c8e2799978ff",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "340d3f7904cc",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "text",
+      "id": "s4",
+      "heading": {
+       "sha": "e58c97efd62b",
+       "words": 3
+      },
+      "reason": {
+       "sha": "4015bd607e7a",
+       "words": 17
+      },
+      "source_slides": [
+       6
+      ],
+      "text": {
+       "sha": "bae465bb6dc5",
+       "words": 53
+      },
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "figure",
+      "id": "s5",
+      "heading": {
+       "sha": "5fafbe37bd69",
+       "words": 3
+      },
+      "reason": {
+       "sha": "f1c579d4b5b1",
+       "words": 20
+      },
+      "source_slides": [
+       7
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [
+       "s7f1"
+      ],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s6",
+      "heading": {
+       "sha": "72d14e56792c",
+       "words": 3
+      },
+      "reason": {
+       "sha": "208fca044601",
+       "words": 8
+      },
+      "source_slides": [
+       5
+      ],
+      "text": {
+       "sha": "9fe423f9f890",
+       "words": 11
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "dc6c17d4b49d",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "b0b14cb4ab63",
+         "words": 5
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "0fa8923f40bb",
+          "words": 5
+         },
+         {
+          "sha": "6522a7339fc3",
+          "words": 7
+         },
+         {
+          "sha": "7f03320a8a6d",
+          "words": 8
+         }
+        ]
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "9593650b1cf7",
+         "words": 15
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "figure",
+      "id": "s7",
+      "heading": {
+       "sha": "e7e5578996f8",
+       "words": 3
+      },
+      "reason": {
+       "sha": "c2b301f7dcee",
+       "words": 12
+      },
+      "source_slides": [
+       10
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [
+       "s10f1"
+      ],
+      "emptied": false
+     },
+     {
+      "component": "text",
+      "id": "s8",
+      "heading": {
+       "sha": "132ac0e10e4f",
+       "words": 6
+      },
+      "reason": {
+       "sha": "ca613cb2d344",
+       "words": 12
+      },
+      "source_slides": [
+       11
+      ],
+      "text": {
+       "sha": "acabfa89dea5",
+       "words": 45
+      },
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s9",
+      "heading": {
+       "sha": "a35868f26f0f",
+       "words": 6
+      },
+      "reason": {
+       "sha": "a837a97d6042",
+       "words": 10
+      },
+      "source_slides": [
+       12
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "25a8d45469d1",
+         "words": 2
+        },
+        "text": {
+         "sha": "699d799f06cb",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "649474af418c",
+         "words": 2
+        },
+        "text": {
+         "sha": "0aae3d29c265",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "394c36ddc82c",
+         "words": 2
+        },
+        "text": {
+         "sha": "a296d9a57f6f",
+         "words": 17
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "339ade8c4bfe",
+         "words": 2
+        },
+        "text": {
+         "sha": "ff68e6feebc9",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "text",
+      "id": "s10",
+      "heading": {
+       "sha": "3fd92f7868fc",
+       "words": 4
+      },
+      "reason": {
+       "sha": "8814b3fac219",
+       "words": 10
+      },
+      "source_slides": [
+       13
+      ],
+      "text": {
+       "sha": "7d164a7d53c2",
+       "words": 66
+      },
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "figure",
+      "id": "s11",
+      "heading": {
+       "sha": "11374bc269ee",
+       "words": 7
+      },
+      "reason": {
+       "sha": "098685459889",
+       "words": 9
+      },
+      "source_slides": [
+       14
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [
+       "s14f1"
+      ],
+      "emptied": false
+     },
+     {
+      "component": "text",
+      "id": "s12",
+      "heading": {
+       "sha": "12eb91fabc51",
+       "words": 3
+      },
+      "reason": {
+       "sha": "49cfbce2dbc7",
+       "words": 7
+      },
+      "source_slides": [
+       15
+      ],
+      "text": {
+       "sha": "95dc2e90e9a1",
+       "words": 57
+      },
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "text",
+      "id": "s13",
+      "heading": {
+       "sha": "436da172f13b",
+       "words": 4
+      },
+      "reason": {
+       "sha": "e61852571b87",
+       "words": 8
+      },
+      "source_slides": [
+       16
+      ],
+      "text": {
+       "sha": "d3fe94d36c73",
+       "words": 50
+      },
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s14",
+      "heading": {
+       "sha": "f3f5cd7a045f",
+       "words": 4
+      },
+      "reason": {
+       "sha": "3e601b2404f3",
+       "words": 7
+      },
+      "source_slides": [
+       17
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "b96458c681ad",
+         "words": 5
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "446b665e966f",
+          "words": 8
+         },
+         {
+          "sha": "d9b1ac45eb07",
+          "words": 13
+         }
+        ]
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "07e51f63c569",
+         "words": 14
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "f9f1299ab80a",
+         "words": 15
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "f130f7ab4238",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s15",
+      "heading": {
+       "sha": "45d3f5eae820",
+       "words": 3
+      },
+      "reason": {
+       "sha": "dfcf82d069ef",
+       "words": 8
+      },
+      "source_slides": [
+       18
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "de8293755e93",
+         "words": 2
+        },
+        "text": {
+         "sha": "83c652ec1929",
+         "words": 19
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "5cfd71cf6f7c",
+         "words": 2
+        },
+        "text": {
+         "sha": "4393d1bea378",
+         "words": 27
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "15fc65b69327",
+         "words": 1
+        },
+        "text": {
+         "sha": "d81d5435edc4",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "text",
+      "id": "s16",
+      "heading": {
+       "sha": "e2eb843c0885",
+       "words": 3
+      },
+      "reason": {
+       "sha": "7f5b4bcb0554",
+       "words": 6
+      },
+      "source_slides": [
+       20
+      ],
+      "text": {
+       "sha": "2fc5f587f226",
+       "words": 79
+      },
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s21",
+      "heading": {
+       "sha": "1f679293b3ba",
+       "words": 3
+      },
+      "reason": {
+       "sha": "3ea7ec373dcc",
+       "words": 12
+      },
+      "source_slides": [
+       21
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "eea7aa2113ad",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "2a845d158bbd",
+         "words": 30
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "03d80ff0ea0f",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "89d2695f0604",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s22",
+      "heading": {
+       "sha": "8e4a48ada5f3",
+       "words": 5
+      },
+      "reason": {
+       "sha": "826eba31e21a",
+       "words": 14
+      },
+      "source_slides": [
+       22
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "25a8d45469d1",
+         "words": 2
+        },
+        "text": {
+         "sha": "54facde50890",
+         "words": 10
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "649474af418c",
+         "words": 2
+        },
+        "text": {
+         "sha": "2350c9635d9b",
+         "words": 15
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "394c36ddc82c",
+         "words": 2
+        },
+        "text": {
+         "sha": "8f94ec44346e",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "339ade8c4bfe",
+         "words": 2
+        },
+        "text": {
+         "sha": "c2c350f259c7",
+         "words": 10
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "0611075ce431",
+         "words": 2
+        },
+        "text": {
+         "sha": "5355f806378e",
+         "words": 5
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "6e7d50e84f47",
+         "words": 1
+        },
+        "text": {
+         "sha": "aaeaf3a8a2d1",
+         "words": 15
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s23",
+      "heading": {
+       "sha": "0b7d9d1664af",
+       "words": 4
+      },
+      "reason": {
+       "sha": "eb1da5c7108c",
+       "words": 12
+      },
+      "source_slides": [
+       23
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "973b6704a4b1",
+         "words": 19
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "662492a5b7e0",
+         "words": 11
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "8d340319e2bb",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "2fa42d6f00d8",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "6102647c1e3b",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s24",
+      "heading": {
+       "sha": "f42fb319558c",
+       "words": 4
+      },
+      "reason": {
+       "sha": "37582911c7ff",
+       "words": 11
+      },
+      "source_slides": [
+       24
+      ],
+      "text": {
+       "sha": "754401fdfee0",
+       "words": 14
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "875d1dd7842e",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "28c5afb6fc96",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "9fb32ad5b2ba",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "0931ad41fa9b",
+         "words": 18
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "figure",
+      "id": "s25",
+      "heading": {
+       "sha": "bb59f76372c9",
+       "words": 5
+      },
+      "reason": {
+       "sha": "ac752ad10041",
+       "words": 10
+      },
+      "source_slides": [
+       26
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [
+       "s26f1"
+      ],
+      "emptied": false
+     },
+     {
+      "component": "figure",
+      "id": "s26",
+      "heading": {
+       "sha": "26c7a871e2a1",
+       "words": 5
+      },
+      "reason": {
+       "sha": "e39b75ab781a",
+       "words": 14
+      },
+      "source_slides": [
+       25
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [
+       "s25f1"
+      ],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s27",
+      "heading": {
+       "sha": "519cd57bcc3f",
+       "words": 4
+      },
+      "reason": {
+       "sha": "c499868cd3d0",
+       "words": 10
+      },
+      "source_slides": [
+       27
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "356a1b1495a2",
+         "words": 14
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "a3b14346945b",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "84e1c2307e8c",
+         "words": 29
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "3e9b4588e4a2",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s28",
+      "heading": {
+       "sha": "4d6b20955085",
+       "words": 3
+      },
+      "reason": {
+       "sha": "f4bf739cb008",
+       "words": 10
+      },
+      "source_slides": [
+       28
+      ],
+      "text": {
+       "sha": "a81a31daae30",
+       "words": 10
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "1c25067f72dc",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "f9ce5d12df74",
+         "words": 10
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "12842fff1961",
+          "words": 5
+         },
+         {
+          "sha": "bd2b3caf55e9",
+          "words": 4
+         }
+        ]
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "7a058d5bb0ca",
+         "words": 11
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "8b6f73d268b7",
+          "words": 5
+         },
+         {
+          "sha": "7409f4047c91",
+          "words": 4
+         }
+        ]
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s29",
+      "heading": {
+       "sha": "3fe7439cb57b",
+       "words": 3
+      },
+      "reason": {
+       "sha": "6a6876de54f5",
+       "words": 9
+      },
+      "source_slides": [
+       29
+      ],
+      "text": {
+       "sha": "e59415d120f9",
+       "words": 5
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "29775dc87ddf",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "1e15bdb85cb4",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "1cda5110c7a6",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "e8d6ae14d6a2",
+         "words": 11
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "efce3361901e",
+          "words": 9
+         },
+         {
+          "sha": "868c49e7b9cf",
+          "words": 9
+         },
+         {
+          "sha": "ff9ed6761f4b",
+          "words": 7
+         }
+        ]
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s30",
+      "heading": {
+       "sha": "69053fa5ada8",
+       "words": 2
+      },
+      "reason": {
+       "sha": "863dce4cf837",
+       "words": 11
+      },
+      "source_slides": [
+       30
+      ],
+      "text": {
+       "sha": "8159775e1844",
+       "words": 20
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "37bfc9c1bd9f",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "03ff0e2bcc18",
+         "words": 17
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "15269005da15",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s31",
+      "heading": {
+       "sha": "38700d7d2c86",
+       "words": 5
+      },
+      "reason": {
+       "sha": "1873057e0962",
+       "words": 13
+      },
+      "source_slides": [
+       31
+      ],
+      "text": {
+       "sha": "ad8cdc1d2f59",
+       "words": 6
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "180c9555f585",
+         "words": 17
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "48754be8c428",
+         "words": 11
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "ee6ebbaca026",
+         "words": 23
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s32",
+      "heading": {
+       "sha": "20e35fd46a25",
+       "words": 4
+      },
+      "reason": {
+       "sha": "70b13fd627c7",
+       "words": 7
+      },
+      "source_slides": [
+       32
+      ],
+      "text": {
+       "sha": "7414582f6f4e",
+       "words": 12
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "ce385c3f6646",
+         "words": 2
+        },
+        "text": {
+         "sha": "655bddc814a3",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "7a1900564010",
+         "words": 1
+        },
+        "text": {
+         "sha": "c9822c591909",
+         "words": 10
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "7a03c60f5a32",
+         "words": 2
+        },
+        "text": {
+         "sha": "f39c5f93ecd4",
+         "words": 16
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "bd881cfd56ce",
+         "words": 2
+        },
+        "text": {
+         "sha": "26c129f3b411",
+         "words": 10
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s33",
+      "heading": {
+       "sha": "ca9b59f3c519",
+       "words": 4
+      },
+      "reason": {
+       "sha": "4f7902c1ddfe",
+       "words": 10
+      },
+      "source_slides": [
+       33
+      ],
+      "text": {
+       "sha": "5afc867fb3e9",
+       "words": 7
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "596bc23df27e",
+         "words": 2
+        },
+        "text": {
+         "sha": "b4360d253e8c",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "f033ddebdce4",
+         "words": 2
+        },
+        "text": {
+         "sha": "e6299a2fe7d2",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "1965df2833d5",
+         "words": 2
+        },
+        "text": {
+         "sha": "8e2af16d4680",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "6e7d50e84f47",
+         "words": 1
+        },
+        "text": {
+         "sha": "df6339eec453",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "5e010c0bdf33",
+         "words": 2
+        },
+        "text": {
+         "sha": "47621e4e0ed3",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s34",
+      "heading": {
+       "sha": "383408d5bb6d",
+       "words": 3
+      },
+      "reason": {
+       "sha": "652831bb5eb0",
+       "words": 11
+      },
+      "source_slides": [
+       34
+      ],
+      "text": {
+       "sha": "f388051f571d",
+       "words": 22
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "b775524549c0",
+         "words": 27
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "a0aecc00e20e",
+         "words": 14
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "1791bb7fb1be",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "9f2741a083f5",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "51107a0fd7ac",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s35",
+      "heading": {
+       "sha": "7b22e47c1534",
+       "words": 4
+      },
+      "reason": {
+       "sha": "7e9eb3bb1b6f",
+       "words": 13
+      },
+      "source_slides": [
+       35
+      ],
+      "text": {
+       "sha": "3e00b692a7b7",
+       "words": 8
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "5de03491b9a1",
+         "words": 20
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "761f8caa293a",
+         "words": 18
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "66d2ff7157c4",
+         "words": 6
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "8829b97461aa",
+          "words": 8
+         },
+         {
+          "sha": "994d23dc3253",
+          "words": 8
+         },
+         {
+          "sha": "9c108ab4a589",
+          "words": 8
+         }
+        ]
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s36",
+      "heading": {
+       "sha": "598071a84712",
+       "words": 7
+      },
+      "reason": {
+       "sha": "65ae19730962",
+       "words": 13
+      },
+      "source_slides": [
+       36
+      ],
+      "text": {
+       "sha": "e88b92ec2a20",
+       "words": 14
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "b6df79f81a02",
+         "words": 1
+        },
+        "text": {
+         "sha": "7cff057268a5",
+         "words": 3
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "bfe272f94fb0",
+         "words": 1
+        },
+        "text": {
+         "sha": "eb371b6a641e",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "51000eca272d",
+         "words": 2
+        },
+        "text": {
+         "sha": "93bb41bee88e",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "1f86251d0399",
+         "words": 2
+        },
+        "text": {
+         "sha": "f9330e9a5e53",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "d8da2c49df39",
+         "words": 1
+        },
+        "text": {
+         "sha": "9ffe34d8b364",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "text",
+      "id": "s17",
+      "heading": {
+       "sha": "56430390d9de",
+       "words": 2
+      },
+      "reason": {
+       "sha": "6da674c25a26",
+       "words": 11
+      },
+      "source_slides": [
+       37
+      ],
+      "text": {
+       "sha": "5f204a2c75e0",
+       "words": 54
+      },
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s18",
+      "heading": {
+       "sha": "3995a195977e",
+       "words": 4
+      },
+      "reason": {
+       "sha": "d7046f5b905d",
+       "words": 8
+      },
+      "source_slides": [
+       38
+      ],
+      "text": {
+       "sha": "a0e0b25f1044",
+       "words": 26
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "c6f083fb358f",
+         "words": 19
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "972316e854f5",
+         "words": 26
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s19",
+      "heading": {
+       "sha": "12b8be3ef648",
+       "words": 3
+      },
+      "reason": {
+       "sha": "0dd3f609d6e6",
+       "words": 11
+      },
+      "source_slides": [
+       39
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "49c266baaaa7",
+         "words": 1
+        },
+        "text": {
+         "sha": "46ee9f48f49c",
+         "words": 10
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "48f6a8d5688b",
+         "words": 1
+        },
+        "text": {
+         "sha": "455d832cb3ec",
+         "words": 16
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "e68b36b17cbd",
+         "words": 1
+        },
+        "text": {
+         "sha": "d3ddd03c6c94",
+         "words": 10
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "4c1a08528234",
+         "words": 1
+        },
+        "text": {
+         "sha": "4b85042c1dff",
+         "words": 18
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "c4781b8e8598",
+         "words": 2
+        },
+        "text": {
+         "sha": "0cb22c1fb1ec",
+         "words": 17
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "d430420d4b0f",
+         "words": 1
+        },
+        "text": {
+         "sha": "bdbbcb30d36b",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s20",
+      "heading": {
+       "sha": "974efcaf0719",
+       "words": 3
+      },
+      "reason": {
+       "sha": "5be57bcef682",
+       "words": 10
+      },
+      "source_slides": [
+       40
+      ],
+      "text": {
+       "sha": "5c1eae23fd98",
+       "words": 7
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "1bda1ed95664",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "20bd3e34b28a",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "3b0410ff396f",
+         "words": 14
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "9f7af4f368e5",
+         "words": 11
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "9f782b5428ee",
+         "words": 11
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "e4246a2a34d3",
+         "words": 17
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s37",
+      "heading": {
+       "sha": "8008c6127f99",
+       "words": 4
+      },
+      "reason": {
+       "sha": "29189d555872",
+       "words": 11
+      },
+      "source_slides": [
+       41
+      ],
+      "text": {
+       "sha": "72d6f223ef9f",
+       "words": 5
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "0ef137a15e35",
+         "words": 17
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "43c408014fb5",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "c61ffd4f6ae8",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "1ca6d4246800",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "2474dfb1400c",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "f18e87e60cd1",
+         "words": 21
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s38",
+      "heading": {
+       "sha": "7f85807dcc3d",
+       "words": 3
+      },
+      "reason": {
+       "sha": "5315882dde37",
+       "words": 11
+      },
+      "source_slides": [
+       42
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "7013af4c42fe",
+         "words": 1
+        },
+        "text": {
+         "sha": "7a6725153b2d",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "a51af74c1dda",
+         "words": 2
+        },
+        "text": {
+         "sha": "67811b1cf11a",
+         "words": 16
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "82f4e719a19c",
+         "words": 1
+        },
+        "text": {
+         "sha": "f8a52fea6d3a",
+         "words": 35
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "2e37c06aca69",
+         "words": 1
+        },
+        "text": {
+         "sha": "16a39d814e0e",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s39",
+      "heading": {
+       "sha": "d90e173e8c80",
+       "words": 2
+      },
+      "reason": {
+       "sha": "e2d65e3f0d07",
+       "words": 10
+      },
+      "source_slides": [
+       43
+      ],
+      "text": {
+       "sha": "70ab03d25ae9",
+       "words": 5
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "d09b91bd10b1",
+         "words": 13
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "5ff2c52d07c8",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "7c7927d8b33c",
+         "words": 12
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "f0211d0e15a0",
+          "words": 5
+         },
+         {
+          "sha": "3e0613ecc103",
+          "words": 6
+         },
+         {
+          "sha": "42d4dcd33815",
+          "words": 6
+         }
+        ]
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "8bb7dcfc8ce9",
+         "words": 3
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "6616ea8ecd7a",
+          "words": 4
+         },
+         {
+          "sha": "8bf3ca0baffc",
+          "words": 4
+         },
+         {
+          "sha": "9123e64c69d8",
+          "words": 5
+         }
+        ]
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s40",
+      "heading": {
+       "sha": "0c5ac45b2161",
+       "words": 4
+      },
+      "reason": {
+       "sha": "5540cc41d46b",
+       "words": 12
+      },
+      "source_slides": [
+       44
+      ],
+      "text": {
+       "sha": "fb03197bed02",
+       "words": 6
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "711186dd0146",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "eb759f3c64de",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "6ff66da46ef0",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "d293b1005bdc",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "table",
+      "id": "s41",
+      "heading": {
+       "sha": "23f99e8d74af",
+       "words": 6
+      },
+      "reason": {
+       "sha": "a1bf94bc1e2f",
+       "words": 12
+      },
+      "source_slides": [
+       45
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [
+       {
+        "sha": "d126162941a3",
+        "words": 6
+       },
+       {
+        "sha": "27adc99b44c8",
+        "words": 8
+       },
+       {
+        "sha": "3a90857b082c",
+        "words": 5
+       }
+      ],
+      "rows": [
+       [
+        "56",
+        "112",
+        "512"
+       ],
+       [
+        "80",
+        "160",
+        "1024"
+       ],
+       [
+        "112",
+        "224",
+        "2048"
+       ],
+       [
+        "128",
+        "256",
+        "3072"
+       ],
+       [
+        "192",
+        "384",
+        "7680"
+       ],
+       [
+        "256",
+        "512",
+        "15360"
+       ]
+      ],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s42",
+      "heading": {
+       "sha": "90a9023258c2",
+       "words": 3
+      },
+      "reason": {
+       "sha": "2eaf242b5542",
+       "words": 11
+      },
+      "source_slides": [
+       46
+      ],
+      "text": {
+       "sha": "356a48aeb917",
+       "words": 7
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "3f1e0e43cdac",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "63521de7df53",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "4992d1ad0a90",
+         "words": 7
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "fdbc464623b6",
+          "words": 10
+         },
+         {
+          "sha": "ddd7d1aa213b",
+          "words": 11
+         }
+        ]
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s43",
+      "heading": {
+       "sha": "d264c42380f6",
+       "words": 3
+      },
+      "reason": {
+       "sha": "81ae820af148",
+       "words": 13
+      },
+      "source_slides": [
+       47
+      ],
+      "text": {
+       "sha": "55849a9cc70f",
+       "words": 10
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "f1a06e536175",
+         "words": 10
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "ca53044124f5",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "5566b93dc7f4",
+         "words": 9
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "5a98282ec153",
+         "words": 7
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "23607c60812e",
+         "words": 3
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "7f20b86ab14e",
+         "words": 12
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "cdefd0b1f72c",
+         "words": 3
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "b8753da20545",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "1e718a4564b5",
+         "words": 5
+        },
+        "detail": "",
+        "sub": [
+         {
+          "sha": "e9b74aa7d2d7",
+          "words": 7
+         },
+         {
+          "sha": "93526a0b39a8",
+          "words": 3
+         },
+         {
+          "sha": "8adf0bd71377",
+          "words": 10
+         }
+        ]
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "824be44155dc",
+         "words": 8
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "eb8e1aa93fed",
+         "words": 4
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "steps",
+      "id": "s44",
+      "heading": {
+       "sha": "13ec1916292b",
+       "words": 2
+      },
+      "reason": {
+       "sha": "6b3a2686dd26",
+       "words": 14
+      },
+      "source_slides": [
+       48
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": {
+         "sha": "3a87bd3f4a08",
+         "words": 5
+        },
+        "text": {
+         "sha": "fa301555efca",
+         "words": 25
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "467aec6a3f64",
+         "words": 3
+        },
+        "text": {
+         "sha": "b659e0a558f5",
+         "words": 46
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": {
+         "sha": "e201ff540b46",
+         "words": 3
+        },
+        "text": {
+         "sha": "25855fd61f67",
+         "words": 37
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "key_points",
+      "id": "s45",
+      "heading": {
+       "sha": "8e76a94ac832",
+       "words": 1
+      },
+      "reason": {
+       "sha": "24132db0c705",
+       "words": 8
+      },
+      "source_slides": [
+       49
+      ],
+      "text": {
+       "sha": "00102984d48f",
+       "words": 2
+      },
+      "attribution": "",
+      "note": "",
+      "items": [
+       {
+        "title": "",
+        "text": {
+         "sha": "37238c0be41f",
+         "words": 4
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "45f28905e787",
+         "words": 6
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "4a3c8cdb1087",
+         "words": 4
+        },
+        "detail": "",
+        "sub": []
+       },
+       {
+        "title": "",
+        "text": {
+         "sha": "df3441ea2deb",
+         "words": 3
+        },
+        "detail": "",
+        "sub": []
+       }
+      ],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [],
+      "figures": [],
+      "emptied": false
+     },
+     {
+      "component": "quiz",
+      "id": "s46",
+      "heading": {
+       "sha": "8c2a1d54d30d",
+       "words": 4
+      },
+      "reason": {
+       "sha": "662acf8a96a2",
+       "words": 13
+      },
+      "source_slides": [
+       4,
+       17,
+       23,
+       28,
+       40,
+       44,
+       45,
+       47
+      ],
+      "text": "",
+      "attribution": "",
+      "note": "",
+      "items": [],
+      "groups": [],
+      "headers": [],
+      "rows": [],
+      "questions": [
+       {
+        "question": {
+         "sha": "eee9e63a0056",
+         "words": 12
+        },
+        "options": [
+         {
+          "sha": "ef7f4dd9c7b7",
+          "words": 15
+         },
+         {
+          "sha": "12ce401a5958",
+          "words": 9
+         },
+         {
+          "sha": "2444cc3caf74",
+          "words": 7
+         },
+         {
+          "sha": "cca8ea18bc8a",
+          "words": 7
+         }
+        ],
+        "answer_index": 0,
+        "explanation": {
+         "sha": "d4755787adae",
+         "words": 23
+        }
+       },
+       {
+        "question": {
+         "sha": "aad084f07b93",
+         "words": 9
+        },
+        "options": [
+         {
+          "sha": "3a71466229ba",
+          "words": 2
+         },
+         {
+          "sha": "5ac8e73fa513",
+          "words": 6
+         },
+         {
+          "sha": "7d4ff27cd5ea",
+          "words": 2
+         },
+         {
+          "sha": "33bafeb21cfb",
+          "words": 3
+         }
+        ],
+        "answer_index": 1,
+        "explanation": {
+         "sha": "2bafb4b008b7",
+         "words": 13
+        }
+       },
+       {
+        "question": {
+         "sha": "3fd7584b431d",
+         "words": 16
+        },
+        "options": [
+         {
+          "sha": "cd810fbdb8cc",
+          "words": 7
+         },
+         {
+          "sha": "58c58f42c930",
+          "words": 9
+         },
+         {
+          "sha": "9206a55a0bb4",
+          "words": 8
+         },
+         {
+          "sha": "6c9c1ca0b70b",
+          "words": 6
+         }
+        ],
+        "answer_index": 1,
+        "explanation": {
+         "sha": "ab3e681bd61f",
+         "words": 14
+        }
+       },
+       {
+        "question": {
+         "sha": "f54bdc772e91",
+         "words": 19
+        },
+        "options": [
+         {
+          "sha": "789dadcff994",
+          "words": 5
+         },
+         {
+          "sha": "23a4c1c81b84",
+          "words": 6
+         },
+         {
+          "sha": "275b7bf8bafa",
+          "words": 9
+         },
+         {
+          "sha": "04bfcbb96c8a",
+          "words": 5
+         }
+        ],
+        "answer_index": 2,
+        "explanation": {
+         "sha": "5a69b716a6a1",
+         "words": 21
+        }
+       },
+       {
+        "question": {
+         "sha": "95960a69ce12",
+         "words": 10
+        },
+        "options": [
+         {
+          "sha": "237b9c93feb5",
+          "words": 10
+         },
+         {
+          "sha": "56de1046f52e",
+          "words": 11
+         },
+         {
+          "sha": "29c1d333cc63",
+          "words": 5
+         },
+         {
+          "sha": "fcf85003fbf8",
+          "words": 6
+         }
+        ],
+        "answer_index": 0,
+        "explanation": {
+         "sha": "fdac486c2bc3",
+         "words": 12
+        }
+       },
+       {
+        "question": {
+         "sha": "5c153d8a8e30",
+         "words": 9
+        },
+        "options": [
+         {
+          "sha": "52b5d2d944f0",
+          "words": 4
+         },
+         {
+          "sha": "c72968eb7cba",
+          "words": 5
+         },
+         {
+          "sha": "ba7b2219f774",
+          "words": 3
+         }
+        ],
+        "answer_index": 0,
+        "explanation": {
+         "sha": "70f73f351786",
+         "words": 15
+        }
+       },
+       {
+        "question": {
+         "sha": "f8f2c4c50a8c",
+         "words": 14
+        },
+        "options": [
+         {
+          "sha": "1df2502de8a9",
+          "words": 9
+         },
+         {
+          "sha": "6096f2cec0ee",
+          "words": 8
+         },
+         {
+          "sha": "1bb4d0342e98",
+          "words": 8
+         }
+        ],
+        "answer_index": 1,
+        "explanation": {
+         "sha": "8a60cc341697",
+         "words": 13
+        }
+       },
+       {
+        "question": {
+         "sha": "89604635550f",
+         "words": 19
+        },
+        "options": [
+         {
+          "sha": "f77154f6f6b8",
+          "words": 2
+         },
+         {
+          "sha": "b617b33b79a8",
+          "words": 2
+         },
+         {
+          "sha": "dd5038ce14d9",
+          "words": 2
+         }
+        ],
+        "answer_index": 1,
+        "explanation": {
+         "sha": "c46348426d3f",
+         "words": 18
+        }
+       }
+      ],
+      "figures": [],
+      "emptied": false
+     }
+    ]
+   },
+   "checks": [
+    {
+     "name": "format",
+     "status": "pass",
+     "summary": {
+      "sha": "73279939903a",
+      "words": 5
+     },
+     "label": "Valid output",
+     "findings": []
+    },
+    {
+     "name": "colors",
+     "status": "pass",
+     "summary": {
+      "sha": "7531212cf89f",
+      "words": 5
+     },
+     "label": "Only theme colors",
+     "findings": []
+    },
+    {
+     "name": "added_text",
+     "status": "fail",
+     "summary": {
+      "sha": "c281bcb05ba6",
+      "words": 15
+     },
+     "where": {
+      "sections": [
+       16
+      ]
+     },
+     "label": "No unapproved added text",
+     "findings": [
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "41ac5462e3b1",
+        "words": 21
+       }
+      },
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "70e5c9bad27c",
+        "words": 21
+       }
+      },
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "9dfe891e5b97",
+        "words": 25
+       }
+      },
+      {
+       "kind": "changed_number",
+       "detail": {
+        "sha": "28eaa171280d",
+        "words": 25
+       }
+      }
+     ]
+    },
+    {
+     "name": "lost_text",
+     "status": "fail",
+     "summary": {
+      "sha": "271a6403e96c",
+      "words": 31
+     },
+     "recall": 0.9795,
+     "closeness": {
+      "score": 0.9032,
+      "words": 0.9735,
+      "order": 0.8745,
+      "numbers": 0.8617
+     },
+     "slide_recall": {
+      "1": 1.0,
+      "2": 1.0,
+      "3": 1.0,
+      "4": 1.0,
+      "5": 1.0,
+      "6": 0.9737,
+      "8": 0.7826,
+      "9": 0.6786,
+      "11": 1.0,
+      "12": 1.0,
+      "13": 1.0,
+      "14": 0.6667,
+      "15": 1.0,
+      "16": 1.0,
+      "17": 1.0,
+      "18": 1.0,
+      "19": 0.8269,
+      "20": 0.9167,
+      "21": 1.0,
+      "22": 1.0,
+      "23": 1.0,
+      "24": 1.0,
+      "25": 1.0,
+      "27": 1.0,
+      "28": 1.0,
+      "29": 1.0,
+      "30": 1.0,
+      "31": 1.0,
+      "32": 1.0,
+      "33": 1.0,
+      "34": 1.0,
+      "35": 1.0,
+      "36": 1.0,
+      "37": 1.0,
+      "38": 0.9615,
+      "39": 1.0,
+      "40": 1.0,
+      "41": 1.0,
+      "42": 1.0,
+      "43": 1.0,
+      "44": 1.0,
+      "45": 1.0,
+      "46": 1.0,
+      "47": 1.0,
+      "48": 1.0,
+      "49": 1.0
+     },
+     "where": {
+      "slides": [
+       8,
+       9,
+       14,
+       19,
+       20
+      ]
+     },
+     "label": "No lost text",
+     "findings": [
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "6b027b6a422b",
+        "words": 19
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "440c95e3d402",
+        "words": 25
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "8ae5c471a800",
+        "words": 25
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "1c6b55d898df",
+        "words": 25
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "2118fad2c14c",
+        "words": 18
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "bc06e97f1e0b",
+        "words": 26
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "3dd81da0ffcb",
+        "words": 22
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "3f32614cdc76",
+        "words": 18
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "e910d93226d1",
+        "words": 19
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "a1787d59b135",
+        "words": 18
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "e3816fc8f865",
+        "words": 18
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "58d1d988ae77",
+        "words": 22
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "35ebca407c9a",
+        "words": 15
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "83e66b414b99",
+        "words": 29
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "a8ad3d27b139",
+        "words": 21
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "49396c3e046f",
+        "words": 15
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "2036a43174e5",
+        "words": 16
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "7dd54c46f5c9",
+        "words": 16
+       }
+      },
+      {
+       "kind": "lost_text",
+       "detail": {
+        "sha": "66172204f362",
+        "words": 16
+       }
+      },
+      {
+       "kind": "title",
+       "detail": {
+        "sha": "1669e9e48e1e",
+        "words": 21
+       }
+      },
+      {
+       "kind": "title",
+       "detail": {
+        "sha": "1669e9e48e1e",
+        "words": 21
+       }
+      }
+     ]
+    },
+    {
+     "name": "ai_text",
+     "status": "warn",
+     "summary": {
+      "sha": "deb33f60d1a0",
+      "words": 27
+     },
+     "label": "AI written text",
+     "findings": [
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "3d5ccc0025ca",
+        "words": 9
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "d28cfbdd3209",
+        "words": 8
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "c20abebba138",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "299ddefd88e2",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "18e90110a725",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "859add6fad05",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "dc679deb593b",
+        "words": 8
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "d384bcaa46d0",
+        "words": 9
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "118ad1182154",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "ff548dc23599",
+        "words": 7
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "299ddefd88e2",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "18e90110a725",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "859add6fad05",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "dc679deb593b",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "e7e969251f62",
+        "words": 8
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "54c1e6c6c19f",
+        "words": 9
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "7de6aee30236",
+        "words": 8
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "b19aa46e8f6f",
+        "words": 9
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "cf3a055d9c20",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "8a1d7929db8f",
+        "words": 8
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "05902fdd1cd1",
+        "words": 8
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "55394148758a",
+        "words": 9
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "9ca4cb118c36",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "785e56975084",
+        "words": 7
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "e8f584ad3fe7",
+        "words": 7
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "d25920a1f1dd",
+        "words": 7
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "0228afd687c3",
+        "words": 8
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "7cecfc9e2620",
+        "words": 7
+       }
+      },
+      {
+       "kind": "label",
+       "detail": {
+        "sha": "7a6ffc556c16",
+        "words": 9
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "9116ff4d4f52",
+        "words": 9
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "9cddfc03863f",
+        "words": 12
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "9116ff4d4f52",
+        "words": 9
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "1bd7947c0d23",
+        "words": 14
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "73778200a6fc",
+        "words": 7
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "46d6cbc0b11c",
+        "words": 7
+       }
+      },
+      {
+       "kind": "heading",
+       "detail": {
+        "sha": "9116ff4d4f52",
+        "words": 9
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "fbecfb765904",
+        "words": 21
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "8c4313c24d70",
+        "words": 12
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "cea5f60474d6",
+        "words": 13
+       }
+      },
+      {
+       "kind": "ai",
+       "detail": {
+        "sha": "368e6fe909d8",
+        "words": 19
+       }
+      }
+     ]
+    },
+    {
+     "name": "slides_covered",
+     "status": "pass",
+     "summary": {
+      "sha": "85273352ab09",
+      "words": 8
+     },
+     "label": "Every slide on the page",
+     "findings": []
+    },
+    {
+     "name": "figures",
+     "status": "pass",
+     "summary": {
+      "sha": "f62affdb34bc",
+      "words": 9
+     },
+     "label": "Figures from the slides",
+     "findings": []
+    },
+    {
+     "name": "diagrams",
+     "status": "warn",
+     "summary": {
+      "sha": "a715a378130c",
+      "words": 12
+     },
+     "label": "Rebuilt diagrams",
+     "findings": [
+      {
+       "kind": "diagram_fallback",
+       "detail": {
+        "sha": "a9e91c2e4325",
+        "words": 24
+       }
+      },
+      {
+       "kind": "diagram_fallback",
+       "detail": {
+        "sha": "e0f28e5f93c2",
+        "words": 24
+       }
+      },
+      {
+       "kind": "diagram_fallback",
+       "detail": {
+        "sha": "07a0b7169d92",
+        "words": 29
+       }
+      }
+     ]
+    },
+    {
+     "name": "layout",
+     "status": "pass",
+     "summary": {
+      "sha": "f8d82b629680",
+      "words": 2
+     },
+     "label": "Responsive layout, nothing overlaps",
+     "findings": [
+      {
+       "kind": "note",
+       "detail": {
+        "sha": "cee7b1267130",
+        "words": 20
+       }
+      }
+     ]
+    }
+   ],
+   "attempts": [
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "fail",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "figures": "pass",
+      "diagrams": "warn",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 5612,
+     "output_tokens": 2639,
+     "latency": 11.55,
+     "first_token": 3.875,
+     "generation": 7.673,
+     "usage_estimated": false,
+     "truncated": false,
+     "retries": 0,
+     "errors": [
+      "lead_dropped",
+      "lead_dropped",
+      "lead_dropped",
+      "lead_dropped"
+     ],
+     "sent": {
+      "max_tokens": 16384,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0082,
+      "browser": 0.6594,
+      "checks": 0.0268
+     },
+     "part": 1,
+     "raw": {
+      "sha": "7109f243e3ce",
+      "words": 1329
+     }
+    },
+    {
+     "kind": "repair",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "fail",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "figures": "pass",
+      "diagrams": "warn",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 5704,
+     "output_tokens": 1905,
+     "latency": 6.51,
+     "first_token": 0.895,
+     "generation": 5.615,
+     "usage_estimated": false,
+     "truncated": false,
+     "retries": 0,
+     "errors": [
+      "points_moved",
+      "cards_to_points"
+     ],
+     "sent": {
+      "max_tokens": 16384,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0169,
+      "browser": 0.6812,
+      "checks": 0.0967
+     },
+     "repair_input": "focused",
+     "hidden_sections": [],
+     "focused_sections": [
+      1,
+      2,
+      3,
+      6,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+     ],
+     "focused_slides": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      8,
+      9,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+     ],
+     "repair_sections": [
+      1,
+      2,
+      3,
+      6,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17
+     ],
+     "part": 1,
+     "raw": {
+      "sha": "e43cd3c15561",
+      "words": 876
+     }
+    },
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "figures": "pass",
+      "diagrams": "pass",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 6432,
+     "output_tokens": 4464,
+     "latency": 15.77,
+     "first_token": 1.694,
+     "generation": 14.075,
+     "usage_estimated": false,
+     "truncated": false,
+     "retries": 0,
+     "errors": [
+      "lead_dropped",
+      "lead_dropped",
+      "lead_dropped",
+      "lead_dropped",
+      "lead_dropped"
+     ],
+     "sent": {
+      "max_tokens": 16384,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0325,
+      "browser": 0.759,
+      "checks": 0.1023
+     },
+     "part": 2,
+     "raw": {
+      "sha": "4e391070ded9",
+      "words": 1987
+     }
+    },
+    {
+     "kind": "repair",
+     "note": "",
+     "checks": {
+      "format": "pass",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "figures": "pass",
+      "diagrams": "pass",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 3897,
+     "output_tokens": 538,
+     "latency": 2.558,
+     "first_token": 1.145,
+     "generation": 1.413,
+     "usage_estimated": false,
+     "truncated": false,
+     "retries": 0,
+     "errors": [],
+     "sent": {
+      "max_tokens": 16384,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0288,
+      "browser": 0.79,
+      "checks": 0.1077
+     },
+     "repair_input": "focused",
+     "hidden_sections": [],
+     "focused_sections": [
+      8,
+      9,
+      15,
+      21
+     ],
+     "focused_slides": [
+      23,
+      28,
+      29,
+      35,
+      40
+     ],
+     "repair_sections": [
+      8,
+      9,
+      15,
+      21
+     ],
+     "part": 2,
+     "raw": {
+      "sha": "262b792b50b4",
+      "words": 279
+     }
+    },
+    {
+     "kind": "generate",
+     "note": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "fail",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "layout": "pass"
+     },
+     "scale": 1.0,
+     "input_tokens": 4092,
+     "output_tokens": 2600,
+     "latency": 9.152,
+     "first_token": 1.472,
+     "generation": 7.68,
+     "usage_estimated": false,
+     "truncated": false,
+     "retries": 0,
+     "errors": [
+      "figure_dropped",
+      "lead_dropped",
+      "lead_dropped",
+      "lead_dropped"
+     ],
+     "sent": {
+      "max_tokens": 16384,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0187,
+      "browser": 0.7172,
+      "checks": 0.0704
+     },
+     "part": 3,
+     "raw": {
+      "sha": "fe2bde14d765",
+      "words": 1067
+     }
+    },
+    {
+     "kind": "repair",
+     "note": "",
+     "checks": {
+      "format": "pass",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "layout": "pass"
+     },
+     "scale": 0.899,
+     "input_tokens": 4976,
+     "output_tokens": 1077,
+     "latency": 4.244,
+     "first_token": 1.471,
+     "generation": 2.772,
+     "usage_estimated": false,
+     "truncated": false,
+     "retries": 0,
+     "errors": [],
+     "sent": {
+      "max_tokens": 16384,
+      "temperature": 0.2
+     },
+     "tool_calls": [],
+     "rounds": 1,
+     "timings": {
+      "render": 0.0169,
+      "browser": 0.9344,
+      "checks": 0.0712
+     },
+     "repair_input": "focused",
+     "hidden_sections": [],
+     "focused_sections": [
+      7,
+      8,
+      10
+     ],
+     "focused_slides": [
+      44,
+      45,
+      47,
+      48
+     ],
+     "repair_sections": [
+      7,
+      8,
+      10
+     ],
+     "part": 3,
+     "raw": {
+      "sha": "17be8a590ba2",
+      "words": 466
+     }
+    },
+    {
+     "kind": "join",
+     "note": {
+      "sha": "6df8fa2610db",
+      "words": 12
+     },
+     "checks": {
+      "format": "pass",
+      "colors": "pass",
+      "added_text": "fail",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "figures": "pass",
+      "diagrams": "warn",
+      "layout": "pass"
+     },
+     "scale": 0.899,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "latency": 0.0,
+     "first_token": null,
+     "generation": null,
+     "usage_estimated": false,
+     "truncated": false,
+     "retries": 0,
+     "errors": [],
+     "sent": {},
+     "tool_calls": [],
+     "rounds": 0,
+     "timings": {
+      "render": 0.0564,
+      "browser": 1.6063,
+      "checks": 0.1809
+     }
+    }
+   ],
+   "render_failures": [],
+   "lock_violations": [],
+   "visual_rejections": [],
+   "parts": [
+    {
+     "part": 1,
+     "slides": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+     ],
+     "status": "fail",
+     "error": "",
+     "checks": {
+      "format": "warn",
+      "colors": "pass",
+      "added_text": "fail",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "figures": "pass",
+      "diagrams": "warn",
+      "layout": "pass"
+     },
+     "recall": 0.9319,
+     "truncated": false,
+     "calls": 2,
+     "input_tokens": 11316,
+     "output_tokens": 4544
+    },
+    {
+     "part": 2,
+     "slides": [
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40
+     ],
+     "status": "pass",
+     "error": "",
+     "checks": {
+      "format": "pass",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "pass",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "figures": "pass",
+      "diagrams": "pass",
+      "layout": "pass"
+     },
+     "recall": 0.9977,
+     "truncated": false,
+     "calls": 2,
+     "input_tokens": 10329,
+     "output_tokens": 5002
+    },
+    {
+     "part": 3,
+     "slides": [
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49
+     ],
+     "status": "fail",
+     "error": "",
+     "checks": {
+      "format": "pass",
+      "colors": "pass",
+      "added_text": "pass",
+      "lost_text": "fail",
+      "ai_text": "warn",
+      "slides_covered": "pass",
+      "layout": "pass"
+     },
+     "recall": 0.9979,
+     "truncated": false,
+     "calls": 2,
+     "input_tokens": 9068,
+     "output_tokens": 3677
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "first_token_mean": 1.759,
+  "tokens_per_second": 337.1,
+  "render_seconds": 0.18,
+  "browser_seconds": 6.15,
+  "check_seconds": 0.66,
+  "browser_start_seconds": 0.687,
+  "other_seconds": 1.07,
+  "deck_read_seconds": 22.296,
+  "tokens_estimated": false,
+  "slides": 1,
+  "passed": 0,
+  "failed": 1,
+  "errors": 0,
+  "checks": {
+   "format": {
+    "label": {
+     "sha": "f7dd029d59da",
+     "words": 2
+    },
+    "pass": 1,
+    "fail": 0,
+    "warn": 0,
+    "skipped": 0
+   },
+   "colors": {
+    "label": {
+     "sha": "ce9d31a90e5b",
+     "words": 3
+    },
+    "pass": 1,
+    "fail": 0,
+    "warn": 0,
+    "skipped": 0
+   },
+   "added_text": {
+    "label": {
+     "sha": "b327ba86499f",
+     "words": 4
+    },
+    "pass": 0,
+    "fail": 1,
+    "warn": 0,
+    "skipped": 0
+   },
+   "lost_text": {
+    "label": {
+     "sha": "39ed5cf23299",
+     "words": 3
+    },
+    "pass": 0,
+    "fail": 1,
+    "warn": 0,
+    "skipped": 0
+   },
+   "ai_text": {
+    "label": {
+     "sha": "9b44ae297e88",
+     "words": 3
+    },
+    "pass": 0,
+    "fail": 0,
+    "warn": 1,
+    "skipped": 0
+   },
+   "slides_covered": {
+    "label": {
+     "sha": "02d8d169755c",
+     "words": 5
+    },
+    "pass": 1,
+    "fail": 0,
+    "warn": 0,
+    "skipped": 0
+   },
+   "figures": {
+    "label": {
+     "sha": "04e8929989bd",
+     "words": 4
+    },
+    "pass": 1,
+    "fail": 0,
+    "warn": 0,
+    "skipped": 0
+   },
+   "diagrams": {
+    "label": {
+     "sha": "33ccf6703837",
+     "words": 2
+    },
+    "pass": 0,
+    "fail": 0,
+    "warn": 1,
+    "skipped": 0
+   },
+   "layout": {
+    "label": {
+     "sha": "0361498e20bc",
+     "words": 4
+    },
+    "pass": 1,
+    "fail": 0,
+    "warn": 0,
+    "skipped": 0
+   }
+  },
+  "error_types": {
+   "lead_dropped": {
+    "label": {
+     "sha": "ee6be736997e",
+     "words": 11
+    },
+    "count": 12
+   },
+   "points_moved": {
+    "label": {
+     "sha": "466afb4e3818",
+     "words": 10
+    },
+    "count": 1
+   },
+   "cards_to_points": {
+    "label": {
+     "sha": "818ed72542c7",
+     "words": 10
+    },
+    "count": 1
+   },
+   "figure_dropped": {
+    "label": {
+     "sha": "8812b4063537",
+     "words": 10
+    },
+    "count": 1
+   },
+   "diagram_fallback": {
+    "label": {
+     "sha": "49aaf7392842",
+     "words": 8
+    },
+    "count": 3
+   }
+  },
+  "input_tokens": 40388,
+  "output_tokens": 14270,
+  "calls": 11,
+  "creative": null,
+  "diagrams": {
+   "rebuilt": 0,
+   "kept": 2,
+   "fallback": 3,
+   "unverified": 0,
+   "figures": 5,
+   "input_tokens": 9675,
+   "output_tokens": 1047,
+   "seconds": 9.71
+  },
+  "pictures": null,
+  "retries": 0,
+  "model_seconds": 59.49,
+  "wall_seconds": 68.23,
+  "cost": 0.047791,
+  "cost_per_pass": null,
+  "usage_units": null,
+  "usage_unit_name": null,
+  "usage_free_per_day": null,
+  "consistency": {},
+  "consistency_mean": null,
+  "closeness_mean": 0.9032,
+  "lesson_parts": 3,
+  "truncated_calls": 0,
+  "repair_input_tokens": 14577,
+  "repairs_with_hidden_sections": 0,
+  "model_requests": 6,
+  "tool_calls": 0,
+  "tool_calls_by_name": {
+   "check_output": 0,
+   "find_text": 0,
+   "read_figure": 0,
+   "get_slide": 0
+  },
+  "tool_errors": 0,
+  "tool_seconds": 0
+ },
+ "redaction": {
+  "version": 1,
+  "from": "data/runs/3904e39ff665/run.json",
+  "source": {
+   "sha": "a025653d993f",
+   "words": 4037
+  },
+  "slide_states": {
+   "1": "pass",
+   "2": "pass",
+   "3": "pass",
+   "4": "review",
+   "5": "pass",
+   "6": "review",
+   "7": "review",
+   "8": "fail",
+   "9": "fail",
+   "10": "review",
+   "11": "pass",
+   "12": "review",
+   "13": "pass",
+   "14": "fail",
+   "15": "pass",
+   "16": "pass",
+   "17": "review",
+   "18": "review",
+   "19": "fail",
+   "20": "fail",
+   "21": "pass",
+   "22": "review",
+   "23": "review",
+   "24": "pass",
+   "25": "pass",
+   "26": "pass",
+   "27": "pass",
+   "28": "review",
+   "29": "pass",
+   "30": "pass",
+   "31": "pass",
+   "32": "review",
+   "33": "review",
+   "34": "review",
+   "35": "pass",
+   "36": "pass",
+   "37": "pass",
+   "38": "review",
+   "39": "review",
+   "40": "review",
+   "41": "pass",
+   "42": "pass",
+   "43": "pass",
+   "44": "review",
+   "45": "review",
+   "46": "pass",
+   "47": "review",
+   "48": "review",
+   "49": "pass"
+  }
+ }
+}
