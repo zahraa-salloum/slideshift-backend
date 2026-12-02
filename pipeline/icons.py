@@ -46,19 +46,29 @@ def _stem(word: str) -> str:
     return word[:-1] if len(word) > 4 and word.endswith("s") and not word.endswith("ss") else word
 
 
+@lru_cache(maxsize=1)
+def _index() -> tuple[tuple[str, frozenset[str], frozenset[str]], ...]:
+    """(name, stemmed name parts, stemmed tag words) of every icon that can be picked, worked out once:
+    doing it on every call made one slide template's example take 10 s when the page asked for six."""
+    index = []
+    for name, info in pack().items():
+        if name.endswith("-off"):
+            continue                             # "crossed out" variants confuse more than they help
+        if name in _BLOCKED_ICON_EXACT or name.startswith(_BLOCKED_ICON_PREFIXES):
+            continue
+        parts = frozenset(_stem(p) for p in name.split("-"))
+        tags = frozenset(_stem(t) for tag in info.get("tags") or [] for t in tag.lower().split())
+        index.append((name, parts, tags))
+    return tuple(index)
+
+
 def shortlist(text: str, limit: int = 25) -> list[str]:
     """Icon names that match the words of `text`, best first: a word in the name counts most, then a tag."""
     words = {_stem(w) for w in tokens(text) if len(w) > 2 and w not in _STOP}
     if not words:
         return []
     scored = []
-    for name, info in pack().items():
-        if name.endswith("-off"):
-            continue                             # "crossed out" variants confuse more than they help
-        if name in _BLOCKED_ICON_EXACT or name.startswith(_BLOCKED_ICON_PREFIXES):
-            continue
-        parts = {_stem(p) for p in name.split("-")}
-        tags = {_stem(t) for tag in info.get("tags") or [] for t in tag.lower().split()}
+    for name, parts, tags in _index():
         score = 3 * len(words & parts) + len(words & tags)
         if score:
             scored.append((-score, len(name), name))
