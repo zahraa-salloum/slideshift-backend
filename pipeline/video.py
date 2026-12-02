@@ -412,6 +412,9 @@ def split_long(beats: list[dict], words: int) -> list[dict]:
 # Pace (logarithms sheet, 29 November 2026): five rules were named in one beat of 15 seconds and the student could
 # not follow. A section that lists several things gets at least PACE_WORDS words of narration for each of them.
 PACE_WORDS = 22
+# Checks that ask the repair for a better script but, still failing after it, only warn: a fast or
+# crowded video is better than none (pace; video_subject.tour_check).
+SOFT_CHECKS = ("pace", "tour_parts")
 
 
 def pace_check(beats: list[dict], spec: dict) -> dict:
@@ -445,6 +448,8 @@ def evaluate(reply: str, spec: dict, source_texts: list[str], page_html: str, va
     checks, cleaned = check_beats(beats, spec, source_texts, page_html, values)
     if values.get("teacher"):
         checks.append(pace_check(cleaned, spec))
+    if values.get("diagram_tour"):
+        checks.append(video_subject.tour_check(cleaned, values["diagram_tour"]))
     return {"raw": reply, "beats": cleaned, "checks": [format_check([])] + checks}
 
 
@@ -742,7 +747,7 @@ Leave it out for a scene whose section has its own figure."""
     # A script still rushed after its repairs is made all the same, flagged for the lecturer: no video at all
     # would be worse than a fast one.
     for check in best.get("checks") or []:
-        if check["name"] == "pace" and check["status"] == "fail":
+        if check["name"] in SOFT_CHECKS and check["status"] == "fail":
             check["status"] = "warn"
     return best, attempts
 
@@ -755,7 +760,7 @@ def prefer_coverage(best: dict, candidate: dict, missing: list[int], spec: dict,
     if candidate["beats"] is None or len(skipped_sections(candidate)) >= len(missing):
         return best
     for check in candidate["checks"]:
-        if check["name"] == "pace" and check["status"] == "fail":
+        if check["name"] in SOFT_CHECKS and check["status"] == "fail":
             check["status"] = "warn"
     if _fails(candidate["checks"]) > _fails(best["checks"]):
         candidate, _ = drop_failing_beats(candidate, spec, source_texts, page_html, values)
@@ -824,7 +829,7 @@ def prefer_claims(best: dict, candidate: dict, uncited: list[str], content: dict
     if candidate["beats"] is None or len(uncited_claims(candidate["beats"], content)) >= len(uncited):
         return best
     for check in candidate["checks"]:
-        if check["name"] == "pace" and check["status"] == "fail":
+        if check["name"] in SOFT_CHECKS and check["status"] == "fail":
             check["status"] = "warn"
     if _fails(candidate["checks"]) > _fails(best["checks"]):
         candidate, _ = drop_failing_beats(candidate, spec, source_texts, page_html, values)

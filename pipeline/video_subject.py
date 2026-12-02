@@ -441,6 +441,36 @@ def tour_objectives(beats: list[dict], labels: list[str]) -> list[dict]:
     return out
 
 
+MAX_NEW_PARTS = 2         # parts one tour beat may bring in; four in one sentence lost the student
+
+
+def tour_check(beats: list[dict], labels: list[str]) -> dict:
+    """Whether the tour gives each diagram part room: a beat bringing in more than MAX_NEW_PARTS parts
+    at once (seizure deck, beat 4: Excluded, SPH, Ictal and Seizure onset in one sentence), or a part
+    never named, fails, so the repair is asked to give each part its own beat."""
+    seen: set[str] = set()
+    findings = []
+    unique = list(dict.fromkeys(labels))
+    for n, beat in enumerate(beats, 1):
+        said = f"{beat.get('say') or ''} {beat.get('explain') or ''}"
+        new = [label for label in unique if label not in seen and mentions(said, label)]
+        seen.update(new)
+        if len(new) > MAX_NEW_PARTS:
+            # No "beat" key: drop_failing_beats would leave the crowded beat out, and its parts with it.
+            findings.append({"kind": "tour_crowded",
+                             "detail": f"Beat {n} brings in {len(new)} parts of the diagram at once "
+                                       f"({', '.join(new)}): give each its own beat, saying what it is and "
+                                       "why it matters."})
+    if missing := [label for label in unique if label not in seen]:
+        findings.append({"kind": "tour_missing",
+                         "detail": "These parts of the diagram are never named: " + ", ".join(missing)
+                                   + ". Name each in its own beat, in reading order."})
+    return {"name": "tour_parts", "label": "Each diagram part explained", "status": "fail" if findings else "pass",
+            "summary": f"{len(findings)} problem(s) with the diagram walk-through" if findings else
+                       f"All {len(unique)} parts named, at most {MAX_NEW_PARTS} new parts a beat",
+            "findings": findings}
+
+
 TOUR_PROMPT = """
 
 This chapter's slide is a diagram, shown on screen. The screen boxes each part of it when the voice names that

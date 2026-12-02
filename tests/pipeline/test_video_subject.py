@@ -256,3 +256,18 @@ def test_tour_beats_that_bring_in_a_new_part_are_not_taken_for_a_repeat():
 def test_a_tour_heading_drops_a_label_read_as_its_subscript():
     assert video_subject.plain_heading("(b) Evaluating an alarm_{Alarm raised}") == "(b) Evaluating an alarm"
     assert video_subject.plain_heading("Labelling EEG windows") == "Labelling EEG windows"
+
+
+def test_a_tour_beat_crowding_parts_or_a_part_never_named_fails_so_it_is_repaired():
+    labels = ["Interictal", "Excluded", "SPH", "Ictal", "Seizure onset"]
+    crowded = [{"say": "Interictal windows are far from any seizure.", "explain": ""},
+               {"say": "Then come Excluded, SPH, Ictal and the Seizure onset.", "explain": ""}]
+    check = video_subject.tour_check(crowded, labels)
+    assert check["status"] == "fail"
+    assert check["findings"][0]["kind"] == "tour_crowded" and "beat" not in check["findings"][0]
+    missing = video_subject.tour_check(crowded[:1], labels)
+    assert missing["findings"][-1]["kind"] == "tour_missing"
+    assert "Seizure onset" in missing["findings"][-1]["detail"]
+    one_by_one = [{"say": f"Here is {label}.", "explain": ""} for label in labels]
+    assert video_subject.tour_check(one_by_one, labels)["status"] == "pass"
+
