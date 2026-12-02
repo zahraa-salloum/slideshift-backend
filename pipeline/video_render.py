@@ -406,6 +406,7 @@ SS_DATA.beats.forEach((b, i) => {
 BEATS.push(['end', 'The end', () => { SS_END_SCENE(); }, { dur: 5, lead: false }]);
 boot();
 SS_COVER_OUTLINE();
+SS_COVER_ART();
 """
 
 # Templates of the beginning, the question pauses and the end (Razan, 29 November 2026): the same in every video, in
@@ -450,6 +451,28 @@ function SS_END_SCENE() {
     show(next, .9 + shown.length * .35, .35);
   }
 }
+function SS_COVER_ART() {
+  // A small opening animation above the title (Razan, 2 December 2026): one node for each part of the video,
+  // joined by a path a dot travels along, lighting each part in turn. Drawn by code in the theme colours, no words.
+  const kicker = document.querySelector('#cover .cover-k');
+  if (!kicker) return;
+  const n = Math.max(3, Math.min(5, (SS_DATA.outline || []).length || 3)), w = 520, h = 120, gap = (w - 80) / (n - 1);
+  const xs = Array.from({length: n}, (_, i) => 40 + i * gap), ys = xs.map((_, i) => (i % 2 ? 78 : 42));
+  const d = xs.map((x, i) => (i ? 'L' : 'M') + x + ' ' + ys[i]).join(' ');
+  const svgNs = 'http://www.w3.org/2000/svg', svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('class', 'ss-cover-art'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('aria-hidden', 'true');
+  const add = (tag, attrs) => { const e = document.createElementNS(svgNs, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.append(e); return e; };
+  add('path', {d, class: 'ss-art-line', pathLength: 100});
+  xs.forEach((x, i) => {
+    add('circle', {cx: x, cy: ys[i], r: 22, class: 'ss-art-node', style: `animation-delay:${(i * 3.2 / n).toFixed(2)}s`});
+    add('text', {x, y: ys[i] + 7, class: 'ss-art-num', 'text-anchor': 'middle'}).textContent = String(i + 1);   // the parts below
+  });
+  const dot = add('circle', {r: 7, class: 'ss-art-dot'});
+  const move = document.createElementNS(svgNs, 'animateMotion');
+  move.setAttribute('dur', '3.2s'); move.setAttribute('repeatCount', 'indefinite'); move.setAttribute('path', d);
+  dot.append(move);
+  kicker.before(svg);
+}
 function SS_COVER_OUTLINE() {
   // The beginning: what the video covers, under its title, before Play.
   const outline = (SS_DATA.outline || []).slice(0, 5), go = document.querySelector('#cover .go');
@@ -471,6 +494,18 @@ function SS_COVER_OUTLINE() {
 }
 """
 TEMPLATES_CSS = (
+    # The cover is opaque: half see-through, the first scene's words showed under the title (2 December 2026).
+    ".cover{background:var(--page)!important}"
+    ".ss-cover-art{width:420px;height:auto;margin:0 0 18px;overflow:visible;animation:rise .7s cubic-bezier(.2,.8,.2,1) backwards}"
+    ".ss-art-line{fill:none;stroke:color-mix(in srgb,var(--task) 45%,transparent);stroke-width:4;stroke-linecap:round;"
+    "stroke-dasharray:100;stroke-dashoffset:100;animation:ss-draw 1.2s ease-out .2s forwards}"
+    ".ss-art-node{fill:var(--board);stroke:var(--task);stroke-width:4;transform-box:fill-box;transform-origin:center;"
+    "animation:ss-pulse 3.2s ease-in-out infinite}"
+    ".ss-art-num{fill:var(--task);font:700 20px/1 var(--ui)}"
+    ".ss-art-dot{fill:var(--quiz)}"
+    "@keyframes ss-draw{to{stroke-dashoffset:0}}"
+    "@keyframes ss-pulse{0%,100%{transform:scale(1)}12%{transform:scale(1.35)}24%{transform:scale(1)}}"
+    "@media (prefers-reduced-motion:reduce){.ss-art-node,.ss-art-line{animation:none;stroke-dashoffset:0}.ss-art-dot{display:none}}"
     ".ss-outline{margin:-18px 0 40px;text-align:left;animation:rise .7s cubic-bezier(.2,.8,.2,1) .14s backwards}"
     ".ss-outline-k{margin:0 0 10px;font:600 18px/1.2 var(--ui);letter-spacing:.12em;text-transform:uppercase;"
     "color:var(--quiz);text-align:center}"
