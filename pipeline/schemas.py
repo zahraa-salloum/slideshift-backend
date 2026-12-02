@@ -131,7 +131,7 @@ class SlideIR(BaseModel):
                 texts.append(element.text)
         if include_notes and self.notes:
             texts.append(self.notes)
-        return [mend_broken_words(text) for text in texts if text.strip()]
+        return join_raised_lines([mend_broken_words(text) for text in texts if text.strip()])
 
     def outline(self) -> list[dict] | None:
         """Body paragraphs as {"text", "sub", "bullet"} dicts. None when the deck has no structure recorded."""
@@ -147,6 +147,27 @@ NO_FIGURE_LAYOUTS = ("title", "quiz")
 # A word a PDF broke at the end of a line: "par- ticular", "consid- ering" (row 237). Not "high- and low-level".
 _BROKEN_WORD = re.compile(r"\b([A-Za-z]{2,})- ([a-z]{2,})\b")
 _APART = {"and", "or", "nor", "to", "than"}
+
+
+_RAISED_START = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ"
+_RAISED_BREAK = re.compile(r"\s*\n\s*(?=[" + _RAISED_START + r"])")
+_RAISED_WORD = re.compile(r"^([" + _RAISED_START + r"]+)(?=[A-Za-z])")
+
+
+def join_raised_lines(texts: list[str]) -> list[str]:
+    """A line that starts with superscript characters is the power of the line above, put on a line of its own
+    by the PDF ("y_A=3", then "⁹⁷mod 353 = 40"): it is joined back, so the slide's 3 to the 97 is not counted
+    lost against two broken lines (evaluation D1 slides 19, 20, 47, 48, every repeat, 2 December 2026)."""
+    joined: list[str] = []
+    for text in texts:
+        text = _RAISED_BREAK.sub("", text)
+        if joined and text.lstrip()[:1] in _RAISED_START and text.strip():
+            # "⁹⁷mod" has no space: the power ends where the word begins ("3⁹⁷ mod 353").
+            raised = _RAISED_WORD.sub(r"\1 ", text.lstrip())
+            joined[-1] = joined[-1].rstrip() + raised
+        else:
+            joined.append(text)
+    return joined
 
 
 def mend_broken_words(text: str) -> str:

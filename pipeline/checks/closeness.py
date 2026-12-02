@@ -15,7 +15,9 @@ import difflib
 import re
 import unicodedata
 
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# A thousands comma is followed by exactly three digits: "1,500" is 1500, but the pair "(20,20)" is 20 and 20.
+# It was read as 2020, so a page that spaced it "( 20 , 20 )" lost 2020 and made up 20 (evaluation D1, row 439).
+_NUMBER = re.compile(r"\d+(?:\.\d+|,\d{3}(?!\d))*")
 # A segment that is only a page number, such as "3" or "3 / 12". It is never compared.
 PAGE_NUMBER = re.compile(r"^\s*\d{1,3}(?:\s*/\s*\d{1,3})?\s*$")
 

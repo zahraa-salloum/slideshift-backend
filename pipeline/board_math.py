@@ -108,6 +108,10 @@ def _name(token: str) -> str:
     """A quantity as written in maths: Vth -> V_{th}, r_e -> r_{e}, eta -> \\eta, mV -> \\mathrm{mV}."""
     if token in FUNCTIONS:
         return "\\" + token + " "
+    if token == "mod":
+        # An operator, upright and spaced: as three letters m, o, d the page read "397mod353" and the text check
+        # failed a right slide (evaluation D1 slides 30 to 36, every repeat, 2 December 2026).
+        return r"\bmod "
     if token in DIFFERENTIALS:
         return r"\,d" + token[1]
     if token in MULTI_SYMBOL_PRODUCTS:
