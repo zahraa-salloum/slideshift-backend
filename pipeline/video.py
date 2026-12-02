@@ -412,9 +412,10 @@ def split_long(beats: list[dict], words: int) -> list[dict]:
 # Pace (logarithms sheet, 29 November 2026): five rules were named in one beat of 15 seconds and the student could
 # not follow. A section that lists several things gets at least PACE_WORDS words of narration for each of them.
 PACE_WORDS = 22
-# Checks that ask the repair for a better script but, still failing after it, only warn: a fast or
-# crowded video is better than none (pace; video_subject.tour_check).
-SOFT_CHECKS = ("pace", "tour_parts")
+# Checks that ask the repair for a better script but, still failing after it, only warn: a fast,
+# crowded or long video, flagged for the lecturer, is better than none (pace; video_subject.tour_check;
+# video_length: a chapter 43 seconds over its 3 minutes was not made at all, benchmark 2 December 2026).
+SOFT_CHECKS = ("pace", "tour_parts", "video_length")
 
 
 def pace_check(beats: list[dict], spec: dict) -> dict:

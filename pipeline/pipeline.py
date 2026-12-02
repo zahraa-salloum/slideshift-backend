@@ -1396,6 +1396,11 @@ def video_chapters(run: dict, deck: Deck, slides: list[SlideIR]) -> list[dict]:
             found = None
     if found is None:
         found, _ = chapter_tools.detect(deck)
+    # Each chapter fits the video length the lecturer chose, not only the 10 minute ceiling: a 15 page
+    # biology chapter made for 3 minutes ran to 223 seconds and was not made at all (benchmark,
+    # 2 December 2026). A longer chapter is split into parts.
+    minutes = int(run["knobs"].get("video_minutes") or chapter_tools.MAX_MINUTES)
+    found = chapter_tools.fit(found, deck, min(max(1, minutes), chapter_tools.MAX_MINUTES))
     selected = {slide.number for slide in slides}
     return [chapter for chapter in found
             if any(chapter["first"] <= number <= chapter["last"] for number in selected)]
@@ -1453,9 +1458,12 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
     knobs = run["knobs"]
     chapters = video_chapters(run, deck, slides)
     # A resumed run (resume_run, row R40) keeps the chapters it finished and makes only the others.
-    before = {c.get("number"): c for c in (run.get("video") or {}).get("chapters") or [] if _chapter_finished(c)}
+    # Kept only when it covers the same pages, so a run started before a change to the chapter split
+    # never shows a finished chapter on other pages.
+    before = {(c.get("number"), c.get("first"), c.get("last")): c
+              for c in (run.get("video") or {}).get("chapters") or [] if _chapter_finished(c)}
     with _LOCK:
-        run["video"] = {"chapters": [before.get(chapter["number"])
+        run["video"] = {"chapters": [before.get((chapter["number"], chapter["first"], chapter["last"]))
                                      or {**chapter, "state": "waiting", "stage": "", "note": ""} for chapter in chapters]}
         run["progress"]["total"] = len(chapters) * knobs["repeats"]
         done = {c["number"] for c in run["video"]["chapters"] if _chapter_finished(c)}

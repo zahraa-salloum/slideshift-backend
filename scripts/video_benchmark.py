@@ -125,7 +125,7 @@ def _deck(kind: str, value: Path | str):
     if kind == "deck":
         name = Deck.model_validate_json(
             (config.DECKS_DIR / str(value) / "deck.json").read_text(encoding="utf-8")
-        ).original_name
+        ).name
     else:
         name = source.name
     deck = ingest(target, deck_id, name)
@@ -257,7 +257,7 @@ def main() -> None:
             try:
                 deck, sha = _deck(kind, value)
                 row = _make(deck, settings, knobs, f"video benchmark {system}")
-                name = deck.original_name
+                name = deck.name
             except Exception as error:
                 sha, name = "", str(value)
                 row = {
