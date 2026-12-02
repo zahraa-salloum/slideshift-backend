@@ -489,7 +489,9 @@ def book_section(section: dict | None, slides: list, book: Source, include_notes
         return None
     numbers = set(section.get("source_slides") or [])
     heading = section.get("heading") or ""
-    if not set(numbers_in(heading)) <= book.numbers or (len(heading.split()) > 6 and not book.covers(heading)):
+    # Four words are enough to fail the stage check ("The Role of the Sodium-Potassium Pump", 25% of its words in
+    # the book, run ebdffcfd5b6d): any heading of three words or more must be the book's.
+    if not set(numbers_in(heading)) <= book.numbers or (len(heading.split()) >= 3 and not book.covers(heading)):
         # A whole reworded sentence as the heading (run dbd8c68db7d4, beat 3): the slide's own title instead.
         titles = [slide.title for slide in slides if slide.number in numbers and slide.title]
         section = {**section, "heading": titles[0] if titles else ""}
@@ -753,7 +755,8 @@ def prefer_coverage(best: dict, candidate: dict, missing: list[int], spec: dict,
     return best
 
 
-def _explain_images(visual, n: int, beat: dict, figures: dict, source: str, ask, record: dict):
+def _explain_images(visual, n: int, beat: dict, figures: dict, source: str, ask, record: dict,
+                    web_credit: dict | None = None):
     """Resolve each image part of a beat's visual (a deck figure, or a Commons search) and explain it with labels a
     vision call places; an image that can not be found, or does not show the narration's idea, is left out with the
     labels that point at it. Returns (visual, attempts, notes)."""
@@ -766,6 +769,9 @@ def _explain_images(visual, n: int, beat: dict, figures: dict, source: str, ask,
             keep.append(part)
             continue
         key, credit, found = part.figure if part.figure in figures else "", "", None
+        if key in (web_credit or {}):                          # a ready image found by code before planning
+            found = web_credit[key]
+            credit = found["credit"]
         if not key and part.query:
             found = commons_images.lookup(part.query)
             if found:
@@ -2063,7 +2069,28 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                       for s in slides}
         # The general visual engine (visual_scene): ten reusable parts composed per beat by one text call.
         page_figures = {s.number: [f.id for f in getattr(s, "figures", []) or [] if f.id in figures] for s in slides}
-        visuals_planned, drawing_attempts = visual_scene.plan(beats, wanted, content, page_texts, ask, page_figures)
+        # Picture first where pictures exist (Razan, 2 December 2026): for biology, medicine, physiology and
+        # chemistry, code looks up a free, credited diagram for every beat before planning (OpenStax and Commons
+        # files: "Sodium Potassium Pump labeled", "Resting Membrane Potential"), and the planner builds the beat
+        # around it. Each found image is offered to one beat only.
+        ready, web_credit = {}, {}
+        subject = visual_scene.subject_of(" ".join([(content or {}).get("subject", "")] + [b.get("say", "") for b in beats]))
+        if subject in visual_scene.PICTURE_SUBJECTS and knobs.get("video_online_art", True):
+            from . import commons_images
+            used_titles = set()
+            phrases, phrase_attempts = visual_scene.image_phrases(beats, wanted, subject, ask)
+            attempts = attempts + phrase_attempts
+            for n in wanted:
+                phrase = phrases.get(n, "")
+                found = commons_images.lookup(phrase) if len(phrase.split()) >= 2 else None
+                if not found or found["title"] in used_titles:
+                    continue
+                used_titles.add(found["title"])
+                key = f"web:{n}"
+                figures[key] = found["uri"]
+                web_credit[key] = found
+                ready[n] = [{"id": key, "title": found["title"]}]
+        visuals_planned, drawing_attempts = visual_scene.plan(beats, wanted, content, page_texts, ask, page_figures, ready)
         attempts = attempts + drawing_attempts
         known = illustration.allowed(content, source_texts)
         chapter_source = " ".join(source_texts + [c.get("statement", "") for c in ((content or {}).get("approved") or {}).values()]
@@ -2081,7 +2108,8 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                 if any("number" in p for p in failing[n]):
                     failing[n].append("the numbers you may write are only: " + ", ".join(sorted(known)[:60]))
         if failing:
-            again, repair_attempts = visual_scene.repair(beats, failing, content, page_texts, ask, page_figures)
+            again, repair_attempts = visual_scene.repair(beats, failing, content, page_texts, ask, page_figures,
+                                                         ready=ready)
             attempts = attempts + repair_attempts
             for n, visual in again.items():
                 visual, _ = visual_scene.prune(visual, chapter_source, known)
@@ -2091,11 +2119,15 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             heading = media[n - 1]["title"]
             visual = visuals_planned.get(n)
             problems = visual_scene.validate(visual, chapter_source, known) if visual else ["no plan"]
+            if problems and ready.get(n):
+                visual = visual_scene.Visual(beat=n, title=heading[:80], parts=[visual_scene.Part(
+                    id="img", kind="image", figure=ready[n][0]["id"], x=50, y=52, size=72)])
+                problems = visual_scene.validate(visual, chapter_source, known)
             if not problems:
                 # A real image (a book figure or a free Commons image) is explained: a vision call checks that it shows
                 # what the narration teaches and places its labels; an image that does not fit is left out.
                 visual, image_attempts, image_notes = _explain_images(visual, n, beats[n - 1], figures, chapter_source, ask,
-                                                                       record)
+                                                                       record, web_credit)
                 attempts = attempts + image_attempts
                 illustration_notes += image_notes
                 problems = [] if visual.parts else ["no part left once its image was left out"]
@@ -2118,13 +2150,14 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             words = {n: [line.split(":", 1)[1].strip() for line in notes.splitlines() if line.startswith(f"Beat {n}:")]
                      for n in mine}
             got, tried = visual_scene.repair(beats, {n: w or ["unclear"] for n, w in words.items()}, content, page_texts,
-                                             ask, page_figures, why=visual_scene.REVIEWED)
+                                             ask, page_figures, why=visual_scene.REVIEWED, ready=ready)
             done = []
             for n, visual in got.items():
                 visual, _ = visual_scene.prune(visual, chapter_source, known)
                 if visual_scene.validate(visual, chapter_source, known):
                     continue
-                visual, more, _ = _explain_images(visual, n, beats[n - 1], figures, chapter_source, ask, record)
+                visual, more, _ = _explain_images(visual, n, beats[n - 1], figures, chapter_source, ask, record,
+                                                  web_credit)
                 tried += more
                 if not visual.parts or visual_scene.validate(visual, chapter_source, known):
                     continue

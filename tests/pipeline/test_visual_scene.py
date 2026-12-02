@@ -341,3 +341,46 @@ def test_a_batch_that_breaks_twice_is_asked_one_beat_at_a_time_and_off_grid_numb
     beats = [{"say": "The electron has a negative charge.", "scene": {"claim_ids": []}}] * 3
     found, _ = vs.plan(beats, [1, 2, 3], None, {}, ask)
     assert sorted(found) == [1, 2, 3] and found[1].parts[0].x == 100
+
+
+def test_ready_images_found_by_code_are_offered_to_the_planner_for_picture_subjects():
+    """Razan, 2 December 2026: biology has many real illustrations; use them instead of drawing boxes."""
+    seen = []
+
+    def ask(system, user, knobs):
+        seen.append((system, json.loads(user)))
+        return _Result(json.dumps({"beats": [{"beat": 1, "parts": [{"id": "img", "kind": "image", "figure": "web:1"}]}]}))
+    beats = [{"say": "The sodium potassium pump moves ions.", "scene": {"claim_ids": [], "title": "Na-K pump"}}]
+    found, _ = vs.plan(beats, [1], None, {}, ask, None, {1: [{"id": "web:1", "title": "Sodium Potassium Pump labeled"}]})
+    assert seen[0][1]["beats"][0]["ready_images"][0]["id"] == "web:1" and "ready_images" in seen[0][0]
+    assert found[1].parts[0].figure == "web:1"
+    assert vs.image_phrase(beats[0]) == "Na-K pump"
+    assert "physiology" in vs.PICTURE_SUBJECTS and "math" not in vs.PICTURE_SUBJECTS
+
+
+def test_picture_subjects_offer_each_beat_its_ready_image():
+    """Razan, 2 December 2026: biology has pictures already; the planner gets each beat's ready image to build on."""
+    assert vs.subject_of("the resting membrane potential of the neuron, sodium and potassium") in vs.PICTURE_SUBJECTS
+    assert vs.subject_of("the derivative of x squared and the integral") not in vs.PICTURE_SUBJECTS
+    beat = {"say": "The pump moves sodium out.", "scene": {"title": "Sodium potassium pump", "claim_ids": []}}
+    assert vs.image_phrase(beat) == "Sodium potassium pump"
+    seen = []
+
+    def ask(system, user, knobs):
+        seen.append(json.loads(user))
+        return _Result(json.dumps({"beats": [{"beat": 1, "parts": [{"id": "img", "kind": "image", "figure": "web:1"}]}]}))
+    found, _ = vs.plan([beat], [1], None, {}, ask, None, {1: [{"id": "web:1", "title": "Sodium Potassium Pump"}]})
+    assert seen[0]["beats"][0]["ready_images"] == [{"id": "web:1", "title": "Sodium Potassium Pump"}]
+    assert found[1].parts[0].figure == "web:1" and "ready_images" in vs.PROMPT
+
+
+def test_image_search_phrases_name_the_object_and_fall_back_to_the_title():
+    """Run ebdffcfd5b6d: the title "Active Maintenance" found a heathland photo; the model names the object."""
+    beats = [{"say": "The pump uses ATP.", "scene": {"title": "Active Maintenance"}},
+             {"say": "Space charge neutrality holds.", "scene": {"title": "Charge Balance"}},
+             {"say": "Ions cross.", "scene": {"title": "Ion Gradients"}}]
+    reply = {"phrases": {"1": "sodium potassium pump diagram", "2": "", "3": "x"}}
+    phrases, _ = vs.image_phrases(beats, [1, 2, 3], "physiology", lambda *a: _Result(json.dumps(reply)))
+    assert phrases == {1: "sodium potassium pump diagram", 2: "", 3: "Ion Gradients"}
+    broken, _ = vs.image_phrases(beats, [1], "physiology", lambda *a: _Result("not json"))
+    assert broken == {1: "Active Maintenance"}

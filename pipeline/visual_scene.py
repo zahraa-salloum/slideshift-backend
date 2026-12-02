@@ -192,6 +192,10 @@ slide's sentences. Build it only from these parts, placed on a 100 x 100 grid (x
              photo, for what shapes can not show honestly: an organ, a tissue, a cell under a microscope, an
              instrument, a real object or experiment. The image is then explained with labels on its parts, so give
              it no labels yourself; you may add parts around it (an arrow, a chart, a card).
+- ready_images: a beat may come with real, credited diagrams found for it (id and title). When one shows the
+  beat's real object (an organ, a cell, a membrane, a pump, an instrument), make it the visual: an image part with
+  figure set to its id, size 60 to 80, and at most a few arrows or a small chart beside it. Do not redraw with boxes
+  what the picture already shows. Leave it out if its title is about something else.
 tones: positive, negative, neutral, accent, muted.
 
 Then steps, in narration order: each step names the narration words that trigger it (words, copied from the
@@ -232,7 +236,8 @@ EXAMPLES_HEADER = "\n\nExamples of good visuals for this subject (patterns to fo
 
 # ------------------------------------------------------------------------------------------------------------ plan
 def plan(beats: list[dict], wanted: list[int], content: dict | None, page_texts: dict[int, str],
-         ask, page_figures: dict[int, list[str]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
+         ask, page_figures: dict[int, list[str]] | None = None,
+         ready: dict[int, list[dict]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
     """The model's visuals for the beats in `wanted` (1 based), in batches of BATCH beats with one retry each. A broken
     reply loses only the beats it breaks: one malformed spot lost all 22 beats of an Atoms chapter (run a12b7fca9529).
     Never raises."""
@@ -244,13 +249,13 @@ def plan(beats: list[dict], wanted: list[int], content: dict | None, page_texts:
             todo = [n for n in batch if n not in found]
             if not todo:
                 break
-            got, tried = _plan_batch(beats, todo, content, page_texts, ask, page_figures)
+            got, tried = _plan_batch(beats, todo, content, page_texts, ask, page_figures, ready)
             found.update(got)
             attempts += tried
         # A batch whose reply broke twice ("Expecting ',' delimiter", BMEN 610 run 61c4aaf41c08) is asked one beat at
         # a time: a short reply rarely breaks, and one bad beat costs only itself.
         for n in [n for n in batch if n not in found]:
-            got, tried = _plan_batch(beats, [n], content, page_texts, ask, page_figures)
+            got, tried = _plan_batch(beats, [n], content, page_texts, ask, page_figures, ready)
             found.update(got)
             attempts += tried
     return found, attempts
@@ -261,7 +266,8 @@ REVIEWED = ("\n\nA reviewer watched your last visuals for these beats and found 
 
 
 def repair(beats: list[dict], failing: dict[int, list[str]], content: dict | None, page_texts: dict[int, str],
-           ask, page_figures: dict[int, list[str]] | None = None, why: str = "") -> tuple[dict[int, Visual], list[dict]]:
+           ask, page_figures: dict[int, list[str]] | None = None, why: str = "",
+           ready: dict[int, list[dict]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
     """One more plan for the beats whose visual failed its checks (or a reviewer's score), told what failed. Never
     raises."""
     found, attempts = {}, []
@@ -270,7 +276,8 @@ def repair(beats: list[dict], failing: dict[int, list[str]], content: dict | Non
         batch = todo[start:start + BATCH]
         note = (why or "\n\nYour last visuals for these beats broke the rules; draw them again without these problems:\n") + \
                "\n".join(f"beat {n}: {'; '.join(failing[n][:4] + [p for p in failing[n][4:] if p.startswith('the numbers you may write')])}" for n in batch)
-        got, tried = _plan_batch(beats, batch, content, page_texts, lambda sy, us, op: ask(sy + note, us, op), page_figures)
+        got, tried = _plan_batch(beats, batch, content, page_texts, lambda sy, us, op: ask(sy + note, us, op), page_figures,
+                                 ready)
         found.update(got)
         attempts += tried
     return found, attempts
@@ -280,7 +287,8 @@ BATCH = 6
 
 
 def _plan_batch(beats: list[dict], wanted: list[int], content: dict | None, page_texts: dict[int, str],
-                ask, page_figures: dict[int, list[str]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
+                ask, page_figures: dict[int, list[str]] | None = None,
+                ready: dict[int, list[dict]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
     if not wanted:
         return {}, []
     approved = (content or {}).get("approved") or {}
@@ -293,7 +301,8 @@ def _plan_batch(beats: list[dict], wanted: list[int], content: dict | None, page
         request["beats"].append({"beat": n, "narration": re.sub(r"\[\[\w\]\]", "", beat.get("say", ""))[:600],
                                  "claims": [approved[c].get("statement", "")[:240] for c in ids if c in approved],
                                  "source": " ".join(page_texts.get(p, "") for p in pages)[:1500] or None,
-                                 "figures": [f for p in pages for f in (page_figures or {}).get(p, [])][:3] or None})
+                                 "figures": [f for p in pages for f in (page_figures or {}).get(p, [])][:3] or None,
+                                 "ready_images": (ready or {}).get(n) or None})
     attempts = []
     try:
         from .llm import lifecycle
@@ -705,6 +714,50 @@ _SUBJECT_WORDS = {
     "physiology": "neuron membrane ion ions potential nerve muscle biopotential electrode sodium potassium channel "
                   "resting depolarization repolarization synapse axon permeable diffusion gradient nernst",
 }
+
+
+# Subjects whose objects are real things a picture shows better than boxes (Razan, 2 December 2026): a cell, an
+# organ, a membrane pump, a molecule, an instrument. Maths, code and AI ideas stay drawn by the engine.
+PICTURE_SUBJECTS = {"biology", "medicine", "physiology", "chemistry"}
+
+
+PHRASES = """For each beat of a narrated science lesson, write the search phrase that finds a real, labelled diagram or
+photo of what the beat teaches in an encyclopedia's image library: 2 to 5 English words naming the physical object
+or the textbook figure ("sodium potassium pump diagram", "neuron action potential graph", "phospholipid bilayer").
+Name the object, never the beat's title words alone ("Active Maintenance" is not a search phrase). Use the subject
+of the lesson to make it specific. Write "" for a beat about an abstract idea no picture shows (a definition, a
+principle, a calculation). Reply with JSON only: {"phrases": {"1": "...", "2": ""}}"""
+
+
+def image_phrases(beats: list[dict], wanted: list[int], subject: str, ask) -> tuple[dict[int, str], list[dict]]:
+    """{beat: search phrase} from one short call; a beat the call skips or a failed call falls back to its scene
+    title (image_phrase). Scene titles alone found a heathland photo for "Active Maintenance" (run ebdffcfd5b6d).
+    Never raises."""
+    phrases = {n: image_phrase(beats[n - 1]) for n in wanted}
+    attempts = []
+    try:
+        from .llm import lifecycle
+        request = {"subject": subject, "beats": [{"beat": n, "title": image_phrase(beats[n - 1]),
+                                                  "narration": re.sub(r"\[\[\w\]\]", "", beats[n - 1].get("say", ""))[:300]}
+                                                 for n in wanted]}
+        result = ask(PHRASES, json.dumps(request, ensure_ascii=False), {"mode": "video_image_phrases", "effort": "low"})
+        attempts.append({"kind": "video_image_phrases", "input_tokens": result.input_tokens,
+                         "output_tokens": result.output_tokens, "latency": result.latency, **lifecycle(result)})
+        root, _ = replies.read_object(result.text)
+        for key, value in ((root or {}).get("phrases") or {}).items() if isinstance(root, dict) else []:
+            n = int(key) if str(key).isdigit() else None
+            text = " ".join(re.findall(r"[A-Za-z][A-Za-z-]*", str(value)))[:60]
+            if n in phrases:
+                phrases[n] = text if 2 <= len(text.split()) <= 6 else ("" if str(value).strip() == "" else phrases[n])
+    except Exception as error:                      # the scene titles are used
+        attempts.append({"kind": "video_image_phrases", "error": f"{type(error).__name__}: {str(error)[:200]}"})
+    return phrases, attempts
+
+
+def image_phrase(beat: dict) -> str:
+    """The search phrase for a beat's ready image: its scene title (the planner's few words naming the idea)."""
+    scene = beat.get("scene") or {}
+    return " ".join(str(scene.get("title") or "").split())[:60]
 
 
 def subject_of(text: str) -> str:
