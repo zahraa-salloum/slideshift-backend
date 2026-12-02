@@ -28,6 +28,15 @@ The product owner selected these pairs on December 2, 2026. Start a fresh PDF to
 
 C1 sets the visual standard across subjects. A student should be able to follow a real input, action and outcome, trace the direction of a mechanism, or point to the part under discussion. A visual that repeats the slide's text, supplies an unrelated example, or needs zoom at normal presentation size fails this standard. Editable columns or SmartArt may carry comparisons or ordered ideas directly where the format helps teach the content.
 
+The [visual benchmark](PDF_TO_SLIDES_VISUAL_BENCHMARK.md) records the fixed concept pairs, scoring rubric, first scores and lesson planning changes.
+
+## How to plan and review figures
+
+1. At the teaching-plan stage, identify each section's learner question, the source passage or original figure, and what students should be able to see in the illustration. Reuse that plan during authoring.
+2. Prefer an accurate source figure, then a labelled vector diagram or a chart based on source data. Use a new picture when objects, space, or a real-world setup is important to the explanation. Use the existing evidence checks for units, numbers, and arrow directions.
+3. Present the visual with the explanation when both pass the size, readability, and overlap checks. If a required visual and the explanation compete for room, use an adjacent slide so the original section stays together. Introduce an experiment setup before interpreting the results. Keep the equation variables, substitution, and result on readable worked slides after the relevant figure.
+4. Gemini proposes and reviews subject matter against the source. SlideShift checks layout and recorded evidence. Release QA inspects the preview and the reopened PowerPoint for both placement and academic meaning. Companion slides for rejected figures remain an open acceptance check.
+
 ## Input fingerprints
 
 | Chapter | Source SHA-256 | Reference SHA-256 |

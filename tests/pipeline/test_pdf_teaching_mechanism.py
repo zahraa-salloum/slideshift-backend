@@ -221,7 +221,7 @@ def test_a_formula_at_the_start_of_a_figure_caption_and_its_explanation_both_ren
     caption = ("A_(m,n) = (e^(score(m,n)))/(∑_j e^(score(m,j))). Context vector: take the weighted "
                "sum of the Value vectors: z_m = ∑_n A_(m,n) v_n, forming the new token representation.")
     shown = board_math.inline_html(caption)
-    assert "<mfrac>" in shown and shown.count("<math ") == 2
+    assert "<mfrac>" in shown and shown.count('class="math-eq block"') == 2
     assert "Context vector: take the weighted sum" in shown and "forming the new token representation" in shown
 
 

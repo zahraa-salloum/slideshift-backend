@@ -659,7 +659,8 @@ def _render_eq_span(expr: str, block: bool = False) -> str:
     rendered = mathml(core)
     if not rendered:
         return escape(expr)
-    cls = "math-eq block" if block else "math-eq"
+    display_limits = "<munder>" in rendered or "<munderover>" in rendered
+    cls = "math-eq block" if block or display_limits else "math-eq"
     tail_html = f'<span class="eq-ref">{escape(trailing)}</span>' if trailing else ""
     return f'<span class="{cls}">{rendered}</span>{tail_html}'
 
