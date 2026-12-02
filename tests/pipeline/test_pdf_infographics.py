@@ -53,7 +53,7 @@ def test_a_known_figure_is_taken_from_its_source_before_one_is_drawn(monkeypatch
                          '"labels": ["Encoder", "Decoder"], "search": "transformer model architecture"}]}', {2}, set())
     assert plan[0]["search"] == "transformer model architecture"
     uri = "data:image/png;base64," + base64.b64encode(_png(["Encoder", "Decoder"])).decode()
-    monkeypatch.setattr(commons_images, "lookup_many", lambda q: [{"uri": uri, "credit": "Image: A, CC BY-SA, Wikimedia Commons",
+    monkeypatch.setattr(commons_images, "lookup_many", lambda q: [{"uri": uri, "title": "Transformer model architecture.png", "credit": "Image: A, CC BY-SA, Wikimedia Commons",
                                                              "source": "https://x", "license": "CC BY-SA 4.0"}])
     found = vp.sourced_figure("transformer model architecture", ["Encoder", "Decoder"], ["The encoder feeds the decoder"])
     assert found and "CC BY-SA" in found["credit"]
@@ -84,3 +84,12 @@ def test_a_source_picture_with_no_slide_words_is_refused(monkeypatch):
     uri = "data:image/png;base64," + base64.b64encode(blank.getvalue()).decode()
     monkeypatch.setattr(commons_images, "lookup_many", lambda q: [{"uri": uri, "credit": "c", "source": "", "license": ""}])
     assert vp.sourced_figure("generative adversarial networks", ["Generator"], ["The generator"]) is None
+
+
+def test_a_picture_that_writes_the_slide_title_or_leaves_labels_blank_is_refused():
+    """"Evolution of Generative AI M" as a heading and three of five stages unlabelled passed (2 December 2026)."""
+    lines = ["Evolution of Generative AI Models", "Markov chains came first"]
+    assert "title" in vp.infographic_problem(_png(["Evolution Generative", "Markov"]), ["Markov chains", "GANs"], lines) \
+        or "labels" in vp.infographic_problem(_png(["Evolution Generative", "Markov"]), ["Markov chains", "GANs"], lines)
+    labels = ["Markov chains", "Definition", "Transformers"]
+    assert "labels" in vp.infographic_problem(_png(["Markov"]), labels, ["Markov chains, Definition, Transformers"])
