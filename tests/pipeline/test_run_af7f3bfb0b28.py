@@ -108,7 +108,9 @@ def test_a_rebuilt_diagram_stays_in_its_row_and_off_the_footer():
             pytest.skip(browser.reason)
         data, _, _ = browser.measure(html, 14)
         assert check_layout(data, [])["status"] == "pass"
-        pushed = html.replace(rule, "", 1)        # before the fix
+        # Before the fix. The figure row now ends 30 px above the footer (656 and 686 px), so the old
+        # 16 px push no longer reaches it: pushed far enough that it does, the check must still see it.
+        pushed = html.replace(rule, "", 1).replace(".diagram{margin:16px 0 0}", ".diagram{margin:48px 0 0}", 1)
         data, _, _ = browser.measure(pushed, 14)
         found = check_layout(data, [])
         assert found["status"] == "fail" and "foot-course" in str(found["findings"])

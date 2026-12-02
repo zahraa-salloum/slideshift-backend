@@ -2,6 +2,7 @@ import re
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Any
 
 import anyio
 from fastapi import APIRouter, File, Query, Response, UploadFile, status
@@ -79,7 +80,8 @@ async def get_logo(course_id: uuid.UUID, user: CurrentUser, db: DbDep) -> Respon
 
 @router.get("/{course_id}/logo/cover")
 async def get_cover_logo(course_id: uuid.UUID, user: CurrentUser, db: DbDep) -> Response:
-    """The cover logo found by "Match a previous deck" (a white seal for a dark cover, for example)."""
+    """The cover logo found by "Match a previous deck" (a white seal for a dark cover, for
+    example)."""
     course = await CourseService(db, user.id).get_model(course_id)
     png = course_logo.cover_picture(course.id)
     if png is None:
@@ -119,11 +121,12 @@ async def extract_course_style(
     this course's default look."""
     from app.core.config import get_settings
     from app.services.model_service import ModelService
-    from pipeline import config as pipeline_config, deck_style, diagrams
+    from pipeline import config as pipeline_config
+    from pipeline import deck_style, diagrams
 
     courses = CourseService(db, user.id)
     course = await courses.get_model(course_id)
-    llm_provider: dict | None = None
+    llm_provider: dict[str, Any] | None = None
     llm_model = ""
     try:
         settings = get_settings()
@@ -140,13 +143,18 @@ async def extract_course_style(
                 raise NotFoundError("Reference deck not found.", code="deck_not_found")
             pdf_path = diagrams.source_pdf(pipeline_config.DECKS_DIR / deck.storage_id)
             if not pdf_path.is_file():
-                raise AppError("Reference deck has no PDF file to extract style from.", code="no_pdf")
+                raise AppError(
+                    "Reference deck has no PDF file to extract style from.", code="no_pdf"
+                )
         elif file is not None:
             raw = await file.read(40 * 1024 * 1024)
             is_pdf = raw.startswith(b"%PDF")
             is_pptx = raw.startswith(b"PK") and (file.filename or "").lower().endswith(".pptx")
             if not (is_pdf or is_pptx):
-                raise AppError("Upload a PDF or PowerPoint (.pptx) reference deck to extract its style.", code="pdf_required")
+                raise AppError(
+                    "Upload a PDF or PowerPoint (.pptx) reference deck to extract its style.",
+                    code="pdf_required",
+                )
             if is_pptx:
                 uploaded_pptx = raw
             suffix = ".pptx" if is_pptx else ".pdf"
@@ -169,7 +177,8 @@ async def extract_course_style(
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
 
-    # Save extracted content logo, optional cover logo, and (when a .pptx was uploaded) the course's master .pptx.
+    # Save extracted content logo, optional cover logo, and (when a .pptx was uploaded) the course's
+    # master .pptx.
     if style.content_logo_png:
         await anyio.to_thread.run_sync(course_logo.save, course.id, style.content_logo_png)
     if style.cover_logo_png:
@@ -204,16 +213,21 @@ async def extract_course_style(
     await db.flush()
     await template_service.refresh(db)
 
-    # Apply extracted palette, logo placement, template, font, footer, and faithful preference to course defaults.
+    # Apply extracted palette, logo placement, template, font, footer, and faithful preference to
+    # course defaults.
     defaults = dict(course.defaults or {})
-    defaults.update({
-        "slides_look": tpl_key,
-        "slides_logo": style.logo_place,
-        "slides_footer": style.footer,
-        "font": style.font,
-        "style_guide": style.style_guide,
-        "slides_change_level": "faithful" if faithful else defaults.get("slides_change_level", "light"),
-    })
+    defaults.update(
+        {
+            "slides_look": tpl_key,
+            "slides_logo": style.logo_place,
+            "slides_footer": style.footer,
+            "font": style.font,
+            "style_guide": style.style_guide,
+            "slides_change_level": "faithful"
+            if faithful
+            else defaults.get("slides_change_level", "light"),
+        }
+    )
     course.colors = style.colors
     course.defaults = defaults
     await db.commit()

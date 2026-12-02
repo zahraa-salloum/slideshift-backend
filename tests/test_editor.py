@@ -127,7 +127,6 @@ async def test_pages_open_only_with_a_page_token_for_that_project(
     assert as_bearer.status_code == 401
 
 
-
 async def test_suggested_look_is_a_protected_read_only_preview(
     client: httpx.AsyncClient,
     auth: dict[str, str],
@@ -140,8 +139,11 @@ async def test_suggested_look_is_a_protected_read_only_preview(
 
     pid = await finished_project(client, auth, session_factory, settings)
     look = SlideLookSuggestion(
-        template_id="classic", template_name="Classic", font="Inter",
-        colors=["#112D4E", "#9DBAD7", "#172538", "#FFFFFF"], reason="An easier look for figures.",
+        template_id="classic",
+        template_name="Classic",
+        font="Inter",
+        colors=["#112D4E", "#9DBAD7", "#172538", "#FFFFFF"],
+        reason="An easier look for figures.",
     )
     monkeypatch.setattr(editor_look, "suggest", lambda *args: look)
     editor = await view(client, auth, pid)
@@ -306,22 +308,34 @@ async def test_native_smartart_download_from_slide_editors(
 
     pid = await finished_project(client, auth, session_factory, settings, mode=mode)
     async with session_factory() as db:
-        stored = (await db.execute(select(Run).where(Run.project_id == uuid.UUID(pid)))).scalar_one()
+        stored = (
+            await db.execute(select(Run).where(Run.project_id == uuid.UUID(pid)))
+        ).scalar_one()
     assert stored.pipeline_run_id
-    spec = SlideSpec(layout="process", title="Sorting", items=[
-        {"text": "Collect values"}, {"text": "Compare neighbors"}, {"text": "Return sorted values"},
-    ])
+    spec = SlideSpec(
+        layout="process",
+        title="Sorting",
+        items=[
+            {"text": "Collect values"},
+            {"text": "Compare neighbors"},
+            {"text": "Return sorted values"},
+        ],
+    )
     page = run_folder(str(stored.pipeline_run_id)) / "s1_r1.html"
     page.write_text(render_slide(spec, Theme(), 1, 3, 1.0, 16, {}), encoding="utf-8")
-    response = await client.get(f"/projects/{pid}/editor/download", headers=auth,
-                                params={"kind": "pptx", "profile": "native_powerpoint"})
+    response = await client.get(
+        f"/projects/{pid}/editor/download",
+        headers=auth,
+        params={"kind": "pptx", "profile": "native_powerpoint"},
+    )
     assert response.status_code == 200, response.text
     output = Presentation(BytesIO(response.content))
     _, diagram = next(smartart.diagrams(output.slides[0].shapes))
     assert [n.paragraphs[0] for n in diagram.nodes] == [
-        "Collect values", "Compare neighbors", "Return sorted values",
+        "Collect values",
+        "Compare neighbors",
+        "Return sorted values",
     ]
-
 
 
 async def test_the_aub_template_download(
@@ -349,14 +363,15 @@ async def test_the_aub_template_download(
         shape.text_frame.text for shape in deck.slides[0].shapes if shape.has_text_frame
     )
     me = (await client.get("/me", headers=auth)).json()
-    assert me["full_name"] in cover      # the lecturer's name is on the cover
+    assert me["full_name"] in cover  # the lecturer's name is on the cover
     footers = {
         shape.text_frame.text
         for slide in list(deck.slides)[1:]
         for shape in slide.placeholders
         if shape.placeholder_format.idx == 11
     }
-    assert len(footers) == 1 and all(footers)       # one footer, the course
+    assert len(footers) == 1
+    assert all(footers)
 
 
 async def test_the_lecture_editor(
@@ -458,7 +473,8 @@ async def test_edit_text_of_a_slide_and_a_screen(
 ) -> None:
     pid = await finished_project(client, auth, session_factory, settings)
     slide = (await view(client, auth, pid))["items"][1]
-    assert slide["texts"][0]["label"] == "Title" and slide["texts"][0]["was"] is None
+    assert slide["texts"][0]["label"] == "Title"
+    assert slide["texts"][0]["was"] is None
     body = {"slide": int(slide["key"]), "fields": {"title": "Insertion sort, step by step"}}
 
     fits = await client.post(f"/projects/{pid}/editor/text/check", json=body, headers=auth)
@@ -475,7 +491,8 @@ async def test_edit_text_of_a_slide_and_a_screen(
         slide["texts"][0]["value"],
     )
     mine = next(c for c in item["checks"] if c["name"] == "your_text")
-    assert mine["status"] == "pass" and "Title was changed by you" in mine["summary"]
+    assert mine["status"] == "pass"
+    assert "Title was changed by you" in mine["summary"]
     assert saved.json()["can_undo"] is True
 
     for wrong in (
@@ -562,14 +579,18 @@ async def test_two_tabs_saving_the_same_text_do_not_undo_each_other(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
 ) -> None:
-    # FAILURE_TESTS case 35, row 364: two tabs saved the first bullet of a slide 11 seconds apart and the
-    # later save replaced the first without a word. Each save now says what the field showed.
+    # FAILURE_TESTS case 35, row 364: two tabs saved the first bullet of a slide 11 seconds apart
+    # and the later save replaced the first without a word. Each save now says what the field
+    # showed.
     pid = await finished_project(client, auth, session_factory, settings)
     slide = (await view(client, auth, pid))["items"][1]
     title = slide["texts"][0]
     url = f"/projects/{pid}/editor/text"
-    first = {"slide": int(slide["key"]), "fields": {title["path"]: "Saved in the first tab"},
-             "was": {title["path"]: title["value"]}}
+    first = {
+        "slide": int(slide["key"]),
+        "fields": {title["path"]: "Saved in the first tab"},
+        "was": {title["path"]: title["value"]},
+    }
     assert (await client.post(url, json=first, headers=auth)).status_code == 200
 
     # The second tab still shows the old title.
@@ -577,11 +598,12 @@ async def test_two_tabs_saving_the_same_text_do_not_undo_each_other(
     refused = await client.post(url, json=second, headers=auth)
     assert refused.status_code == 409, refused.text
     assert refused.json()["code"] == "changed_elsewhere"
-    assert "Saved in the first tab" in refused.json()["detail"] and "Reload" in refused.json()["detail"]
+    assert "Saved in the first tab" in refused.json()["detail"]
+    assert "Reload" in refused.json()["detail"]
     check = await client.post(f"{url}/check", json=second, headers=auth)
-    assert check.status_code == 409                           # the fit check says so first
+    assert check.status_code == 409  # the fit check says so first
     shown = (await view(client, auth, pid))["items"][1]["texts"][0]["value"]
-    assert shown == "Saved in the first tab"                  # the first save was kept
+    assert shown == "Saved in the first tab"  # the first save was kept
 
     # Reloaded, the second tab sees the first tab's words and may change them.
     again = {**second, "was": {title["path"]: "Saved in the first tab"}}

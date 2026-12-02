@@ -162,11 +162,14 @@ def save_cover(course_id: uuid.UUID, data: bytes) -> None:
 
 
 def remove_cover(course_id: uuid.UUID) -> None:
-    """Drop the cover logo: the cover then shows the main logo. The version goes up so the page reloads."""
+    """Drop the cover logo: the cover then shows the main logo. The version goes up so the page
+    reloads."""
     (_folder(course_id) / "cover.png").unlink(missing_ok=True)
     current = state(course_id)
     if current is not None:
-        _write_state(course_id, {**current.model_dump(exclude={"has_cover"}), "version": current.version + 1})
+        _write_state(
+            course_id, {**current.model_dump(exclude={"has_cover"}), "version": current.version + 1}
+        )
 
 
 def cover_picture(course_id: uuid.UUID) -> bytes | None:

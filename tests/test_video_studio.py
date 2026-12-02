@@ -1,6 +1,5 @@
 import copy
 import json
-from pathlib import Path
 
 import pytest
 
@@ -8,7 +7,6 @@ from app.core.errors import AppError, ConflictError
 from app.services.video_studio import Studio
 from pipeline import tts, video_render, video_revision
 from pipeline.checks import LayoutChecker
-
 
 ONE = "A producer places a message at the tail."
 TWO = "A consumer removes a message at the head."
@@ -23,30 +21,85 @@ RUN = {"theme": {}, "knobs": {}, "provider": "gemini"}
 @pytest.fixture
 def studio(tmp_path, monkeypatch):
     from pipeline.schemas import SlideElement, SlideIR, Theme
-    slides = [SlideIR(number=1, title="Message queue", elements=[
-        SlideElement(id="one", kind="text", text=ONE),
-        SlideElement(id="two", kind="text", text=TWO),
-    ])]
+
+    slides = [
+        SlideIR(
+            number=1,
+            title="Message queue",
+            elements=[
+                SlideElement(id="one", kind="text", text=ONE),
+                SlideElement(id="two", kind="text", text=TWO),
+            ],
+        )
+    ]
     entries = {"p1e1": {"page": 1, "text": ONE}, "p1e2": {"page": 1, "text": TWO}}
     monkeypatch.setattr(video_revision, "context", lambda *_: (PLAN, slides, entries))
-    media = [{"audio": tts.silent_wav(2), "extension": "wav", "voice": 2, "title": "Message queue",
-              "marks": {}, "cues": [{"at": 0, "end": 2, "text": sentence}]} for sentence in (ONE, TWO)]
-    scenes = {i: video_render.safe_code({"heading": "Message queue", "items": [text]}, "Messages", [])
-              for i, text in enumerate((ONE, TWO), 1)}
+    media = [
+        {
+            "audio": tts.silent_wav(2),
+            "extension": "wav",
+            "voice": 2,
+            "title": "Message queue",
+            "marks": {},
+            "cues": [{"at": 0, "end": 2, "text": sentence}],
+        }
+        for sentence in (ONE, TWO)
+    ]
+    scenes = {
+        i: video_render.safe_code({"heading": "Message queue", "items": [text]}, "Messages", [])
+        for i, text in enumerate((ONE, TWO), 1)
+    }
     page = video_render.page("Message queue", Theme(), media, {}, scenes, {}, [], illustrated=True)
     (tmp_path / "video.html").write_text(page, encoding="utf-8")
-    source = {"approved": CLAIMS, "blocked": [{"id": "wrong", "section": 1}],
-              "findings": [{"claim": "wrong", "detail": "The source conflicts with this claim."}]}
+    source = {
+        "approved": CLAIMS,
+        "blocked": [{"id": "wrong", "section": 1}],
+        "findings": [{"claim": "wrong", "detail": "The source conflicts with this claim."}],
+    }
     (tmp_path / "education_plan.json").write_text(json.dumps(source), encoding="utf-8")
     chapter = {
-        "number": 1, "title": "Message queue", "first": 1, "last": 1, "state": "pass", "has_player": True,
-        "has_mp4": True, "voice": "mock", "checks": [], "ai_texts": [],
-        "beats": [{"section": 1, "say": text, "explain": "", "duration": 2.6,
-                   "scene": {"title": "Message queue", "objective": "Understand the queue",
-                             "visual_purpose": "Show a source sentence", "transition": "cut", "claim_ids": [key]}}
-                  for text, key in ((ONE, "tail"), (TWO, "head"))],
-        "attempts": [{"kind": "video_verify",
-                      "raw": json.dumps({"claims": [{"id": "wrong", "verdict": "source_conflict", "reason": "Conflicts with the source."}]})}],
+        "number": 1,
+        "title": "Message queue",
+        "first": 1,
+        "last": 1,
+        "state": "pass",
+        "has_player": True,
+        "has_mp4": True,
+        "voice": "mock",
+        "checks": [],
+        "ai_texts": [],
+        "beats": [
+            {
+                "section": 1,
+                "say": text,
+                "explain": "",
+                "duration": 2.6,
+                "scene": {
+                    "title": "Message queue",
+                    "objective": "Understand the queue",
+                    "visual_purpose": "Show a source sentence",
+                    "transition": "cut",
+                    "claim_ids": [key],
+                },
+            }
+            for text, key in ((ONE, "tail"), (TWO, "head"))
+        ],
+        "attempts": [
+            {
+                "kind": "video_verify",
+                "raw": json.dumps(
+                    {
+                        "claims": [
+                            {
+                                "id": "wrong",
+                                "verdict": "source_conflict",
+                                "reason": "Conflicts with the source.",
+                            }
+                        ]
+                    }
+                ),
+            }
+        ],
     }
     return Studio(tmp_path, chapter)
 
@@ -78,14 +131,17 @@ def test_one_scene_preview_preserves_other_audio_and_restores_the_original(studi
     assert usage == (11, 8)
     assert studio.current()[0] == "original"
     candidate = studio.folder / "revisions" / draft
-    after, _, _ = video_revision._json_span((candidate / "video.html").read_text(encoding="utf-8"), "window.TIMINGS = ")
+    after, _, _ = video_revision._json_span(
+        (candidate / "video.html").read_text(encoding="utf-8"), "window.TIMINGS = "
+    )
     assert before["b2"] == after["b2"]
     assert before["b1"] != after["b1"]
     assert "-->" in (candidate / "video.srt").read_text(encoding="utf-8")
     studio.apply(draft, "original")
     reopened = Studio(studio.folder, studio.chapter)
     active, _, chapter = reopened.current()
-    assert active == draft and chapter["beats"][1] == original_other
+    assert active == draft
+    assert chapter["beats"][1] == original_other
     assert not chapter["has_mp4"]
     with pytest.raises(ConflictError):
         reopened.apply(draft, "original")
@@ -100,7 +156,9 @@ def test_one_scene_preview_preserves_other_audio_and_restores_the_original(studi
 
 
 def test_rejected_prompt_publishes_no_draft(studio, monkeypatch):
-    monkeypatch.setattr(video_revision, "_suggest", lambda *_: ("A consumer enters at the tail.", 11, 8))
+    monkeypatch.setattr(
+        video_revision, "_suggest", lambda *_: ("A consumer enters at the tail.", 11, 8)
+    )
     with pytest.raises(AppError, match="checked claims"):
         studio.propose(RUN, 1, "prompt", "Reverse the flow.", "original")
     assert studio.current()[0] == "original"
@@ -109,7 +167,10 @@ def test_rejected_prompt_publishes_no_draft(studio, monkeypatch):
 
 def test_export_requires_all_claims_and_keeps_review_separate(studio):
     chapter = studio.chapter
-    chapter["checks"] = [{"name": name, "status": "pass"} for name in ("narration_source", "education_scenes", "stage")]
+    chapter["checks"] = [
+        {"name": name, "status": "pass"}
+        for name in ("narration_source", "education_scenes", "stage")
+    ]
     assert studio.view(RUN)["exports"] == {"draft": True, "verified": True, "reviewed": True}
     for claim in ("tail", "head"):
         studio.decide(RUN, claim, "APPROVED")
@@ -131,7 +192,8 @@ def test_rejected_claim_is_removed_from_narration_and_captions(studio):
     assert chapter["beats"][0]["scene"]["claim_ids"] == ["head"]
     assert chapter["beats"][0]["say"] == TWO
     captions = (folder / "video.srt").read_text(encoding="utf-8")
-    assert ONE not in captions and TWO in captions
+    assert ONE not in captions
+    assert TWO in captions
 
 
 def test_accepting_uncertainty_does_not_verify_the_claim(studio):
@@ -140,14 +202,20 @@ def test_accepting_uncertainty_does_not_verify_the_claim(studio):
     plan["blocked"].append({"id": "uncertain", "section": 1})
     plan_file.write_text(json.dumps(plan), encoding="utf-8")
     chapter = studio.chapter
-    chapter["checks"] = [{"name": name, "status": "pass"} for name in ("narration_source", "education_scenes", "stage")]
+    chapter["checks"] = [
+        {"name": name, "status": "pass"}
+        for name in ("narration_source", "education_scenes", "stage")
+    ]
     chapter["beats"][0]["scene"]["claim_ids"] = ["uncertain"]
     studio.decide(RUN, "uncertain", "APPROVED")
     studio.decide(RUN, "head", "APPROVED")
     studio.decide(RUN, "wrong", "REJECTED")
     review = studio.view(RUN)
     claims = {c["id"]: c for c in review["claims"]}
-    assert (claims["uncertain"]["evidence"], claims["uncertain"]["review"]) == ("UNVERIFIED", "APPROVED")
+    assert (claims["uncertain"]["evidence"], claims["uncertain"]["review"]) == (
+        "UNVERIFIED",
+        "APPROVED",
+    )
     assert claims["wrong"]["review"] == "REJECTED"
     assert review["exports"] == {"draft": True, "verified": False, "reviewed": True}
 
@@ -158,8 +226,13 @@ def test_particle_scattering_requires_the_active_cited_evidence():
     beat = {"section": 1, "scene": {"claim_ids": ["foil"]}}
     spec = {"sections": [{"source_slides": [3]}]}
     evidence = {"foil": {"statement": "The foil experiment", "sources": ["p3e1"]}}
-    sources = {"p3e1": {"page": 3, "kind": "text",
-                       "text": "Alpha particles pass through gold foil. A few bounce back."}}
+    sources = {
+        "p3e1": {
+            "page": 3,
+            "kind": "text",
+            "text": "Alpha particles pass through gold foil. A few bounce back.",
+        }
+    }
     assert options(spec, beat, sources, {}, evidence)["scattering"]
     assert not options(spec, beat, sources, {}, {})["scattering"]
     evidence["foil"]["sources"] = ["not-cited"]

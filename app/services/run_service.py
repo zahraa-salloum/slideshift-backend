@@ -29,7 +29,11 @@ def finished_lesson_states(run: Run) -> dict[str, str] | None:
     editor showed most screens passed, so a finished lecture is read again with today's rule.
     None for anything else, or when the result can not be read."""
     knobs = (run.request or {}).get("knobs", {})
-    if run.status is not RunStatus.DONE or knobs.get("output_mode") != "lesson" or knobs.get("video"):
+    if (
+        run.status is not RunStatus.DONE
+        or knobs.get("output_mode") != "lesson"
+        or knobs.get("video")
+    ):
         return None
     if not run.pipeline_run_id:
         return None
@@ -66,8 +70,8 @@ def slide_states(run: Run, known: dict[str, str] | None = None) -> list[RunSlide
         first, last = int(lesson["first"]), int(lesson["last"])
         for number in numbers:
             planned = joining or number < first
-            state = "planned" if planned else "working" if number <= last else "waiting"
-            out.append(RunSlide(number=number, state=state))
+            now = "planned" if planned else "working" if number <= last else "waiting"
+            out.append(RunSlide(number=number, state=now))
         return out
     for number in numbers:
         state: Any = known.get(str(number))

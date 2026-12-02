@@ -132,21 +132,23 @@ def preview(state: dict[str, Any], number: int, look: SlideLookSuggestion) -> st
     minimum = knobs.get("min_font_px", 14)
 
     def drawn(scale: float) -> str:
-        return render_slide(
-            spec,
-            theme,
-            numbers[number],
-            total,
-            scale,
-            minimum,
-            sources,
-            footer=knobs.get("footer_text", ""),
-            template=look.template_id,
-            logo=knobs.get("logo", ""),
-            logo_place=knobs.get("logo_place", "none"),
-            font_name=look.font,
-            as_cover=number == state["slides"][0],
-            cover_logo=knobs.get("cover_logo", ""),
+        return str(
+            render_slide(
+                spec,
+                theme,
+                numbers[number],
+                total,
+                scale,
+                minimum,
+                sources,
+                footer=knobs.get("footer_text", ""),
+                template=look.template_id,
+                logo=knobs.get("logo", ""),
+                logo_place=knobs.get("logo_place", "none"),
+                font_name=look.font,
+                as_cover=number == state["slides"][0],
+                cover_logo=knobs.get("cover_logo", ""),
+            )
         )
 
     original_scale = float(entry.get("scale") or 1)

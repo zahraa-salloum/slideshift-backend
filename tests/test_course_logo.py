@@ -27,8 +27,15 @@ def emblem(side: int = 400, alpha: bool = False) -> bytes:
     image = np.full((side, side, 3), 255, dtype=np.uint8)
     centre = (side // 2, side // 2)
     cv2.circle(image, centre, int(side * 0.42), (140, 60, 20), int(side * 0.05))
-    cv2.putText(image, "LIU", (int(side * 0.22), int(side * 0.6)), cv2.FONT_HERSHEY_DUPLEX,
-                side / 130, (40, 120, 30), max(2, side // 60))
+    cv2.putText(
+        image,
+        "LIU",
+        (int(side * 0.22), int(side * 0.6)),
+        cv2.FONT_HERSHEY_DUPLEX,
+        side / 130,
+        (40, 120, 30),
+        max(2, side // 60),
+    )
     if alpha:
         image = cv2.cvtColor(image, cv2.COLOR_BGR2BGRA)
         image[:20, :20, 3] = 0
@@ -43,7 +50,9 @@ async def put_logo(
     )
 
 
-async def test_upload_background_and_remove(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
+async def test_upload_background_and_remove(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
     course = await create_course(client, auth)
     assert course["logo"] is None
 
@@ -118,7 +127,9 @@ def test_only_real_pictures_are_kept(data: bytes, code: str) -> None:
 def test_transparency_survives_the_redraw() -> None:
     png = redraw_logo(emblem(200, alpha=True))
     pixels = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
-    assert pixels.shape[2] == 4 and pixels[5, 5, 3] == 0 and pixels[100, 100, 3] == 255
+    assert pixels.shape[2] == 4
+    assert pixels[5, 5, 3] == 0
+    assert pixels[100, 100, 3] == 255
 
 
 async def test_a_new_run_keeps_the_logo_and_its_place(
@@ -170,14 +181,17 @@ async def test_a_new_run_keeps_the_logo_and_its_place(
 async def test_the_cover_logo_can_be_seen_and_removed(
     client: httpx.AsyncClient, auth: dict[str, str]
 ) -> None:
-    """"Match a previous deck" may keep a second logo for dark covers. The course page shows it and can
+    """ "Match a previous deck" may keep a second logo for dark covers. The course page shows it and
+    can
     remove it, so the cover goes back to the main logo."""
     from app.services import course_logo
 
     course = await create_course(client, auth)
     first = (await put_logo(client, auth, course["id"], emblem())).json()["logo"]
     assert first["has_cover"] is False
-    assert (await client.get(f"/courses/{course['id']}/logo/cover", headers=auth)).status_code == 404
+    assert (
+        await client.get(f"/courses/{course['id']}/logo/cover", headers=auth)
+    ).status_code == 404
 
     course_logo.save_cover(uuid.UUID(course["id"]), emblem(300))
     shown = await client.get(f"/courses/{course['id']}", headers=auth)
@@ -198,6 +212,10 @@ def test_words_for_the_voice_reach_the_video_run() -> None:
 
     ids = (str(uuid.uuid4()), str(uuid.uuid4()))
     on = build_knobs(ProjectCreate.model_validate(wizard_body(*ids, mode="video")))
-    off = build_knobs(ProjectCreate.model_validate(
-        wizard_body(*ids, mode="video", video_ai={"spoken_words": False})))
-    assert on["video_spoken_words"] is True and off["video_spoken_words"] is False
+    off = build_knobs(
+        ProjectCreate.model_validate(
+            wizard_body(*ids, mode="video", video_ai={"spoken_words": False})
+        )
+    )
+    assert on["video_spoken_words"] is True
+    assert off["video_spoken_words"] is False

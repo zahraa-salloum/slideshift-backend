@@ -114,8 +114,8 @@ def creative_knobs(
         "picture_theme_text": ai.theme_text,
         "picture_approval": ai.approval,
         "picture_remove_background": ai.remove_background,
-        # The slides' own pictures are always left out: keeping them is no longer offered, and a draft
-        # or course default saved with them kept leaves them out too.
+        # The slides' own pictures are always left out: keeping them is no longer offered, and a
+        # draft or course default saved with them kept leaves them out too.
         "creative_own_pictures": "drop",
         "picture_mode": "keep",
         "figure_mode": "keep",
@@ -145,14 +145,17 @@ def build_knobs(
     """`logo` is the course logo's knobs (course_logo.knobs): the logo and its place on slides."""
     # The font of the look, for every mode: it was saved but never sent, so pages kept the system
     # font (rows 156 and 226).
-    # Institutional branding is never auto-inserted into external documents unless explicitly enabled.
+    # Institutional branding is never auto-inserted into external documents unless explicitly
+    # enabled.
     gen_cfg = data.generation_config
     course_display = logo or {}
     if gen_cfg.output.institutional_branding:
         branding_knobs = course_display
     else:
         # The course's closing slide is separate from institutional branding.
-        branding_knobs = {"thank_you": course_display["thank_you"]} if "thank_you" in course_display else {}
+        branding_knobs = (
+            {"thank_you": course_display["thank_you"]} if "thank_you" in course_display else {}
+        )
     _aud_map = {
         "auto": "university",
         "school": "school",
@@ -160,7 +163,12 @@ def build_knobs(
         "graduate": "postgraduate",
         "general": "professional",
     }
-    _det_map = {"auto": "balanced", "concise": "concise", "balanced": "balanced", "comprehensive": "comprehensive"}
+    _det_map = {
+        "auto": "balanced",
+        "concise": "concise",
+        "balanced": "balanced",
+        "comprehensive": "comprehensive",
+    }
     knobs = (
         dict(FIXED_KNOBS)
         | branding_knobs
@@ -178,9 +186,7 @@ def build_knobs(
             | {"footer_text": footer_text(data, course_code)}
         )
     ai = data.slides_ai if data.mode.slides_settings else data.lesson_ai
-    if data.mode is ProjectMode.LESSON:
-        knobs["picture_mode"] = "keep"
-    elif settings is not None:
+    if settings is not None:
         knobs |= picture_knobs(ai.pictures, settings, image_model or settings.image_model)
     if data.mode.slides_settings:
         ai = data.slides_ai
@@ -190,13 +196,18 @@ def build_knobs(
             "split_dense_words": SPLIT_WORDS if data.mode is ProjectMode.PDF_SLIDES else 0,
             "opening_header": course_code if data.mode is ProjectMode.PDF_SLIDES else "",
             "find_missing_figures": data.mode is ProjectMode.PDF_SLIDES,
-            # PDF to slides sees full deck outline + adjacent previous/next slides unless strict faithful mode.
-            "deck_context": "full" if (data.mode is ProjectMode.PDF_SLIDES and not is_faithful) else FIXED_KNOBS["deck_context"],
+            # PDF to slides sees full deck outline + adjacent previous/next slides unless strict
+            # faithful mode.
+            "deck_context": "full"
+            if (data.mode is ProjectMode.PDF_SLIDES and not is_faithful)
+            else FIXED_KNOBS["deck_context"],
             "output_mode": "template",
-            # Faithful mode keeps exact wording/structure in the lecturer's template; otherwise PDF to slides
-            # enhances textbook notes into concise SmartArt presentations and PPTX slides use diagrams mode.
+            # Faithful mode keeps exact wording/structure in the lecturer's template; otherwise PDF
+            # to slides enhances textbook notes into concise SmartArt presentations and PPTX slides
+            # use diagrams mode.
             "enhancement": (
-                "faithful" if is_faithful
+                "faithful"
+                if is_faithful
                 else ("pdf_enhance" if data.mode is ProjectMode.PDF_SLIDES else "diagrams")
             ),
             # Figures are always allowed: kept pictures need a place on the slide.
@@ -211,17 +222,17 @@ def build_knobs(
         lesson = data.lesson_ai
         knobs |= {
             "output_mode": "lesson",
-            "academic_lesson": data.mode is ProjectMode.LESSON,
             "max_tokens": LESSON_MAX_TOKENS,
-            # The AI always regroups the slides: keeping one screen per slide is no longer offered, and a
-            # draft or course default saved with it regroups too. Runs made before keep theirs.
+            # The AI always regroups the slides: keeping one screen per slide is no longer offered,
+            # and a draft or course default saved with it regroups too. Runs made before keep
+            # theirs.
             "lesson_structure": "free",
             # Always one screen at a time: the scrolling page is no longer offered.
             "lesson_layout": "slides",
             "lesson_components": list(lesson.components),
             # AI written explanations are no longer offered, and one saved on stays off.
             "ai_explanations": False,
-            "figure_mode": "keep" if data.mode is ProjectMode.LESSON else lesson.figure_mode,
+            "figure_mode": lesson.figure_mode,
             "diagram_kinds": list(lesson.diagram_kinds),
             "unverified_diagrams": UNVERIFIED[lesson.unverified],
             "show_original": lesson.show_original_button,
@@ -240,15 +251,18 @@ def video_knobs(data: ProjectCreate, settings: Settings | None) -> dict[str, Any
     ai = data.video_ai
     components = list(data.lesson_ai.components)
     if ai.questions and "quiz" not in components:
-        components.append("quiz")  # the questions that pause the video come from each chapter's quiz
+        components.append(
+            "quiz"
+        )  # the questions that pause the video come from each chapter's quiz
     return {
         "video": True,
         "find_missing_figures": True,
-        # The voice explains like a teacher, numbers and names from the book, each beat approved (R71).
+        # The voice explains like a teacher, numbers and names from the book, each beat approved
+        # (R71).
         "narration_style": "teacher",
         "lesson_components": components,
-        # Never the Windows voice: "worker" (an older project's choice) is Ava, the most natural one. A test
-        # setup keeps its silent mock voice.
+        # Never the Windows voice: "worker" (an older project's choice) is Ava, the most natural
+        # one. A test setup keeps its silent mock voice.
         "video_voice": ai.voice
         if ai.voice != "worker"
         else "mock"

@@ -13,11 +13,10 @@ from pydantic import Field, model_validator
 
 from app.models.enums import ProjectMode
 from app.schemas.common import ApiModel, HexColor, Text200
-from pipeline.generation_config import GenerationConfig
 from app.schemas.course import (
+    CREATIVE_LAYOUTS,
     DEFAULT_COMPONENTS,
     DEFAULT_DIAGRAMS,
-    CREATIVE_LAYOUTS,
     SLIDES_LAYOUTS,
     CreativeSettings,
     DiagramKind,
@@ -31,6 +30,7 @@ from app.schemas.course import (
     SlidesLook,
     Unverified,
 )
+from pipeline.generation_config import GenerationConfig
 
 ChangeLevel = Literal["faithful", "light", "rich"]
 FigureMode = Literal["keep", "rebuild"]
@@ -84,7 +84,8 @@ class VideoChapter(ApiModel):
 
 
 class VideoAiSettings(ApiModel):
-    """Video mode. Each chapter is planned as a lecture with lesson_ai, then narrated (pipeline/video.py).
+    """Video mode. Each chapter is planned as a lecture with lesson_ai, then narrated
+    (pipeline/video.py).
     The chapter titles only name the videos: they never reach the model as an instruction."""
 
     minutes: int = Field(default=6, ge=2, le=15)
@@ -99,11 +100,13 @@ class VideoAiSettings(ApiModel):
     online_art: bool = False
     # How many beats show a picture, and AI images to fill the gap (pipeline/video_visuals.py).
     visuals: Literal["few", "balanced", "many"] = "balanced"
-    # Off by default (row R97): generated pictures do not know the content (a 2-2-1 network was drawn with
-    # five inputs) and were up to 87% of a video's cost. Book figures and drawn diagrams come first.
+    # Off by default (row R97): generated pictures do not know the content (a 2-2-1 network was
+    # drawn with five inputs) and were up to 87% of a video's cost. Book figures and drawn diagrams
+    # come first.
     ai_images: bool = False
     ai_image_limit: int = Field(default=10, ge=0, le=20)
-    # One small call rewrites each beat for the ear: v_BE is said "the base to emitter voltage" (R76).
+    # One small call rewrites each beat for the ear: v_BE is said "the base to emitter voltage"
+    # (R76).
     spoken_words: bool = True
     evidence: bool = True
     chapters: list[VideoChapter] = Field(default_factory=list, max_length=100)
@@ -138,7 +141,7 @@ class EstimateRequest(ApiModel):
     figure_mode: FigureMode = "keep"
     picture_mode: Literal["keep", "replace"] = "keep"
     # Creative slides: the most AI pictures the lecturer allows.
-    picture_count: int = Field(default=0, ge=0, le=100)      # up to 100
+    picture_count: int = Field(default=0, ge=0, le=100)  # up to 100
 
 
 class EstimateOut(ApiModel):
@@ -148,6 +151,7 @@ class EstimateOut(ApiModel):
     extra_figure_calls: int
     low_usd: str
     high_usd: str
-    # AI pictures: at most one image call per figure (charts and diagrams are skipped), and its cost.
+    # AI pictures: at most one image call per figure (charts and diagrams are skipped), and its
+    # cost.
     picture_calls: int = 0
     picture_usd: str = "0.00"

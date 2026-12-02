@@ -3,7 +3,9 @@ from tests.pipeline import LAB_SAMPLES
 USES_LAB_SAMPLES = True
 """The "auto" slide input: a fixed rule decides per slide whether the model also sees the image.
 
-Text, or text with figures: text only (figures are placed by id, the model need not see them).
+Text, or text with figures: text only (figures are placed by id, the model need not see them),
+unless the text is short (under 120 characters): a title and an equation or diagram picture, which
+the model also sees so it does not make up what is in it (pipeline.slide_input).
 No text, such as a scanned slide: the image. Drawn shapes, such as a diagram built from
 PowerPoint shapes or a table drawn with lines: text and image.
 """
@@ -22,7 +24,11 @@ TEXT = [SlideElement(id="a", kind="title", text="Attacks"), SlideElement(id="b",
 
 @pytest.mark.parametrize("slide, expected", [
     (SlideIR(number=1, elements=TEXT), "text"),
-    (SlideIR(number=2, elements=TEXT, figures=[Figure(id="s2f1", file="f.png", width=800, height=400)]), "text"),
+    (SlideIR(number=2, elements=TEXT, figures=[Figure(id="s2f1", file="f.png", width=800, height=400)]), "both"),
+    (SlideIR(number=6, elements=TEXT + [SlideElement(id="c", kind="text", text="A passive attack only reads "
+                                                     "the traffic; an active one changes it, replays it or "
+                                                     "blocks it, so it is easier to notice.")],
+             figures=[Figure(id="s6f1", file="f.png", width=800, height=400)]), "text"),
     (SlideIR(number=3, elements=[]), "image"),
     (SlideIR(number=4, elements=TEXT, shapes=pipeline.SHAPES_FOR_IMAGE), "both"),
     (SlideIR(number=5, elements=TEXT, shapes=pipeline.SHAPES_FOR_IMAGE - 1), "text"),

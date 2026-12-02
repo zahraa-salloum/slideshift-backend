@@ -14,16 +14,20 @@ def diagram() -> str:
 
 def test_the_diagram_gets_the_theme_colors_and_its_stylesheet():
     page = diagram_page(diagram(), {"theme": THEME, "knobs": {"output_mode": "template"}})
-    assert "--primary:#0F6B7A" in page and "--background:#FFFFFF" in page
+    assert "--primary:#0F6B7A" in page
+    assert "--background:#FFFFFF" in page
     css, _ = diagram_render.page_assets(diagram())
-    assert css and css in page
+    assert css
+    assert css in page
 
 
 def test_a_template_slide_diagram_hides_the_buttons_and_has_no_script():
     page = diagram_page(diagram(), {"theme": THEME, "knobs": {"output_mode": "template"}})
-    assert STATIC_DIAGRAMS in page and "<script>" not in page
+    assert STATIC_DIAGRAMS in page
+    assert "<script>" not in page
 
 
 def test_a_lesson_diagram_keeps_its_buttons_and_script():
     page = diagram_page(diagram(), {"theme": THEME, "knobs": {"output_mode": "lesson"}})
-    assert STATIC_DIAGRAMS not in page and "<script>" in page
+    assert STATIC_DIAGRAMS not in page
+    assert "<script>" in page

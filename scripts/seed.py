@@ -55,7 +55,7 @@ async def main() -> None:
     password = configured or secrets.token_urlsafe(9) + "7"
     async with factory() as db:
         if (await db.execute(select(User).where(User.email == DEMO_EMAIL))).scalar_one_or_none():
-            print(f"{DEMO_EMAIL} already exists. Nothing to do.")  # noqa: T201
+            print(f"{DEMO_EMAIL} already exists. Nothing to do.")
             await engine.dispose()
             return
         user = User(
@@ -99,9 +99,9 @@ async def main() -> None:
         await db.commit()
     await engine.dispose()
     if configured:
-        print(f"Seeded {DEMO_EMAIL}. The password is SLIDESHIFT_DEMO_PASSWORD in .env.")  # noqa: T201
+        print(f"Seeded {DEMO_EMAIL}. The password is SLIDESHIFT_DEMO_PASSWORD in .env.")
     else:
-        print(f"Seeded {DEMO_EMAIL} with password: {password}")  # noqa: T201
+        print(f"Seeded {DEMO_EMAIL} with password: {password}")
 
 
 if __name__ == "__main__":

@@ -68,8 +68,9 @@ fail_under = 85
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# First copied from slideshift-lab. It keeps the lab's own style, so ruff skips it.
-extend-exclude = ["pipeline", "tests/pipeline"]
+# First copied from slideshift-lab. It keeps the lab's own style, so ruff skips it. edu_intel is the
+# video team's own package, kept in its own style the same way.
+extend-exclude = ["pipeline", "tests/pipeline", "edu_intel"]
 
 [tool.ruff.lint]
 # E/F pycodestyle and pyflakes, I imports, B bugbear, S bandit security rules,
@@ -80,6 +81,8 @@ ignore = ["B008"]  # FastAPI uses Depends() in default arguments by design
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
+# Command line tools: they print their results, and set up sys.path before importing the pipeline.
+"scripts/**" = ["T201", "E402"]
 "alembic/**" = ["N999"]
 
 [tool.mypy]

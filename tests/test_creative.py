@@ -45,7 +45,9 @@ async def creative_project(
     )
     created = await client.post("/projects", json=body, headers=headers)
     assert created.status_code == 201, created.text
-    await Worker(factory, settings.model_copy(update={"worker_poll_seconds": 0.2}), LabPipeline()).run_once()
+    await Worker(
+        factory, settings.model_copy(update={"worker_poll_seconds": 0.2}), LabPipeline()
+    ).run_once()
     pid = created.json()["project"]["id"]
     async with factory() as db:
         run = (await db.execute(select(Run).where(Run.project_id == uuid.UUID(pid)))).scalar_one()
@@ -69,24 +71,30 @@ async def test_a_creative_project_runs_and_shows_where_the_text_went(
 
     pid, run_id = await creative_project(client, auth, session_factory, settings)
     state = pipeline.get_run(run_id)
-    assert state is not None and state["knobs"]["creative"] is True
+    assert state is not None
+    assert state["knobs"]["creative"] is True
     # The theme in the lecturer's words reaches the image model as one clean line, nothing else.
     assert state["knobs"]["picture_theme_text"] == "Calm campus scenes b"
-    assert state["knobs"]["picture_theme"] == "flat" and state["knobs"]["creative_pictures"] == 1
+    assert state["knobs"]["picture_theme"] == "flat"
+    assert state["knobs"]["creative_pictures"] == 1
 
     editor = await view(client, auth, pid)
     assert editor["mode"] == "creative"
     creative = editor["creative"]
-    assert creative["lines"] == creative["kept"] == 6 and creative["left_out"] == []
-    assert creative["pictures_allowed"] == 1 and creative["theme"] == "flat"
+    assert creative["lines"] == creative["kept"] == 6
+    assert creative["left_out"] == []
+    assert creative["pictures_allowed"] == 1
+    assert creative["theme"] == "flat"
     assert {move["slide"] for move in creative["moves"]} == {1, 2, 3}
     first = editor["items"][0]
-    assert first["sources"] and all(line["where"] for line in first["sources"])
+    assert first["sources"]
+    assert all(line["where"] for line in first["sources"])
     assert first["source_slides"] == sorted({line["slide"] for line in first["sources"]})
 
     # One AI picture waits: its place shows "No picture" until it is approved.
     slots = [f for f in editor["figures"] if f["slot"]]
-    assert len(slots) == 1 and slots[0]["status"] == "waiting"
+    assert len(slots) == 1
+    assert slots[0]["status"] == "waiting"
     assert [v["label"] for v in slots[0]["versions"]] == ["No picture", "AI picture"]
     owner = next(i for i in editor["items"] if slots[0]["id"] in i["figure_ids"])
     check = next(c for c in owner["checks"] if c["name"] == "ai_pictures")
@@ -173,7 +181,8 @@ async def test_creative_estimate_counts_the_plan_and_the_pictures(
     )
     out = creative.json()
     assert out["calls"] == slides.json()["calls"] + 1  # the planning call
-    assert out["picture_calls"] == 8 and out["extra_figure_calls"] == 0
+    assert out["picture_calls"] == 8
+    assert out["extra_figure_calls"] == 0
     assert Decimal(out["low_usd"]) >= Decimal(slides.json()["low_usd"])
 
 
@@ -194,7 +203,8 @@ async def test_creative_choices_can_be_the_course_default(
     )
     assert (await client.post("/projects", json=body, headers=auth)).status_code == 201
     saved = (await client.get(f"/courses/{course['id']}", headers=auth)).json()["defaults"]
-    assert saved["creative"]["pictures"] == 12 and saved["creative"]["text"] == "main"
+    assert saved["creative"]["pictures"] == 12
+    assert saved["creative"]["text"] == "main"
     assert saved["creative"]["theme_text"] == "Calm campus scenes b"
     assert "layouts" not in saved["creative"]
 
@@ -222,8 +232,11 @@ async def test_the_ai_picture_of_a_creative_slide_can_be_approved(
     pid, _ = await creative_project(client, auth, session_factory, settings)
     slot = next(f for f in (await view(client, auth, pid))["figures"] if f["slot"])
     made = next(v["key"] for v in slot["versions"] if v["key"].startswith("image:"))
-    response = await client.post(f"/projects/{pid}/editor/figures/{slot['id']}/choice", headers=auth,
-                                 json={"version": "image", "image": made[len("image:"):]})
+    response = await client.post(
+        f"/projects/{pid}/editor/figures/{slot['id']}/choice",
+        headers=auth,
+        json={"version": "image", "image": made[len("image:") :]},
+    )
     assert response.status_code == 200, response.text
     approved = next(f for f in response.json()["figures"] if f["id"] == slot["id"])
     assert approved["status"] != "waiting"
@@ -231,11 +244,13 @@ async def test_the_ai_picture_of_a_creative_slide_can_be_approved(
 
 
 def test_a_creative_deck_aims_for_at_least_80_percent_of_the_slides() -> None:
-    """The wizard's "How many slides" choice was removed (17 November 2026): the target is always set."""
+    """The wizard's "How many slides" choice was removed (17 November 2026): the target is always
+    set."""
     from app.services.run_settings import creative_slide_target
 
     assert creative_slide_target(67) == 54
-    assert creative_slide_target(2) == 3 and creative_slide_target(400) == 200
+    assert creative_slide_target(2) == 3
+    assert creative_slide_target(400) == 200
 
 
 async def test_the_slides_own_pictures_are_always_left_out(
@@ -246,12 +261,16 @@ async def test_the_slides_own_pictures_are_always_left_out(
 ) -> None:
     """Keeping the slides' own pictures is no longer offered; a draft that still asks for it
     gets only its text and AI pictures."""
-    from pipeline import pipeline
 
     course = await create_course(client, auth)
     deck = (await upload(client, auth, make_pdf(TITLES))).json()
-    body = wizard_body(course["id"], deck["id"], mode="creative", slides=[1, 2, 3],
-                       creative_ai={**CREATIVE, "own_pictures": "keep"})
+    body = wizard_body(
+        course["id"],
+        deck["id"],
+        mode="creative",
+        slides=[1, 2, 3],
+        creative_ai={**CREATIVE, "own_pictures": "keep"},
+    )
     created = await client.post("/projects", json=body, headers=auth)
     assert created.status_code == 201, created.text
     async with session_factory() as db:

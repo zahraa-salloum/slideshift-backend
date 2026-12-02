@@ -17,7 +17,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import AppError, ConflictError, NotFoundError
-from app.models import Course, Deck, DeckKind, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
+from app.models import (
+    Course,
+    Deck,
+    DeckKind,
+    Project,
+    ProjectMode,
+    ProjectStatus,
+    Run,
+    RunStatus,
+    User,
+)
 from app.schemas.course import CourseDefaults, CreativeSettings
 from app.schemas.project import ProjectOut
 from app.schemas.wizard import EstimateOut, EstimateRequest, ProjectCreate
@@ -47,9 +57,9 @@ def estimate(data: EstimateRequest, settings: Settings, model: str) -> EstimateO
     )
     # Creative slides: one planning call first, then about as many new slides as old ones at most.
     # Video: one script call for each chapter, about one chapter for each lecture part.
-    calls = math.ceil(data.slide_count / per_call) * (2 if data.mode is ProjectMode.VIDEO else 1) + (
-        1 if creative else 0
-    )
+    calls = math.ceil(data.slide_count / per_call) * (
+        2 if data.mode is ProjectMode.VIDEO else 1
+    ) + (1 if creative else 0)
     figure_calls = data.figure_count if data.figure_mode == "rebuild" and not creative else 0
     price_in, price_out = prices(settings, model)
     tokens_in = calls * TOKENS_IN_PER_CALL + data.slide_count * TOKENS_IN_PER_SLIDE
@@ -175,11 +185,16 @@ class WizardService:
         # A deck uploaded for Video, or before the check at upload, may be pages: not for slides.
         if data.mode in (ProjectMode.SLIDES, ProjectMode.LESSON) and deck.kind is DeckKind.PDF:
             source = deck_service.decks_dir() / deck.storage_id / "source.pdf"
-            if source.exists() and await anyio.to_thread.run_sync(deck_service.page_document, source):
+            if source.exists() and await anyio.to_thread.run_sync(
+                deck_service.page_document, source
+            ):
                 raise AppError(deck_service.PAGES_MESSAGE, code="not_slides")
         if data.mode is ProjectMode.PDF_SLIDES and deck.kind is not DeckKind.PDF:
             # A PowerPoint slide was made as one slide: it is never split. Slides mode is for it.
-            raise AppError("PDF to slides needs a PDF. Use Slides for a PowerPoint.", code="pdf_slides_needs_pdf")
+            raise AppError(
+                "PDF to slides needs a PDF. Use Slides for a PowerPoint.",
+                code="pdf_slides_needs_pdf",
+            )
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         return course, deck
 
@@ -262,7 +277,7 @@ class WizardService:
                 lesson = data.lesson_ai
                 own = {
                     "lesson_template": data.look.lesson_template,
-                    "keep_slide_structure": False,            # always regrouped
+                    "keep_slide_structure": False,  # always regrouped
                     "lesson_components": lesson.components,
                     "lesson_ai_explanations": lesson.ai_explanations,
                     "lesson_figure_mode": lesson.figure_mode,

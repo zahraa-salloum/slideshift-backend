@@ -43,18 +43,18 @@ from app.models import (
     User,
 )
 from app.schemas.editor import (
+    AcceptCheckIn,
     CheckOut,
     DownloadKind,
     EditIn,
     EditorItem,
     EditorOut,
+    FigureAnimateIn,
     FigureBackgroundIn,
-    FigureLookIn,
-    AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
-    FigureAnimateIn,
     FigureCutIn,
+    FigureLookIn,
     FigureNumbersIn,
     FigurePictureIn,
     LineIn,
@@ -105,8 +105,10 @@ def edits_module() -> Any:
 def _apply_accepted(
     items: list[EditorItem], page_checks: list[CheckOut], accepted: set[tuple[str, str]]
 ) -> list[CheckOut]:
-    """Accept anyway (row 261), in slides, creative slides and lectures alike: an accepted check keeps
-    what it found but no longer fails its slide or screen or holds it for review. A slide that failed
+    """Accept anyway (row 261), in slides, creative slides and lectures alike: an accepted check
+    keeps
+    what it found but no longer fails its slide or screen or holds it for review. A slide that
+    failed
     with no failing check (the model gave no usable reply) still fails."""
     for item in items:
         mine = {name for key, name in accepted if key == item.key}
@@ -116,7 +118,9 @@ def _apply_accepted(
             check.accepted = check.name in mine and check.status in ("fail", "warn")
         open_checks = [c for c in item.checks if not c.accepted]
         had_failing = any(c.status == "fail" for c in item.checks)
-        if any(c.status == "fail" for c in open_checks) or (item.state == "fail" and not had_failing):
+        if any(c.status == "fail" for c in open_checks) or (
+            item.state == "fail" and not had_failing
+        ):
             continue
         item.state = (
             "review"
@@ -125,7 +129,9 @@ def _apply_accepted(
         )
     page = {name for key, name in accepted if key == "page"}
     return [
-        check.model_copy(update={"accepted": check.name in page and check.status in ("fail", "warn")})
+        check.model_copy(
+            update={"accepted": check.name in page and check.status in ("fail", "warn")}
+        )
         for check in page_checks
     ]
 
@@ -165,19 +171,27 @@ def _was(state: dict[str, Any], where: str, key: str) -> dict[str, str]:
     """The text each field had before the lecturer first changed it."""
     first: dict[str, str] = {}
     for action in state.get("edits") or []:
-        if action.get("action") == "text" and action.get("repeat") == REPEAT:
-            if str(action.get(where)) == key:
-                for path, old in (action.get("old") or {}).items():
-                    first.setdefault(path, str(old))
+        if (
+            action.get("action") == "text"
+            and action.get("repeat") == REPEAT
+            and str(action.get(where)) == key
+        ):
+            for path, old in (action.get("old") or {}).items():
+                first.setdefault(path, str(old))
     return first
 
 
 def _added(state: dict[str, Any], where: str, key: str) -> set[str]:
-    """The texts the lecturer added with Add text on this slide or screen, as they are now: a later edit
+    """The texts the lecturer added with Add text on this slide or screen, as they are now: a later
+    edit
     of an added paragraph follows it. One addition is allowed while it is on the page."""
     added: set[str] = set()
     for action in state.get("edits") or []:
-        if action.get("action") != "text" or action.get("repeat") != REPEAT or str(action.get(where)) != key:
+        if (
+            action.get("action") != "text"
+            or action.get("repeat") != REPEAT
+            or str(action.get(where)) != key
+        ):
             continue
         fields = action.get("fields") or {}
         for path, old in (action.get("old") or {}).items():
@@ -185,7 +199,7 @@ def _added(state: dict[str, Any], where: str, key: str) -> set[str]:
                 added.discard(str(old))
                 if fields[path]:
                     added.add(" ".join(str(fields[path]).split()))
-        for name in ("add", "added", "paragraph"):   # each place Add text has saved it
+        for name in ("add", "added", "paragraph"):  # each place Add text has saved it
             if fields.get(name):
                 added.add(" ".join(str(fields[name]).split()))
     return added
@@ -209,7 +223,7 @@ def _label(path: str, layout: str, plain: set[int], shown: dict[int, int]) -> st
         if index in plain and parts[2:] == ["text"]:
             return "Text"
         parts[1] = str(shown[index])
-    return text_edits.label(".".join(parts), layout)
+    return str(text_edits.label(".".join(parts), layout))
 
 
 def text_fields(
@@ -220,8 +234,10 @@ def text_fields(
     fields: list[TextField] = []
     # A plain line among the points (an added paragraph, a line with no bullet) is "Text", and the
     # bullets are numbered without it: "Bullet 1" is still the first bullet.
-    items = spec.get("items") if isinstance(spec.get("items"), list) else []
-    plain = {i for i, item in enumerate(items) if isinstance(item, dict) and item.get("bullet") is False}
+    items: list[Any] = spec["items"] if isinstance(spec.get("items"), list) else []
+    plain = {
+        i for i, item in enumerate(items) if isinstance(item, dict) and item.get("bullet") is False
+    }
     shown = {i: i - sum(1 for p in plain if p < i) for i in range(len(items))}
     for path, value in text_edits.fields(spec):
         # A slide's or screen's text takes the added paragraph as a new line.
@@ -230,7 +246,9 @@ def text_fields(
         )
         # The added paragraph is the lecturer's own: no "was" (an earlier edit at the same place
         # showed "Edited · was hii" on a new paragraph).
-        earlier = None if is_added and " ".join(value.split()) in (added or set()) else was.get(path)
+        earlier = (
+            None if is_added and " ".join(value.split()) in (added or set()) else was.get(path)
+        )
         fields.append(
             TextField(
                 path=path,
@@ -287,9 +305,7 @@ def _without_waiting(entry: dict[str, Any]) -> dict[str, Any]:
     """The result without the run's own AI pictures warning. Whether pictures still wait is
     worked out from the edits every time (_out), so an approval clears it at once. The checks are
     as the lecturer sees them (_for_lecturer)."""
-    checks = [
-        _for_lecturer(c) for c in entry.get("checks") or [] if c.get("name") != AI_PICTURES
-    ]
+    checks = [_for_lecturer(c) for c in entry.get("checks") or [] if c.get("name") != AI_PICTURES]
     return {**entry, "checks": checks}
 
 
@@ -393,7 +409,9 @@ def _page_screens(state: dict[str, Any]) -> tuple[dict[int, list[int]], int]:
     """lesson_screens of the lecture page. An edit saves the page's screens with it, so the page
     (55 MB for EECE 503P C1, a second to open just after it was written) is read only when it was
     written another way (row 358)."""
-    entry = next((e for e in state.get("results") or [] if e.get("repeat", 1) == REPEAT), {})
+    entry: dict[str, Any] = next(
+        (e for e in state.get("results") or [] if e.get("repeat", 1) == REPEAT), {}
+    )
     saved = entry.get("screens") or {}
     folder = _run_folder(state)
     try:
@@ -549,15 +567,22 @@ def page_screens(html: str) -> tuple[str, list[str], str] | None:
     end = html.find("</main>", starts[-1]) if starts else -1
     if end < 0:
         return None
-    return html[: starts[0]], [html[a:b] for a, b in zip(starts, starts[1:] + [end])], html[end:]
+    return (
+        html[: starts[0]],
+        [html[a:b] for a, b in zip(starts, [*starts[1:], end], strict=True)],
+        html[end:],
+    )
 
 
 def _screen_keys(head: str, screens: list[str], tail: str) -> list[str]:
     """A key for each screen that changes when the screen or the page around it changes."""
     import hashlib
 
-    around = hashlib.sha1((head + tail).encode()).hexdigest()
-    return [hashlib.sha1((around + screen).encode()).hexdigest() for screen in screens]
+    around = hashlib.sha1((head + tail).encode(), usedforsecurity=False).hexdigest()
+    return [
+        hashlib.sha1((around + screen).encode(), usedforsecurity=False).hexdigest()
+        for screen in screens
+    ]
 
 
 def _shoot_screens(html: str, out: Path) -> None:
@@ -573,11 +598,15 @@ def _shoot_screens(html: str, out: Path) -> None:
     except (OSError, ValueError):
         made = {}
     keys = _screen_keys(*parts) if parts else []
-    kept = {index: made[key] for index, key in enumerate(keys) if (out / str(made.get(key, "-"))).is_file()}
+    kept = {
+        index: made[key]
+        for index, key in enumerate(keys)
+        if (out / str(made.get(key, "-"))).is_file()
+    }
     todo = [index for index in range(len(keys)) if index not in kept]
-    # A kept picture whose screen moved (a screen added or removed before it) goes to its new name. It
-    # is copied, not moved, as two screens alike share one picture. Only those are touched: copying
-    # all 184 pictures took 3 seconds (row 359).
+    # A kept picture whose screen moved (a screen added or removed before it) goes to its new name.
+    # It is copied, not moved, as two screens alike share one picture. Only those are touched:
+    # copying all 184 pictures took 3 seconds (row 359).
     stay = {index for index, name in kept.items() if name == f"{index + 1}.jpg"}
     moved = {}
     for index, name in kept.items():
@@ -591,10 +620,12 @@ def _shoot_screens(html: str, out: Path) -> None:
     for index, moving in moved.items():
         moving.replace(out / f"{index + 1}.jpg")
     if parts and not todo:
-        (out / _SCREENS_FILE).write_text(json.dumps({key: f"{index + 1}.jpg" for index, key in enumerate(keys)}),
-                                         encoding="utf-8")
+        (out / _SCREENS_FILE).write_text(
+            json.dumps({key: f"{index + 1}.jpg" for index, key in enumerate(keys)}),
+            encoding="utf-8",
+        )
         return
-    if not parts:                       # screens not told apart: the whole page, as before
+    if not parts:  # screens not told apart: the whole page, as before
         _draw_screens(html, None, out)
         return
     # Many screens (a section number shifts every screen after it) are drawn by several browsers at
@@ -606,14 +637,18 @@ def _shoot_screens(html: str, out: Path) -> None:
         _draw_screens(pages[0], shares[0], out)
     else:
         with ThreadPoolExecutor(len(shares)) as pool:
-            for done in [pool.submit(_draw_screens, page, share, out) for page, share in zip(pages, shares)]:
+            for done in [
+                pool.submit(_draw_screens, page, share, out)
+                for page, share in zip(pages, shares, strict=True)
+            ]:
                 done.result()
-    (out / _SCREENS_FILE).write_text(json.dumps({key: f"{index + 1}.jpg" for index, key in enumerate(keys)}),
-                                     encoding="utf-8")
+    (out / _SCREENS_FILE).write_text(
+        json.dumps({key: f"{index + 1}.jpg" for index, key in enumerate(keys)}), encoding="utf-8"
+    )
 
 
 _DRAWING_BROWSERS = 3
-_SCREENS_PER_BROWSER = 20   # fewer are drawn by one browser: starting another costs about a second
+_SCREENS_PER_BROWSER = 20  # fewer are drawn by one browser: starting another costs about a second
 
 
 def _draw_screens(html: str, numbers: list[int] | None, out: Path) -> None:
@@ -634,7 +669,9 @@ def _draw_screens(html: str, numbers: list[int] | None, out: Path) -> None:
         page = context.new_page()
         page.set_content(html, wait_until="load", timeout=60000)
         if numbers is None:
-            numbers = list(range(int(page.evaluate("() => document.querySelectorAll('.screen').length"))))
+            numbers = list(
+                range(int(page.evaluate("() => document.querySelectorAll('.screen').length")))
+            )
         for at, number in enumerate(numbers):
             page.evaluate(_SHOW_SCREEN, at)
             # Animations finished at once, in place of a pause: the same pictures, a quarter sooner.
@@ -720,7 +757,8 @@ def lesson_items(
         if own_changes and reviewed_hash(key, own_changes) in reviewed:
             # The lecturer compared it and marked it reviewed: the changed words no longer
             # make the screen need review. Its failed checks stay: replaced with the reviewed card
-            # too, a screen that still failed showed no reason (run c01dbf2648a9, screen 3, row 274).
+            # too, a screen that still failed showed no reason (run c01dbf2648a9, screen 3, row
+            # 274).
             item_checks = [c for c in item_checks if c.name != "changed_words"] + [
                 _reviewed_check(own_changes)
             ]
@@ -897,12 +935,16 @@ def export_deck(
     from pipeline import export
 
     try:
-        if kind == "pptx_template" or (kind == "pptx" and template_path is not None and profile is None):
+        if kind == "pptx_template" or (
+            kind == "pptx" and template_path is not None and profile is None
+        ):
             data, media, name = export.template_pptx(
                 state, REPEAT, info or {}, template=template_path or "aub"
             )
         else:
-            data, media, name = export.download(state, REPEAT, kind, profile=profile, native_diagrams=native_diagrams)
+            data, media, name = export.download(
+                state, REPEAT, kind, profile=profile, native_diagrams=native_diagrams
+            )
     except ValueError as exc:
         raise EditRejectedError(str(exc)) from exc
     except RuntimeError as exc:
@@ -910,9 +952,7 @@ def export_deck(
     return bytes(data), str(media), str(name)
 
 
-def original_image(
-    storage_id: str, number: int, pipeline_run_id: str | None = None
-) -> Path:
+def original_image(storage_id: str, number: int, pipeline_run_id: str | None = None) -> Path:
     """The picture of an original slide, made when the deck was read.
 
     For a split PDF run (`pdf_slides`), slide `number` (e.g. slide 5 of a 3-page PDF) maps back
@@ -1003,7 +1043,8 @@ class EditorService:
         figures, context = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
         suggested_look = (
             await anyio.to_thread.run_sync(editor_look.suggest, state, figures, context["sources"])
-            if project.mode.makes_slides else None
+            if project.mode.makes_slides
+            else None
         )
         approved = await self._approved(project.id)
         texts = editor_figures.ai_texts(state, project.mode is ProjectMode.LESSON, approved)
@@ -1022,7 +1063,8 @@ class EditorService:
                 str(e.get("slide")): list((e.get("spec") or {}).get("figures") or [])
                 for e in entries
             }
-        # A picture place the lecturer added shows on its slide before a picture is chosen (row 248).
+        # A picture place the lecturer added shows on its slide before a picture is chosen (row
+        # 248).
         for place in state.get("picture_places") or []:
             key = str(place.get("section") or place["slide"])
             figure_ids = owned.setdefault(key, [])
@@ -1221,7 +1263,11 @@ class EditorService:
         return await self._out(project, state)
 
     async def download(
-        self, project_id: uuid.UUID, kind: DownloadKind, slide: int | None, profile: str | None = None
+        self,
+        project_id: uuid.UUID,
+        kind: DownloadKind,
+        slide: int | None,
+        profile: str | None = None,
     ) -> tuple[bytes, str, str]:
         project, _run, pid = await self._project_run(project_id)
         state = await anyio.to_thread.run_sync(_get_run, pid)
@@ -1246,10 +1292,13 @@ class EditorService:
         info = None
         template_path: Path | None = None
         if kind == "pptx":
-            # When the course has an uploaded .pptx master template (from "Match a previous deck") and
-            # this project uses that extracted course style, build directly on the course's .pptx master
-            # so every master graphic, accent colour (e.g. green), font, and logo is preserved natively.
-            course_tpl = course_logo.pptx_template_path(project.course_id) if project.course_id else None
+            # When the course has an uploaded .pptx master template (from "Match a previous deck")
+            # and this project uses that extracted course style, build directly on the course's
+            # .pptx master so every master graphic, accent colour (e.g. green), font, and logo is
+            # preserved natively.
+            course_tpl = (
+                course_logo.pptx_template_path(project.course_id) if project.course_id else None
+            )
             used_look = str((state.get("knobs") or {}).get("slide_template") or "")
             if course_tpl is not None and used_look.startswith("style-"):
                 template_path = course_tpl
@@ -1350,12 +1399,17 @@ class EditorService:
                 _call_any, edits_module().redraw_figure, pid, figure_id
             )
         if attempt["input_tokens"] or attempt["output_tokens"]:
-            self.db.add(UsageEvent(
-                user_id=self.user.id, project_id=project.id, kind=UsageKind.PATCH,
-                model=attempt["model"][:80], input_tokens=attempt["input_tokens"],
-                output_tokens=attempt["output_tokens"],
-                cost_usd=Decimal(str(attempt["cost"] or 0)).quantize(Decimal("0.0001")),
-            ))
+            self.db.add(
+                UsageEvent(
+                    user_id=self.user.id,
+                    project_id=project.id,
+                    kind=UsageKind.PATCH,
+                    model=attempt["model"][:80],
+                    input_tokens=attempt["input_tokens"],
+                    output_tokens=attempt["output_tokens"],
+                    cost_usd=Decimal(str(attempt["cost"] or 0)).quantize(Decimal("0.0001")),
+                )
+            )
         return await self._out(project, state)
 
     async def figure_look(
@@ -1363,26 +1417,47 @@ class EditorService:
     ) -> EditorOut:
         """Small, medium or large, or right, left or below (row 248). Rebuilt, no model call."""
         if body.size is not None:
-            action = {"action": "figure_size", "figure": figure_id, "size": body.size}
+            action: dict[str, Any] = {
+                "action": "figure_size",
+                "figure": figure_id,
+                "size": body.size,
+            }
         else:
             action = {"action": "figure_place", "figure": figure_id, "place": body.place}
         return await self._figure_edit(project_id, action)
 
-    async def explain_slide(self, project_id: uuid.UUID, number: int, style: str = "transform") -> EditorOut:
-        """Explain with an animation: the slide as timed builds, like PowerPoint entrance animations (its
-        figure, then its points and equations one by one, circles on the figure's labels), made by code
+    async def explain_slide(
+        self, project_id: uuid.UUID, number: int, style: str = "transform"
+    ) -> EditorOut:
+        """Explain with an animation: the slide as timed builds, like PowerPoint entrance animations
+        (its
+        figure, then its points and equations one by one, circles on the figure's labels), made by
+        code
         (explain_scene.py). The editor offers Keep, Try again and Discard (two undos)."""
         project, _run, pid = await self._project_run(project_id)
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         async with _LOCKS[pid]:
             state = await anyio.to_thread.run_sync(
-                _edit, pid, {"action": "slide_explain", "slide": number, "repeat": REPEAT, "style": style})
-            made = next((a for a in reversed(state.get("edits") or []) if a.get("action") == "slide_explain"), None)
+                _edit,
+                pid,
+                {"action": "slide_explain", "slide": number, "repeat": REPEAT, "style": style},
+            )
+            made = next(
+                (
+                    a
+                    for a in reversed(state.get("edits") or [])
+                    if a.get("action") == "slide_explain"
+                ),
+                None,
+            )
             if made:
-                # Shown on the slide at once, so the lecturer sees it where it will be: Keep, Try again or
-                # Discard (two undos: showing it, then the plan).
+                # Shown on the slide at once, so the lecturer sees it where it will be: Keep, Try
+                # again or Discard (two undos: showing it, then the plan).
                 state = await anyio.to_thread.run_sync(
-                    _edit, pid, {"action": "explain_show", "plan": made["plan_id"], "repeat": REPEAT})
+                    _edit,
+                    pid,
+                    {"action": "explain_show", "plan": made["plan_id"], "repeat": REPEAT},
+                )
         if made and made.get("cost"):
             self.db.add(
                 UsageEvent(
@@ -1400,19 +1475,27 @@ class EditorService:
     async def animate_figure(
         self, project_id: uuid.UUID, figure_id: str, body: FigureAnimateIn
     ) -> EditorOut:
-        """A looping GIF of one picture of the figure, made by code (no model, no cost). It is kept as
-        a version called Animated, not put on the page: the lecturer previews it and uses it or not."""
+        """A looping GIF of one picture of the figure, made by code (no model, no cost). It is kept
+        as
+        a version called Animated, not put on the page: the lecturer previews it and uses it or
+        not."""
         return await self._figure_edit(
             project_id, {"action": "figure_animate", "figure": figure_id, "version": body.version}
         )
 
     async def accept_check(self, project_id: uuid.UUID, body: AcceptCheckIn) -> EditorOut:
         """Accept anyway, or take it back (row 261). Nothing is rebuilt; the counts follow."""
-        action = {"action": "accept_check", "item": body.item, "check": body.check, "accept": body.accept}
+        action = {
+            "action": "accept_check",
+            "item": body.item,
+            "check": body.check,
+            "accept": body.accept,
+        }
         return await self._figure_edit(project_id, action)
 
     async def check_figure(self, project_id: uuid.UUID, figure_id: str) -> EditorOut:
-        """The lecturer compared a diagram that could not be checked with the original: it is right."""
+        """The lecturer compared a diagram that could not be checked with the original: it is
+        right."""
         return await self._figure_edit(project_id, {"action": "figure_check", "figure": figure_id})
 
     async def new_picture(
@@ -1430,7 +1513,8 @@ class EditorService:
                 (
                     str(a.get("prompt") or "")
                     for a in reversed(state.get("edits") or [])
-                    if a.get("action") == "figure_image" and a.get("figure") == figure_id
+                    if a.get("action") == "figure_image"
+                    and a.get("figure") == figure_id
                     and not a.get("cut")
                 ),
                 "",
@@ -1474,9 +1558,9 @@ class EditorService:
         from pipeline.edits import NEW_PLACE
 
         # A new picture place is not a figure yet: its draft is made from the slide (row 262).
-        if not any(f.id == figure_id and f.can_new_picture for f in figures) and not NEW_PLACE.match(
-            figure_id
-        ):
+        if not any(
+            f.id == figure_id and f.can_new_picture for f in figures
+        ) and not NEW_PLACE.match(figure_id):
             raise EditRejectedError("This figure can not get a new picture.")
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         try:
@@ -1528,7 +1612,9 @@ class EditorService:
         if item is None:
             raise NotFoundError("This screen was not found.", code="screen_not_found")
         entry = next(e for e in state["results"] if e.get("repeat", 1) == REPEAT)
-        lost = next((c for c in entry.get("checks") or [] if c.get("name") == "lost_text"), {})
+        lost: dict[str, Any] = next(
+            (c for c in entry.get("checks") or [] if c.get("name") == "lost_text"), {}
+        )
         recall = lost.get("slide_recall") or {}
         changed = {n for n in item.source_slides if recall.get(str(n), 1.0) < 0.999}
         if not changed:
@@ -1614,10 +1700,17 @@ def thank_you_page(state: dict[str, Any]) -> str | None:
         from pipeline.schemas import Theme
 
         lecture: str = render_lesson(
-            LessonPlan.model_validate({"title": "", "sections": []}), Theme(**state["theme"]),
-            lambda _text: True, False, layout=knobs.get("lesson_layout", "scroll"), thanks=True,
-            title_screen=False, template=knobs.get("lesson_template", "classic"),
-            template_css=knobs.get("lesson_template_css") or None, font_name=knobs.get("font", ""))
+            LessonPlan.model_validate({"title": "", "sections": []}),
+            Theme(**state["theme"]),
+            lambda _text: True,
+            False,
+            layout=knobs.get("lesson_layout", "scroll"),
+            thanks=True,
+            title_screen=False,
+            template=knobs.get("lesson_template", "classic"),
+            template_css=knobs.get("lesson_template_css") or None,
+            font_name=knobs.get("font", ""),
+        )
         return lecture
 
     shown = sum(

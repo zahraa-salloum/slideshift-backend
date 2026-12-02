@@ -21,8 +21,11 @@ from app.core.security import create_page_token
 from app.models import Deck, Project, ProjectMode, ProjectStatus, Run, RunStatus, User
 from app.schemas.video import VideoAiText, VideoBeat, VideoChapterOut, VideoCheck, VideoOut
 
-FILES = {"mp4": ("video.mp4", "video/mp4"), "srt": ("video.srt", "text/plain; charset=utf-8"),
-         "html": ("video.html", "text/html; charset=utf-8")}
+FILES = {
+    "mp4": ("video.mp4", "video/mp4"),
+    "srt": ("video.srt", "text/plain; charset=utf-8"),
+    "html": ("video.html", "text/html; charset=utf-8"),
+}
 
 
 def chapter_folder(pipeline_run_id: str, number: int) -> Path:
@@ -55,20 +58,32 @@ def chapter_out(chapter: dict[str, Any]) -> VideoChapterOut:
         has_player=bool(chapter.get("has_player")),
         checks=[
             VideoCheck(
-                name=c["name"], label=c["label"], status=c["status"], summary=c.get("summary", ""),
+                name=c["name"],
+                label=c["label"],
+                status=c["status"],
+                summary=c.get("summary", ""),
                 findings=[str(f.get("detail", "")) for f in c.get("findings") or []][:20],
             )
             for c in chapter.get("checks") or []
         ],
         ai_texts=[
-            VideoAiText(id=str(t["id"]), beat=int(t.get("beat", 0)), text=str(t.get("text", "")),
-                        approved=bool(t.get("approved")))
+            VideoAiText(
+                id=str(t["id"]),
+                beat=int(t.get("beat", 0)),
+                text=str(t.get("text", "")),
+                approved=bool(t.get("approved")),
+            )
             for t in chapter.get("ai_texts") or []
         ],
         script=[
-            VideoBeat(section=int(b["section"]), say=spoken(str(b.get("say", ""))),
-                      explain=str(b.get("explain") or ""), seconds=b.get("duration"), scene=b.get("scene"),
-                      visual_edit=b.get("visual_edit"))
+            VideoBeat(
+                section=int(b["section"]),
+                say=spoken(str(b.get("say", ""))),
+                explain=str(b.get("explain") or ""),
+                seconds=b.get("duration"),
+                scene=b.get("scene"),
+                visual_edit=b.get("visual_edit"),
+            )
             for b in chapter.get("beats") or []
         ],
     )
@@ -79,12 +94,17 @@ def _chapters(pipeline_run_id: str) -> list[dict[str, Any]]:
 
     state = pipeline.get_run(pipeline_run_id) or {}
     from app.services.video_studio import Studio
+
     chapters = (state.get("video") or {}).get("chapters") or []
-    return [Studio(chapter_folder(pipeline_run_id, chapter["number"]), chapter).current()[2]
-            for chapter in chapters]
+    return [
+        Studio(chapter_folder(pipeline_run_id, chapter["number"]), chapter).current()[2]
+        for chapter in chapters
+    ]
 
 
-def _approve(pipeline_run_id: str, number: int, text_id: str, approved: bool) -> list[dict[str, Any]]:
+def _approve(
+    pipeline_run_id: str, number: int, text_id: str, approved: bool
+) -> list[dict[str, Any]]:
     """Set one explanation's approval in the run's own record, which keeps it with the video."""
     from pipeline import pipeline
 
@@ -94,6 +114,7 @@ def _approve(pipeline_run_id: str, number: int, text_id: str, approved: bool) ->
     if chapter is None:
         raise NotFoundError("No such chapter.", code="chapter_not_found")
     from app.services.video_studio import Studio
+
     studio = Studio(chapter_folder(pipeline_run_id, number), chapter)
     if studio.decide_text(text_id, approved):
         return _chapters(pipeline_run_id)
@@ -144,7 +165,9 @@ class VideoService:
         chapters = await anyio.to_thread.run_sync(_chapters, str(run.pipeline_run_id))
         return self._out(project, chapters)
 
-    async def approve(self, project_id: uuid.UUID, number: int, text_id: str, approved: bool) -> VideoOut:
+    async def approve(
+        self, project_id: uuid.UUID, number: int, text_id: str, approved: bool
+    ) -> VideoOut:
         project, run = await self._project_run(project_id)
         chapters = await anyio.to_thread.run_sync(
             _approve, str(run.pipeline_run_id), number, text_id, approved
@@ -153,23 +176,29 @@ class VideoService:
         project.review_count = states.count("review")
         project.failed_count = states.count("fail")
         project.status = (
-            ProjectStatus.FAILED if project.failed_count
-            else ProjectStatus.NEEDS_REVIEW if project.review_count
+            ProjectStatus.FAILED
+            if project.failed_count
+            else ProjectStatus.NEEDS_REVIEW
+            if project.review_count
             else ProjectStatus.READY
         )
         await self.db.flush()
         return self._out(project, chapters)
 
 
-async def detected_chapters(db: AsyncSession, owner_id: uuid.UUID, deck_id: uuid.UUID) -> tuple[list[dict], str]:
-    """The chapters code finds in an uploaded deck, for the wizard's Chapters step. No model call."""
+async def detected_chapters(
+    db: AsyncSession, owner_id: uuid.UUID, deck_id: uuid.UUID
+) -> tuple[list[dict[str, Any]], str]:
+    """The chapters code finds in an uploaded deck, for the wizard's Chapters step. No model
+    call."""
     from pipeline import chapters, pipeline
 
     deck = await db.get(Deck, deck_id)
     if deck is None or deck.owner_id != owner_id:
         raise NotFoundError("Deck not found.", code="deck_not_found")
 
-    def find() -> tuple[list[dict], str]:
-        return chapters.detect(pipeline.load_deck(deck.storage_id))
+    def find() -> tuple[list[dict[str, Any]], str]:
+        found, how = chapters.detect(pipeline.load_deck(deck.storage_id))
+        return list(found), str(how)
 
     return await anyio.to_thread.run_sync(find)

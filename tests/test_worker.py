@@ -56,7 +56,6 @@ class FakeRunner:
         return run_id
 
 
-
 def state(status: str, results: list[dict[str, Any]], **summary: Any) -> dict[str, Any]:
     return {
         "status": status,
@@ -237,12 +236,17 @@ async def test_runs_of_a_dead_worker_are_failed(
     assert project.status is ProjectStatus.FAILED
 
 
-async def _stopped_video_run(factory: async_sessionmaker[AsyncSession], run_id: str, resumes: int = 0) -> None:
+async def _stopped_video_run(
+    factory: async_sessionmaker[AsyncSession], run_id: str, resumes: int = 0
+) -> None:
     async with factory() as db:
         run = await db.get(Run, uuid.UUID(run_id))
         assert run is not None
-        run.request = {**run.request, "knobs": {**run.request.get("knobs", {}), "video": True,
-                                                "output_mode": "lesson"}, "resumes": resumes}
+        run.request = {
+            **run.request,
+            "knobs": {**run.request.get("knobs", {}), "video": True, "output_mode": "lesson"},
+            "resumes": resumes,
+        }
         run.pipeline_run_id = "abcdef123456"
         run.status = RunStatus.RUNNING
         run.heartbeat_at = datetime.now(UTC) - timedelta(hours=1)
@@ -261,7 +265,8 @@ async def test_a_video_run_of_a_dead_worker_goes_on_from_its_next_chapter(
     runner = FakeRunner([state("done", [PASS, PASS])])
     assert await Worker(session_factory, fast, runner).run_once() is True
     run, project = await load(session_factory, created["run_id"])
-    assert runner.resumed == ["abcdef123456"] and runner.started == []   # the same pipeline run, not a new one
+    assert runner.resumed == ["abcdef123456"]
+    assert runner.started == []
     assert run.status is RunStatus.DONE
     assert run.request["resumes"] == 1
     assert project.status is ProjectStatus.READY
@@ -278,7 +283,8 @@ async def test_a_video_run_that_keeps_stopping_fails_after_two_resumes(
     runner = FakeRunner([])
     await Worker(session_factory, fast, runner).run_once()
     run, _ = await load(session_factory, created["run_id"])
-    assert run.status is RunStatus.FAILED and run.error == STALE_MESSAGE
+    assert run.status is RunStatus.FAILED
+    assert run.error == STALE_MESSAGE
     assert runner.resumed == []
 
 
@@ -292,8 +298,10 @@ async def test_a_worker_shutting_down_queues_its_video_run_again(
     async with session_factory() as db:
         run = await db.get(Run, uuid.UUID(created["run_id"]))
         assert run is not None
-        run.request = {**run.request, "knobs": {**run.request.get("knobs", {}), "video": True,
-                                                "output_mode": "lesson"}}
+        run.request = {
+            **run.request,
+            "knobs": {**run.request.get("knobs", {}), "video": True, "output_mode": "lesson"},
+        }
         await db.commit()
 
     class Shutdown(FakeRunner):
@@ -304,7 +312,8 @@ async def test_a_worker_shutting_down_queues_its_video_run_again(
     worker = Worker(session_factory, fast, Shutdown([]))
     await worker.run_once()
     run, project = await load(session_factory, created["run_id"])
-    assert run.status is RunStatus.QUEUED and run.pipeline_run_id == "abcdef123456"
+    assert run.status is RunStatus.QUEUED
+    assert run.pipeline_run_id == "abcdef123456"
     assert project.status is not ProjectStatus.FAILED
 
 

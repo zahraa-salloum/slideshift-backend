@@ -21,7 +21,7 @@ def _template(kind: str):  # type: ignore[no-untyped-def]
         if not isinstance(value, str):
             raise ValueError("Choose a template.")
         if value in templates.LEGACY:
-            return templates.DEFAULT
+            return str(templates.DEFAULT)
         if not templates.known(kind, value):
             raise ValueError("This template does not exist.")
         return value
@@ -65,7 +65,7 @@ class PictureSettings(ApiModel):
 
     mode: Literal["keep", "replace"] = "keep"
     kinds: list[PictureKind] = Field(
-        default_factory=lambda: ["photo", "drawing"], min_length=1, max_length=2
+        default_factory=lambda: list[PictureKind](["photo", "drawing"]), min_length=1, max_length=2
     )
     style: Literal["match", "flat", "photo"] = "match"
     # The new pictures wait in the editor, and the page keeps the original until approved.
@@ -85,11 +85,35 @@ SlidesLogo = Literal["cover_footer", "cover_top_right", "top_right", "cover", "f
 
 # Layouts in Slides mode and components in an Interactive lecture, named as in the pipeline.
 SlideLayout = Literal[
-    "title", "bullets", "steps", "two_column", "table", "callout", "quiz", "cards", "key_point",
+    "title",
+    "bullets",
+    "steps",
+    "two_column",
+    "table",
+    "callout",
+    "quiz",
+    "cards",
+    "key_point",
     # Diagram layouts, like SmartArt (pipeline/smart.py).
-    "process", "cycle", "hub", "pyramid", "timeline", "matrix", "blocks", "hexagons",
+    "process",
+    "cycle",
+    "hub",
+    "pyramid",
+    "timeline",
+    "matrix",
+    "blocks",
+    "hexagons",
 ]
-DIAGRAM_LAYOUTS: list[SlideLayout] = ["process", "cycle", "hub", "pyramid", "timeline", "matrix", "blocks", "hexagons"]
+DIAGRAM_LAYOUTS: list[SlideLayout] = [
+    "process",
+    "cycle",
+    "hub",
+    "pyramid",
+    "timeline",
+    "matrix",
+    "blocks",
+    "hexagons",
+]
 LessonComponent = Literal[
     "text",
     "key_points",
@@ -108,7 +132,8 @@ LessonComponent = Literal[
 DiagramKind = Literal["bar_chart", "line_chart", "equation", "flow", "function_plot", "code"]
 
 DEFAULT_LAYOUTS: list[SlideLayout] = ["title", "bullets", "steps", "two_column", "table", "callout"]
-# Slides and PDF to slides draw points as diagrams when they fit one (28 November 2026): the new default.
+# Slides and PDF to slides draw points as diagrams when they fit one (28 November 2026): the new
+# default.
 SLIDES_LAYOUTS: list[SlideLayout] = [*DEFAULT_LAYOUTS, "cards", *DIAGRAM_LAYOUTS]
 # Creative slides make a new, designed deck: cards and key point too (row 251).
 CREATIVE_LAYOUTS: list[SlideLayout] = [*DEFAULT_LAYOUTS, "cards", "key_point", *DIAGRAM_LAYOUTS]
@@ -140,7 +165,7 @@ def _theme_text(value: object) -> str:
         return ""
     if not isinstance(value, str):
         raise ValueError("Describe the theme in words.")
-    return clean_theme_text(value)
+    return str(clean_theme_text(value))
 
 
 def _style_guide(value: object) -> str:
@@ -150,7 +175,7 @@ def _style_guide(value: object) -> str:
         return ""
     if not isinstance(value, str):
         return ""
-    return clean_style_guide(value)
+    return str(clean_style_guide(value))
 
 
 class CreativeSettings(ApiModel):
@@ -166,7 +191,7 @@ class CreativeSettings(ApiModel):
     # None: the AI decides, about one slide per idea.
     slide_count: int | None = Field(default=None, ge=3, le=200)
     # The most AI pictures the AI may add. 0: none.
-    pictures: int = Field(default=8, ge=0, le=100)           # up to 100
+    pictures: int = Field(default=8, ge=0, le=100)  # up to 100
     theme: CreativeTheme = "match"
     theme_text: Annotated[str, BeforeValidator(_theme_text)] = ""
     # The new pictures wait in the editor, and the slide has no picture until approved.
@@ -174,7 +199,7 @@ class CreativeSettings(ApiModel):
     # As PictureSettings.remove_background.
     remove_background: bool = False
     # The deck's own photos, charts and diagrams: kept with their text, or left out.
-    own_pictures: Literal["keep", "drop"] = "drop"          # always left out
+    own_pictures: Literal["keep", "drop"] = "drop"  # always left out
 
 
 class CourseDefaults(ApiModel):
@@ -200,7 +225,8 @@ class CourseDefaults(ApiModel):
     lesson_pictures: PictureSettings = Field(default_factory=PictureSettings)
     creative: CreativeSettings = Field(default_factory=CreativeSettings)
     font: Font = "Inter"
-    # Optional concise writing & formatting guide extracted by the LLM from a lecturer's reference deck.
+    # Optional concise writing & formatting guide extracted by the LLM from a lecturer's reference
+    # deck.
     style_guide: Annotated[str, BeforeValidator(_style_guide)] = ""
     # The rest of what each wizard asks, so a course can set every choice of its three modes and a
     # new project starts from them (row 217). Courses saved before have the wizard's defaults.

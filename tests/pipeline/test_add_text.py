@@ -140,7 +140,8 @@ def test_a_paragraph_added_to_the_text_earlier_stays_there(tmp_path, monkeypatch
     pipeline._save(run)
     run = edits.add(run_id, {"action": "text", "slide": 2, "repeat": 1, "fields": {"add": "Mine"}})
     spec = next(r for r in run["results"] if r["slide"] == 2)["spec"]
-    assert spec["text"] == "hi" and spec["items"][0] == {"text": "Mine", "sub": [], "bullet": False}
+    # Points carry an icon (smart.py, 28 November 2026); an added paragraph has none.
+    assert spec["text"] == "hi" and spec["items"][0] == {"text": "Mine", "sub": [], "bullet": False, "icon": ""}
     item = next(i for i in template_items(pipeline.get_run(run_id), {}) if i.number == 2)
     assert [(f.label, f.value) for f in item.texts][1:4] == [
         ("Text", "hi"), ("Text", "Mine"), ("Bullet 1", "Body text of slide number 2 here")]

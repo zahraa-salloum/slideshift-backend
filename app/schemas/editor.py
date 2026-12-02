@@ -22,7 +22,8 @@ class CheckOut(OutModel):
 
 
 class AcceptCheckIn(ApiModel):
-    """Accept what a check found on one slide or screen ("page": the whole lecture), or take it back."""
+    """Accept what a check found on one slide or screen ("page": the whole lecture), or take it
+    back."""
 
     item: str = Field(pattern=r"^(page|title|thank-you|\d{1,4}|s\d{1,4})$")
     check: str = Field(pattern=r"^[a-z_]{1,40}$")
@@ -43,7 +44,8 @@ class FigureVersion(OutModel):
     cut: bool = False
     # A looping GIF made by code from one picture of the figure (Animate).
     animated: bool = False
-    # Explain with an animation: a new explanation of the slide, planned by the model, drawn by code.
+    # Explain with an animation: a new explanation of the slide, planned by the model, drawn by
+    # code.
     explained: bool = False
 
 
@@ -92,12 +94,14 @@ class FigureOut(OutModel):
     # The lecturer's size and place (row 248): large and auto unless they chose others.
     size: Literal["small", "medium", "large"] = "large"
     place: Literal["auto", "right", "left", "below"] = "auto"
-    # Where the picture is on its slide now, as built: what Auto chose. Empty when not on a slide page.
+    # Where the picture is on its slide now, as built: what Auto chose. Empty when not on a slide
+    # page.
     shown_place: Literal["", "right", "left", "below"] = ""
 
 
 class SourceLine(OutModel):
-    """Creative slides: a line of an old slide this new slide was written from, and where it is now."""
+    """Creative slides: a line of an old slide this new slide was written from, and where it is
+    now."""
 
     id: str  # "13.2": the second line of old slide 13
     slide: int  # the old slide
@@ -150,7 +154,8 @@ class AiTextOut(OutModel):
     text: str
     item_key: str | None
     approved: bool
-    # A quiz question taken from the slides as it is: it has a card to be removed, nothing to approve
+    # A quiz question taken from the slides as it is: it has a card to be removed, nothing to
+    # approve
     from_slides: bool = False
 
 
@@ -256,9 +261,11 @@ class TextIn(ApiModel):
     slide: int | None = Field(default=None, ge=1, le=500)
     section: str | None = Field(default=None, pattern=r"^s\d{1,3}$")
     fields: dict[str, Annotated[str, Field(max_length=600)]] = Field(min_length=1, max_length=80)
-    # The text each changed field showed when the editor opened it. A field changed since (in another
-    # tab) is not saved over (row 364). Optional: an editor from before sends none.
-    was: dict[str, Annotated[str, Field(max_length=4000)]] | None = Field(default=None, max_length=80)
+    # The text each changed field showed when the editor opened it. A field changed since (in
+    # another tab) is not saved over (row 364). Optional: an editor from before sends none.
+    was: dict[str, Annotated[str, Field(max_length=4000)]] | None = Field(
+        default=None, max_length=80
+    )
 
 
 class TextFitOut(OutModel):
@@ -302,7 +309,8 @@ class FigureCropIn(ApiModel):
 
 
 class FigureCutIn(ApiModel):
-    """Cut the figure again from its original slide: [left, top, right, bottom] shares of the slide."""
+    """Cut the figure again from its original slide: [left, top, right, bottom] shares of the
+    slide."""
 
     box: list[float] = Field(min_length=4, max_length=4)
 
@@ -315,7 +323,8 @@ class FigureBackgroundIn(ApiModel):
 
 
 class FigureLookIn(ApiModel):
-    """The size of a picture on the page, or where the slide's pictures go (row 248). One of them."""
+    """The size of a picture on the page, or where the slide's pictures go (row 248). One of
+    them."""
 
     size: Literal["small", "medium", "large"] | None = None
     place: Literal["auto", "right", "left", "below"] | None = None

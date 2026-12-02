@@ -44,12 +44,13 @@ class DeckTooLargeError(DeckError):
 
 
 def _becomes(deck: object, number: int) -> int:
-    """About how many slides page `number` becomes in PDF to slides mode (split.estimate); 1 if unknown."""
+    """About how many slides page `number` becomes in PDF to slides mode (split.estimate); 1 if
+    unknown."""
     try:
         from pipeline import split
 
-        return split.estimate(deck, number, split.DEFAULT_LIMIT)  # type: ignore[arg-type]
-    except Exception:  # noqa: BLE001 - an estimate only: the run splits for real
+        return int(split.estimate(deck, number, split.DEFAULT_LIMIT))
+    except Exception:
         return 1
 
 
@@ -160,21 +161,22 @@ def pdf_locked(path: Path) -> bool:
     import pymupdf
 
     try:
-        with pymupdf.open(path) as doc:
+        with pymupdf.open(path) as doc:  # type: ignore[no-untyped-call]
             return bool(doc.needs_pass)
-    except Exception:  # noqa: BLE001 - a damaged file is refused by the reader below
+    except Exception:
         return False
 
 
 def page_document(path: Path) -> bool:
-    """Whether a PDF is document pages, not slides: most of its pages are taller than they are wide."""
+    """Whether a PDF is document pages, not slides: most of its pages are taller than they are
+    wide."""
     import pymupdf
 
-    with pymupdf.open(path) as doc:
+    with pymupdf.open(path) as doc:  # type: ignore[no-untyped-call]
         if not doc.page_count:
             return False
         tall = sum(1 for page in doc if page.rect.height > page.rect.width * 1.05)
-        return tall * 2 > doc.page_count
+        return bool(tall * 2 > doc.page_count)
 
 
 def _ingest(source: Path, storage_id: str, name: str) -> object:
@@ -234,7 +236,8 @@ class DeckService:
     async def upload(
         self, filename: str | None, source: BinaryIO, max_bytes: int, slides_only: bool = False
     ) -> DeckOut:
-        """`slides_only`: the deck is for slides or an interactive lecture, so a PDF of pages is refused."""
+        """`slides_only`: the deck is for slides or an interactive lecture, so a PDF of pages is
+        refused."""
         name = clean_name(filename)
         kind = deck_kind(name)
         storage_id = uuid.uuid4().hex[:12]

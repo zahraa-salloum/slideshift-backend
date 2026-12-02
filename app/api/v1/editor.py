@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import anyio
 from fastapi import APIRouter, Path, Query
@@ -16,16 +16,16 @@ from app.core.errors import NotFoundError
 from app.core.security import decode_page_token, decode_previews_token
 from app.models import Deck, Project, Run, RunStatus, User
 from app.schemas.editor import (
+    AcceptCheckIn,
     DownloadKind,
     EditIn,
     EditorOut,
+    FigureAnimateIn,
     FigureBackgroundIn,
-    FigureLookIn,
-    AcceptCheckIn,
     FigureChoiceIn,
     FigureCropIn,
-    FigureAnimateIn,
     FigureCutIn,
+    FigureLookIn,
     FigureNumbersIn,
     FigurePictureIn,
     LineIn,
@@ -34,7 +34,7 @@ from app.schemas.editor import (
     TextFitOut,
     TextIn,
 )
-from app.services import academic_review_service, editor_figures, editor_look, editor_service
+from app.services import editor_figures, editor_look, editor_service
 from app.services.academic_review_service import AcademicDecisionIn, AcademicReviewService
 from app.services.editor_service import EditorService
 
@@ -134,9 +134,13 @@ async def download(
     settings: SettingsDep,
     kind: Annotated[DownloadKind, Query()],
     slide: Annotated[int | None, Query(ge=1, le=500)] = None,
-    profile: Annotated[str | None, Query(pattern="^(universal|native_powerpoint|perfect_fidelity)$")] = None,
+    profile: Annotated[
+        str | None, Query(pattern="^(universal|native_powerpoint|perfect_fidelity)$")
+    ] = None,
 ) -> Response:
-    data, media, name = await EditorService(db, user, settings).download(project_id, kind, slide, profile=profile)
+    data, media, name = await EditorService(db, user, settings).download(
+        project_id, kind, slide, profile=profile
+    )
     return Response(
         data,
         media_type=media,
@@ -195,7 +199,9 @@ async def page(
     if name.startswith("look-slide-"):
         state = await anyio.to_thread.run_sync(editor_service._get_run, pid)
         figures, context = await anyio.to_thread.run_sync(editor_figures.figure_state, state)
-        look = await anyio.to_thread.run_sync(editor_look.suggest, state, figures, context["sources"])
+        look = await anyio.to_thread.run_sync(
+            editor_look.suggest, state, figures, context["sources"]
+        )
         if look is None:
             raise NotFoundError("A suggested look is not available.")
         number = int(name.removeprefix("look-slide-"))
@@ -377,8 +383,10 @@ async def explain_slide(
     settings: SettingsDep,
     style: Annotated[Literal["transform", "illustrate"], Query()] = "transform",
 ) -> EditorOut:
-    """Transform slide (style transform: the slide's own lines rebuilt as a diagram, explain_scene.py) or Explain
-    with an animation (style illustrate: a drawing of the slide's concept, explain_drawing.py). Both are timed
+    """Transform slide (style transform: the slide's own lines rebuilt as a diagram,
+    explain_scene.py) or Explain
+    with an animation (style illustrate: a drawing of the slide's concept, explain_drawing.py). Both
+    are timed
     builds shown on the slide with Keep, Try again and Discard."""
     return await EditorService(db, user, settings).explain_slide(project_id, number, style)
 
@@ -450,7 +458,8 @@ async def check_figure(
     db: DbDep,
     settings: SettingsDep,
 ) -> EditorOut:
-    """The lecturer compared the diagram with the original and it is right. Rebuilt, no model call."""
+    """The lecturer compared the diagram with the original and it is right. Rebuilt, no model
+    call."""
     return await EditorService(db, user, settings).check_figure(project_id, figure_id)
 
 
@@ -552,8 +561,9 @@ ItemId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 @router.get("/academic-review")
 async def get_academic_review(
     project_id: uuid.UUID, user: CurrentUser, db: DbDep
-) -> dict:
-    """Return persisted academic verification claims, equations, evidence, summary counts, and revision history."""
+) -> dict[str, Any]:
+    """Return persisted academic verification claims, equations, evidence, summary counts, and
+    revision history."""
     return await AcademicReviewService(db, user).get_review(project_id)
 
 
@@ -564,8 +574,9 @@ async def decide_academic_item(
     body: AcademicDecisionIn,
     user: CurrentUser,
     db: DbDep,
-) -> dict:
-    """Accept, reject, keep original, edit, restore, undo, or redo a verification proposal and live-rebuild the affected slide."""
+) -> dict[str, Any]:
+    """Accept, reject, keep original, edit, restore, undo, or redo a verification proposal and
+    live-rebuild the affected slide."""
     return await AcademicReviewService(db, user).decide(project_id, item_id, body)
 
 
@@ -575,15 +586,13 @@ async def reverify_academic_item(
     item_id: ItemId,
     user: CurrentUser,
     db: DbDep,
-) -> dict:
+) -> dict[str, Any]:
     """Request further external academic evidence retrieval for one specific claim or equation."""
     return await AcademicReviewService(db, user).reverify_item(project_id, item_id)
 
 
 @router.get("/academic-review/report")
-async def download_academic_report(
-    project_id: uuid.UUID, user: CurrentUser, db: DbDep
-) -> Response:
+async def download_academic_report(project_id: uuid.UUID, user: CurrentUser, db: DbDep) -> Response:
     """Download the Academic & Scientific Verification and Modification Report (Markdown)."""
     data, filename = await AcademicReviewService(db, user).build_verification_report_md(project_id)
     return Response(

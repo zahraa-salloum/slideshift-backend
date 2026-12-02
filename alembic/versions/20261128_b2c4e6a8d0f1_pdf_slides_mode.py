@@ -1,7 +1,8 @@
 """pdf to slides mode
 
 PDF to slides: a fifth project mode, Slides where a PDF page too full for one slide becomes several
-(pipeline/split.py). The mode column is a string with a CHECK constraint (app/db/base.str_enum), so the
+(pipeline/split.py). The mode column is a string with a CHECK constraint (app/db/base.str_enum), so
+the
 constraint is made again with the new value, as in the video mode migration.
 
 Revision ID: b2c4e6a8d0f1

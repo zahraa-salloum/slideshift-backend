@@ -209,17 +209,31 @@ def test_a_failed_screen_marked_as_reviewed_keeps_its_failed_check(tmp_path, mon
     slide = {"number": 3, "elements": [{"kind": "text", "text": "it performs correctly"}]}
     (tmp_path / "d1" / "deck.json").write_text(json.dumps({"slides": [slide]}), encoding="utf-8")
     section = {"id": "s1", "heading": "Security", "source_slides": [3], "text": "it performs"}
-    lost = {"name": "lost_text", "label": "No lost text", "status": "fail", "slide_recall": {"3": 0.9},
-            "findings": [{"kind": "lost_text", "detail": '"it performs correctly" from slide 3 is missing.'}]}
-    result = {"slide": 0, "repeat": 1, "status": "fail", "checks": [lost], "text": "it performs",
-              "spec": {"sections": [section]}}
+    lost = {
+        "name": "lost_text",
+        "label": "No lost text",
+        "status": "fail",
+        "slide_recall": {"3": 0.9},
+        "findings": [
+            {"kind": "lost_text", "detail": '"it performs correctly" from slide 3 is missing.'}
+        ],
+    }
+    result = {
+        "slide": 0,
+        "repeat": 1,
+        "status": "fail",
+        "checks": [lost],
+        "text": "it performs",
+        "spec": {"sections": [section]},
+    }
     state = {"deck_id": "d1", "knobs": {}, "results": [result]}
 
     mark = reviewed_hash("s1", {3: ["correctly"]})
     items, _, _ = lesson_items(state, {mark})
     assert items[0].state == "fail"
     names = [c.name for c in items[0].checks]
-    assert "changed_words_reviewed" in names and "changed_words" not in names
+    assert "changed_words_reviewed" in names
+    assert "changed_words" not in names
     assert any(c.status == "fail" and c.label == "No lost text" for c in items[0].checks)
 
 
@@ -272,7 +286,9 @@ def test_each_screen_of_a_lecture_gets_its_picture(tmp_path, monkeypatch) -> Non
     third = (run / "screens" / "3.jpg").read_bytes()
     assert screen_picture("r1", 2).stat().st_mtime_ns == made  # kept while the page is the same
     # An edit rebuilds the page: a screen it changed is drawn again, the others are kept (row 357).
-    (run / "s0_r1.html").write_text(html.replace("Second screen", "Second screen, edited"), encoding="utf-8")
+    (run / "s0_r1.html").write_text(
+        html.replace("Second screen", "Second screen, edited"), encoding="utf-8"
+    )
     later = (run / "s0_r1.html").stat().st_mtime_ns + 10**9
     os.utime(run / "s0_r1.html", ns=(later, later))
     assert screen_picture("r1", 2).stat().st_mtime_ns == made
@@ -396,7 +412,9 @@ def test_a_lecture_of_a_course_that_ends_with_thank_you_shows_that_screen_alone(
     knobs = {"output_mode": "lesson", "thank_you": True, "lesson_layout": "slides"}
     html = thank_you_page({"knobs": knobs, "theme": theme, "results": []})
     assert html is not None
-    assert html.count('class="screen"') == 1 and "data-thanks" in html and "Thank you" in html
+    assert html.count('class="screen"') == 1
+    assert "data-thanks" in html
+    assert "Thank you" in html
     assert thank_you_page({"knobs": {**knobs, "thank_you": False}, "theme": theme}) is None
 
 
@@ -405,17 +423,28 @@ def test_words_a_pdf_broke_over_two_lines_are_joined_before_the_text_checks() ->
     from pipeline.schemas import SlideIR, mend_broken_words
 
     assert mend_broken_words("for a par- ticular computer, consid- ering two") == (
-        "for a particular computer, considering two")
-    assert mend_broken_words("high- and low-level, pre- or post") == "high- and low-level, pre- or post"
-    slide = SlideIR.model_validate({"number": 1, "title": "", "elements": [
-        {"id": "e1", "kind": "text", "text": "a par- ticular one", "paragraphs": []}]})
+        "for a particular computer, considering two"
+    )
+    assert (
+        mend_broken_words("high- and low-level, pre- or post")
+        == "high- and low-level, pre- or post"
+    )
+    slide = SlideIR.model_validate(
+        {
+            "number": 1,
+            "title": "",
+            "elements": [
+                {"id": "e1", "kind": "text", "text": "a par- ticular one", "paragraphs": []}
+            ],
+        }
+    )
     assert slide.source_texts(False) == ["a particular one"]
 
 
 def test_an_edit_draws_only_the_screens_it_changed(tmp_path, monkeypatch) -> None:
     # Row 357: after every edit all 185 screens of EECE 503P C1 (run f80fdf29bc26) were drawn again,
-    # 30 to 55 seconds, most of it loading the page's 55 MB of pictures. Now only changed screens are
-    # drawn, from a page that holds only them, and the other pictures are kept.
+    # 30 to 55 seconds, most of it loading the page's 55 MB of pictures. Now only changed screens
+    # are drawn, from a page that holds only them, and the other pictures are kept.
     import pytest
 
     from app.services import editor_service
@@ -430,9 +459,20 @@ def test_an_edit_draws_only_the_screens_it_changed(tmp_path, monkeypatch) -> Non
     theme = Theme(primary="#0B6E85", accent="#4F9EAF", background="#FFFFFF", text="#000000")
 
     def page(texts: list[str]) -> str:
-        plan = LessonPlan.model_validate({"title": "Security", "sections": [
-            {"component": "text", "heading": f"Part {n}", "text": text, "source_slides": [n]}
-            for n, text in enumerate(texts, start=1)]})
+        plan = LessonPlan.model_validate(
+            {
+                "title": "Security",
+                "sections": [
+                    {
+                        "component": "text",
+                        "heading": f"Part {n}",
+                        "text": text,
+                        "source_slides": [n],
+                    }
+                    for n, text in enumerate(texts, start=1)
+                ],
+            }
+        )
         return render_lesson(plan, theme, lambda text: True, False, layout="slides")
 
     loaded: list[str] = []
@@ -446,13 +486,16 @@ def test_an_edit_draws_only_the_screens_it_changed(tmp_path, monkeypatch) -> Non
     out = tmp_path / "screens"
     editor_service._shoot_screens(page(["Alpha", "Beta", "Gamma", "Delta"]), out)
     first = {p.name: p.read_bytes() for p in out.glob("*.jpg")}
-    assert len(first) == 5 and len(loaded) == 1           # the title and four parts
+    assert len(first) == 5
+    assert len(loaded) == 1
 
     editor_service._shoot_screens(page(["Alpha", "Beta", "Gamma", "Delta"]), out)
-    assert len(loaded) == 1                                 # nothing changed, nothing is drawn
+    assert len(loaded) == 1  # nothing changed, nothing is drawn
 
     editor_service._shoot_screens(page(["Alpha", "Beta changed", "Gamma", "Delta"]), out)
-    assert len(loaded) == 2 and loaded[-1].count('<div class="screen"') == 1 and "Beta changed" in loaded[-1]
+    assert len(loaded) == 2
+    assert loaded[-1].count('<div class="screen"') == 1
+    assert "Beta changed" in loaded[-1]
     after = {p.name: p.read_bytes() for p in out.glob("*.jpg")}
     assert [name for name in sorted(first) if first[name] != after[name]] == ["3.jpg"]
 
@@ -460,13 +503,16 @@ def test_an_edit_draws_only_the_screens_it_changed(tmp_path, monkeypatch) -> Non
     # section number changed.
     editor_service._shoot_screens(page(["Alpha", "Beta changed", "Delta"]), out)
     moved = {p.name: p.read_bytes() for p in out.glob("*.jpg")}
-    assert len(loaded) == 3 and loaded[-1].count('<div class="screen"') == 1 and "Delta" in loaded[-1]
-    assert len(moved) == 4 and all(moved[name] == after[name] for name in ("1.jpg", "2.jpg", "3.jpg"))
+    assert len(loaded) == 3
+    assert loaded[-1].count('<div class="screen"') == 1
+    assert "Delta" in loaded[-1]
+    assert len(moved) == 4
+    assert all(moved[name] == after[name] for name in ("1.jpg", "2.jpg", "3.jpg"))
 
 
 def test_many_changed_screens_are_drawn_by_several_browsers(tmp_path, monkeypatch) -> None:
-    # Row 359: a picture removed with its screen renumbers every screen after it, 145 on EECE 503P C1.
-    # They are shared between browsers, each drawing its share at half scale, 640 by 360.
+    # Row 359: a picture removed with its screen renumbers every screen after it, 145 on EECE 503P
+    # C1. They are shared between browsers, each drawing its share at half scale, 640 by 360.
     import pytest
     from PIL import Image
 
@@ -479,17 +525,35 @@ def test_many_changed_screens_are_drawn_by_several_browsers(tmp_path, monkeypatc
     with LayoutChecker() as browser:
         if not browser.available:
             pytest.skip(browser.reason)
-    plan = LessonPlan.model_validate({"title": "Security", "sections": [
-        {"component": "text", "heading": f"Part {n}", "text": f"Screen {n}", "source_slides": [n]} for n in range(1, 50)]})
+    plan = LessonPlan.model_validate(
+        {
+            "title": "Security",
+            "sections": [
+                {
+                    "component": "text",
+                    "heading": f"Part {n}",
+                    "text": f"Screen {n}",
+                    "source_slides": [n],
+                }
+                for n in range(1, 50)
+            ],
+        }
+    )
     theme = Theme(primary="#0B6E85", accent="#4F9EAF", background="#FFFFFF", text="#000000")
     html = render_lesson(plan, theme, lambda text: True, False, layout="slides")
     shares: list[list[int] | None] = []
     draw = editor_service._draw_screens
-    monkeypatch.setattr(editor_service, "_draw_screens", lambda page, numbers, out: (shares.append(numbers), draw(page, numbers, out)))
+    monkeypatch.setattr(
+        editor_service,
+        "_draw_screens",
+        lambda page, numbers, out: (shares.append(numbers), draw(page, numbers, out)),
+    )
     out = tmp_path / "screens"
     editor_service._shoot_screens(html, out)
-    assert len(shares) == 3 and sorted(n for share in shares for n in share) == list(range(50))
-    assert len(list(out.glob("*.jpg"))) == 50 and Image.open(out / "50.jpg").size == (640, 360)
+    assert len(shares) == 3
+    assert sorted(n for share in shares for n in share) == list(range(50))
+    assert len(list(out.glob("*.jpg"))) == 50
+    assert Image.open(out / "50.jpg").size == (640, 360)
     # A few changed screens are drawn by one browser.
     editor_service._shoot_screens(html.replace("Screen 7<", "Screen seven<"), out)
     assert shares[-1] == [7]

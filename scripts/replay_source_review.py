@@ -1,8 +1,12 @@
-"""Replay the saved source review of a video run with the current code: python scripts/replay_source_review.py <run id>...
+"""Replay the saved source review of a video run with the current code: python
+scripts/replay_source_review.py <run id>...
 
-Reads the saved understanding and verification replies of chapter 1 and runs code checks again (check_claim), so a
-change to the checks can be measured without new model calls. Prints approved, corrected and withheld claims.
+Reads the saved understanding and verification replies of chapter 1 and runs code checks again
+(check_claim), so a
+change to the checks can be measured without new model calls. Prints approved, corrected and
+withheld claims.
 """
+
 import json
 import sys
 from collections import Counter
@@ -10,14 +14,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from pipeline import config, pipeline, video_lifecycle, video_plan as vp  # noqa: E402
-from pipeline.replies import read_object  # noqa: E402
+from pipeline import config, pipeline, video_lifecycle
+from pipeline import video_plan as vp
+from pipeline.replies import read_object
 
 
 def replay(run_id: str) -> dict:
     run = json.loads((config.RUNS_DIR / run_id / "run.json").read_text(encoding="utf-8"))
     chapter = run["video"]["chapters"][0]
-    raw = {a["kind"]: a["raw"] for a in chapter["attempts"] if a["kind"] in {"video_understanding", "video_verify"}}
+    raw = {
+        a["kind"]: a["raw"]
+        for a in chapter["attempts"]
+        if a["kind"] in {"video_understanding", "video_verify"}
+    }
     understanding = vp.Understanding.model_validate(read_object(raw["video_understanding"])[0])
     verification = vp.Verification.model_validate(read_object(raw["video_verify"])[0])
     deck = pipeline.load_deck(run["deck_id"])
@@ -42,7 +51,13 @@ def replay(run_id: str) -> dict:
                 corrections.append(accepted["correction"])
             else:
                 out["approved"] += 1
-    return {"run": run_id, "claims": sum(out.values()), **out, "withheld_by_cause": dict(withheld), "corrections": corrections}
+    return {
+        "run": run_id,
+        "claims": sum(out.values()),
+        **out,
+        "withheld_by_cause": dict(withheld),
+        "corrections": corrections,
+    }
 
 
 if __name__ == "__main__":

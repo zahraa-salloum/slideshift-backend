@@ -89,7 +89,9 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
             else:
                 kept[str(action["version"])] = [float(v) for v in action["box"]]
     # AI pictures made by the run itself ("auto") wait until the lecturer chooses a version.
-    auto = {str(a["figure"]) for a in actions if a.get("action") == "figure_image" and a.get("auto")}
+    auto = {
+        str(a["figure"]) for a in actions if a.get("action") == "figure_image" and a.get("auto")
+    }
     sorted_as = {
         str(r.get("figure")): str(r.get("picture") or "")
         for r in [*(state.get("picture_reads") or []), *(state.get("diagrams") or [])]
@@ -134,9 +136,11 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
             ]
             if has_diagram:
                 versions.append(
-                    FigureVersion(key="diagram",
-                                  label="Redraw preview" if record.get("draft") else "Diagram",
-                                  on_page=on_page == "diagram")
+                    FigureVersion(
+                        key="diagram",
+                        label="Redraw preview" if record.get("draft") else "Diagram",
+                        on_page=on_page == "diagram",
+                    )
                 )
             every_made = images.get(figure.id, [])
             # Cut from the slide (row 347) are the lecturer's own pictures, not AI pictures. An
@@ -151,15 +155,20 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
             for index, made in enumerate(cuts, start=1):
                 key = f"image:{made['image']}"
                 label = "Cut" if len(cuts) == 1 else f"Cut {index}"
-                versions.append(FigureVersion(key=key, label=label, on_page=on_page == key, cut=True))
+                versions.append(
+                    FigureVersion(key=key, label=label, on_page=on_page == key, cut=True)
+                )
             plain = [m for m in moving if not m.get("explain")]
             for index, made in enumerate(plain, start=1):
                 key = f"image:{made['image']}"
                 label = "Animated" if len(plain) == 1 else f"Animated {index}"
-                versions.append(FigureVersion(key=key, label=label, on_page=on_page == key, animated=True))
+                versions.append(
+                    FigureVersion(key=key, label=label, on_page=on_page == key, animated=True)
+                )
             # An animation of the lecturer's own picture is theirs; of an AI picture it stays AI.
             cut_on_page = any(on_page == f"image:{m['image']}" for m in cuts) or any(
-                on_page == f"image:{m['image']}" and not str(m.get("source") or "").startswith("image:")
+                on_page == f"image:{m['image']}"
+                and not str(m.get("source") or "").startswith("image:")
                 and not m.get("explain")
                 for m in moving
             )
@@ -212,22 +221,30 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 FigureOut(
                     id=figure.id,
                     slide=slide.number,
-                    source_slide=diagrams.original_page(state, config.DECKS_DIR / deck.id, slide.number)[1],
+                    source_slide=diagrams.original_page(
+                        state, config.DECKS_DIR / deck.id, slide.number
+                    )[1],
                     kind=str(record.get("kind") or "picture")
                     if has_diagram
                     else sorted_as.get(figure.id, "picture"),
                     status=status,
                     versions=versions,
                     can_new_picture=bool(edits.can_have_image(source)),
-                    can_cut=not figure.slot and not state.get("creative")
+                    can_cut=not figure.slot
+                    and not state.get("creative")
                     and not edits.NEW_PLACE.match(figure.id),
-                    # Animate: any picture of the figure that is a picture (not the diagram, not none).
+                    # Animate: any picture of the figure that is a picture (not the diagram, not
+                    # none).
                     can_animate=not figure.slot or bool(made_images),
                     can_redraw=figure.vision_kind in diagrams.REDRAW_KINDS and not has_diagram,
                     redraw_note=(
-                        "Check the labels, values and equations against the original before using this redraw."
-                        if record.get("draft") else
-                        str((state.get("figure_drafts") or {}).get(figure.id, {}).get("reason") or "")
+                        "Check the labels, values and equations against the original "
+                        "before using this redraw."
+                        if record.get("draft")
+                        else str(
+                            (state.get("figure_drafts") or {}).get(figure.id, {}).get("reason")
+                            or ""
+                        )
                     ),
                     chart=chart,
                     prompt=_prompt(state, figure.id, made_images),
@@ -245,7 +262,8 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
 
 
 def shown_place(state: dict[str, Any], figure_id: str, slide: int) -> str:
-    """Where the figure is on its built slide (row 252): right, left or below, read from the page code
+    """Where the figure is on its built slide (row 252): right, left or below, read from the page
+    code
     made (render.picture_place), so Auto shows what it chose. Empty when it is not on that page."""
     from pipeline import pipeline
 
@@ -271,7 +289,7 @@ def _prompt(state: dict[str, Any], figure_id: str, made: list[dict[str, Any]]) -
     if any(a.get("auto") for a in made):
         fresh = auto_picture_prompt(state, figure_id)
         if fresh:
-            return fresh
+            return str(fresh)
     return str(made[-1].get("prompt") or "")
 
 
@@ -290,7 +308,9 @@ def diagram_page(diagram: str, state: dict[str, Any]) -> str:
     css, script = page_assets(diagram)
     theme = state.get("theme")
     variables = (
-        ";".join(f"--{name}:{value}" for name, value in Theme(**theme).colors().items()) if theme else ""
+        ";".join(f"--{name}:{value}" for name, value in Theme(**theme).colors().items())
+        if theme
+        else ""
     )
     lesson = (state.get("knobs") or {}).get("output_mode") == "lesson"
     script_tag = f"<script>{script}</script>" if script and lesson else ""
@@ -329,7 +349,7 @@ def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[by
         path = Path(pipeline._run_dir(state["id"])) / edits.IMAGES_DIR / name
         if not path.exists():
             raise NotFoundError("Picture not found.", code="figure_not_found")
-        if name.endswith(".gif"):          # an animation: served as it was made
+        if name.endswith(".gif"):  # an animation: served as it was made
             return path.read_bytes(), "image/gif"
         return _without_background(state, figure_id, version, path.read_bytes()), "image/png"
     raise NotFoundError("Figure version not found.", code="figure_not_found")
@@ -401,8 +421,9 @@ def _section_of(text: str, sections: list[dict[str, Any]]) -> str | None:
     return max(inside)[1] if inside else None
 
 
-def _quiz_questions(out: list[AiTextOut], sections: list[dict[str, Any]],
-                    approved: set[str]) -> list[AiTextOut]:
+def _quiz_questions(
+    out: list[AiTextOut], sections: list[dict[str, Any]], approved: set[str]
+) -> list[AiTextOut]:
     """The AI text of a quiz as one card per question (row 278): a question, its options and its
     explanation were up to four cards each, 15 for the 9 questions of run c01dbf2648a9. Every
     question has a card, in quiz order, so each can be removed; one with no AI text is marked
@@ -419,11 +440,21 @@ def _quiz_questions(out: list[AiTextOut], sections: list[dict[str, Any]],
             pieces = {asked, str(question.get("explanation") or "").strip()}
             pieces |= {str(option).strip() for option in question.get("options") or []}
             pieces.discard("")
-            mine = [t for t in out if t.item_key == key and t.kind == "ai" and t.text.strip() in pieces]
+            mine = [
+                t for t in out if t.item_key == key and t.kind == "ai" and t.text.strip() in pieces
+            ]
             out = [t for t in out if t not in mine]
             digest = text_hash("question", asked)
-            cards.append(AiTextOut(id=digest[:16], kind="question", text=asked, item_key=key,
-                                   approved=not mine or digest in approved, from_slides=not mine))
+            cards.append(
+                AiTextOut(
+                    id=digest[:16],
+                    kind="question",
+                    text=asked,
+                    item_key=key,
+                    approved=not mine or digest in approved,
+                    from_slides=not mine,
+                )
+            )
         out += cards
     return out
 

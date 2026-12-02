@@ -228,10 +228,16 @@ async def test_lesson_settings_map_to_the_pipeline(
     # AI written text is no longer offered; a draft saved with it on writes none.
     assert knobs["ai_explanations"] is False
     assert knobs["lesson_components"] == ["text", "steps", "quiz"]
-    assert knobs["academic_lesson"] is True
-    assert knobs["figure_mode"] == "keep"
-    assert knobs["picture_mode"] == "keep"
-    assert "image_provider" not in knobs
+    # The lecturer's figure and picture choices are used (not forced to keep, as on 2 December).
+    assert knobs.get("academic_lesson", False) is False
+    assert knobs["figure_mode"] == "rebuild"
+    assert knobs["unverified_diagrams"] == "fallback"
+    # AI pictures, with the image model the admin chose
+    assert knobs["picture_mode"] == "replace"
+    assert knobs["picture_kinds"] == ["photo"]
+    assert knobs["picture_style"] == "flat"
+    assert knobs["picture_approval"] is False
+    assert (knobs["image_provider"], knobs["image_model"]) == ("mock", "mock-image")
 
 
 async def test_slides_are_always_light_changes(
@@ -239,12 +245,15 @@ async def test_slides_are_always_light_changes(
     auth: dict[str, str],
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """The "How much may change" choice is gone; faithful or rich saved before is diagrams (smart.py), the
+    """The "How much may change" choice is gone; faithful or rich saved before is diagrams
+    (smart.py), the
     level every Slides run uses since 28 November 2026."""
     course = await create_course(client, auth)
     deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
     for level in ("faithful", "rich"):
-        body = wizard_body(course["id"], deck["id"], mode="slides", slides_ai={"change_level": level})
+        body = wizard_body(
+            course["id"], deck["id"], mode="slides", slides_ai={"change_level": level}
+        )
         created = (await client.post("/projects", json=body, headers=auth)).json()
         async with session_factory() as db:
             run = await db.get(Run, uuid.UUID(created["run_id"]))
@@ -369,7 +378,7 @@ async def test_a_lecture_saved_as_course_default_keeps_the_slides_settings(
     saved = (await client.get(f"/courses/{course['id']}", headers=auth)).json()["defaults"]
     assert saved["slides_change_level"] == "rich"
     assert saved["slides_layouts"] == ["title"]
-    assert saved["keep_slide_structure"] is False               # always regrouped
+    assert saved["keep_slide_structure"] is False  # always regrouped
     assert saved["lesson_components"] == ["text", "quiz"]
     assert saved["lesson_ai_explanations"] is True
     assert saved["lesson_diagram_kinds"] == ["flow"]
@@ -596,7 +605,9 @@ def make_pages_pdf(count: int = 3) -> bytes:
     for number in range(1, count + 1):
         page = doc.new_page(width=595, height=842)
         page.insert_text((60, 90), f"Chapter {number}", fontsize=24)
-        page.insert_text((60, 140), "A paragraph of the book with several sentences in it.", fontsize=11)
+        page.insert_text(
+            (60, 140), "A paragraph of the book with several sentences in it.", fontsize=11
+        )
     data: bytes = doc.tobytes()
     doc.close()
     return data
@@ -605,29 +616,40 @@ def make_pages_pdf(count: int = 3) -> bytes:
 async def test_a_pdf_of_pages_is_refused_for_slides_and_lectures(
     client: httpx.AsyncClient, auth: dict[str, str]
 ) -> None:
-    """Slides and interactive lectures need slides: a PDF of document pages is refused, at upload with the
+    """Slides and interactive lectures need slides: a PDF of document pages is refused, at upload
+    with the
     mode, and when a project starts from a deck uploaded without it. Video takes books."""
     for mode in ("slides", "lesson"):
         refused = await client.post(
-            "/decks", headers=auth, data={"consent": "true", "mode": mode},
+            "/decks",
+            headers=auth,
+            data={"consent": "true", "mode": mode},
             files={"file": ("book.pdf", make_pages_pdf(), "application/octet-stream")},
         )
-        assert refused.status_code == 400 and refused.json()["code"] == "not_slides"
+        assert refused.status_code == 400
+        assert refused.json()["code"] == "not_slides"
         assert "document pages, not slides" in refused.json()["detail"]
     # The same book for Video, and slides for slides, are accepted.
     book = await client.post(
-        "/decks", headers=auth, data={"consent": "true", "mode": "video"},
+        "/decks",
+        headers=auth,
+        data={"consent": "true", "mode": "video"},
         files={"file": ("book.pdf", make_pages_pdf(), "application/octet-stream")},
     )
     assert book.status_code == 201
     slides = await client.post(
-        "/decks", headers=auth, data={"consent": "true", "mode": "slides"},
+        "/decks",
+        headers=auth,
+        data={"consent": "true", "mode": "slides"},
         files={"file": ("deck.pdf", make_pdf(["A", "B"]), "application/octet-stream")},
     )
     assert slides.status_code == 201
     # A slides project from the book is refused when it starts.
     course = await create_course(client, auth)
     started = await client.post(
-        "/projects", json=wizard_body(course["id"], book.json()["id"], mode="slides", slides=[1]), headers=auth
+        "/projects",
+        json=wizard_body(course["id"], book.json()["id"], mode="slides", slides=[1]),
+        headers=auth,
     )
-    assert started.status_code == 400 and started.json()["code"] == "not_slides"
+    assert started.status_code == 400
+    assert started.json()["code"] == "not_slides"

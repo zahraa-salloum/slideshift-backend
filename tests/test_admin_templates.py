@@ -126,7 +126,16 @@ async def test_preview_and_the_draft_lecture_page(
     examples = pages.json()
     assert len(examples) == 20
     diagrams = {page["key"]: page for page in examples if page["label"].endswith("(SmartArt)")}
-    assert diagrams.keys() == {"process", "hexagons", "blocks", "timeline", "cycle", "hub", "pyramid", "matrix"}
+    assert diagrams.keys() == {
+        "process",
+        "hexagons",
+        "blocks",
+        "timeline",
+        "cycle",
+        "hub",
+        "pyramid",
+        "matrix",
+    }
     assert all(".rule{width:200px}" in page["html"] for page in diagrams.values())
     made = await _make(client, admin, kind="lesson", key="notebook", css=".card{border-radius:4px}")
     page = await client.get(f"/templates/drafts/{made['id']}/page")
@@ -237,8 +246,12 @@ def test_a_new_template_from_an_idea_gets_its_name_from_the_model(monkeypatch) -
     from pipeline import template_ai
 
     seen: list[str] = []
-    reply = {"css": ".content>h1{color:var(--primary)}", "description": "Arcade cabinet.",
-             "name": "Arcade Cabinet", "id": "arcade-cabinet"}
+    reply = {
+        "css": ".content>h1{color:var(--primary)}",
+        "description": "Arcade cabinet.",
+        "name": "Arcade Cabinet",
+        "id": "arcade-cabinet",
+    }
 
     def fake_call(system, user, temperature, provider_id, model, context, total=None):  # type: ignore[no-untyped-def]
         seen.append(user)
@@ -250,8 +263,9 @@ def test_a_new_template_from_an_idea_gets_its_name_from_the_model(monkeypatch) -
     )
     assert (made["name"], made["key"], made["calls"]) == ("Arcade Cabinet", "arcade-cabinet", 1)
     assert template_ai.NAME_IT in seen[0]
-    kept = template_ai.generate("lesson", "mock", "mock", idea="An 80s arcade cabinet", name="Neon",
-                                full_check=False)
+    kept = template_ai.generate(
+        "lesson", "mock", "mock", idea="An 80s arcade cabinet", name="Neon", full_check=False
+    )
     assert kept["name"] == "Neon"
     assert template_ai.NAME_IT not in seen[1]
 
@@ -330,7 +344,9 @@ def test_white_words_on_a_light_hero_fail_the_check_and_the_rules_say_so() -> No
     assert not bad["passed"]
     assert any("hard to read" in p and "How a web page reaches you" in p for p in bad["problems"])
     fixed = template_check.check(
-        ".hero{background:var(--primary-soft);color:var(--text)}.hero h1{color:var(--text)}", "lesson")
+        ".hero{background:var(--primary-soft);color:var(--text)}.hero h1{color:var(--text)}",
+        "lesson",
+    )
     assert fixed["passed"], fixed["problems"]
     assert "change its text colour too" in template_ai.instructions_md()
 
@@ -345,16 +361,21 @@ def test_the_generator_sets_readable_text_colours_itself_and_names_light_text_up
 
     assert ".foot-course.cover-pageno" in template_ai.light_text_selectors("slides")
     assert {".hero", ".back", "th"} <= set(template_ai.light_text_selectors("lesson"))
-    assert "`.back`" in template_ai.RULES and "`.foot-course.cover-pageno`" in template_ai.instructions_md()
+    assert "`.back`" in template_ai.RULES
+    assert "`.foot-course.cover-pageno`" in template_ai.instructions_md()
     with LayoutChecker() as browser:
         if not browser.available:
             pytest.skip(browser.reason)
-    css = (".back{background:var(--background)}\nth{background:var(--primary-soft)}\n"
-           ".sec>h2 .n{background:var(--accent);color:var(--background)}")
+    css = (
+        ".back{background:var(--background)}\nth{background:var(--primary-soft)}\n"
+        ".sec>h2 .n{background:var(--accent);color:var(--background)}"
+    )
     first = template_check.check(css, "lesson")
     assert not first["passed"]
-    assert len(first["problems"]) == 3                      # one line per element, not per width
-    assert any("(.n)" in p and "and 11 more" in p for p in first["problems"])  # 14 sections (code, row 271)
+    assert len(first["problems"]) == 3  # one line per element, not per width
+    assert any(
+        "(.n)" in p and "and 11 more" in p for p in first["problems"]
+    )  # 14 sections (code, row 271)
     written, check = template_ai._readable({"css": css, "description": ""}, first, "lesson")
     assert check["passed"], check["problems"]
     assert "html:root:root:root body .n{color:var(--text)}" in written["css"]
@@ -362,16 +383,21 @@ def test_the_generator_sets_readable_text_colours_itself_and_names_light_text_up
 
 
 def test_words_on_a_shape_drawn_with_before_are_read_on_its_pixels() -> None:
-    """Row 289: editorial_slide's page number sits on a band drawn with .cover::before and reads well,
+    """Row 289: editorial_slide's page number sits on a band drawn with .cover::before and reads
+    well,
     but the colour behind it was taken from the elements only, so it was found faint. And a light
     cover's course line in the cover's light footer colour is really faint, and still found."""
     from pipeline import template_check
 
-    band = (".cover{position:relative;background:var(--background)}"
-            ".cover::before{content:'';position:absolute;right:0;top:0;bottom:0;width:240px;background:var(--primary)}"
-            ".cover h1,.cover .subtitle,.foot-course.cover-pageno{color:var(--text)}")
+    band = (
+        ".cover{position:relative;background:var(--background)}"
+        ".cover::before{content:'';position:absolute;right:0;top:0;bottom:0;width:240px;background:var(--primary)}"
+        ".cover h1,.cover .subtitle,.foot-course.cover-pageno{color:var(--text)}"
+    )
     assert template_check.check(band, "slides")["passed"]
-    faint = template_check.check(".cover{background:var(--background)}.cover h1,.cover .subtitle{color:var(--text)}",
-                                 "slides")
+    faint = template_check.check(
+        ".cover{background:var(--background)}.cover h1,.cover .subtitle{color:var(--text)}",
+        "slides",
+    )
     assert not faint["passed"]
     assert any(".foot-course.cover-pageno" in p for p in faint["problems"])

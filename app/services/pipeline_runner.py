@@ -52,17 +52,21 @@ class LabPipeline:
             # parts of a lecture too (row 308). Results are the fallback for a run started before.
             spent = state.get("spent")
             results = state.get("results", [])
-            tokens_in = int(spent["input_tokens"]) if spent else sum(
-                int(r.get("input_tokens") or 0) for r in results
+            tokens_in = (
+                int(spent["input_tokens"])
+                if spent
+                else sum(int(r.get("input_tokens") or 0) for r in results)
             )
-            tokens_out = int(spent["output_tokens"]) if spent else sum(
-                int(r.get("output_tokens") or 0) for r in results
+            tokens_out = (
+                int(spent["output_tokens"])
+                if spent
+                else sum(int(r.get("output_tokens") or 0) for r in results)
             )
             provider = config.get_provider(state["provider"])
             cost = pipeline.cost_fields(provider, state["model"], tokens_in, tokens_out, 0)["cost"]
             pictures = (state.get("pictures") or {}).get("cost")
             state["cost"] = round(cost + pictures, 6) if cost is not None and pictures else cost
-            extra = state.get("extra_cost")         # the visual director's model (row R45)
+            extra = state.get("extra_cost")  # the visual director's model (row R45)
             if extra and state["cost"] is not None:
                 state["cost"] = round(state["cost"] + extra, 6)
         return state
@@ -98,7 +102,9 @@ class LessonTrace:
     found: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
 
 
-SPREAD_SLIDES = 2    # a failed section made from more slides than this does not fail their other screens
+SPREAD_SLIDES = (
+    2  # a failed section made from more slides than this does not fail their other screens
+)
 
 
 def lesson_trace(result: dict[str, Any]) -> LessonTrace:
@@ -145,10 +151,10 @@ def lesson_trace(result: dict[str, Any]) -> LessonTrace:
             trace.page.append(label)
         trace.sections |= placed
         trace.slides |= on
-    # A failed slide fails the sections made from it, and a section that failed on its own the slides
-    # behind it (a slide split over two screens fails both). Not a section that failed only through
-    # a slide, and not one made from many slides: the quiz of ch02 (11 slides) failed for slide 2's
-    # lost line and failed 10 more screens with it (run c01dbf2648a9, row 273).
+    # A failed slide fails the sections made from it, and a section that failed on its own the
+    # slides behind it (a slide split over two screens fails both). Not a section that failed only
+    # through a slide, and not one made from many slides: the quiz of ch02 (11 slides) failed for
+    # slide 2's lost line and failed 10 more screens with it (run c01dbf2648a9, row 273).
     own_sections = set(trace.sections)
     trace.sections |= {p for p, own in slides_of.items() if own & trace.slides}
     for position in own_sections:
@@ -185,7 +191,7 @@ def lesson_slide_state(result: dict[str, Any], number: int, ai_text_slides: set[
         trace = lesson_trace(result)
         if trace.page or number in trace.slides:
             return "fail"
-    lost = next((c for c in checks if c.get("name") == "lost_text"), {})
+    lost: dict[str, Any] = next((c for c in checks if c.get("name") == "lost_text"), {})
     if (lost.get("slide_recall") or {}).get(str(number), 1.0) < 0.999 or number in ai_text_slides:
         return "review"
     return "pass"

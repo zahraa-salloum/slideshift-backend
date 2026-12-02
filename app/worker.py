@@ -54,8 +54,13 @@ def resumable(run: Run) -> bool:
     """A video run that started in the pipeline: its finished chapters are kept and it can go on."""
     request = run.request or {}
     knobs = request.get("knobs") or {}
-    return (bool(run.pipeline_run_id) and bool(knobs.get("video")) and knobs.get("output_mode") == "lesson"
-            and int(request.get("resumes") or 0) < MAX_RESUMES and not run.cancel_requested)
+    return (
+        bool(run.pipeline_run_id)
+        and bool(knobs.get("video"))
+        and knobs.get("output_mode") == "lesson"
+        and int(request.get("resumes") or 0) < MAX_RESUMES
+        and not run.cancel_requested
+    )
 
 
 def now() -> datetime:
@@ -119,13 +124,18 @@ class Worker:
 
     def requeue(self, run: Run) -> None:
         """Queue a stopped video run again. The next worker resumes its pipeline run (execute)."""
-        run.request = {**(run.request or {}), "resumes": int((run.request or {}).get("resumes") or 0) + 1}
+        run.request = {
+            **(run.request or {}),
+            "resumes": int((run.request or {}).get("resumes") or 0) + 1,
+        }
         run.status = RunStatus.QUEUED
         run.worker_id = None
         run.heartbeat_at = None
         run.error = ""
         run.progress = {**(run.progress or {}), "message": RESUME_MESSAGE}
-        logger.info("run_requeued", extra={"run_id": str(run.id), "resumes": run.request["resumes"]})
+        logger.info(
+            "run_requeued", extra={"run_id": str(run.id), "resumes": run.request["resumes"]}
+        )
 
     async def claim(self) -> Any:
         async with self.factory() as db:
@@ -166,7 +176,8 @@ class Worker:
                 return
             try:
                 if run.pipeline_run_id:
-                    # Queued again after its worker stopped: go on from the first unfinished chapter.
+                    # Queued again after its worker stopped: go on from the first unfinished
+                    # chapter.
                     pipeline_id = await asyncio.to_thread(self.runner.resume, run.pipeline_run_id)
                 else:
                     pipeline_id = await asyncio.to_thread(self.runner.start, run.request)
@@ -180,7 +191,8 @@ class Worker:
             logger.info("run_started", extra={"run_id": str(run.id), "pipeline_run": pipeline_id})
 
             while True:
-                # Poll frequently (0.4s) while a run is active so Stop/Cancel takes effect immediately.
+                # Poll frequently (0.4s) while a run is active so Stop/Cancel takes effect
+                # immediately.
                 await asyncio.sleep(min(0.4, float(self.settings.worker_poll_seconds)))
                 state = await asyncio.to_thread(self.runner.poll, pipeline_id)
                 await db.refresh(run)
@@ -196,8 +208,15 @@ class Worker:
                     }.get(str(state.get("status")), RunStatus.FAILED)
                     await self.finish(db, run, status, str(state.get("error") or ""), state)
                     await db.commit()
-                    logger.info("run_finished", extra={"run_id": str(run.id), "pipeline_run": pipeline_id,
-                                                       "status": status, "failure": state.get("failure")})
+                    logger.info(
+                        "run_finished",
+                        extra={
+                            "run_id": str(run.id),
+                            "pipeline_run": pipeline_id,
+                            "status": status,
+                            "failure": state.get("failure"),
+                        },
+                    )
                     return
                 if run.cancel_requested or self.stopping.is_set():
                     await asyncio.to_thread(self.runner.cancel, pipeline_id)
@@ -245,7 +264,8 @@ class Worker:
             }
         video = state.get("video")
         if isinstance(video, dict):
-            # Video mode: one row for each chapter. Its state counts as a slide's does, so the project
+            # Video mode: one row for each chapter. Its state counts as a slide's does, so the
+            # project
             # is ready, needs review (an explanation waits for approval) or failed, as for slides.
             chapters = video_progress(video)
             run.progress["video"] = {"chapters": chapters}
@@ -265,7 +285,8 @@ class Worker:
     ) -> None:
         if status is RunStatus.CANCELLED and self.stopping.is_set() and not run.cancel_requested:
             if resumable(run):
-                # The worker is shutting down, not the lecturer stopping it: the next worker goes on.
+                # The worker is shutting down, not the lecturer stopping it: the next worker goes
+                # on.
                 self.requeue(run)
                 return
             status, error = RunStatus.FAILED, SHUTDOWN_MESSAGE
@@ -300,7 +321,8 @@ class Worker:
             project.failed_count = states.count("fail")
             project.review_count = states.count("review")
             if project.mode.makes_slides and states:
-                # The slides made, not the pages chosen: a full PDF page becomes several slides (split.py).
+                # The slides made, not the pages chosen: a full PDF page becomes several slides
+                # (split.py).
                 project.slide_count = len(states)
             if status is not RunStatus.DONE or project.failed_count:
                 project.status = ProjectStatus.FAILED
@@ -314,7 +336,8 @@ VIDEO_STAGES = ("plan", "script", "voice", "animation", "video", "done")
 
 
 def video_progress(video: dict[str, Any]) -> list[dict[str, Any]]:
-    """The chapters of a video run, for the processing page: only what it shows, never the script."""
+    """The chapters of a video run, for the processing page: only what it shows, never the
+    script."""
     rows = []
     for chapter in video.get("chapters") or []:
         state = str(chapter.get("state") or "waiting")
@@ -325,7 +348,9 @@ def video_progress(video: dict[str, Any]) -> list[dict[str, Any]]:
                 "title": str(chapter.get("title") or "")[:120],
                 "first": int(chapter.get("first", 0)),
                 "last": int(chapter.get("last", 0)),
-                "state": state if state in ("waiting", "working", "pass", "review", "fail") else "fail",
+                "state": state
+                if state in ("waiting", "working", "pass", "review", "fail")
+                else "fail",
                 "stage": stage if stage in VIDEO_STAGES else "",
             }
         )

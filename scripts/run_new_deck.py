@@ -2,10 +2,13 @@
 
     python scripts/run_new_deck.py <file> <settings run id> [knob=value ...]
 
-The file is copied into a new deck folder and read like an upload; the run uses the settings run's provider, model,
-theme and knobs (a knob=value overrides one, as JSON). Prints the new deck and run ids and waits until the run ends.
+The file is copied into a new deck folder and read like an upload; the run uses the settings run's
+provider, model,
+theme and knobs (a knob=value overrides one, as JSON). Prints the new deck and run ids and waits
+until the run ends.
 The API key is read from .env and never printed.
 """
+
 import json
 import os
 import shutil
@@ -21,9 +24,9 @@ for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
         key, value = line.split("=", 1)
         os.environ.setdefault(key.strip(), value.strip().strip('"'))
 
-from pipeline import config, pipeline  # noqa: E402
-from pipeline.ingest import ingest  # noqa: E402
-from pipeline.schemas import RunRequest, Theme  # noqa: E402
+from pipeline import config, pipeline
+from pipeline.ingest import ingest
+from pipeline.schemas import RunRequest, Theme
 
 
 def main() -> None:
@@ -38,12 +41,19 @@ def main() -> None:
     print("new deck", deck_id, len(deck.slides), "pages", flush=True)
     old = json.loads((config.RUNS_DIR / settings / "run.json").read_text(encoding="utf-8"))
     knobs = dict(old["knobs"])
-    knobs["video_chapters"] = ""                  # found by code for this deck, within the 10 minute limit
+    knobs["video_chapters"] = ""  # found by code for this deck, within the 10 minute limit
     for item in sys.argv[3:]:
         key, value = item.split("=", 1)
         knobs[key] = json.loads(value)
-    request = RunRequest(deck_id=deck_id, slides=[s.number for s in deck.slides], provider=old["provider"],
-                         model=old["model"], theme=Theme(**old["theme"]), knobs=knobs, label=f"new deck {source.name}")
+    request = RunRequest(
+        deck_id=deck_id,
+        slides=[s.number for s in deck.slides],
+        provider=old["provider"],
+        model=old["model"],
+        theme=Theme(**old["theme"]),
+        knobs=knobs,
+        label=f"new deck {source.name}",
+    )
     run = pipeline.start_run(request)
     print("new run", run["id"], flush=True)
     while True:

@@ -95,7 +95,7 @@ class TemplateService:
         check = row.check or None
         return AdminTemplateOut(
             id=str(row.id),
-            kind=row.kind,  # type: ignore[arg-type]
+            kind=row.kind,
             key=row.key,
             name=row.name,
             description=row.description,
@@ -136,8 +136,11 @@ class TemplateService:
                 "folder, then restart the API.",
                 code="migration_needed",
             ) from exc
-        # A record whose template is now built in (pipeline/template_layers) is shown once, as built in.
-        out += [self._out(row, used) for row in rows if not templates.is_built_in(row.kind, row.key)]
+        # A record whose template is now built in (pipeline/template_layers) is shown once, as built
+        # in.
+        out += [
+            self._out(row, used) for row in rows if not templates.is_built_in(row.kind, row.key)
+        ]
         return out
 
     def _built_in_out(self, t: Any, used: dict[tuple[str, str], list[str]]) -> AdminTemplateOut:

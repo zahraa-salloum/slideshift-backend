@@ -27,13 +27,13 @@ async def main(email: str, remove: bool) -> int:
                 await db.execute(select(User).where(func.lower(User.email) == email.lower()))
             ).scalar_one_or_none()
             if user is None:
-                print(f"No account with the email {email}.")  # noqa: T201
+                print(f"No account with the email {email}.")
                 return 1
             user.role = Role.LECTURER if remove else Role.ADMIN
             # New rights or fewer rights: end the sessions so the next request sees them.
             user.token_version += 1
             await db.commit()
-            print(f"{user.email} is now {user.role.value}.")  # noqa: T201
+            print(f"{user.email} is now {user.role.value}.")
             return 0
     finally:
         await engine.dispose()

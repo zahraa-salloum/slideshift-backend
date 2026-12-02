@@ -82,7 +82,9 @@ class BodySizeLimit:
             (
                 size
                 for prefix, size in self.larger.items()
-                if (path.endswith(prefix[1:]) if prefix.startswith("*") else path.startswith(prefix))
+                if (
+                    path.endswith(prefix[1:]) if prefix.startswith("*") else path.startswith(prefix)
+                )
             ),
             self.max_bytes,
         )

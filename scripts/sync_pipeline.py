@@ -136,7 +136,7 @@ def main() -> None:
     for name in ("providers.json", "palettes.json"):
         shutil.copy2(lab / name, ROOT / name)
     tests = copy_tests(lab / "tests", ROOT / "tests" / "pipeline")
-    print(f"Copied {modules} pipeline files and {tests} test files from {lab}")  # noqa: T201
+    print(f"Copied {modules} pipeline files and {tests} test files from {lab}")
 
 
 if __name__ == "__main__":
