@@ -52,7 +52,8 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     }
     function glyph(parent, x, y, r, sign, color) {
       mk('circle', {cx: x, cy: y, r, fill: color, stroke: COL.board, 'stroke-width': Math.max(2, r * .08)}, parent);
-      if (sign) text(parent, sign === '-' ? '−' : sign, x, y + r * .36, Math.max(12, r * 1.0), COL.board, 'middle', 800);
+      const fs = Math.max(11, Math.min(r * 1.0, r * 1.4 / Math.max(1, String(sign || '').length * .62)));   // "ATP" fits
+      if (sign) text(parent, sign === '-' ? '−' : sign, x, y + fs * .36, fs, COL.board, 'middle', 800);
     }
     function arrowLine(parent, x1, y1, x2, y2) {
       path(parent, 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2, {stroke: COL.chalk, 'stroke-width': 3});
@@ -64,7 +65,9 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     const circleR = (p, w, h) => Math.max(Math.min(w, h) / 2 + 10, Math.min(String(p.text || '').length * 7.6 + 16, 120));
     function extent(p) {
       // Half width and half height of a part, for stopping arrows at its edge.
-      if (['particle', 'ring', 'cluster'].includes(p.kind)) return [R(p.size), R(p.size)];
+      if (p.kind === 'particle' && p.crowd) { const half = Math.max(40, W(p.size || 16) / 2); return [half, Math.min(half, 150)]; }
+      if (p.kind === 'particle') return [Math.min(34, R(p.size)), Math.min(34, R(p.size))];
+      if (['ring', 'cluster'].includes(p.kind)) return [R(p.size), R(p.size)];
       if (p.kind === 'box') { const slab = p.size <= 10 && p.shape === 'rect', w = slab ? Math.max(26, W(p.size) * .4) : W(p.size);
         const h = slab ? 420 : Math.max(80, wrapLines(p.text, w - 28, 26).length * 31 + 34, Math.min(200, w * .45));
         return p.shape === 'diamond' ? [w / 2, h * .7] : p.shape === 'circle' ? [circleR(p, w, h), circleR(p, w, h)] : [w / 2, h / 2]; }
@@ -73,6 +76,7 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         return [w / 2, p.cells.length * ch / 2]; }
       if (p.kind === 'code') return [W(p.size || 60) / 2, (p.lines.length * 40 + 36) / 2];
       if (p.kind === 'image') { const w = W(p.size || 55); return [w / 2, Math.min(540, w * .72) / 2]; }
+      if (p.kind === 'equation') return [Math.min(560, W(p.size || 60) / 2), 60];
       return [30, 30];
     }
     function centre(id, toward) {
@@ -93,7 +97,11 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       const el = groups[p.id];
       while (el.firstChild) el.removeChild(el.firstChild);
       const x = X(p.x), y = Y(p.y), c = tone(p.tone);
-      if (p.kind === 'particle') glyph(el, x, y, R(p.size), p.sign, c);
+      if (p.kind === 'particle' && p.crowd) {
+        // A crowd: particles spread over an area on a sunflower spiral (even, never overlapping), more or fewer.
+        const n = Math.max(1, Math.min(12, count ?? p.count ?? 6));
+        (p._spots || []).slice(0, n).forEach(([sx, sy]) => glyph(el, sx, sy, 19, p.sign, c));
+      } else if (p.kind === 'particle') glyph(el, x, y, Math.min(34, R(p.size)), p.sign, c);
       else if (p.kind === 'cluster') {
         const list = [];
         const members = p.members.map(m => ({...m, left: m.count}));
@@ -128,7 +136,7 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           mk('rect', {x: x - w / 2, y: y - h / 2 + 14, width: w, height: h - 14, ...body}, el);
           mk('ellipse', {cx: x, cy: y - h / 2 + 14, rx: w / 2, ry: 16, ...body, 'fill-opacity': .3}, el);
         } else mk('rect', {x: x - w / 2, y: y - h / 2, width: w, height: h, rx: p.shape === 'round' ? h / 2 : 12, ...body}, el);
-        if (p.text && slab) text(el, p.text, x, y - h / 2 - 18, 26);
+        if (p.text && (slab || p.label_top)) text(el, p.text, x, y - (p.shape === 'circle' ? circleR(p, w, h) : p.shape === 'diamond' ? h * .7 : h / 2) - 18, 26);
         else if (p.text) wrapped(el, p.text, x, y + 9, p.shape === 'circle' ? circleR(p, w, h) * 1.5 : p.shape === 'diamond' ? w * .62 : w - 28, 26);
       } else if (p.kind === 'label') {
         // The text sits on the far side of its point from the target; the pointer stops at the text's edge.
@@ -151,7 +159,11 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           path(el, 'M' + (tx + dx / len * (reach + 6)) + ' ' + (ty + dy / len * (reach + 6)) + 'L' + ex + ' ' + ey,
             {stroke: COL.task, 'stroke-width': 3});
         }
-        text(el, p.text, x, y, 28, COL.chalk, anchor);
+        const tl = text(el, p.text, x, y, 28, COL.chalk, anchor);
+        try {                                         // inside the board: a left label ran past its edge
+          const b = tl.getBBox(), at = tl._st || {x: 0}, left = b.x + (at.x || 0), right = left + b.width;
+          if (left < 160) put(tl, {x: (at.x || 0) + 160 - left}); else if (right > 1440) put(tl, {x: (at.x || 0) - (right - 1440)});
+        } catch (e) { /* not laid out */ }
       } else if (p.kind === 'arrow' || p.kind === 'path') {
         const a0 = p.from ? [X(byId[p.from]?.x ?? 50), Y(byId[p.from]?.y ?? 50)] : [X(p.start[0] ?? 10), Y(p.start[1] ?? 50)];
         const b0 = p.to ? [X(byId[p.to]?.x ?? 50), Y(byId[p.to]?.y ?? 50)] : [X(p.end[0] ?? 90), Y(p.end[1] ?? 50)];
@@ -164,7 +176,12 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         const hx = ex - qx, hy = ey - qy, hl = Math.hypot(hx, hy) || 1, vx = hx / hl, vy = hy / hl;
         path(el, 'M' + ex + ' ' + ey + 'l' + (-vx * 20 - vy * 11) + ' ' + (-vy * 20 + vx * 11) + 'M' + ex + ' ' + ey + 'l' +
           (-vx * 20 + vy * 11) + ' ' + (-vy * 20 - vx * 11), {stroke: c === COL.dim ? COL.task : c, 'stroke-width': 5});
-        if (p.text) text(el, p.text, qx, qy - 14, 24, COL.chalk);
+        // Beside the line, on its upper side, not across it.
+        let nx = -uy, ny = ux; if (ny > 0) { nx = -nx; ny = -ny; }
+        if (p.textSide === -1) { nx = -nx; ny = -ny; }
+        const off = 16 + (p.textShift || 0), tx = (sx + 2 * qx + ex) / 4 + nx * off;
+        const ty = Math.max(200, Math.min(790, (sy + 2 * qy + ey) / 4 + ny * off));     // never off the board
+        if (p.text) text(el, p.text, tx, ty, 24, COL.chalk, Math.abs(nx) > .5 ? (nx < 0 ? 'end' : 'start') : 'middle');
       } else if (p.kind === 'dimension') {
         const w = W(p.size);
         path(el, 'M' + (x - w / 2) + ' ' + y + 'H' + (x + w / 2) + 'M' + (x - w / 2) + ' ' + (y - 16) + 'v32M' + (x + w / 2) +
@@ -223,7 +240,8 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           const head = (r === 0 || k === 0) && p.cells.length > 1 && !/^[-+]?[\d.,/]+$/.test(cell) && cell !== '';
           mk('rect', {x: left + k * cw, y: top + r * ch, width: cw, height: ch, fill: hot.has(r + ',' + k) ? COL.task : COL.board,
             'fill-opacity': hot.has(r + ',' + k) ? .35 : 1, stroke: COL.faint, 'stroke-width': 2}, el);
-          if (cell) text(el, cell, left + k * cw + cw / 2, top + r * ch + ch / 2 + 9, head ? 22 : 30, head ? COL.dim : COL.chalk, 'middle', head ? 600 : 750);
+          const fit = Math.max(14, Math.min(head ? 22 : 30, (cw - 12) / Math.max(1, String(cell).length * .58)));
+          if (cell) text(el, cell, left + k * cw + cw / 2, top + r * ch + ch / 2 + fit * .33, fit, head ? COL.dim : COL.chalk, 'middle', head ? 600 : 750);
         }));
       } else if (p.kind === 'code') {
         // Code from the source, one line lit at a time (a step's count names the line).
@@ -235,6 +253,20 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           const t = text(el, line, left + 48, top + 18 + k * lh + 24, 24, COL.chalk, 'start', 500);
           t.setAttribute('font-family', 'ui-monospace, Consolas, monospace');
         });
+      } else if (p.kind === 'equation') {
+        // The source's formula typeset as maths (MathML built by code from the formula), shrunk to its width.
+        const maxW = Math.min(1120, W(p.size || 60)), fo = mk('foreignObject', {x: x - maxW / 2, y: y - 60, width: maxW, height: 160}, el);
+        const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+        let size = 52;
+        div.style.cssText = `font: 600 ${size}px 'Cambria Math', Cambria, serif; color: ${COL.chalk}; width: max-content; white-space: nowrap`;
+        if (p.mathml) div.innerHTML = p.mathml; else div.textContent = p.math;
+        fo.appendChild(div);
+        let wide = div.offsetWidth || maxW;
+        if (wide > maxW) { size = Math.max(22, Math.floor(size * maxW / wide * .96)); div.style.fontSize = size + 'px'; wide = div.offsetWidth || maxW; }
+        const high = div.offsetHeight || size * 1.5;
+        fo.setAttribute('x', x - wide / 2); fo.setAttribute('y', y - high / 2); fo.setAttribute('width', wide + 6); fo.setAttribute('height', high + 6);
+        mk('rect', {x: x - wide / 2 - 30, y: y - high / 2 - 18, width: wide + 66, height: high + 36, rx: 16, fill: 'none',
+                    stroke: COL.faint, 'stroke-width': 2}, el);
       } else if (p.kind === 'image') {
         // A real diagram or photo (a book figure, or a credited Commons image), explained by the labels around it.
         if (!SS_FIGURES[p.figure]) return;
@@ -259,14 +291,91 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         });
       }
     }
+    // Crowd spots, claimed once for the most particles each crowd shows: two crowds in one area ("+" and "−")
+    // never land on each other (BMEN 610 run 1ff03c7d14c5).
+    (function claimSpots() {
+      const taken = [], most = {};
+      scene.parts.forEach(p => { most[p.id] = p.count || 6; });
+      scene.steps.forEach(st => Object.entries(st.counts || {}).forEach(([id, n]) => { most[id] = Math.max(most[id] || 0, n); }));
+      scene.parts.filter(p => p.kind === 'particle' && p.crowd).forEach(p => {
+        const x = X(p.x), y = Y(p.y), half = Math.max(40, W(p.size || 16) / 2), hy = Math.min(half, 150), r = 19;
+        const want = Math.max(1, Math.min(12, most[p.id] || 6)), spots = [];
+        for (let k = 0; spots.length < want && k < 400; k++) {
+          const f = Math.sqrt((k + .5) / Math.max(want * 3, 30)), a = k * 2.39996;
+          const sx = x + Math.cos(a) * f * (half - r), sy = y + Math.sin(a) * f * (hy - r);
+          if (taken.every(([tx, ty]) => Math.hypot(tx - sx, ty - sy) >= 2 * r + 8)) { spots.push([sx, sy]); taken.push([sx, sy]); }
+        }
+        p._spots = spots;
+      });
+    })();
     // Draw order: rings and boxes under particles and clusters, labels and paths on top.
-    const order = {image: 0, ring: 0, box: 0, chart: 0, grid: 0, code: 0, dimension: 1, cluster: 2, particle: 2, card: 2, notation: 2,
+    const order = {image: 0, equation: 1, ring: 0, box: 0, chart: 0, grid: 0, code: 0, dimension: 1, cluster: 2, particle: 2, card: 2, notation: 2,
       arrow: 3, path: 3, label: 4};
     [...scene.parts].sort((a, b) => order[a.kind] - order[b.kind]).forEach(p => {
       groups[p.id] = G(g, {o: p.visible ? 1 : 0});
       live[p.id] = {count: p.kind === 'cluster' || p.kind === 'code' ? (p.kind === 'code' ? 0 : null) : p.count};
       draw(p, live[p.id].count);
     });
+    // Texts that cover each other are moved apart with their real sizes: two "Na" ions on one spot, an ion on an
+    // arrow's words, a label on a box's name made the stage check show a page of text instead (BMEN 610 run
+    // 41dfa4e60172). A loose part (an ion, a symbol, a label) moves away from what it covers; an arrow's words move
+    // up; boxes, grids, charts and images stay. Arrows are drawn again to the new places.
+    (function untangle() {
+      const full = scene.parts.filter(p => p.kind === 'particle' && p.crowd);
+      full.forEach(p => draw(p, (p._spots || []).length));
+      const loose = p => ['particle', 'cluster', 'notation', 'label', 'dimension'].includes(p.kind) && !p.crowd && !(p.point && p.point.length);
+      const share = (a, b) => { const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x),
+        h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        return w > 0 && h > 0 ? w * h / Math.max(1, Math.min(a.width * a.height, b.width * b.height)) : 0; };
+      for (let pass = 0; pass < 8; pass++) {
+        const items = [];
+        scene.parts.forEach(p => {
+          if (p.kind === 'particle' && p.crowd) {           // each particle of a crowd is its own obstacle
+            groups[p.id].querySelectorAll('circle').forEach(c => {
+              try { const b = c.getBBox(); if (b.width > 0) items.push({p, b, fixed: true}); } catch (e) { /* not laid out */ } });
+            return;
+          }
+          if (['particle', 'cluster', 'notation'].includes(p.kind)) {
+            try { const b = groups[p.id].getBBox(); if (b.width > 0) items.push({p, b}); } catch (e) { /* not laid out */ }
+            return;
+          }
+          groups[p.id].querySelectorAll('text').forEach(t => {
+            // A text is placed by its transform (engine T()): its own box is at the origin, so add where it sits.
+            try { const b = t.getBBox(), at = t._st || {x: 0, y: 0};
+              if (b.width > 0) items.push({p, b: {x: b.x + (at.x || 0), y: b.y + (at.y || 0), width: b.width, height: b.height}}); }
+            catch (e) { /* not laid out */ } });
+        });
+        let moved = false;
+        for (let i = 0; i < items.length && !moved; i++) for (let j = i + 1; j < items.length && !moved; j++) {
+          const a = items[i], b = items[j];
+          if (a.p === b.p || share(a.b, b.b) <= .03) continue;
+          const [q, other] = loose(b.p) ? [b, a] : loose(a.p) ? [a, b] : (b.p.kind === 'arrow' || b.p.kind === 'path') ? [b, a]
+            : (a.p.kind === 'arrow' || a.p.kind === 'path') ? [a, b] : [null, null];
+          if (!q) continue;
+          if (q.p.kind === 'arrow' || q.p.kind === 'path') {
+            // Further out on its side, then the other side of the line, then left where it is.
+            if ((q.p.textShift || 0) < 50) q.p.textShift = (q.p.textShift || 0) + other.b.height + 6;
+            else if (q.p.textSide !== -1) { q.p.textSide = -1; q.p.textShift = 0; }
+            else continue;
+          }
+          else if (other.p.crowd && (other.p._spots || []).length) {
+            // Out of the crowd's whole area, below it (or above when there is no room), not one particle at a time.
+            const ys = other.p._spots.map(sp => sp[1]), below = Math.max(...ys) + 19 + q.b.height + 10, above = Math.min(...ys) - 19 - 12;
+            q.p.y = Math.max(3, Math.min(97, ((below < 790 ? below : above) - 180) / 6.1));
+          } else {
+            const up = q.b.y + q.b.height / 2 < other.b.y + other.b.height / 2;
+            const gap = up ? q.b.y + q.b.height - other.b.y : other.b.y + other.b.height - q.b.y;
+            let y = q.p.y + (up ? -1 : 1) * (gap + 8) / 6.1;
+            if (y < 3 || y > 97) y = q.p.y + (up ? 1 : -1) * (q.b.height + other.b.height + 8) / 6.1;
+            q.p.y = Math.max(3, Math.min(97, y));
+          }
+          moved = true;
+        }
+        if (!moved) break;
+        scene.parts.forEach(p => draw(p, p.crowd ? (p._spots || []).length : live[p.id].count));
+      }
+      full.forEach(p => draw(p, live[p.id].count));
+    })();
     const caption = text(ui, '', 800, 778, 26, COL.task);
     if (scene.note) text(ui, scene.note, 1440, 860, 18, COL.dim, 'end', 600);
     const steps = scene.steps.map((s, i) => ({...s,

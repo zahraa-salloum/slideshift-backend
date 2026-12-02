@@ -385,7 +385,7 @@ class OverlapBrowser(FakeBrowser):
     def probe_page(self, html, script, argument):
         probe = super().probe_page(html, script, argument)
         # Beat 1 opens the chapter: its own scene is the title alone, its safe scene adds the rule below it.
-        safe = re.search(r"SS_BEAT\['f1'\] = \(m, D\) => \{[^<]*mk\('rect', \{x: 120, y: 190", html)
+        safe = re.search(r"SS_BEAT\['f1'\] = \(m, D\) => \{[^<]*mk\('rect', \{x: 240, y: 196", html)
         if self.stubborn or not safe:
             box = {"kind": "text", "textual": True, "text": "", "box": [100, 300, 400, 100], "colors": []}
             for frame in probe["frames"]:

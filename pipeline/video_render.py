@@ -351,9 +351,9 @@ def safe_code(section: dict | None, title: str, figures: list[str]) -> str:
     heading = (section or {}).get("heading") or title
     items = [text for text in (_items(section) if section else []) if _drawn_equation_ok(text)]
     lines = ["const p = panel(0);",
-             f"const t = LINES(p, {js_string(heading)}, {{x: 120, y: 110, w: 1360, h: 112, size: 52, weight: 700, fill: COL.task}});",
+             f"const t = LINES(p, {js_string(heading)}, {{x: 240, y: 118, w: 1240, h: 112, size: 52, weight: 700, fill: COL.task}});",
              "show(t, 0, .3);",
-             "mk('rect', {x: 120, y: 190, width: 96, height: 6, rx: 3, fill: COL.whole}, p);"]
+             "mk('rect', {x: 240, y: 196, width: 96, height: 6, rx: 3, fill: COL.whole}, p);"]
     if items or figures:
         lines.append(f"SS_SAFE(p, {js_json(items)}, {js_json(list(figures))}, D);")
     return "\n".join(lines)

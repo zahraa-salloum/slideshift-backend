@@ -2053,6 +2053,8 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                          "extras": ["equation"] if scene.get("equation") else []}
 
     illustration_notes = []
+    revisual = None
+    visual_of: dict = {}                    # the engine's visual per beat, for a bare redraw after the stage check
     if illustrated and knobs.get("video_illustrations", True):     # on: 3.35 of 5 against 2.3 for the book figures (Atoms)
         # An illustration on every beat (Razan, 1 December 2026): beats with no mechanism drawing and no worked maths
         # board get a drawing planned by one text call and checked by code; a failing plan becomes a hub code builds.
@@ -2093,6 +2095,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                 illustration_notes += image_notes
                 problems = [] if visual.parts else ["no part left once its image was left out"]
             if not problems:
+                visual_of[n] = visual
                 semantic[n] = visual_scene.scene(visual, media[n - 1])
                 fallbacks[n] = semantic_scenes.render(heading, semantic[n])
                 scenes[n] = {"scene": "visual " + ",".join(sorted({p.kind for p in visual.parts})), "visual": "drawn diagram",
@@ -2103,6 +2106,30 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             illustration_notes.append({"kind": "visual_not_used", "beat": n,
                                        "detail": f"Beat {n}: its visual was not used ({'; '.join(problems[:2])}); "
                                                  "the book's figure or the storyboard shows it."})
+        def revisual(only: set[int], notes: str) -> tuple[list[int], list[dict]]:
+            """Weak drawings of the visual engine planned again with the critic's words: the storyboard director
+            kept them as they were, so 13 weak BMEN 610 beats got no second try (run 4175261bc10c)."""
+            mine = sorted(n for n in only if (semantic.get(n) or {}).get("system") == visual_scene.SYSTEM)
+            words = {n: [line.split(":", 1)[1].strip() for line in notes.splitlines() if line.startswith(f"Beat {n}:")]
+                     for n in mine}
+            got, tried = visual_scene.repair(beats, {n: w or ["unclear"] for n, w in words.items()}, content, page_texts,
+                                             ask, page_figures, why=visual_scene.REVIEWED)
+            done = []
+            for n, visual in got.items():
+                visual, _ = visual_scene.prune(visual, chapter_source, known)
+                if visual_scene.validate(visual, chapter_source, known):
+                    continue
+                visual, more, _ = _explain_images(visual, n, beats[n - 1], figures, chapter_source, ask, record)
+                tried += more
+                if not visual.parts or visual_scene.validate(visual, chapter_source, known):
+                    continue
+                visual_of[n] = visual
+                again = visual_scene.scene(visual, media[n - 1])
+                fallbacks[n] = semantic_scenes.render(media[n - 1]["title"], again)
+                scenes[n] = {"scene": "visual " + ",".join(sorted({p.kind for p in visual.parts})),
+                             "visual": "drawn diagram", "extras": []}
+                done.append(n)
+            return done, tried
         drawn_count = sum(1 for s in semantic.values() if s.get("system") in (illustration.SYSTEM, visual_scene.SYSTEM))
         record["checks"].append({
             "name": "illustrations", "label": "An illustration on every beat",
@@ -2229,12 +2256,15 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     named = set().union(*[math_scenes.colors(d[0]["math"]) for d in drawn.values() if d[0].get("math")]) if illustrated else set()
     critic = None
     if illustrated and drawing and knobs.get("video_director", True) and knobs.get("video_critic", True):
-        critic = critic_pass(beats, media, scenes, render_page, browser, ask, knobs, record,
-                             lambda only, notes, left: direct_storyboard(
-                                 spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks, scenes,
-                                 media, only=only, critique=notes, image_limit=left, anchors=anchors,
-                                 keep=set(semantic) | {n for n in drawn if drawn[n][0].get("math")},
-                                 reviewed=reviewed, figure_anchors=figure_anchors),
+        def replan_weak(only, notes, left):
+            done, tried = revisual(set(only), notes) if revisual else ([], [])
+            rest = direct_storyboard(
+                spec, beats, slides, figures, drawn, knobs, theme, title, ask, fallbacks, scenes,
+                media, only=set(only) - set(done), critique=notes, image_limit=left, anchors=anchors,
+                keep=set(semantic) | {n for n in drawn if drawn[n][0].get("math")},
+                reviewed=reviewed, figure_anchors=figure_anchors)
+            return {**rest, "beats": sorted(set(rest["beats"]) | set(done)), "attempts": tried + rest["attempts"]}
+        critic = critic_pass(beats, media, scenes, render_page, browser, ask, knobs, record, replan_weak,
                              fallbacks, safe)
         attempts = attempts + critic.pop("attempts")
     probe = measure_stage()
@@ -2245,6 +2275,35 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         # One bad beat no longer fails the chapter (row R39): each failing beat is drawn again as its safe
         # scene, and the whole stage is measured again. The chapter fails only if a safe scene fails too.
         failing = [n for n in stage_result["beats"] if n in safe]
+        # A drawing of the visual engine first loses its free labels and is measured again: the overlap is
+        # usually a label, and a page of text is what the video must not show (BMEN 610 run ff7128b86108).
+        bared = [n for n in failing if n in visual_of and n not in codes]
+        if bared:
+            kept = {n: (fallbacks[n], scenes.get(n)) for n in bared}
+            for n in bared:
+                fallbacks[n] = semantic_scenes.render(media[n - 1]["title"],
+                                                      visual_scene.scene(visual_scene.bare(visual_of[n]), media[n - 1]))
+            probe = measure_stage()
+            stage_result = stage_check(probe, len(beats), source_texts, values["strictness"], theme, reason, set(codes),
+                                       density=illustrated, extra_colors=named)
+            still = set(stage_result["beats"]) if stage_result["status"] == "fail" else set()
+            # Overlap alone is a readability warning: the drawing stays rather than a safe scene that showed a blank
+            # page with a title (BMEN 610 run 41dfa4e60172, chapter 2 beat 10). Text not from the book, clipped
+            # text or a false equation still sends the beat to its safe scene.
+            serious = {f.get("beat") for f in stage_result.get("findings") or []
+                       if f.get("kind") not in ("overlap", "empty_stage")}
+            for n in bared:
+                if n in still and n not in serious:
+                    still.discard(n)
+                    fallbacks[n] = kept[n][0]
+                    scenes[n] = {**(kept[n][1] or {}), "overlap_kept": True}
+                    continue
+                if n in still:
+                    fallbacks[n] = kept[n][0]
+                else:
+                    scenes[n] = {**(kept[n][1] or {}), "labels_removed": True}
+            failing = [n for n in failing if n not in bared or n in still] + \
+                      [n for n in stage_result["beats"] if n in safe and n not in failing and stage_result["status"] == "fail"]
         redrawn = [{**f, "detail": f"{f['detail']} The beat is drawn again as a safe scene."}
                    for f in stage_result["findings"] if f.get("beat") in failing]
         for n in failing:
@@ -2338,6 +2397,13 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                                  "summary": f"{count} beat(s) failed on the stage and are drawn as a safe scene: "
                                             "the book's lines and figures, one page at a time",
                                  "findings": redrawn[:25], "beats": sorted({f["beat"] for f in redrawn})})
+    kept_overlaps = {n for n, scene in scenes.items() if scene.get("overlap_kept")}
+    if stage_result["status"] == "fail" and kept_overlaps and all(
+            f.get("beat") in kept_overlaps and f.get("kind") in ("overlap", "empty_stage")
+            for f in stage_result["findings"] if f.get("kind") != "empty_stage" or f.get("beat") in stage_result["beats"]):
+        stage_result = {**stage_result, "status": "warn",
+                        "summary": stage_result["summary"] + f"; overlaps kept on {len(kept_overlaps)} drawing(s) "
+                                                             "rather than a page of text"}
     record["checks"].append(stage_result)
     record["animation"] = {"model": sum(1 for how in used.values() if how == "model"),
                            "code": sum(1 for how in used.values() if how == "code")}

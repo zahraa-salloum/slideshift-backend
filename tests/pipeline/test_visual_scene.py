@@ -265,3 +265,66 @@ def test_placeholder_card_symbols_are_cleared_and_overlapping_labels_moved_apart
     labels = [p for p in tidy.parts if p.kind == "label"]
     assert abs(labels[0].y - labels[1].y) >= 6.5
     assert [p.sign for p in vs.tidy(_plan(ELECTRON)).parts] == ["-"]          # one meaningful symbol stays
+
+
+def test_a_weak_drawing_is_planned_again_with_the_reviewers_words_and_a_lone_card_is_too_little():
+    """BMEN 610 run 4175261bc10c: 13 weak drawings got no second try; single cards listing numbers scored 2 of 5."""
+    seen = []
+
+    def ask(system, user, knobs):
+        seen.append(system)
+        return _Result(json.dumps({"beats": [{**LITHIUM, "beat": 1}]}))
+    beats = [{"say": "Lithium has 3 protons.", "scene": {"claim_ids": []}}]
+    found, _ = vs.repair(beats, {1: ["scored 2 of 5. Problem: a text card. Fix: draw the ions."]}, None, {}, ask,
+                         why=vs.REVIEWED)
+    assert list(found) == [1] and "A reviewer watched" in seen[0] and "draw the ions" in seen[0]
+    lone = _plan({"beat": 2, "parts": [{"id": "c", "kind": "card", "text": "electron",
+                                       "rows": [{"k": "charge", "v": "negative"}]}]})
+    assert any("too little" in p for p in vs.validate(lone, SOURCE, ALLOWED))
+
+
+COMPARTMENTS = {"beat": 2, "title": "Two compartments", "parts": [
+    {"id": "left", "kind": "box", "x": 28, "y": 55, "size": 36, "text": "left compartment"},
+    {"id": "right", "kind": "box", "x": 72, "y": 55, "size": 36, "text": "right compartment"},
+    {"id": "mem", "kind": "box", "x": 50, "y": 55, "size": 4, "text": "membrane"},
+    {"id": "k1", "kind": "particle", "x": 22, "y": 55, "sign": "+", "size": 5},
+    {"id": "c1", "kind": "particle", "x": 75, "y": 55, "sign": "-", "size": 5},
+    {"id": "lab", "kind": "label", "x": 22, "y": 55, "text": "membrane", "to": "k1"}], "steps": []}
+
+
+def test_a_label_on_a_drawn_part_moves_off_it_and_a_box_holding_ions_names_itself_above():
+    """BMEN 610 run ff7128b86108: 'Right Compartment' over a '-' ion made the stage check show a page of text."""
+    visual = _plan(COMPARTMENTS)
+    label = next(p for p in vs.tidy(visual).parts if p.id == "lab")
+    x0, y0, x1, y1 = vs._box(next(p for p in visual.parts if p.id == "k1"))
+    assert not (y0 < label.y + 3.5 and label.y - 3.5 < y1)
+    parts = {p["id"]: p for p in vs.scene(visual, {"words": [], "estimated_timing": True})["parts"]}
+    assert parts["left"].get("label_top") and parts["right"].get("label_top") and not parts["mem"].get("label_top")
+    assert [p.id for p in vs.bare(visual).parts] == ["left", "right", "mem", "k1", "c1"]
+
+
+def test_a_crowd_shows_more_or_fewer_without_a_number_and_is_marked_not_to_scale():
+    """BMEN 610 run d6241df2dbc0: one K and one Na stood for whole concentrations (2 of 5); crowds show more or fewer."""
+    visual = _plan({"beat": 1, "parts": [
+        {"id": "a", "kind": "particle", "crowd": True, "count": 9, "sign": "+", "x": 25, "size": 30},
+        {"id": "b", "kind": "particle", "crowd": True, "count": 2, "sign": "+", "x": 75, "size": 30}],
+        "steps": [{"words": "electron", "counts": {"a": 6}}]})
+    assert vs.validate(visual, SOURCE, ALLOWED) == []
+    assert "Not to scale" in vs.scene(visual, {"words": [], "estimated_timing": True})["note"]
+    too_many = _plan({"beat": 1, "parts": [{"id": "a", "kind": "particle", "crowd": True, "count": 30, "sign": "+"},
+                                           {"id": "b", "kind": "particle", "sign": "-"}]})
+    assert any("at most 12" in p for p in vs.validate(too_many, SOURCE, ALLOWED))
+    assert any("9 in 'a'" in p for p in vs.validate(_plan({"beat": 1, "parts": [
+        {"id": "a", "kind": "cluster", "members": [{"sign": "+", "count": 9}]}]}), SOURCE, ALLOWED))   # a cluster is a fact
+
+
+def test_an_equation_is_typeset_as_maths_and_must_be_the_sources():
+    """BMEN 610: the Goldman equation was a cut-off sentence in a box; a formula is typeset and checked."""
+    source = "The Nernst equation is E = (RT/zF) ln(Co/Ci) for one ion."
+    visual = _plan({"beat": 1, "parts": [{"id": "eq", "kind": "equation", "math": "E = (RT/zF) ln(Co/Ci)"}]})
+    assert vs.validate(visual, source, {"1"}) == []
+    part = vs.scene(visual, {"words": [], "estimated_timing": True})["parts"][0]
+    assert "<mfrac><mrow><mi>R</mi><mi>T</mi></mrow><mrow><mi>z</mi><mi>F</mi></mrow></mfrac>" in part["mathml"]   # RT over zF
+    changed = _plan({"beat": 1, "parts": [{"id": "eq", "kind": "equation", "math": "E = (2RT/zF) log(Qo/Wi)"}]})
+    problems = vs.validate(changed, source, {"1"})
+    assert any("2 in equation" in p for p in problems) and any("not in the source" in p for p in problems)

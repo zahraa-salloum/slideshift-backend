@@ -42,7 +42,7 @@ MAX_PARTS = 24
 MAX_STEPS = 8
 
 Kind = Literal["particle", "cluster", "ring", "box", "label", "arrow", "path", "dimension", "notation", "card",
-               "chart", "grid", "code", "image"]
+               "chart", "grid", "code", "image", "equation"]
 Tone = Literal["positive", "negative", "neutral", "accent", "muted"]
 
 
@@ -120,8 +120,10 @@ class Part(BaseModel):
     figure: str = Field(default="", max_length=80)       # image: a figure id of the deck (or set by code after a search)
     credit: str = Field(default="", max_length=120)      # image: the credit line, set by code
     point: list[float] = Field(default_factory=list, max_length=2)   # label: where it points inside its image, in %
+    crowd: bool = False                                  # particle: many scattered in an area, more or fewer, not a count
+    math: str = Field(default="", max_length=240)        # equation: the source's formula, drawn as typeset maths
     model_config = {"populate_by_name": True}
-    _texts = field_validator("text", "sign", "sup", "sub", "to", "source", "xlabel", "ylabel",
+    _texts = field_validator("text", "sign", "sup", "sub", "to", "source", "xlabel", "ylabel", "math",
                              mode="before")(lambda cls, v: _text(v))
     _cells = field_validator("cells", mode="before")(
         lambda cls, v: [[_text(c) for c in row] for row in v] if isinstance(v, list) else [])
@@ -155,6 +157,8 @@ on a board. The visual must SHOW the idea (its structure, scale, change, compari
 slide's sentences. Build it only from these parts, placed on a 100 x 100 grid (x, y = centre; size = width or radius):
 
 - particle  {sign: "+", "-", "0" or a 1-2 letter symbol, tone}             one particle or object
+            {..., crowd: true, count: 2-12, size: area width}             many of one kind scattered in an area, to
+             show a high or low concentration (more or fewer); the count is drawn, never written, and is not a fact
 - cluster   {members: [{sign, tone, count}], size}                       particles packed: a nucleus, a molecule
 - ring      {size: radius, count: particles on it, tone}                  a shell, an orbit, a boundary
 - box       {text, size: width}                                           a source, a foil, a container, a stage
@@ -170,6 +174,9 @@ slide's sentences. Build it only from these parts, placed on a 100 x 100 grid (x
 - grid      {cells: [["", "Positive", "Negative"], ["Positive", "90", "10"]], hi: [[1, 1]]}   a matrix or a table
 - code      {lines: ["for n in numbers:", "    if n > max:"]}                code read line by line (a step's
              counts {"code1": 2} highlights line 2)
+- equation  {math: the source's formula as written, e.g. "E = (RT/zF) ln(Co/Ci)", size: width}   a formula
+             typeset as mathematics; never put a formula in a box, card or label. Point labels at it to name its
+             symbols, and add the objects it describes around it.
 - box shapes: shape rect, round, diamond (a decision), circle (a node), cylinder (a database).
 - image     {figure: one of the beat's figure ids, or query: "2 to 5 word search phrase", size}   a real diagram or
              photo, for what shapes can not show honestly: an organ, a tissue, a cell under a microscope, an
@@ -185,9 +192,13 @@ Rules:
 - Every text, label, caption and number comes from the narration, the source or the approved claims. Never invent
   a number. If the source gives no count, do not draw a count. A chart's formula and marked values come from the
   source; points drawn only to show a shape (a cloud of two classes) need "illustrative": true.
+- Where the source says one side has more of something (a higher concentration), draw crowds: more particles
+  on that side, fewer on the other, each side labelled; never a single particle standing for a concentration.
 - Code lines are copied exactly from the source. Axis ranges and positions are yours; no other number is.
 - Draw the real objects: every visual has at least one particle, cluster, ring, box, notation or card that the
   narration talks about (an electron is a particle with sign "-"; properties of one thing are a card with rows).
+- Never a card that only lists the slide's numbers or bullets: numbers on two sides of a membrane are particles
+  or bars on each side of a box membrane; a list of values is a grid or a bar chart.
 - Draw the mechanism, never a citation, a reference, an author's name or the title in a box. Abstract ideas still
   have a shape: which dimensions a method averages over is a grid with highlighted cells, a pipeline is boxes and
   arrows, a model's layers are stacked boxes, a comparison is two grids or cards side by side.
@@ -229,14 +240,19 @@ def plan(beats: list[dict], wanted: list[int], content: dict | None, page_texts:
     return found, attempts
 
 
+REVIEWED = ("\n\nA reviewer watched your last visuals for these beats and found them unclear; draw each again so it "
+            "shows the idea itself (its objects, where they are, what moves), fixing these problems:\n")
+
+
 def repair(beats: list[dict], failing: dict[int, list[str]], content: dict | None, page_texts: dict[int, str],
-           ask, page_figures: dict[int, list[str]] | None = None) -> tuple[dict[int, Visual], list[dict]]:
-    """One more plan for the beats whose visual failed its checks, told what failed. Never raises."""
+           ask, page_figures: dict[int, list[str]] | None = None, why: str = "") -> tuple[dict[int, Visual], list[dict]]:
+    """One more plan for the beats whose visual failed its checks (or a reviewer's score), told what failed. Never
+    raises."""
     found, attempts = {}, []
     todo = sorted(failing)
     for start in range(0, len(todo), BATCH):
         batch = todo[start:start + BATCH]
-        note = "\n\nYour last visuals for these beats broke the rules; draw them again without these problems:\n" + \
+        note = (why or "\n\nYour last visuals for these beats broke the rules; draw them again without these problems:\n") + \
                "\n".join(f"beat {n}: {'; '.join(failing[n][:4])}" for n in batch)
         got, tried = _plan_batch(beats, batch, content, page_texts, lambda sy, us, op: ask(sy + note, us, op), page_figures)
         found.update(got)
@@ -339,8 +355,9 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
     # 0a05c681543a). A visual needs a rich part (chart, grid, code, card, image, notation, cluster, ring) or at least
     # two objects the narration relates.
     objects = [p for p in visual.parts if p.kind not in ("label", "arrow", "path", "dimension")]
-    rich = {"chart", "grid", "code", "card", "image", "notation", "cluster", "ring"}
-    if visual.parts and not any(p.kind in rich for p in objects) and len(objects) < 2:
+    rich = {"chart", "grid", "code", "image", "notation", "cluster", "ring", "equation"}      # a lone card is a text list (R132)
+    symbol_card = any(p.kind == "card" and p.sign and p.sign not in ("0", "+", "x", "X") for p in objects)
+    if visual.parts and not any(p.kind in rich for p in objects) and not symbol_card and len(objects) < 2:
         problems.append("too little to explain: one box or label")
     titles = {re.sub(r"\W+", " ", visual.title.lower()).strip()}
     for part in objects:
@@ -350,7 +367,7 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
         for text in _texts(part):
             if not label_ok(text, source) and not (part.kind == "notation" and len(text) <= 3):
                 problems.append(f"'{text}' is not in the source")
-        for text in _texts(part) + _values(part) + ([str(part.count)] if part.count else []) + \
+        for text in _texts(part) + _values(part) + ([str(part.count)] if part.count and not part.crowd else []) + \
                 [str(m.count) for m in part.members if m.count > 1] + [c for row in part.cells for c in row] + \
                 [m.text for m in part.marks]:
             for n in numbers(text):
@@ -361,10 +378,14 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
                 problems.append(f"'{part.id}' points at unknown part '{ref}'")
         if part.kind in ("arrow",) and not ((part.source or len(part.start) == 2) and (part.to or len(part.end) == 2)):
             problems.append(f"arrow '{part.id}' needs from and to")
+        if part.crowd and (part.kind != "particle" or (part.count or 0) > 12):
+            problems.append(f"crowd '{part.id}' must be particles, at most 12")
         if part.kind == "path" and not (part.source or part.start):
             problems.append(f"path '{part.id}' needs a start")
         if part.kind == "chart":
             problems += _chart_problems(part, source, allowed)
+        if part.kind == "equation":
+            problems += _equation_problems(part, source, allowed)
         if part.kind == "image" and not (part.query or part.figure):
             problems.append(f"image '{part.id}' needs a figure or a search phrase")
         if part.kind == "grid":
@@ -390,8 +411,8 @@ def validate(visual: Visual, source: str, allowed: set[str]) -> list[str]:
                 problems.append(f"caption '{step.caption[:40]}' is not from the source")
         kinds = {p.id: p.kind for p in visual.parts}
         for ref, value in step.counts.items():
-            if kinds.get(ref) == "code":
-                continue                          # a code part's count is the line it lights, not a quantity
+            if kinds.get(ref) == "code" or any(p.id == ref and p.crowd for p in visual.parts):
+                continue                          # a code line it lights, or a crowd's more or fewer: not a quantity
             if str(value) not in allowed and value not in (0, 1):
                 problems.append(f"count {value} is not a number of the source")
     return problems
@@ -434,32 +455,100 @@ def prune(visual: Visual, source: str, allowed: set[str]) -> tuple[Visual, list[
 
 
 # ----------------------------------------------------------------------------------------------------------- scene
+def bare(visual: Visual) -> Visual:
+    """The drawing without its free labels, its last chance before a page of text when the stage check still finds
+    an overlap."""
+    gone = {p.id for p in visual.parts if p.kind == "label" and not p.point}
+    steps = [st.model_copy(update={"show": [i for i in st.show if i not in gone]}) for st in visual.steps]
+    return visual.model_copy(update={"parts": [p for p in visual.parts if p.id not in gone],
+                                     "steps": [st for st in steps if st.show or st.hide or st.counts]})
+
+
 def tidy(visual: Visual) -> Visual:
     """Layout fixes code makes before drawing: a symbol every card shares is a placeholder, not a meaning (three
     cards with "0" badges scored 2 of 5, run 21732bae9bf0), so it is cleared; labels that would overlap are moved
     apart (stacked labels scored 1 of 5)."""
     parts = list(visual.parts)
     cards = [p for p in parts if p.kind == "card"]
-    if len(cards) > 1 and len({c.sign for c in cards}) == 1 or any(c.sign == "0" for c in cards) and len(cards) > 1:
+    if len(cards) > 1 and len({c.sign for c in cards}) == 1 or any(c.sign in ("0", "+", "x", "X") for c in cards):
         parts = [p.model_copy(update={"sign": ""}) if p.kind == "card" else p for p in parts]
     placed: list[tuple[float, float, float]] = []                      # x, y, half width of each label, grid units
     where = {p.id: p for p in parts}
+    solid = []
+    for p in parts:
+        if p.kind == "box" and p.text and _holds(p, parts):     # a container: free inside, its name above it
+            x0, y0, x1, _ = _box(p)
+            solid.append((x0, y0 - 7, x1, y0))
+        elif p.kind in ("particle", "cluster", "ring", "box", "card", "notation", "grid", "chart", "code"):
+            solid.append(_box(p))
     for k, part in enumerate(parts):
         if part.kind != "label" or part.point:
             continue
         target = where.get(part.to)
-        if target and target.kind not in ("arrow", "path", "label", "image") and abs(part.x - target.x) > 12:
+        if target and target.kind not in ("arrow", "path", "label", "image", "equation") and abs(part.x - target.x) > 12:
             part = parts[k] = part.model_copy(update={"x": target.x})   # beside its part: pointers crossed
         half = min(30.0, len(part.text) * 0.62 + 2)
         y = part.y
-        for _ in range(12):
-            if not any(abs(y - oy) < 6.5 and abs(part.x - ox) < half + oh for ox, oy, oh in placed):
+        def clear(y: float) -> bool:
+            if any(abs(y - oy) < 6.5 and abs(part.x - ox) < half + oh for ox, oy, oh in placed):
+                return False
+            return not any(x0 < part.x + half and part.x - half < x1 and y0 < y + 3.5 and y - 3.5 < y1
+                           for x0, y0, x1, y1 in solid)
+        # The nearest free height, above or below: a label on a drawn part made the stage check swap the whole
+        # drawing for a page of text (BMEN 610 run ff7128b86108).
+        for step in [0] + [d * k for k in range(1, 14) for d in (-1, 1)]:
+            if 5 <= part.y + step * 3.5 <= 95 and clear(part.y + step * 3.5):
+                y = part.y + step * 3.5
                 break
-            y = y + 7 if y + 7 <= 95 else max(5.0, y - 40)
         placed.append((part.x, y, half))
         if y != part.y:
             parts[k] = part.model_copy(update={"y": y})
     return visual.model_copy(update={"parts": parts})
+
+
+def _mathml(math: str) -> str:
+    """The formula as MathML (board_math: rules, no model); empty when it can not be written, and the renderer
+    then sets the plain formula in a maths font."""
+    try:
+        from . import board_math
+        # A run of letters is one product on its side of "/": board_math read "(RT/zF)" as R (T/z) F, which
+        # changes the formula (BMEN 610 Nernst equation).
+        grouped = re.sub(r"(?<![\w)\]])([A-Za-z]{2,5})\s*/\s*([A-Za-z]{2,5})(?![\w(\[])", r"((\1)/(\2))", math)
+        grouped = re.sub(r"(?<![\w)\]])([A-Za-z]{2,5})\s*/\s*([A-Za-z])(?![\w(\[])", r"((\1)/\2)", grouped)
+        return board_math.mathml(grouped) or ""
+    except Exception:              # a formula the converter can not read is shown as plain maths text
+        return ""
+
+
+def _holds(box: Part, parts: list[Part]) -> bool:
+    """A box with another part drawn inside it (a compartment holding ions)."""
+    x0, y0, x1, y1 = _box(box)
+    return any(o.id != box.id and o.kind in ("particle", "cluster", "ring", "box", "notation") and x0 < o.x < x1
+               and y0 < o.y < y1 for o in parts)
+
+
+def _box(p: Part) -> tuple[float, float, float, float]:
+    """A part's rough extent on the 100 x 100 grid (x0, y0, x1, y1), matching the renderer's sizes."""
+    if p.kind == "particle" and p.crowd:
+        rx, ry = max(3.0, p.size / 2), max(3.0, p.size / 2) * 2.06
+    elif p.kind == "particle":
+        rx, ry = min(2.7, max(0.6, p.size * 0.48)), min(5.6, max(1.0, p.size))
+    elif p.kind == "ring":
+        rx, ry = max(0.6, p.size * 0.48), max(1.0, p.size)
+    elif p.kind == "cluster":
+        rx, ry = max(2.0, p.size * 0.8), max(4.0, p.size * 1.6)
+    elif p.kind == "box":
+        width = p.size if not (p.size <= 10 and p.shape == "rect") else max(2.0, p.size * 0.4)
+        rx, ry = width / 2, (35.0 if p.size <= 10 and p.shape == "rect" else max(6.5, min(16.0, width * 0.47)))
+    elif p.kind == "card":
+        rx, ry = max(11.0, (p.size or 22) / 2), 10 + 3 * len(p.rows)
+    elif p.kind == "notation":
+        rx, ry = max(4.0, len(p.text) * 2.0), 6.0
+    elif p.kind == "equation":
+        rx, ry = min(45.0, max(10.0, (p.size or 60) / 2)), 10.0
+    else:
+        rx, ry = (p.size or 50) / 2, (p.size or 50) * 0.6
+    return p.x - rx, p.y - ry, p.x + rx, p.y + ry
 
 
 def scene(visual: Visual, clip: dict) -> dict:
@@ -467,7 +556,11 @@ def scene(visual: Visual, clip: dict) -> dict:
     steps = [{**s.model_dump(), "at": _cue(s.words, clip) if s.words else None} for s in visual.steps]
     shown_later = {ref for s in visual.steps for ref in s.show}
     parts = [{**p.model_dump(by_alias=True), "visible": p.id not in shown_later,
-              **({"drawn": sample(p)} if p.kind == "chart" else {})} for p in visual.parts]
+              **({"drawn": sample(p)} if p.kind == "chart" else {}),
+              **({"mathml": _mathml(p.math)} if p.kind == "equation" else {}),
+              **({"label_top": True} if p.kind == "box" and p.text and _holds(p, visual.parts) else {})} for p in visual.parts]
+    if any(p.crowd for p in visual.parts) and "scale" not in visual.note.lower():
+        visual = visual.model_copy(update={"note": (visual.note + " Not to scale: amounts shown as more or fewer.").strip()})
     if any(p.kind == "chart" and p.illustrative for p in visual.parts) and "llustrative" not in visual.note:
         visual = visual.model_copy(update={"note": (visual.note + " Illustrative data.").strip()})
     return {"version": VERSION, "system": SYSTEM, "title": visual.title, "parts": parts, "steps": steps,
@@ -513,6 +606,24 @@ def formula(expr: str):
         except (ArithmeticError, ValueError, TypeError):
             return None
     return f
+
+
+def _equation_problems(part: Part, source: str, allowed: set[str]) -> list[str]:
+    """An equation is the source's: its numbers are source numbers and its names (two letters or more, and single
+    letters as a whole) are in the source, so a formula is never invented or changed."""
+    if not part.math.strip():
+        return [f"equation '{part.id}' has no formula"]
+    problems = [f"{n} in equation '{part.id}' is not a number of the source" for n in numbers(part.math) if n not in allowed]
+    words = re.findall(r"[A-Za-z]{2,}", part.math)
+    letters = set(re.findall(r"[A-Za-z]", part.math))
+    known = source.lower()
+    compact = re.sub(r"\s+", "", source)
+    missing = [w for w in words if w.lower() not in known and w not in ("ln", "log", "exp", "sin", "cos", "tan", "sqrt")]
+    if missing and len(missing) > .2 * max(1, len(words)):
+        problems.append(f"equation '{part.id}' uses {', '.join(missing[:3])}, not in the source")
+    if letters and sum(c in compact for c in letters) < .8 * len(letters):
+        problems.append(f"equation '{part.id}' uses symbols not in the source")
+    return problems
 
 
 def _chart_problems(part: Part, source: str, allowed: set[str]) -> list[str]:

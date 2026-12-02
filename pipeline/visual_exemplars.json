@@ -1721,48 +1721,30 @@
       "id": "mem",
       "kind": "box",
       "x": 50,
-      "y": 50,
+      "y": 52,
       "size": 6,
       "text": "membrane",
       "tone": "muted"
      },
      {
-      "id": "in1",
+      "id": "kin",
       "kind": "particle",
-      "x": 25,
-      "y": 30,
+      "crowd": true,
+      "count": 9,
+      "x": 24,
+      "y": 52,
+      "size": 30,
       "sign": "K",
       "tone": "positive"
      },
      {
-      "id": "in2",
+      "id": "kout",
       "kind": "particle",
-      "x": 30,
-      "y": 55,
-      "sign": "K",
-      "tone": "positive"
-     },
-     {
-      "id": "in3",
-      "kind": "particle",
-      "x": 22,
-      "y": 75,
-      "sign": "K",
-      "tone": "positive"
-     },
-     {
-      "id": "neg",
-      "kind": "particle",
-      "x": 40,
-      "y": 65,
-      "sign": "-",
-      "tone": "negative"
-     },
-     {
-      "id": "out1",
-      "kind": "particle",
-      "x": 75,
-      "y": 40,
+      "crowd": true,
+      "count": 2,
+      "x": 76,
+      "y": 52,
+      "size": 30,
       "sign": "K",
       "tone": "positive"
      },
@@ -1770,12 +1752,12 @@
       "id": "flow",
       "kind": "arrow",
       "start": [
-       32,
-       42
+       36,
+       30
       ],
       "end": [
-       68,
-       42
+       64,
+       30
       ],
       "text": "diffuse out",
       "tone": "accent"
@@ -1783,24 +1765,30 @@
      {
       "id": "l1",
       "kind": "label",
-      "x": 22,
-      "y": 10,
-      "text": "inside",
-      "to": "in1"
+      "x": 24,
+      "y": 92,
+      "text": "inside"
      },
      {
       "id": "l2",
       "kind": "label",
-      "x": 78,
-      "y": 10,
-      "text": "outside",
-      "to": "out1"
+      "x": 76,
+      "y": 92,
+      "text": "outside"
+     },
+     {
+      "id": "neg",
+      "kind": "particle",
+      "x": 42,
+      "y": 78,
+      "sign": "-",
+      "tone": "negative"
      },
      {
       "id": "l3",
       "kind": "label",
-      "x": 45,
-      "y": 90,
+      "x": 30,
+      "y": 8,
       "text": "inside negative",
       "to": "neg"
      }
@@ -1817,17 +1805,19 @@
      {
       "words": "potassium",
       "show": [
-       "in1",
-       "in2",
-       "in3"
+       "kin",
+       "kout"
       ]
      },
      {
       "words": "diffuse out",
       "show": [
-       "flow",
-       "out1"
-      ]
+       "flow"
+      ],
+      "counts": {
+       "kin": 7,
+       "kout": 4
+      }
      },
      {
       "words": "inside negative",
@@ -1969,6 +1959,74 @@
       "words": "depolarizes",
       "show": [
        "ap"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "an equation with its symbols named",
+   "source": "The Nernst equation gives the equilibrium potential of one ion: E = (RT/zF) ln(Co/Ci), where Co is the concentration outside the cell and Ci the concentration inside.",
+   "visual": {
+    "beat": 4,
+    "title": "The Nernst equation",
+    "parts": [
+     {
+      "id": "eq",
+      "kind": "equation",
+      "math": "E = (RT/zF) ln(Co/Ci)",
+      "x": 50,
+      "y": 40,
+      "size": 60
+     },
+     {
+      "id": "lo",
+      "kind": "label",
+      "x": 80,
+      "y": 75,
+      "text": "concentration outside",
+      "to": "eq"
+     },
+     {
+      "id": "li",
+      "kind": "label",
+      "x": 22,
+      "y": 75,
+      "text": "concentration inside",
+      "to": "eq"
+     },
+     {
+      "id": "le",
+      "kind": "label",
+      "x": 20,
+      "y": 15,
+      "text": "equilibrium potential",
+      "to": "eq"
+     }
+    ],
+    "steps": [
+     {
+      "words": "Nernst equation",
+      "show": [
+       "eq"
+      ]
+     },
+     {
+      "words": "equilibrium potential",
+      "show": [
+       "le"
+      ]
+     },
+     {
+      "words": "outside",
+      "show": [
+       "lo"
+      ]
+     },
+     {
+      "words": "inside",
+      "show": [
+       "li"
       ]
      }
     ]
