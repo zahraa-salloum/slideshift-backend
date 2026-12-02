@@ -11,7 +11,8 @@ what is on the page. Every template must pass the same automatic checks as the b
 
 There are two kinds:
 
-- **Slide template**: styles a 1280 x 720 slide (10 layouts, listed below). Printed, exported to PDF and PowerPoint.
+- **Slide template**: styles a 1280 x 720 slide (the cover, section dividers, 8 text layouts, figures and
+  code panels, and 8 diagrams, all listed below). Printed, exported to PDF and PowerPoint.
 - **Lesson template**: styles an interactive lecture shown one screen at a time on phones (390 px wide),
   tablets (768) and laptops (1280), with Previous and Next buttons.
 
@@ -95,11 +96,12 @@ Every slide (except the cover):
 </body>
 ```
 
-The 10 layouts (what goes inside `.content` after the title):
+The layouts (what goes inside `.content` after the title):
 
 | Layout | HTML |
 |---|---|
 | Title (cover) | `<div class="cover"><h1>..</h1><div class="rule"></div><div class="subtitle">..</div></div>` (no .strip, no .content; footer and number get class `cover-pageno` too) |
+| Section divider | `<div class="cover section"><h1>..</h1><div class="rule"></div></div>` (a title slide after the first; no .strip, no .content). SlideShift draws it as a plain page with a `--primary` bar on the left, not as a second cover: it wins over your `.cover`, and its `::before` and `::after` are off. Style dividers with `.cover.section` only |
 | Bullets | `<ul><li>point<ul class="sub"><li>sub point</li></ul></li><li class="plain">no marker</li></ul>` |
 | Steps | `<ol><li>step</li>...</ol>` (numbers come from `ol>li::before` with `counter(step)`) |
 | Two column | `<div class="cols"><div class="col"><h2>heading</h2><ul>..</ul></div><div class="col">..</div></div>` |
@@ -108,7 +110,39 @@ The 10 layouts (what goes inside `.content` after the title):
 | Cards | `<ul class="cards"><li><span class="head">point</span><ul class="sub"><li>sub point</li></ul></li>..</ul>` (a grid of 2 columns, `ul.cards.three` for 3; each `li` is a box with no marker) |
 | Key point | `<ul class="key"><li>the main point<div class="rule"></div><ul class="sub"><li>sub point</li></ul></li></ul>` (the main point is large, no marker) |
 | Figure | `<p class="caption">..</p>` then `<div class="figs"><figure class="fig"><img></figure></div>` (`.content.below`) |
+| Code | A figure: `<div class="figs"><figure class="fig diagram" data-kind="code"><div class="cb"><div class="cb-head">Python</div><pre class="cb-code"><code><span class="cb-l">one line</span>..</code></pre><pre class="cb-out">output</pre></div><div class="dg-tools"><button class="dg-btn">Copy code</button></div></figure></div>` (`.content.below`). The panel draws itself: leave `.cb` and everything in it alone |
 | Quiz | `<div class="question">..</div><ol class="options"><li>..</li></ol><div class="answer"><div class="label">Answer</div><div>..</div><div class="explanation">..</div></div>` |
+
+### The 8 diagrams
+
+Each diagram sits in `<div class="dia">` after the title. Every point is a `<span class="pt">` (bold), with
+an optional `<ul class="subs"><li>..</li></ul>` under it and sometimes an icon `<svg class="icon">` before it.
+
+| Diagram | HTML inside `.dia` |
+|---|---|
+| Process | `<ol class="process"><li><span class="pt">..</span><ul class="subs">..</ul></li>..</ol>` (2 to 6 boxes in a row, numbered by `ol.process>li::before`, an arrow in `::after` between them) |
+| Hexagons | `<ul class="hexagons"><li><span class="pt">..</span><ul class="subs">..</ul></li>..</ul>` (3 to 6 hexagons cut by `clip-path`) |
+| Block list | `<ul class="blocks">` (or `ul.blocks.two-col`) `<li><span class="pt">..</span><ul class="subs">..</ul></li>..</ul>` (3 to 6 blocks, every second one `--accent`, every third `--primary-soft`) |
+| Timeline | `<ol class="timeline"><li><div class="slot">` (or `.slot.down` under the line) `<span class="pt">..</span><ul class="subs">..</ul></div><span class="dot"></span></li>..</ol>` (the line is `.timeline::before`, `.dot.alt` every second point) |
+| Cycle | `<div class="dia cycle"><svg class="lines connectors">..</svg><ul class="points"><li class="box">` (or `li.box.alt`) `<span class="pt">..</span></li>..</ul></div>` (boxes placed around an ellipse) |
+| Hub | `<div class="dia hub"><svg class="lines connectors">..</svg><div class="core">centre</div><ul class="points"><li class="box">..</li>..</ul></div>` (boxes placed around the centre) |
+| Pyramid | `<ol class="pyramid"><li class="lvl">` (or `li.lvl.alt`) `<span class="pt">..</span></li>..</ol>` (2 to 5 levels, each wider than the one above) |
+| Matrix | `<ul class="matrix"><li class="q"><svg class="icon"></svg><span class="pt">..</span><ul class="subs">..</ul></li>..</ul>` (4 quarters, a 2 x 2 grid) |
+
+SlideShift draws the diagrams itself, after your layer, in the course colours. The sizes and places of
+the boxes are worked out for each slide and written on them (`style="left:..;top:..;width:.."` on
+`.box`, `.core` and `.lvl`), and the lines in `svg.lines` are drawn to meet them. So:
+
+- **Do not change** `position`, `left`, `top`, `width`, `height`, `transform`, `display`, `flex`, `grid-*`,
+  `clip-path`, `padding` or `font-size` of `.dia`, `.dia .box`, `.dia .core`, `.pyramid>.lvl`, `.timeline`
+  and its parts, `ol.process>li`, `.hexagons>li`, `.blocks>li` or `.matrix>.q`, and do not touch
+  `svg.lines`. A box that moves no longer meets its line, and a box that grows covers its neighbour.
+- **Keep your list rules off the diagrams.** Your markers on `ul li::before` and numbers on `ol>li::before`
+  must not reach them: diagram points have no marker, and `ol.process>li::before` is the step number.
+  Write list rules for `.content>ul` and `.content>ol`, or add `:not(.dia *)`, rather than for every `li`.
+- **You may** set `border-radius` and `box-shadow` on the boxes (`.dia .box`, `.dia .core`,
+  `ol.process>li`, `.blocks>li`, `.matrix>.q`, `.pyramid>.lvl`), and the weight of `.dia .pt`. Colours
+  stay the variables; text on a `--primary` or `--accent` box keeps the colour SlideShift gives it.
 
 Any layout may also put figures beside the text: `<div class="withfig"><div>..text..</div><div class="side"><figure class="fig">..</figure></div></div>`.
 `.withfig.left` puts the figures on the left (code alternates right and left from slide to slide), and wide

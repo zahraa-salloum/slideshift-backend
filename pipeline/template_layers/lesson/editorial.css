@@ -1,0 +1,22 @@
+.hero{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0 36px;margin-bottom:12px}
+.hero h1{font-size:2.4rem;line-height:1.15;letter-spacing:-0.02em;color:var(--primary)}
+.hero .rule{width:48px;height:2px;background:var(--accent);margin:18px 0}
+.hero p{color:var(--muted);font-size:1.15rem;max-width:62ch}
+.sec{margin-top:52px}
+.sec>h2{font-size:1.55rem;padding-bottom:14px;margin-bottom:24px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px}
+.sec>h2 .n{width:34px;height:34px;border-radius:50%;background:transparent;border:1.5px solid var(--primary-line);color:var(--primary);font-size:.95rem;flex-shrink:0;display:grid;place-items:center}
+.card{background:transparent;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;padding:22px 0}
+.points>li{padding-left:1.35em;margin-bottom:12px}
+.points>li::before{width:7px;height:7px;border-radius:0;background:var(--accent);top:.52em}
+.points ul>li::before{width:6px;height:6px;border-radius:0;background:transparent;border:1.5px solid var(--accent);top:.55em}
+.reveal{background:transparent;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;padding:16px 0}
+.reveal .q::after{width:24px;height:24px;border-radius:50%;background:transparent;border:1px solid var(--primary-line);color:var(--primary);display:grid;place-items:center}
+.grid{gap:24px}
+.chip{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;padding:18px 0 8px}
+.flip{border-radius:0}
+.front,.back{border-radius:0;border:1px solid var(--line)}
+.front{background:var(--surface)}
+.back{background:var(--primary);color:var(--background)}
+.tabs{gap:20px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.tab{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 2px;margin-bottom:-1px;color:var(--muted)}
+.tab.active{background:transparent;border-bottom-color:var(--accent);color:var(--primary)}

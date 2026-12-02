@@ -136,7 +136,8 @@ class TemplateService:
                 "folder, then restart the API.",
                 code="migration_needed",
             ) from exc
-        out += [self._out(row, used) for row in rows]
+        # A record whose template is now built in (pipeline/template_layers) is shown once, as built in.
+        out += [self._out(row, used) for row in rows if not templates.is_built_in(row.kind, row.key)]
         return out
 
     def _built_in_out(self, t: Any, used: dict[tuple[str, str], list[str]]) -> AdminTemplateOut:
@@ -147,6 +148,7 @@ class TemplateService:
             name=t.name,
             description=t.description,
             css=t.css,
+            colors=list(t.colors) or None,
             built_in=True,
             published=True,
             changed_since_publish=False,

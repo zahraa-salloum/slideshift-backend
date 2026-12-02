@@ -1,0 +1,326 @@
+[
+ {
+  "kind": "slides",
+  "id": "vanguard",
+  "name": "Vanguard",
+  "description": "A modern slide design featuring bold vertical accent bars, diamond bullets, and geometric tinted cover framing.",
+  "colors": [
+   "#30475e",
+   "#c1a57b",
+   "#222831",
+   "#f3f1f1"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "ember",
+  "name": "Ember",
+  "description": "Bold pill badges, hollow markers, and modern dual-tone covers with ember accents.",
+  "colors": [
+   "#113a5d",
+   "#ff7a8a",
+   "#062743",
+   "#ede8e8"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "editorial_slide",
+  "name": "Editorial",
+  "description": "An airy, spacious editorial slide template with vertical title accents, tiny square markers, outlined step rings, and clean hairline dividers.",
+  "colors": [
+   "#532e1c",
+   "#c5a880",
+   "#0f0f0f",
+   "#e6e6e6"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "mediterranean_arch",
+  "name": "Mediterranean Arch",
+  "description": "A warm, gallery-inspired slide template with pill-framed titles, teardrop bullet markers, double-ring step circles, and sweeping geometric arches on the cover.",
+  "colors": [
+   "#b61919",
+   "#ff6b6b",
+   "#012443",
+   "#fffcfa"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "monolith",
+  "name": "Monolith",
+  "description": "A brutalist, architectural slide style featuring solid tinted background cards, heavy accent borders, and sharp geometric details.",
+  "colors": [
+   "#6061b6",
+   "#c9b5e0",
+   "#00105b",
+   "#fcf9ec"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "swiss-precision",
+  "name": "Swiss Precision",
+  "description": "A minimalist Swiss-inspired design featuring precise alignment, bold typography, geometric accents, and generous whitespace.",
+  "colors": [
+   "#273f4f",
+   "#fe7743",
+   "#000000",
+   "#efeeea"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "memphis_pop",
+  "name": "Memphis Pop",
+  "description": "A playful geometric theme combining bold shapes, asymmetrical accents, and energetic compositions with readable academic layouts.",
+  "colors": [
+   "#3e5879",
+   "#ec9151",
+   "#2c2b2b",
+   "#f2f2f2"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "marquee_retro",
+  "name": "Marquee Retro",
+  "description": "A bold, retro-modern slide template with framed title banners, rotated diamond bullets, bordered step circles, and geometric marquee stripes on the cover.",
+  "colors": [
+   "#273f4f",
+   "#fe7743",
+   "#000000",
+   "#efeeea"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "neon-arcade",
+  "name": "Neon Arcade",
+  "description": "Each slide features glowing arcade cards, sharp diamond bullet markers, and neon step indicators.",
+  "colors": [
+   "#643579",
+   "#bb99cd",
+   "#3d1860",
+   "#faf9fa"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "origami_fold",
+  "name": "Origami Fold",
+  "description": "A sculptural, folded-paper slide template featuring diagonal-creased title blocks, hollow diamond bullets, split-tone step squares, and intersecting diagonal paper folds on the cover.",
+  "colors": [
+   "#8f1d14",
+   "#f89d13",
+   "#1b120f",
+   "#e6dedd"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "kinetic_orbit",
+  "name": "Kinetic Orbit",
+  "description": "A mid-century kinetic sculpture slide template with lollipop bullet markers, orbital step rings, rounded-cap column cards, and concentric orbital rings on the cover.",
+  "colors": [
+   "#30475e",
+   "#c1a57b",
+   "#222831",
+   "#fafafa"
+  ]
+ },
+ {
+  "kind": "slides",
+  "id": "panic_mode",
+  "name": "Panic Mode",
+  "description": "A loud, delightfully chaotic 90s-inspired slide template with caution-striped titles, chunky diamond bullets, oversized step badges, and a polka-dot cover.",
+  "colors": [
+   "#9e3668",
+   "#f6a9ce",
+   "#691a40",
+   "#fcf8fa"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "editorial",
+  "name": "Editorial",
+  "description": "An airy, spacious digital article layout with thin horizontal dividers, tiny square markers, outlined section rings, and a floating bottom pill dock.",
+  "colors": [
+   "#1a4d2e",
+   "#ff9f29",
+   "#000000",
+   "#f5f2eb"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "swiss_grid",
+  "name": "Swiss Grid",
+  "description": "A sharp, architectural layout featuring a left-bordered hero, rotated diamond markers, square number badges, and a full-width bottom navigation bar.",
+  "colors": [
+   "#456882",
+   "#d2c1b6",
+   "#1b3c53",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "field_notes",
+  "name": "Field Notes",
+  "description": "A tactile, notebook-inspired lesson layout with double-bordered cards, pill section tags, hollow circle markers, and a compact floating navigation card.",
+  "colors": [
+   "#1f4172",
+   "#f1b4bb",
+   "#132043",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "lab_manual",
+  "name": "Lab Manual",
+  "description": "A technical, protocol-inspired lesson layout with file-folder tabs, hollow square markers, double-ring badges, and a full-width bottom navigation dock.",
+  "colors": [
+   "#363333",
+   "#e16428",
+   "#272121",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "poster_grid",
+  "name": "Poster Grid",
+  "description": "A bold, graphic poster layout with an offset-framed hero, circular dot markers, accent-bordered section squares, and a bottom-anchored progress bar.",
+  "colors": [
+   "#8b1a3a",
+   "#d4a055",
+   "#1f1f1f",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "literary_journal",
+  "name": "Literary Journal",
+  "description": "A refined, book-inspired layout with large understated section numerals, horizontal dash markers, hairline dividers, and a minimal pill navigation bar.",
+  "colors": [
+   "#1f4172",
+   "#d48c95",
+   "#132043",
+   "#fefbfb"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "blueprint",
+  "name": "Blueprint",
+  "description": "A technical drafting-inspired layout featuring triangle list markers, square section badges, dashed timeline connectors, and a segmented bottom navigation bar.",
+  "colors": [
+   "#60c1e5",
+   "#005a9c",
+   "#a0e0ef",
+   "#071f40"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "botanical_study",
+  "name": "Botanical Study",
+  "description": "A warm, organic lesson layout featuring teardrop list markers, oval section badges, pill-shaped tabs, and a soft floating bottom dock.",
+  "colors": [
+   "#3652ad",
+   "#fe7a36",
+   "#280274",
+   "#e9f6ff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "zine_riot",
+  "name": "Zine Riot",
+  "description": "An audacious, brutalist zine layout with diagonal hero stripes, tilted diamond badges, hard offset shadows, and a dual-tone progress track.",
+  "colors": [
+   "#5b5656",
+   "#7fcd91",
+   "#4d4646",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "velvet_ribbon",
+  "name": "Velvet Ribbon",
+  "description": "A romantic, stationery-inspired lesson layout featuring double-ringed hero framing, sparkle diamond markers, ribbon-pill section badges, and a dainty bottom navigation dock.",
+  "colors": [
+   "#b03052",
+   "#d76c82",
+   "#3d0301",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "color_pop",
+  "name": "Color Pop",
+  "description": "A vibrant, gallery-inspired lesson layout featuring a color-blocked gradient hero, confetti square markers, ringed accent badges, and a dual-tone pill dock.",
+  "colors": [
+   "#096386",
+   "#00b7a8",
+   "#0c084c",
+   "#ffffff"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "bauhaus_pop",
+  "name": "Bauhaus Pop",
+  "description": "A colorful, geometric Bauhaus-inspired lesson layout with color-blocked hero bands, two-tone square markers, ringed section badges, and a striped top progress bar.",
+  "colors": [
+   "#464e2e",
+   "#acb992",
+   "#362706",
+   "#fefdfb"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "arcade-study",
+  "name": "Arcade Study",
+  "description": "A high-contrast arcade machine interface adapted for study with chunky borders and bold number badges.",
+  "colors": [
+   "#0f52ba",
+   "#fa8072",
+   "#002366",
+   "#f9f5f1"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "zenith-minimal",
+  "name": "Zenith Minimal",
+  "description": "An ultra-clean, minimalist lesson design with generous spacing, soft rounded cards, and a sleek floating pill dock.",
+  "colors": [
+   "#c70039",
+   "#ff6969",
+   "#141e46",
+   "#fdfdfc"
+  ]
+ },
+ {
+  "kind": "lesson",
+  "id": "prism_mosaic",
+  "name": "Prism Mosaic",
+  "description": "A vibrant, gallery-inspired lesson layout featuring a color-blocked diagonal hero, layered confetti bullets, pill-shaped tabs, and a floating two-tone navigation dock.",
+  "colors": [
+   "#005a8d",
+   "#ff96ad",
+   "#022e57",
+   "#fffafe"
+  ]
+ }
+]

@@ -10,11 +10,17 @@ the colour check holds for every course palette, and the course's colours always
 LESSON_TEMPLATES; the wizard, the course settings and the Templates pages list them from here, so
 admin made templates can be added the same way later. An unknown id falls back to "classic", so a run
 or a course saved with a template that no longer exists still builds.
+
+The templates made with the admin template maker and kept in the project are in template_layers/:
+one CSS file each (template_layers/<kind>/<id>.css) and catalog.json with their names, descriptions
+and saved colours. They are built in like the others.
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 DEFAULT = "classic"
 ID_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
@@ -141,6 +147,23 @@ LESSON_TEMPLATES: dict[str, Template] = {
         "Big numbered sections, filled headers, steps in a row and a bold callout. Lively and modern.",
         STUDIO_LESSON),
 }
+
+LAYERS = Path(__file__).resolve().parent / "template_layers"
+
+
+def _load_layers() -> None:
+    """Add the templates of template_layers/ to the built in ones, in the order of catalog.json."""
+    for entry in json.loads((LAYERS / "catalog.json").read_text(encoding="utf-8")):
+        kind, template_id = entry["kind"], entry["id"]
+        table = SLIDE_TEMPLATES if kind == "slides" else LESSON_TEMPLATES
+        if template_id in table or not ID_PATTERN.match(template_id):
+            continue
+        css = (LAYERS / kind / f"{template_id}.css").read_text(encoding="utf-8")
+        table[template_id] = Template(template_id, kind, entry["name"], entry["description"], css,
+                                      colors=tuple(entry.get("colors") or ()))
+
+
+_load_layers()
 
 
 # Published admin templates, by kind and id. The app fills it from its database (set_custom) when it

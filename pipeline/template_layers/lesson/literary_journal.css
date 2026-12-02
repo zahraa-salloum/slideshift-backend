@@ -1,0 +1,46 @@
+.hero{background:transparent;border:0;border-left:3px solid var(--accent);border-radius:0;padding:8px 0 12px 24px;margin-bottom:16px}
+.hero h1{font-size:2.35rem;line-height:1.18;color:var(--primary)}
+.hero .rule{width:48px;height:1px;background:var(--line);margin:14px 0}
+.hero p{color:var(--muted);font-size:1.12rem;margin-top:12px;max-width:58ch}
+.sec{margin-top:56px}
+.sec>h2{font-size:1.45rem;padding-bottom:14px;margin-bottom:24px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px}
+.sec>h2 .n{width:auto;height:auto;background:transparent;border:0;border-radius:0;color:var(--primary);font-size:1.75rem;line-height:1;flex-shrink:0}
+.card{background:var(--surface);border:0;border-top:1px solid var(--primary-line);border-bottom:1px solid var(--primary-line);border-radius:0;padding:24px 20px}
+.points>li{padding-left:1.6em;margin-bottom:14px}
+.points>li::before{width:12px;height:1.5px;border-radius:0;background:var(--accent);top:.72em}
+.points ul>li::before{width:6px;height:1.5px;border-radius:0;background:var(--muted);top:.72em}
+.reveal{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 4px}
+.reveal .q::after{width:24px;height:24px;border-radius:50%;background:var(--surface);border:1px solid var(--line);color:var(--primary);display:grid;place-items:center}
+.grid{gap:20px}
+.chip{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:18px 20px}
+.flip,.front,.back{border-radius:6px}
+.front{background:var(--surface);border:1px solid var(--primary-line)}
+.back{background:var(--primary);color:var(--background);border:1px solid var(--primary)}
+.tabs{gap:22px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.tab{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 0;margin-bottom:-1px;color:var(--muted)}
+.tab.active{background:transparent;border-bottom-color:var(--primary);color:var(--primary)}
+.timeline>li{padding:0 0 28px 40px}
+.timeline>li::before{width:24px;height:24px;border-radius:50%;background:var(--surface);border:1px solid var(--primary-line);color:var(--primary);font-size:.875rem;display:grid;place-items:center;left:0;top:2px}
+.timeline>li::after{left:11.5px;top:26px;bottom:0;width:1px;background:var(--line)}
+.cols{gap:32px}
+.col{background:transparent;border:0;border-top:2px solid var(--primary-line);border-radius:0;padding:18px 0}
+.col h3{background:transparent;color:var(--primary);border-bottom:0;padding:0;margin:0 0 12px}
+table{border-collapse:collapse;border-top:1.5px solid var(--primary);border-bottom:1.5px solid var(--primary)}
+th{background:transparent;color:var(--primary);border-bottom:1px solid var(--primary-line);padding:12px 14px;text-align:left}
+td{border-bottom:1px solid var(--line);padding:12px 14px}
+tr:last-child td{border-bottom:0}
+.quote{background:transparent;border-left:0;padding:16px 24px;margin:26px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);position:relative}
+.quote::before{content:"\201C";position:absolute;left:0;top:4px;font-size:2.6rem;line-height:1;color:var(--accent)}
+.quote blockquote{padding-left:20px}
+.quote figcaption{padding-left:20px;color:var(--muted);margin-top:8px}
+.callout{background:var(--surface);border:0;border-top:1px solid var(--accent);border-bottom:1px solid var(--accent);border-radius:0;padding:20px 22px}
+.opt{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 18px}
+.opt.right{background:var(--primary-soft);border-color:var(--primary)}
+.opt.wrong{background:var(--accent-soft);border-color:var(--accent)}
+.slides.js .nav{left:0;right:0;bottom:16px;width:fit-content;max-width:calc(100% - 32px);margin:0 auto;padding:6px 10px;gap:8px;border-radius:999px;background:var(--surface);border:1px solid var(--primary-line)}
+.nav button{background:transparent;border:0;color:var(--primary);border-radius:999px;padding:7px 14px;white-space:nowrap}
+.nav #next{background:var(--primary);color:var(--background)}
+.nav #prev::before{content:"\2190\00a0"}
+.nav #next::after{content:"\00a0\2192"}
+.nav .count{color:var(--muted);min-width:56px;text-align:center}
+.slides.js .bar{top:0;bottom:auto;height:2px;background:var(--primary)}

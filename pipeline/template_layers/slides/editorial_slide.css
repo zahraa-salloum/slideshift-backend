@@ -1,0 +1,30 @@
+.strip{display:none}
+.content{padding:48px 72px 0}
+.content.below{height:720px}
+.content>h1{border-left:5px solid var(--accent);padding-left:20px;color:var(--primary);font-size:1.85em;margin-bottom:28px}
+.content>.rule{display:none}
+ul li{padding-left:1.35em;margin-bottom:10px}
+ul li::before{width:.34em;height:.34em;border-radius:0;background:var(--accent);top:.48em}
+ul.sub li::before{width:.3em;height:.3em;border-radius:0;background:transparent;border:1.5px solid var(--accent);top:.5em}
+ol>li{padding-left:2em;margin-bottom:12px}
+ol>li::before{width:1.35em;height:1.35em;border-radius:50%;background:transparent;border:1.5px solid var(--primary);color:var(--primary);display:grid;place-items:center;font-size:.74em;top:.1em}
+ol.options>li::before{border-radius:6px;border-color:var(--accent);color:var(--text)}
+.cols{gap:44px}
+.col{background:transparent;border:0;border-top:1.5px solid var(--line);border-radius:0;padding:18px 0 0}
+.col h2{background:transparent;color:var(--primary);border:0;padding:0;margin:0 0 14px}
+table{border-collapse:collapse;border-top:1.5px solid var(--primary);border-bottom:1.5px solid var(--primary)}
+th{background:transparent;color:var(--primary);border-bottom:1.5px solid var(--line)}
+td{background:transparent;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+.callout{background:transparent;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-left:4px solid var(--accent);border-radius:0;padding:18px 24px}
+.answer{background:var(--primary-soft);border:0;border-left:4px solid var(--primary);border-radius:0;padding:14px 22px}
+.cover{position:relative;background:var(--background);padding:0 110px}
+.cover::before{content:"";position:absolute;right:0;top:0;bottom:0;width:240px;background:var(--primary)}
+.cover::after{content:"";position:absolute;right:240px;top:0;bottom:0;width:12px;background:var(--accent)}
+.cover h1,.cover .rule,.cover .subtitle{position:relative;z-index:1;max-width:760px}
+.cover h1{color:var(--primary);font-size:2.55em}
+.cover .rule{width:64px;height:3px;background:var(--accent);margin:20px 0}
+.cover .subtitle{color:var(--text);opacity:.8}
+.cover-pageno{color:var(--background)}
+/* Row 289: the course line sits on the light cover; the page number keeps the band's colour. */
+.foot-course.pageno.cover-pageno,.foot-course.cover-pageno{color:var(--text)}
