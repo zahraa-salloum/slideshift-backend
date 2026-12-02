@@ -119,6 +119,12 @@ runs listed in `evaluation/runs.csv`. 258 slides per mode (D1 49, D2 13, D3 24, 
 | D2 communications, figures (PPTX, 13) | 54% / 44% / 3% | 38% / 62% / 0% | 0% |
 | D3 web programming, text (PPTX, 24) | 81% / 14% / 6% | 43% / 39% / 18% | 0% |
 
+The cost of every real run made during development (97 runs, $8.11, by mode, deck size and where
+the money goes) is in `evaluation/COSTS.md`, written by `scripts/cost_report.py`: operating
+evidence, not held-out results. It shows the cost per slide falling as decks grow (Slides: $0.0030
+per slide up to 15 slides, $0.0014 from 36), repairs taking 40% of the spending in Slides and 43% in
+lectures, and 27% of the Slides spending going to slides that still failed.
+
 ### What the results show
 
 1. **The design is what makes the output usable.** On the same decks, slides and model, the model
