@@ -84,7 +84,15 @@ def footer_text(data: ProjectCreate, course_code: str) -> str:
     )
     if footer != "course" or not course_code:
         return ""
+    # A title that already starts with the course code ("BMEN 610 - Lecture 4") is not given it twice.
+    if _bare(data.title).startswith(_bare(course_code)):
+        return data.title.strip()[:120]
     return f"{course_code} · {data.title}".strip()[:120]
+
+
+def _bare(text: str) -> str:
+    """Letters and digits only, lower case: "BMEN 610" and "bmen-610" are the same code."""
+    return "".join(c for c in text.lower() if c.isalnum())
 
 
 def creative_slide_target(selected: int) -> int:
