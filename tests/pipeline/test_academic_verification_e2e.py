@@ -406,3 +406,73 @@ def test_smart_academic_adds_reviewed_public_papers_without_external_queries():
     assert report["external_queries_executed"] == 0
     assert report["items"][0]["references"][0]["url"] == "https://arxiv.org/abs/1706.03762"
     assert report["summary"]["externally_supported_claims"] == 0
+
+
+def test_academic_review_matches_rewritten_claims_to_the_uploaded_page(monkeypatch):
+    from pipeline import claim_evidence
+
+    monkeypatch.setattr(claim_evidence, "cache_get", lambda *_: None)
+    monkeypatch.setattr(claim_evidence, "cache_put", lambda *_: None)
+    quote = "The controller measures room temperature and adjusts the heat to maintain the target."
+    source = SimpleNamespace(slides=[SimpleNamespace(number=3, source_texts=lambda _: [quote])])
+    results = [
+        {"slide": 5, "spec": {"title": "Feedback", "text": "The controller adjusts the heat based on room temperature to maintain the target."}},
+        {"slide": 6, "spec": {"title": "Feedback at 50 C", "text": "The controller always maintains room temperature at exactly 50 degrees Celsius."}},
+        {"slide": 7, "spec": {"title": "Other evidence", "text": "The controller measures room temperature without adjusting the heat."}},
+    ]
+
+    def ask(_system, prompt):
+        assert quote in prompt
+        return json.dumps({"issues": [], "source_support": [
+            {"slide": 5, "quote": quote}, {"slide": 6, "quote": quote},
+            {"slide": 7, "quote": "The controller measures temperature without adjusting the heat."},
+        ]})
+
+    report = run_academic_verification(source, results, {"external_evidence_retrieval": False},
+                                       source_deck=source, page_to_slides={3: [5, 6, 7]}, ask=ask)
+    by_slide = {item["slide"]: item for item in report["items"]}
+    assert by_slide[5]["verification_status"] == "source_supported"
+    assert by_slide[5]["source_evidence"] == {"page": 3, "quote": quote}
+    assert by_slide[6]["verification_status"] == "unverified"
+    assert by_slide[7]["verification_status"] == "unverified"
+    assert all(item["approval_status"] == "not_needed" for item in by_slide.values())
+    assert report["summary"]["pending_user_decisions"] == 0
+
+
+def test_academic_review_excludes_course_metadata_and_verbal_equations(tmp_path):
+    results = [{"slide": 1, "spec": {"layout": "bullets", "title": "Overview",
+                "text": "Fall Course 2026, lecturer in electrical engineering at name@example.edu",
+                "items": ["5.1 Illustrated introduction to adaptive systems",
+                          "agent = LLM + perception, memory, planning, tools, actions, and a feedback loop."]}}]
+    report = run_academic_verification(_sample_deck(), results, {"verification_level": "source_only"})
+    assert report["summary"]["equations_evaluated"] == 0
+    assert report["items"][0]["original_source"].startswith("agent = LLM")
+    assert report["items"][0]["approval_status"] == "not_needed"
+    legacy = {"items": [{"approval_status": "pending"}, {"approval_status": "pending", "proposed_correction": "A correction"}]}
+    (tmp_path / "academic_verification.json").write_text(json.dumps(legacy), encoding="utf-8")
+    assert [item["approval_status"] for item in load_verification(tmp_path)["items"]] == ["not_needed", "pending"]
+
+
+@pytest.mark.parametrize("quoted_evidence_is_real", [True, False])
+def test_smart_academic_checks_published_excerpts_when_enabled(monkeypatch, quoted_evidence_is_real):
+    from pipeline import claim_evidence
+
+    source = "The controller measures the temperature and adjusts the heater output to match the target temperature."
+    paper = {"abstract": source, "source": "index", "title": "Control experiment", "doi": "",
+             "year": 2024, "url": "https://example.com/research"}
+    monkeypatch.setattr(claim_evidence, "retrieve", lambda _: ([paper], []))
+    monkeypatch.setattr(claim_evidence, "cache_get", lambda *_: None)
+    monkeypatch.setattr(claim_evidence, "cache_put", lambda *_: None)
+    slides = [{"slide": 1, "spec": {"title": "Temperature control", "items": [source]}}]
+
+    def ask(system, prompt):
+        if system != claim_evidence.JUDGE:
+            return '{"issues": [], "source_support": []}'
+        candidate = json.loads(prompt)["claims"][0]
+        return json.dumps({"claims": [{"id": candidate["id"], "papers": [{"n": 1, "verdict": "supports",
+                            "quote": source if quoted_evidence_is_real else source.replace("heater", "valve")}]}]})
+
+    report = run_academic_verification(_sample_deck(), slides, {"verification_level": "smart_academic"}, ask=ask)
+    item = report["items"][0]
+    assert report["external_queries_executed"] == 1
+    assert item["verification_status"] == ("externally_supported" if quoted_evidence_is_real else "unverified")

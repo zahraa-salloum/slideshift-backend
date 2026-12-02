@@ -40,6 +40,57 @@ def test_original_figure_gets_the_space_instead_of_a_generated_companion():
     assert outcome["suppressed_figures"] == ["s1v1"]
 
 
+def test_pdf_figures_survive_a_model_omission_without_repeating_optional_crops():
+    explanation = "The circuit diagram shows how current flows through the load."
+    slide = SlideIR(number=2, title="Current flow", elements=[
+        SlideElement(id="body", kind="text", text=explanation),
+        SlideElement(id="ocr", kind="text", text="A paragraph on paper", from_picture=True, figure="s1f5"),
+    ], figures=[
+        Figure(id="s1f1", file="diagram.png", width=635, height=355, drawn=True),
+        Figure(id="s1f2", file="photo.png", width=600, height=350),
+        Figure(id="s1f3", file="logo.png", width=300, height=180, logo=True),
+        Figure(id="s1f4", file="scan.png", width=1100, height=750, scan=True),
+        Figure(id="s1f5", file="ocr.png", width=435, height=230),
+        Figure(id="s1f6", file="rule.png", width=600, height=10, drawn=True),
+    ])
+    spec = SlideSpec(layout="bullets", title=slide.title, items=[explanation])
+    assets = {f.id: {"src": "data:image/png;base64,AA==", "alt": slide.title,
+                     "width": f.width, "height": f.height} for f in slide.figures}
+    outcome = evaluate(spec.model_dump_json(), slide, 3, Theme(), {**defaults(), "enhancement": "pdf_enhance"},
+                       None, False, assets)
+    assert outcome["spec"]["figures"] == ["s1f1", "s1f2"]
+    assert outcome["html"].count('data-figure="s1f1"') == 1
+    assert outcome["html"].count('data-figure="s1f2"') == 1
+    assert explanation in outcome["html"]
+
+
+def test_source_diagram_stays_readable_beside_dense_pdf_columns():
+    import pytest
+
+    figure = Figure(id="s1f1", file="architecture.png", width=635, height=355, drawn=True)
+    lines = ["The first module reads the input and builds a representation for the next layer.",
+             "The next module combines each position with the information it receives from nearby positions.",
+             "Layers then pass those representations forward to produce a sequence of outputs."]
+    slide = SlideIR(number=2, title="Architecture", figures=[figure], elements=[
+        SlideElement(id="body", kind="text", text=line) for line in lines
+    ])
+    spec = SlideSpec(layout="two_column", title=slide.title, text=lines[2], figures=[figure.id],
+                     left={"heading": "Input and context", "items": [lines[0], lines[1]]},
+                     right={"heading": "Output", "items": [lines[2]]})
+    svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='635' height='355'/%3E"
+    assets = {figure.id: {"width": figure.width, "height": figure.height, "src": svg,
+                          "alt": slide.title, "vision_place": "below"}}
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+        result = evaluate(spec.model_dump_json(), slide, 3, Theme(), {**defaults(), "enhancement": "pdf_enhance"},
+                          browser, False, assets)
+    layout = next(check for check in result["checks"] if check["name"] == "layout")
+    assert layout["status"] == "pass", layout["findings"]
+    assert layout["figure_sizes"][0]["width"] >= 440
+    assert all(line in result["html"] for line in lines)
+
+
 def test_pdf_visual_planner_never_invents_notation_or_text_comparison_art(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
     examples = [

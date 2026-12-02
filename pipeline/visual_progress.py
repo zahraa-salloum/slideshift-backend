@@ -38,7 +38,15 @@ MAX_SLIDES = 24
 MAX_AI_IMAGES = 5
 MAX_CALLOUTS = 6
 _TEACHING_MECHANISM_CUES = re.compile(
-    r"\b(?:then|followed by|feeds? into|receives?|sends?|produces?|returns?|routes?|branches?|combines?|feedback)\b",
+    r"\b(?:then|followed by|feeds? into|receives?|sends?|produces?|returns?|routes?|branches?|combines?|"
+    r"selects?|evaluates?|transforms?|input|output|feedback)\b",
+    re.IGNORECASE,
+)
+_PROSE_TRANSFORMATION = re.compile(
+    r"\b(?:an?|the)\s+(?P<system>[^\W\d_][\w-]*(?:\s+[^\W\d_][\w-]*){0,3})\s+"
+    r"(?:maps|converts|transforms)\s+(?:an?\s+|the\s+)?(?P<input>input(?:\s+[\w-]+){1,3}?)\s+"
+    r"(?:into|to)\s+(?:an?\s+|the\s+)?(?P<output>output\s+[\w-]+(?:\s+[\w-]+){0,2})"
+    r"(?=\s*(?:[.,;!?()]|$))",
     re.IGNORECASE,
 )
 
@@ -135,7 +143,11 @@ Use 3 or 4 distinct short node labels and one short verb or phrase per arrow. Fo
 shown beside the relevant line on THIS slide, for example "L3", or a verbatim quote from that line. The line
 must actually support this action and direction. Choose short labels and put the action on the arrow. A
 chain connects adjacent nodes. A branch connects node 1 to nodes 2 and 3. A merge connects nodes 1
-and 2 to node 3. Use branch or merge when the two paths matter to the explanation. For an explicit
+and 2 to node 3. Use four nodes for parallel (1→2, 1→3, 2→4, 3→4) or two_inputs (1→3, 2→3, 3→4).
+Use parallel when outputs recombine and two_inputs when the same system consumes two inputs.
+When two quantities are added, use merge with both ingredients and their named combined result.
+A chain must never make a second input look like the result of an addition.
+List links in the specified order. Use branch or merge when the two paths matter to the explanation. For an explicit
 sequence with “then” between the two nouns, the link label can be “then”. A feedback layout uses
 exactly two nodes, with one link from the first to the second and a different return link. Use it only
 when the source explains both directions. Read the arrow label as "origin does this to destination".
@@ -159,6 +171,8 @@ measurements, ambiguous flow, unrelated entities, and visual links that add clai
 {"reviews": [{"slide": 3, "approved_links": [0, 1]}]}. Use zero-based link indices. List only supported links.
 Read each arrow as a sentence with the origin as subject and the destination as object. If the text says B uses
 A's output, approve "A feeds B" and reject "A uses output of B". Do not repair a link by reinterpreting its label.
+If an origin groups several inputs, the stated action must apply to the whole group. Keep separate inputs on
+their own paths when some of them enter a later operation.
 If a proposal has conflicting evidence, approve none of its links.
 """
 
@@ -343,9 +357,9 @@ class MechanismLinkV1(BaseModel):
 class SourceMechanismV1(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
 
-    layout: Literal["chain", "branch", "merge", "feedback"]
+    layout: Literal["chain", "branch", "merge", "feedback", "parallel", "two_inputs"]
     nodes: list[str] = Field(min_length=2, max_length=4)
-    links: list[MechanismLinkV1] = Field(min_length=2, max_length=3)
+    links: list[MechanismLinkV1] = Field(min_length=2, max_length=4)
 
     def connections(self) -> list[tuple[int, int]]:
         if self.layout == "feedback":
@@ -354,17 +368,24 @@ class SourceMechanismV1(BaseModel):
             return [(0, 1), (0, 2)]
         if self.layout == "merge":
             return [(0, 2), (1, 2)]
+        if self.layout == "parallel":
+            return [(0, 1), (0, 2), (1, 3), (2, 3)]
+        if self.layout == "two_inputs":
+            return [(0, 2), (1, 2), (2, 3)]
         return list(zip(range(len(self.nodes) - 1), range(1, len(self.nodes))))
 
     def anchored_to(self, lines: list[str]) -> bool:
         nodes = [self._compact(label) for label in self.nodes]
-        required = 2 if self.layout == "feedback" else (3 if self.layout != "chain" else len(nodes))
+        required = {"feedback": 2, "branch": 3, "merge": 3, "parallel": 4, "two_inputs": 4}.get(self.layout, len(nodes))
         if (any(not 2 <= len(node) <= 36 for node in nodes) or len(nodes) != len(set(nodes))
                 or len(nodes) != required or (self.layout == "chain" and len(nodes) < 3)
                 or len(self.connections()) != len(self.links)):
             return False
         if any(re.search(r"\b(?:uses? (?:the )?output of|depends? on|receives? from|comes? from)\b",
                          self._compact(link.label)) for link in self.links):
+            return False
+        if self.layout == "chain" and any(self._compact(link.label) in {"added to", "is added to", "plus"}
+                                          for link in self.links):
             return False
         source = self._compact(" ".join(lines))
         values = re.findall(r"\d+(?:[.,]\d+)?", " ".join([*self.nodes, *(link.label for link in self.links)]))
@@ -409,14 +430,23 @@ def _mechanism_svg(mechanism: SourceMechanismV1, theme: Theme) -> tuple[str, int
     """Draw source-to-target arrows and labels in fixed, non-overlapping regions."""
     from .scientific_visual_intelligence import _fit_text_in_box
 
-    width, height = 1000, (180 if mechanism.layout == "chain" else 284)
+    width, height = 1000, 284
     if mechanism.layout == "chain":
+        # A diagram next to teaching text usually has about 550 px. Keep its proportional
+        # height and labels readable in that column as well as in a full-width placement.
+        width, height = 840, 228
         count = len(mechanism.nodes)
-        box = 204 if count == 3 else 166
-        points = [(46 + box / 2 + i * (908 - box) / (count - 1), 99) for i in range(count)]
+        box = 180 if count == 3 else 136
+        points = [(34 + box / 2 + i * (width - 68 - box) / (count - 1), 129) for i in range(count)]
     elif mechanism.layout == "feedback":
         box = 260
         points = [(191, 142), (809, 142)]
+    elif mechanism.layout == "parallel":
+        box = 188
+        points = [(126, 142), (500, 71), (500, 214), (874, 142)]
+    elif mechanism.layout == "two_inputs":
+        box = 188
+        points = [(126, 71), (126, 214), (500, 142), (874, 142)]
     else:
         box = 264
         points = [(182, 142), (814, 71), (814, 214)] if mechanism.layout == "branch" else [
@@ -458,7 +488,12 @@ def _mechanism_svg(mechanism: SourceMechanismV1, theme: Theme) -> tuple[str, int
                      f'stroke="{theme.primary}" stroke-width="3.5" fill="none"/>')
         parts.append(f'<path d="M{end - 13} {y2 - 7} L{end} {y2} L{end - 13} {y2 + 7}Z" fill="{theme.primary}"/>')
         if mechanism.layout == "chain":
-            label_x, label_y, available = mid, 41, end - start + 38
+            label_x, label_y, available = mid, 68, end - start + 30
+        elif mechanism.layout in ("parallel", "two_inputs"):
+            # Keep labels above the horizontal part of each link, away from its vertical turn.
+            outer_y = y2 if y1 == 142 else y1
+            label_x = (mid + end) / 2 if y1 == 142 else (start + mid) / 2
+            label_y, available = outer_y - 22, (end - start) / 2 + 35
         else:
             outer_y = y1 if mechanism.layout == "merge" else y2
             label_x = (start + mid) / 2 if mechanism.layout == "merge" else (mid + end) / 2
@@ -466,8 +501,9 @@ def _mechanism_svg(mechanism: SourceMechanismV1, theme: Theme) -> tuple[str, int
         if not label(" ".join(link.label.split()), label_x, label_y, available, 20):
             return None
 
+    half_height = 44 if mechanism.layout == "chain" else 36
     for (x, y), node in zip(points, mechanism.nodes):
-        parts.append(f'<rect x="{x - box / 2}" y="{y - 36}" width="{box}" height="72" rx="10" '
+        parts.append(f'<rect x="{x - box / 2}" y="{y - half_height}" width="{box}" height="{2 * half_height}" rx="10" '
                      f'fill="{theme.background}" stroke="{theme.accent}" stroke-width="2"/>')
         if not label(" ".join(node.split()), x, y + 8, box - 12, 26, True):
             return None
@@ -644,16 +680,73 @@ def parse_plan(text: str, valid_slides: set[int], valid_figures: set[str]) -> li
     return out
 
 
+def _evidence_passages(slide: SlideIR) -> list[str]:
+    """Use the same numbered source excerpts in the prompt and in diagram validation."""
+    passages = []
+    for source in slide.source_texts(False):
+        sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", " ".join(source.split()))
+        for sentence in sentences:
+            passages.extend(textwrap.wrap(sentence, 300, break_long_words=False, break_on_hyphens=False))
+    distinct = list(dict.fromkeys(passages))
+    return distinct if len(distinct) <= 24 else distinct[:18] + distinct[-6:]
+
+
+def _explicit_transformation(slide: SlideIR) -> SourceMechanismV1 | None:
+    """Draw a transformation when the source explicitly names its input, system and output."""
+    for passage in _evidence_passages(slide):
+        match = _PROSE_TRANSFORMATION.search(passage)
+        if not match or re.search(r"\b(?:not|never|cannot|without)\b", passage, re.I):
+            continue
+        nodes = [match["input"], match["system"], match["output"]]
+        if all(len(node) <= 36 for node in nodes) and len({node.casefold() for node in nodes}) == 3:
+            return SourceMechanismV1(layout="chain", nodes=nodes, links=[
+                MechanismLinkV1(label="enters", evidence=match[0]),
+                MechanismLinkV1(label="produces", evidence=match[0]),
+            ])
+    return None
+
+
+def _explicit_numbered_sequence(slide: SlideIR) -> SourceMechanismV1 | None:
+    """A declared procedure with intact step numbers supplies its own arrow order."""
+    text = " ".join(" ".join(slide.source_texts(False)).split())
+    declaration = re.search(r"\b([34])\s*[- ]\s*steps?\b", text, re.I)
+    if declaration is None:
+        return None
+    # Each named stage must be present, in order, on this slide.
+    tail = text[declaration.end():declaration.end() + 1600]
+    markers = list(re.finditer(r"\(([1-9])\)\s+", tail))
+    if [int(marker[1]) for marker in markers] != list(range(1, int(declaration[1]) + 1)):
+        return None
+    nodes = []
+    for index, marker in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(tail)
+        stage = re.sub(r"\([^()]*\)", "", tail[marker.end():end]).strip()
+        heading = re.split(r"[.:;!?,]|\s+(?:breaks?|gathers?|separates?|produces?|assigns?|explores?|"
+                           r"selects?|checks?|evaluates?|calculates?|measures?|applies?)\b", stage, 1, flags=re.I)[0]
+        label = " ".join(heading.split())
+        if not 3 <= len(label) <= 36:
+            return None
+        nodes.append(label)
+    if len({node.casefold() for node in nodes}) != len(nodes):
+        return None
+    if any(following.end() - current.start() > 250 for current, following in zip(markers, markers[1:])):
+        return None
+    return SourceMechanismV1(layout="chain", nodes=nodes, links=[
+        MechanismLinkV1(label="then", evidence=tail[markers[index].start():markers[index + 1].end() + 65])
+        for index in range(len(nodes) - 1)
+    ])
+
+
 def _ground_mechanism(value: object, slide: SlideIR) -> SourceMechanismV1:
     if not isinstance(value, dict) or not isinstance(value.get("links"), list):
         return SourceMechanismV1.model_validate(value)
-    lines = [line for line in slide.source_texts(False) if line.strip()][:10]
+    lines = _evidence_passages(slide)
     links = []
     for link in value["links"]:
         if isinstance(link, dict) and (ref := re.fullmatch(r"L(\d+)", str(link.get("evidence", "")), re.I)):
             index = int(ref[1]) - 1
             if 0 <= index < len(lines):
-                link = {**link, "evidence": lines[index][:320]}
+                link = {**link, "evidence": lines[index]}
         links.append(link)
     return SourceMechanismV1.model_validate({**value, "links": links})
 
@@ -687,6 +780,30 @@ def _review_links(
     return approvals
 
 
+def _review_mechanisms(plan: list[dict], slides: dict[int, SlideIR], ask: Ask,
+                       report: dict) -> tuple[dict[int, SourceMechanismV1], set[int]]:
+    mechanisms = {}
+    review_candidates = {}
+    for entry in plan:
+        if entry["mode"] != "mechanism" or type(entry["version"]) is not int or entry["version"] != 1:
+            continue
+        slide = slides[entry["slide"]]
+        if is_worked_example(slide):
+            continue
+        try:
+            proposal = _ground_mechanism(entry["mechanism"], slide)
+        except ValidationError:
+            continue
+        mechanisms[slide.number] = proposal
+        lines = slide.source_texts(False)
+        if not proposal.supported_by(lines) and proposal.anchored_to(lines):
+            review_candidates[slide.number] = proposal
+    approved = _review_links(review_candidates, ask, report)
+    report["reviewed_mechanisms"] += len(review_candidates)
+    report["approved_reviewed_mechanisms"] += len(approved)
+    return mechanisms, approved
+
+
 def _deck_summary(
     deck: Deck,
     numbers: set[int] | None = None,
@@ -709,7 +826,7 @@ def _deck_summary(
                 refs[fig.id] = (slide.number, fig)
         if numbers is not None and slide.number not in numbers:
             continue
-        lines = [line for line in slide.source_texts(False) if line.strip()][:10]
+        lines = _evidence_passages(slide) if numbers is not None else slide.source_texts(False)[:10]
         if not own and lines and slide.worked_stage not in ("derivation", "substitution"):
             missing_slides.add(slide.number)
         fig_str = ", ".join(f"{f.id} ({f.vision_kind or 'figure'}: {f.vision_name or f.file})" for f in own) or "NONE"
@@ -755,6 +872,9 @@ def enrich(
         "mechanisms": 0,
         "formula_structures": 0,
         "source_sequences": 0,
+        "source_transformations": 0,
+        "reviewed_mechanisms": 0,
+        "approved_reviewed_mechanisms": 0,
         "rejected": [],
         "fallbacks": 0,
         "input_tokens": 0,
@@ -770,19 +890,25 @@ def enrich(
     report["considered_slides"] = []
     report["focused_retry"] = False
     structures: dict[int, tuple[str, list[str]]] = {}
-    sequences: dict[int, SourceMechanismV1] = {}
+    sequences: dict[int, tuple[SourceMechanismV1, str]] = {}
+    transformations: dict[int, SourceMechanismV1] = {}
     if teaching and (allowed_categories is None or "flowcharts" in allowed_categories):
         for slide in deck.slides:
             if slide.number not in reference_numbers or slide.figures or slide.worked_stage in ("derivation", "substitution"):
                 continue
-            if visual_limit is not None and len(structures) + len(sequences) >= visual_limit:
+            if visual_limit is not None and len(structures) + len(sequences) + len(transformations) >= visual_limit:
                 break
             if structure := _formula_structure(slide):
                 structures[slide.number] = structure
             elif not is_worked_example(slide) and (sequence := _explicit_arrow_sequence(slide)):
-                sequences[slide.number] = sequence
+                sequences[slide.number] = sequence, "explicit_source_arrows"
+            elif not is_worked_example(slide) and (transform := _explicit_transformation(slide)):
+                transformations[slide.number] = transform
+            elif not is_worked_example(slide) and (sequence := _explicit_numbered_sequence(slide)):
+                sequences[slide.number] = sequence, "explicit_source_steps"
     plan = [{"slide": number, "mode": "formula_structure"} for number in structures]
     plan.extend({"slide": number, "mode": "source_sequence"} for number in sequences)
+    plan.extend({"slide": number, "mode": "source_transformation"} for number in transformations)
     refs: dict[str, tuple[int, Figure]] = {}
     if visual_limit is not None and visual_limit <= 0:
         return deck, report
@@ -791,6 +917,7 @@ def enrich(
         report["considered_slides"].extend(sorted(missing_slides))
         missing_slides -= structures.keys()
         missing_slides -= sequences.keys()
+        missing_slides -= transformations.keys()
         if not missing_slides:
             continue
         context = {"mode": "visual_progress", "slides": sorted(missing_slides), "figures": list(refs)}
@@ -806,24 +933,39 @@ def enrich(
         report["input_tokens"] += result.input_tokens
         report["output_tokens"] += result.output_tokens
         plan.extend(parse_plan(result.text, missing_slides, set(refs)))
-    if teaching and not plan and (allowed_categories is None or "flowcharts" in allowed_categories):
-        # A full batch can come back with no plan even when a page states a concrete mechanism.
-        # Shortlist the most explicit source slides and keep the same evidence and direction gates.
+    flowcharts = teaching and (allowed_categories is None or "flowcharts" in allowed_categories)
+    slides = {slide.number: slide for slide in deck.slides}
+    mechanisms, approved_links = _review_mechanisms(plan, slides, ask, report) if flowcharts else ({}, set())
+    accepted = {number for number, proposal in mechanisms.items()
+                if (number in approved_links or proposal.supported_by(slides[number].source_texts(False)))
+                and _mechanism_svg(proposal, theme) is not None}
+    if flowcharts and not accepted:
+        # A list of suggestions can still leave a chapter without a usable teaching diagram.
         eligible = set(report["considered_slides"])
+        eligible.difference_update(sequences, structures, transformations)
         ranks = [(len(_TEACHING_MECHANISM_CUES.findall(" ".join(slide.source_texts(False)))), slide.number)
                  for slide in deck.slides if slide.number in eligible and not is_worked_example(slide)]
         focus = {number for score, number in sorted(ranks, key=lambda item: (-item[0], item[1]))[:6] if score >= 2}
         if focus:
             user, refs, missing_slides = _deck_summary(deck, focus, pedagogy, reference_numbers)
-            user += "\n\nReturn only mechanism proposals for these slides. Find one or more explicit paths that can " \
-                    "be verified from the source lines. Skip individual slides if their arrows are uncertain."
+            user += "\n\nReturn only mechanism proposals for these slides. Prioritize how a named input changes, " \
+                    "which options are selected, or how an output comes back as feedback. Use the provided L-numbers " \
+                    "for each arrow. Skip individual slides when their direction is uncertain."
             report["focused_retry"] = True
             try:
                 result = ask(TEACHING_VISUAL_SYSTEM, user, {"mode": "visual_progress_focused", "slides": sorted(focus)})
                 report["input_tokens"] += result.input_tokens
                 report["output_tokens"] += result.output_tokens
-                plan.extend(entry for entry in parse_plan(result.text, missing_slides, set(refs))
-                            if entry["mode"] == "mechanism")
+                retries = [entry for entry in parse_plan(result.text, missing_slides, set(refs))
+                           if entry["mode"] == "mechanism"]
+                revised, revised_approvals = _review_mechanisms(retries, slides, ask, report)
+                recovered = {number for number, proposal in revised.items()
+                             if (number in revised_approvals or proposal.supported_by(slides[number].source_texts(False)))
+                             and _mechanism_svg(proposal, theme) is not None}
+                mechanisms.update({number: revised[number] for number in recovered})
+                approved_links.update(revised_approvals & recovered)
+                plan = [entry for entry in plan if entry["slide"] not in recovered]
+                plan.extend(entry for entry in retries if entry["slide"] in recovered)
             except LLMError as error:
                 report["error"] = str(error)[:300]
     report["planned"] = len(plan)
@@ -833,26 +975,6 @@ def enrich(
     source_folder = folder = config.DECKS_DIR / deck.id
     output = deck.model_copy(deep=True) if teaching else deck
     slide_by_num = {s.number: s for s in output.slides}
-    mechanisms: dict[int, SourceMechanismV1] = {}
-    review_candidates: dict[int, SourceMechanismV1] = {}
-    if teaching and (allowed_categories is None or "flowcharts" in allowed_categories):
-        for entry in plan:
-            if entry["mode"] != "mechanism" or type(entry["version"]) is not int or entry["version"] != 1:
-                continue
-            slide = slide_by_num[entry["slide"]]
-            if is_worked_example(slide):
-                continue
-            try:
-                proposal = _ground_mechanism(entry["mechanism"], slide)
-            except ValidationError:
-                continue
-            mechanisms[slide.number] = proposal
-            lines = slide.source_texts(False)
-            if not proposal.supported_by(lines) and proposal.anchored_to(lines):
-                review_candidates[slide.number] = proposal
-    approved_links = _review_links(review_candidates, ask, report)
-    report["reviewed_mechanisms"] = len(review_candidates)
-    report["approved_reviewed_mechanisms"] = len(approved_links)
     ai_images_used = 0
     changed = False
 
@@ -916,13 +1038,18 @@ def enrich(
             })
             changed = True
             continue
-        if entry["mode"] in ("mechanism", "source_sequence"):
+        if entry["mode"] in ("mechanism", "source_sequence", "source_transformation"):
             if not teaching or is_worked_example(slide):
                 continue
             reason = ""
             is_sequence = entry["mode"] == "source_sequence"
+            is_transform = entry["mode"] == "source_transformation"
+            verification = "independent_review" if slide.number in approved_links else "ordered_source"
             if is_sequence:
-                mechanism = sequences[slide.number]
+                mechanism, verification = sequences[slide.number]
+            elif is_transform:
+                mechanism = transformations[slide.number]
+                verification = "explicit_source_transformation"
             elif allowed_categories is not None and "flowcharts" not in allowed_categories:
                 reason = "category_excluded"
             elif type(entry["version"]) is not int or entry["version"] != 1:
@@ -949,10 +1076,10 @@ def enrich(
             ))
             report["mechanisms"] += 1
             report["source_sequences"] += int(is_sequence)
+            report["source_transformations"] += int(is_transform)
             report["slides"].append({"slide": slide.number, "figure": figure_id, "mode": "mechanism",
                                      "schema_version": 1, "mechanism": mechanism.model_dump(),
-                                     "link_verification": "explicit_source_arrows" if is_sequence else (
-                                         "independent_review" if slide.number in approved_links else "ordered_source")})
+                                     "link_verification": verification})
             changed = True
             continue
         if is_worked_example(slide):

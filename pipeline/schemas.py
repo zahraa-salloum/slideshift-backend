@@ -319,6 +319,8 @@ class SlideSpec(BaseModel):
     answer_index: int = 0
     explanation: str = ""
     figures: list[str] = Field(default_factory=list)     # ids of the slide's figures, placed by code
+    # Code-selected placement for a source picture that was too small in the default layout.
+    source_figure_focus: bool = False
     # The lecturer removed every text but the title in Edit text: the slide is kept with only
     # its title, so what the layout needs no longer applies. Set by code (text_edits), never by the model.
     emptied: bool = False

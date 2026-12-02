@@ -48,6 +48,111 @@ def test_beginner_plan_uses_anchored_explanation_and_reads_later_pages(tmp_path,
     assert "Unanchored" not in focus
 
 
+def test_text_only_prose_after_long_paragraph_is_available_as_exact_diagram_evidence(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    slide = _slide(2)
+    slide.elements[0].text = (
+        "Background material for the lesson. " * 15
+        + "The filter sends clear water to the tank. The tank supplies water to the building."
+    )
+    deck = Deck(id="a01234567890", name="Flow.pdf", kind="pdf", slides=[slide])
+
+    def ask(_system, user, _context):
+        import re
+
+        reply = _proposal(2)
+        for link in reply["visuals"][0]["mechanism"]["links"]:
+            match = re.search(r"\[(L\d+)\] " + re.escape(link["evidence"]), user)
+            assert match is not None
+            link["evidence"] = match.group(1)
+        return LLMResult(text=json.dumps(reply))
+
+    updated, report = visual_progress.enrich(deck, Theme(), ask, teaching_slides=[2])
+    assert report["mechanisms"] == 1
+    assert (tmp_path / updated.id / updated.slides[0].figures[0].file).is_file()
+
+
+def test_a_rejected_visual_proposal_triggers_focused_recovery(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    slide = _slide(1)
+    slide.elements[0].text += " The filter receives the incoming water; feedback is measured after treatment."
+    deck = Deck(id="a01234567890", name="Flow.pdf", kind="pdf", slides=[slide])
+
+    def ask(_system, _user, context):
+        reply = _proposal(1)
+        if context["mode"] == "visual_progress":
+            reply["visuals"][0]["mechanism"]["links"][0]["evidence"] = "The filter destroys the entire tank."
+        else:
+            assert context["mode"] == "visual_progress_focused"
+        return LLMResult(text=json.dumps(reply))
+
+    updated, report = visual_progress.enrich(deck, Theme(), ask, teaching_slides=[1])
+    assert report["focused_retry"] and report["mechanisms"] == 1
+    assert updated.slides[0].figures
+
+
+def test_explicit_input_output_prose_creates_a_figure_without_image_calls(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    slides = [SlideIR(number=number, title="Measuring sound", elements=[
+        SlideElement(id=f"e{number}", kind="text", text=wording)
+    ]) for number, wording in [(1, "An ADC converts an input voltage into an output code."),
+                               (2, "An ADC cannot convert every possible input into a valid output.")]]
+    deck = Deck(id="a01234567890", name="Measurements.pdf", kind="pdf", slides=slides)
+    updated, report = visual_progress.enrich(deck, Theme(), lambda *_: LLMResult(text='{"visuals":[]}'),
+                                             teaching_slides=[1, 2])
+    assert report["source_transformations"] == 1
+    assert report["slides"][0]["mechanism"]["nodes"] == ["input voltage", "ADC", "output code"]
+    assert not updated.slides[1].figures
+
+
+def test_parallel_illustration_preserves_both_branches_and_outputs(tmp_path, monkeypatch):
+    from xml.etree import ElementTree
+
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    statements = ["The manifold feeds the Northern canal.", "The manifold feeds the Southern canal.",
+                  "The Northern canal supplies the basin.", "The Southern canal supplies the basin."]
+    slide = SlideIR(number=1, title="Irrigation", elements=[
+        SlideElement(id="e1", kind="text", text=" ".join(statements))])
+    deck = Deck(id="a01234567890", name="Irrigation.pdf", kind="pdf", slides=[slide])
+    output, report = visual_progress.enrich(deck, Theme(), lambda *_: LLMResult(text=json.dumps({
+        "schema_version": 1, "visuals": [{"slide": 1, "mode": "mechanism", "mechanism": {
+            "layout": "parallel", "nodes": ["Manifold", "Northern canal", "Southern canal", "Basin"],
+            "links": [{"label": verb, "evidence": f"L{number}"}
+                      for number, verb in enumerate(["feeds", "feeds", "supplies", "supplies"], start=1)],
+        }}],
+    })), teaching_slides=[1])
+    assert report["slides"][0]["link_verification"] == "ordered_source"
+    svg = (tmp_path / output.id / output.slides[0].figures[0].file).read_text(encoding="utf-8")
+    visible = " ".join(element.text or "" for element in ElementTree.fromstring(svg).iter("{http://www.w3.org/2000/svg}text"))
+    assert all(node in visible for node in ["Manifold", "Northern canal", "Southern canal", "Basin"])
+    assert svg.count("Z\"") == 4
+
+
+def test_chain_does_not_imply_that_one_addend_becomes_the_other():
+    statement = "The position vector is added to the token embedding to create the encoder input."
+    proposal = visual_progress.SourceMechanismV1.model_validate({
+        "layout": "chain", "nodes": ["Position vector", "Token embedding", "Encoder input"],
+        "links": [{"label": "added to", "evidence": statement}, {"label": "creates", "evidence": statement}],
+    })
+    assert not proposal.anchored_to([statement])
+
+
+def test_explicitly_numbered_procedures_create_figures_when_the_model_is_silent(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    procedure = ("The framework has 4 steps: (1) Sample collection gathers material; (2) Sorting separates it; "
+                 "(3) Analysis evaluates each sample; (4) Review checks the result.")
+    unordered = procedure.replace("4 steps", "4 limitations")
+    deck = Deck(id="a01234567890", name="Sampling.pdf", kind="pdf", slides=[
+        SlideIR(number=n, title="Framework", elements=[SlideElement(id=f"e{n}", kind="text", text=body)])
+        for n, body in enumerate([procedure, unordered], 1)
+    ])
+    result, report = visual_progress.enrich(deck, Theme(), lambda *_: LLMResult(text='{"visuals":[]}'),
+                                            teaching_slides=[1, 2])
+    assert len(result.slides[0].figures) == 1
+    assert not result.slides[1].figures
+    assert report["slides"][0]["link_verification"] == "explicit_source_steps"
+
+
 def test_teaching_vector_uses_source_links_and_keeps_late_slide_eligible(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
     deck = Deck(id="abcd98765432", name="Water", kind="pdf", slides=[_slide(i) for i in range(1, 27)])
@@ -146,6 +251,7 @@ def test_approved_mechanism_renders_and_survives_powerpoint(tmp_path, monkeypatc
     updated, _ = visual_progress.enrich(deck, theme, lambda *_: LLMResult(text=json.dumps(_proposal(1))),
                                         teaching_slides=[1])
     assets = figures.sources(tmp_path / updated.id, updated.slides)
+    assets["s1p1"]["place"] = "right"
     knobs = {**defaults(), "enhancement": "pdf_enhance"}
     spec = SlideSpec(layout="bullets", title="Where filtered water goes", items=[
         "The filter removes sediment. Clear water then flows to the tank before the building uses it.",
@@ -154,7 +260,9 @@ def test_approved_mechanism_renders_and_survives_powerpoint(tmp_path, monkeypatc
         assert browser.available, browser.reason
         outcome = evaluate(spec.model_dump_json(), updated.slides[0], 1, theme, knobs, browser, False, assets)
         assert 'data-figure="s1p1"' in outcome["html"]
-        assert next(check for check in outcome["checks"] if check["name"] == "layout")["status"] == "pass"
+        layout = next(check for check in outcome["checks"] if check["name"] == "layout")
+        assert layout["status"] == "pass"
+        assert layout["figure_sizes"][0]["height"] >= 120
         data = pptx_export.build([outcome["html"]], browser, profile="native_powerpoint")
     assert pptx_validate.validate_pptx(data, profile="native_powerpoint")["passed"]
     with ZipFile(BytesIO(data)) as file:

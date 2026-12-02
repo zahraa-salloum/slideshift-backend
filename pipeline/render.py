@@ -100,6 +100,12 @@ ol.own>li::before{content:none}
 .cover.section .subtitle{color:var(--text)}
 .withfig{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;min-height:460px}
 .withfig.left>div:first-child{order:2}
+.withfig.source-figure-focus{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:30px}
+.withfig.source-figure-focus.left{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.source-figure-focus .cols{grid-template-columns:1fr;gap:14px}
+.source-figure-focus .col h2{border-top-width:3px;margin-bottom:8px;padding-top:6px}
+.source-figure-focus .col li{margin-bottom:0.33em}
+.source-figure-focus .caption.under{margin-top:12px}
 .withfig:has(.side .fig[data-size="medium"]){grid-template-columns:2fr 1fr}
 .withfig:has(.side .fig[data-size="small"]){grid-template-columns:3fr 1fr}
 .withfig.left:has(.side .fig[data-size="medium"]){grid-template-columns:1fr 2fr}
@@ -308,6 +314,8 @@ def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str
     chosen = next((f.get("place") for f in shown if f.get("place") in PLACES), None)
     if chosen:
         return chosen
+    if spec.source_figure_focus and len(shown) == 1 and not shown[0].get("size"):
+        return "right" if number % 2 else "left"
     if len(shown) == 1:
         hint = shown[0].get("vision_place")
         if hint in ("left", "right") and spec.layout not in smart.DIAGRAMS:
@@ -370,6 +378,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
         side = "side many" if len(set(spec.figures)) > 1 else "side"
         sizes = _side_heights(spec.figures, figures) if side == "side many" else ""
         where = "withfig left" if place == "left" else "withfig"
+        if spec.source_figure_focus and len(shown) == 1 and not (shown[0].get("place") or shown[0].get("size")):
+            where += " source-figure-focus"
         if spec.layout in smart.DIAGRAMS:
             where += " diagram-content"
         content = (f'<div class="{where}"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')

@@ -171,8 +171,13 @@ class AcademicReviewService:
         eff_acad = ((run_data.get("generation_config") or {}).get("effective_config") or {}).get("academic")
         if not eff_acad:
             eff_acad = {"verification_level": "source_only"}
+        split = run_data.get("split") or {}
+        source_id = run_data.get("vision_source_deck_id") or split.get("source_deck_id")
+        source_path = pipe_config.DECKS_DIR / source_id / "deck.json" if source_id else None
+        source_deck = Deck.model_validate_json(source_path.read_text(encoding="utf-8")) if source_path and source_path.is_file() else None
         rec = academic_verify.run_academic_verification(
-            deck, run_data.get("results") or [], eff_acad, audit=run_data.get("scientific_audit"), allow_model=True
+            deck, run_data.get("results") or [], eff_acad, audit=run_data.get("scientific_audit"),
+            allow_model=True, source_deck=source_deck, page_to_slides=split.get("became"),
         )
         academic_verify.save_verification(run_dir, rec)
         return rec
@@ -388,12 +393,21 @@ class AcademicReviewService:
             "## Evaluated Items",
         ]
         for it in data["items"]:
-            lines.append(f"### Slide {it['slide']} — {it['item_type'].upper()} (`{it['verification_status']}` · `{it['approval_status']}`)")
-            lines.append(f"- **Original**: {it['original_source']}")
+            label = f"`{it['verification_status']}`"
+            if it.get("approval_status") != "not_needed":
+                label += f" · `{it['approval_status']}`"
+            lines.append(f"### Slide {it['slide']} — {it['item_type'].upper()} ({label})")
+            lines.append(f"- **Slide text**: {it['original_source']}")
             if it.get("proposed_correction"):
                 lines.append(f"- **Proposed**: {it['proposed_correction']}")
             lines.append(f"- **Reason**: {it['reason']}")
+            if evidence := it.get("source_evidence"):
+                quote = " ".join(evidence["quote"].split())
+                lines.append(f"- **Uploaded PDF, page {evidence['page']}**: {quote}")
             for ref in (it.get("references") or []):
-                lines.append(f"- **Reference**: [{ref.get('title')}]({ref.get('url')}) ({ref.get('authors')}, {ref.get('year')})")
+                label = "Supporting reference" if ref.get("stance") == "supports" else "Related reference"
+                lines.append(f"- **{label}**: [{ref.get('title')}]({ref.get('url')}) ({ref.get('year') or 'n.d.'})")
+                if ref.get("quote"):
+                    lines.append(f"  - {' '.join(ref['quote'].split())}")
             lines.append("")
         return "\n".join(lines).encode("utf-8"), f"academic_verification_report_{data['run_id']}.md"

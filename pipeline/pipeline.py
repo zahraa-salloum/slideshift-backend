@@ -389,7 +389,7 @@ def _strip_fences(text: str) -> str:
     return text
 
 
-def parse_template(chunk: str, allowed: list[str]) -> tuple[SlideSpec | None, list[str]]:
+def parse_template(chunk: str, allowed: list[str], source_figures: list[str] | None = None) -> tuple[SlideSpec | None, list[str]]:
     """The slide spec in one slide's reply. With a spec, the list holds warnings, without one, the problems."""
     try:
         data, rest = replies.read_object(_strip_fences(chunk))
@@ -403,6 +403,9 @@ def parse_template(chunk: str, allowed: list[str]) -> tuple[SlideSpec | None, li
     except ValidationError as error:
         problems = [f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}" for item in error.errors()[:6]]
         return None, ["The JSON does not match the slide schema. " + "; ".join(problems)]
+    spec.source_figure_focus = False
+    if source_figures and spec.layout == "figure" and not spec.figures:
+        spec.figures = source_figures.copy()
     problems = spec.problems(allowed)
     return (None, problems) if problems else (spec, replies.extra_note(rest))
 
@@ -451,6 +454,16 @@ def footer_numbers(selected: list[int], deleted: set[int] | None = None,
     return {number: position for position, number in enumerate(left, start=1)}, len(left) + int(closing)
 
 
+def _pdf_source_figures(slide: SlideIR, assets: dict[str, dict]) -> list[str]:
+    """Keep source illustrations even when the model omits their IDs from the slide plan."""
+    transcribed = {element.figure for element in slide.elements if element.from_picture}
+    transcribed -= figure_tools.only_content(slide)
+    return [figure.id for figure in slide.figures
+            if not (figure.cover or figure.logo or figure.scan or figure.slot or assets.get(figure.id, {}).get("hidden"))
+            and figure.vision_kind not in ("edu_visual", "calculation", "equation", "table")
+            and (figure.id not in transcribed or figure.drawn or figure.vision_kind in ("photo", "chart", "circuit", "illustration"))]
+
+
 def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs: dict,
              browser: LayoutChecker | None, truncated: bool, figures: dict[str, dict] | None = None,
              notes: list[str] | None = None, shown: int | None = None) -> dict:
@@ -463,12 +476,14 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
     suppressed_figs: set[str] = set()
     lock_violations: list[dict] = []
     render_failures: list[dict] = []
+    pdf_slides = _academic_pdf_slides(knobs)
+    source_figures = _pdf_source_figures(slide, figures or {}) if pdf_slides and "figure" in knobs["components"] else []
 
-    def render_template(spec: SlideSpec) -> str:
+    def render_template(spec: SlideSpec, scale: float = 1.0) -> str:
         from . import board_math
 
         board_math.start_render_log()
-        rendered = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
+        rendered = render_slide(spec, theme, shown or slide.number, total, scale, knobs["min_font_px"], figures,
                                 footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                                 template_css=knobs.get("slide_template_css") or None,
                                 logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
@@ -484,7 +499,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             from .split import worked_spec
 
             worked = worked_spec(slide, knobs["components"])
-        spec, found = (worked, []) if worked is not None else parse_template(chunk, knobs["components"])
+        spec, found = (worked, []) if worked is not None else parse_template(chunk, knobs["components"], source_figures)
         if spec is not None and worked is None:
             spec.worked_stage = ""
         problems += found
@@ -495,7 +510,8 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
         if spec:
             spec.figures, dropped = figure_tools.drop_unknown(spec.figures, [slide])
             problems += figure_tools.dropped_note(dropped)
-            recovered = [figure.id for figure in slide.figures if figure.vision_kind]
+            recovered = [figure.id for figure in slide.figures
+                         if figure.vision_kind or figure.id in source_figures]
             if recovered and "figure" in knobs["components"]:
                 visual_only = not any(element.kind in ("text", "table") and element.text.strip()
                                       for element in slide.elements)
@@ -539,7 +555,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             if knobs.get("_equation_registry"):
                 from . import equation_registry
                 spec, lock_violations = equation_registry.enforce_locked_equations(spec, knobs["_equation_registry"])
-            if _academic_pdf_slides(knobs):
+            if pdf_slides:
                 if spec.layout in smart.DIAGRAMS and len(spec.items) >= 3 and "bullets" in knobs["components"]:
                     names = {" ".join(item.text.casefold().split()) for item in spec.items}
                     if len(names) >= 3 and any(
@@ -603,7 +619,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
                           allowed_texts=slide.source_texts(knobs["include_notes"]), blank=slide.blank)
 
     checks, screenshot = check_page(html)
-    if spec is not None and _academic_pdf_slides(knobs):
+    if spec is not None and pdf_slides:
         generated = {figure.id for figure in slide.figures if figure.vision_kind == "edu_visual"}
         geometry = next((check.get("figure_sizes", []) for check in checks if check["name"] == "layout"), [])
         undersized = {box["id"] for box in geometry if box["id"] in generated
@@ -616,6 +632,33 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             outcome.update(html=html, spec=spec.model_dump(), suppressed_figures=sorted(suppressed_figs),
                            visual_rejections=[{"figure": box["id"], "reason": "too_small", **box}
                                               for box in geometry if box["id"] in undersized])
+        if len(spec.figures) == 1 and spec.figures[0] in source_figures:
+            figure_id = spec.figures[0]
+            asset = (figures or {}).get(figure_id, {})
+            before = next((box for box in geometry if box["id"] == figure_id), None)
+            if (before and not any(asset.get(key) for key in ("place", "size", "diagram")) and spec.layout != "figure"
+                    and before["width"] < min(420, asset["width"] * 0.8)
+                    and before["height"] < min(200, asset["height"] * 0.8)):
+                spec.source_figure_focus = True
+                primary_failures = render_failures.copy()
+                scales = fit_scales(knobs["min_font_px"]) if knobs["auto_fit"] else [1.0]
+                for scale in scales:
+                    if scale < 0.8:
+                        break
+                    candidate = render_template(spec, scale)
+                    candidate_checks, candidate_screenshot = check_page(candidate)
+                    candidate_layout = next(check for check in candidate_checks if check["name"] == "layout")
+                    after = next((box for box in candidate_layout.get("figure_sizes", []) if box["id"] == figure_id), None)
+                    if (after and candidate_layout["status"] == "pass" and not worse(candidate_checks, checks)
+                            and after["width"] >= before["width"] * 1.25):
+                        html, checks, screenshot = candidate, candidate_checks, candidate_screenshot
+                        outcome.update(html=html, spec=spec.model_dump(), scale=scale)
+                        break
+                    if not has_overflow(candidate_layout):
+                        break
+                if not outcome["spec"]["source_figure_focus"]:
+                    spec.source_figure_focus = False
+                    render_failures[:] = primary_failures
     outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures, suppressed_figs)
     outcome["screenshot"] = screenshot
     return outcome
@@ -2618,6 +2661,8 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 audit=run.get("scientific_audit"),
                 progress_cb=_acad_progress,
                 ask=acad_ask,
+                source_deck=raw_deck,
+                page_to_slides=(run.get("split") or {}).get("became"),
             )
             academic_verify.save_verification(run_folder, acad_report)
             with _LOCK:

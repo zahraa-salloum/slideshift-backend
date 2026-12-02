@@ -23,3 +23,13 @@ PDF to Slides reserves the opening slide for a course or subject header and the 
 A keyword or title can suggest what to inspect. Each generated illustration selected by the academic PDF path needs source-backed subject matter. That path excludes the legacy comparison and notation posters. Browser measurements let the slide omit a squeezed optional illustration while preserving the source figures and accompanying explanation. In PowerPoint, text fragments on either side of a display equation keep their own positions. Test both export profiles and reopen the presentation for visual inspection.
 
 SlideShift can also draw an explicitly written source sequence directly. The allowed directions come from the source arrows. A focused visual-planning pass can revisit an empty model plan, and a deterministic check rejects inverse dependency labels in a forward flow diagram before independent review.
+
+## 2026-12-02, illustration recovery from text-only PDFs
+
+The PDF diagram planner numbers the same bounded source passages it verifies. A focused retry runs when the initial plan yields no usable mechanism. The schema supports parallel paths that rejoin and two distinct inputs to a process, with evidence for every arrow. A direct transformation stated in prose can produce an input, system, and output figure without an image provider. A declared procedure can also be drawn when all three or four numbered steps appear in source order. Linear diagrams use a compact aspect ratio so each stage stays legible beside an explanation. Keep the existing size check and draw addition as a merge with a named result.
+
+## 2026-12-02, preserving source figures and reporting evidence
+
+PDF export retains teaching figures on their owning slide even when the draft omits an unclassified image. The same eligibility rules apply throughout the PDF slide verification levels. Compare any larger layout candidate by measuring the original figure in the browser and checking the slide content and layout. Persist the selected placement so editor and export use it. Preserve the user’s own placement and sizing choices.
+
+Use the mapped original PDF page for positive source evidence. A semantic source match requires a quoted excerpt found on that page and compatible numbers. Scholarly lookup for unresolved claims runs within the existing query allowance if the project enables it. The lookup sends short search terms to the configured scholarly indexes and may send the resulting abstracts to the run’s reviewer. A reference title alone remains a lead. Approval is only pending when the report proposes a correction.
