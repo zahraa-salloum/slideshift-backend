@@ -2689,6 +2689,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 ask=acad_ask,
                 source_deck=raw_deck,
                 page_to_slides=(run.get("split") or {}).get("became"),
+                document_ir=run.get("document_ir"),
             )
             academic_verify.save_verification(run_folder, acad_report)
             with _LOCK:

@@ -427,7 +427,9 @@ def resolve_config(
     if eff.academic.verification_level == "source_only":
         eff.academic.external_evidence_retrieval = False
         eff.academic.research_enrichment = False
-    elif eff.visualization.visual_mode in ("source_only", "none"):
+    # Independent of the verification level: it was an `elif`, so source-only verification kept every
+    # visual category even with visuals set to source only or none.
+    if eff.visualization.visual_mode in ("source_only", "none"):
         eff.visualization.allowed_categories = []
 
     # 3. Output & Design Control: explicit user preferences stay intact as chosen.

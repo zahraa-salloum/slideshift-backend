@@ -947,11 +947,17 @@ def _check_published_claims(items: list[dict], ask: Callable[[str, str], str], l
 
 def compute_summary(items: list[dict[str, Any]]) -> dict[str, int]:
     """Compute all Academic Review Center counts dynamically from actual persisted items."""
-    claims = [i for i in items if i.get("item_type") != "equation"]
+    claims = [i for i in items if i.get("item_type") not in ("equation", "figure")
+              and i.get("verification_status") != "ai_explanation"]
     eqs = [i for i in items if i.get("item_type") == "equation"]
+    figures = [i for i in items if i.get("item_type") == "figure"]
     return {
+        "figures_listed": len(figures),
+        "figures_from_source": sum(1 for i in figures if i.get("verification_status") == "source_supported"),
+        "ai_explanations": sum(1 for i in items if i.get("verification_status") == "ai_explanation"),
+        "figure_descriptions": sum(1 for i in items if i.get("verification_status") == "source_figure"),
         "total_claims_evaluated": len(claims),
-        "source_supported_claims": sum(1 for i in claims if i.get("verification_status") == "source_supported"),
+        "source_supported_claims": sum(1 for i in claims if i.get("verification_status") in ("source_supported", "source_figure")),
         "externally_supported_claims": sum(1 for i in claims if i.get("verification_status") == "externally_supported"),
         "equations_evaluated": len(eqs),
         "scientifically_verified_equations": sum(
@@ -991,8 +997,14 @@ def run_academic_verification(
     allow_model: bool = False,
     source_deck: Deck | None = None,
     page_to_slides: dict | None = None,
+    document_ir: dict | None = None,
 ) -> dict[str, Any]:
-    """Execute Academic & Scientific Equation Verification on generated slides."""
+    """Execute Academic & Scientific Equation Verification on generated slides.
+
+    `source_only` uses nothing beyond the uploaded file: no model, no search, no reference list, and no
+    check from built-in scientific knowledge (constants table, known errors, physical laws, the
+    scientific audit's findings). Arithmetic and the source match still run: they need nothing else."""
+    from . import academic_sources
     cfg = dict(academic_cfg or {})
     level = str(cfg.get("verification_level") or "smart_academic")
     if level == "source_only":
@@ -1005,6 +1017,7 @@ def run_academic_verification(
     check_consts = bool(cfg.get("scientific_constants_units", True))
     check_outdated = bool(cfg.get("outdated_information_detection", True))
     max_ext_queries = 0 if not allow_external else (18 if level == "deep_scientific" else 10)
+    knowledge = level != "source_only"     # checks that bring knowledge from outside the file
 
     by_num = {s.number: s for s in deck.slides}
     source_by_page = {s.number: s for s in source_deck.slides} if source_deck is not None else by_num
@@ -1135,7 +1148,7 @@ def run_academic_verification(
                         continue
 
                     # Physical & mathematical law invariants (Carnot bound, parallel network bound, Henderson-Hasselbalch monotonicity)
-                    law_err = _check_physical_law_invariants(line, eq)
+                    law_err = _check_physical_law_invariants(line, eq) if knowledge else None
                     if law_err is not None:
                         refs = _maybe_refs(law_err["query"])
                         flagged_slide_lines.add((snum, line))
@@ -1171,12 +1184,27 @@ def run_academic_verification(
                         ),
                         None,
                     )
+                    clean_eq = None
+                    if not source_eq:
+                        # The page's text layer may be in a symbol font; the IR read its equations cleanly.
+                        pages = {page_by_slide.get(snum, snum)}
+                        page_equations = [line for line in original_lines if "=" in line]
+                        clean_eq = academic_sources.matching_equation(
+                            eq, academic_sources.ir_equations(document_ir, pages) + page_equations)
                     math = (
                         math_semantics.verify_equation_equivalence(source_eq, eq)
                         if source_eq
+                        else {"verifiable": True, "equivalent": True, "method": "source_equation_read_cleanly",
+                              "reason": f"Matches the page's equation {clean_eq}"}
+                        if clean_eq
                         else {"verifiable": False, "equivalent": None, "reason": "No matching source equation."}
                     )
-                    source_verified = (math["verifiable"] and math["equivalent"] is True) or ((snum, line) in verified_arith_lines)
+                    source_verified = (
+                        (math["verifiable"] and math["equivalent"] is True)
+                        or ((snum, line) in verified_arith_lines)
+                        # The same text as the source equation, which SymPy can not parse (a chain of equals).
+                        or bool(source_eq and academic_sources.matching_equation(eq, [source_eq]))
+                    )
                     items.append({
                         "id": iid,
                         "slide": snum,
@@ -1204,7 +1232,7 @@ def run_academic_verification(
                     })
 
         # 2. Physical constants & 6D SI dimensional unit verification
-        if check_consts:
+        if check_consts and knowledge:
             for line in gen_lines:
                 if (snum, line) in flagged_slide_lines:
                     continue
@@ -1293,7 +1321,7 @@ def run_academic_verification(
                     })
 
         # 3. Deterministic factual & outdated claim rules
-        if check_factual or check_outdated:
+        if (check_factual or check_outdated) and knowledge:
             for line in gen_lines:
                 if (snum, line) in flagged_slide_lines:
                     continue
@@ -1471,8 +1499,12 @@ def run_academic_verification(
         ext_successes += successes
         ext_failures += queries - successes
 
+    slide_figures = {slide.number: list(getattr(slide, "figures", None) or []) for slide in deck.slides}
+    academic_sources.relabel(items, slide_src_text, slide_figures, page_by_slide)
+    items.extend(academic_sources.figure_items(results, deck, page_by_slide, outside=allow_external))
+
     # Include any scientific_audit source_issues not already represented
-    for f in (audit or {}).get("findings") or []:
+    for f in ((audit or {}).get("findings") or []) if knowledge else []:
         if f.get("provenance") == "source_issue" and f.get("suggested_note"):
             pnum = int(f.get("page") or 1)
             excerpt = str(f.get("source_excerpt") or f.get("summary") or "")

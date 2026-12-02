@@ -122,7 +122,8 @@ def test_source_only_mode_blocks_external_search():
     assert report["config"]["verification_level"] == "source_only"
     assert report["evidence_retrieval_status"] == "skipped_source_only"
     assert report["external_queries_executed"] == 0
-    assert report["summary"]["total_claims_evaluated"] >= 2
+    # Source only brings no built-in knowledge: the boiling point and Pluto rules are outside checks.
+    assert not any(item["verification_status"] == "outdated" for item in report["items"])
     assert report["summary"]["equations_evaluated"] >= 2
 
 
@@ -378,7 +379,7 @@ def test_search_metadata_or_shared_words_do_not_verify_generated_content():
     refs = [{"url": "https://example.com/reference", "title": "Water and physics"}]
     with patch("pipeline.academic_verify.retrieve_external_evidence", return_value=(refs, "ok")):
         report = run_academic_verification(_sample_deck(), results, {"verification_level": "deep_scientific"})
-    assert {item["verification_status"] for item in report["items"]} == {"unverified"}
+    assert {item["verification_status"] for item in report["items"]} == {"unverified", "ai_explanation"}
     assert all(item["references"] for item in report["items"])
     assert report["summary"]["externally_supported_claims"] == 0
     assert report["summary"]["scientifically_verified_equations"] == 0
@@ -433,8 +434,8 @@ def test_academic_review_matches_rewritten_claims_to_the_uploaded_page(monkeypat
     by_slide = {item["slide"]: item for item in report["items"]}
     assert by_slide[5]["verification_status"] == "source_supported"
     assert by_slide[5]["source_evidence"] == {"page": 3, "quote": quote}
-    assert by_slide[6]["verification_status"] == "unverified"
-    assert by_slide[7]["verification_status"] == "unverified"
+    assert by_slide[6]["verification_status"] == "ai_explanation"
+    assert by_slide[7]["verification_status"] == "ai_explanation"
     assert all(item["approval_status"] == "not_needed" for item in by_slide.values())
     assert report["summary"]["pending_user_decisions"] == 0
 
@@ -475,4 +476,4 @@ def test_smart_academic_checks_published_excerpts_when_enabled(monkeypatch, quot
     report = run_academic_verification(_sample_deck(), slides, {"verification_level": "smart_academic"}, ask=ask)
     item = report["items"][0]
     assert report["external_queries_executed"] == 1
-    assert item["verification_status"] == ("externally_supported" if quoted_evidence_is_real else "unverified")
+    assert item["verification_status"] == ("externally_supported" if quoted_evidence_is_real else "ai_explanation")
