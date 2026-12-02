@@ -29,10 +29,22 @@ def deck_pages(run: dict, repeat: int) -> list[str]:
     return pages + ([closing] if closing else [])
 
 
+def latest_template_entries(run: dict, repeat: int) -> list[dict]:
+    """Use the rendered revision of each slide, including runs that recorded repairs as new entries."""
+    latest = {}
+    for entry in run.get("results", []):
+        if entry.get("repeat", 1) != repeat:
+            continue
+        number = int(entry["slide"])
+        if number not in latest or entry.get("has_html") or entry.get("deleted"):
+            latest[number] = entry
+    return [latest[number] for number in sorted(latest)]
+
+
 def _active_slide_files(run: dict, repeat: int) -> list[tuple[int, Path]]:
     folder = pipeline._run_dir(run["id"])
-    numbers = sorted(entry["slide"] for entry in run["results"] if entry["repeat"] == repeat
-                     and entry.get("has_html") and not entry.get("deleted"))
+    numbers = (entry["slide"] for entry in latest_template_entries(run, repeat)
+               if entry.get("has_html") and not entry.get("deleted"))
     return [(number, path) for number in numbers
             if (path := folder / f"s{number}_r{repeat}.html").exists()]
 
@@ -118,9 +130,19 @@ def deck_pdf(pages: list[str], browser: LayoutChecker) -> bytes:
 def deck_notes(run: dict, repeat: int) -> list[str]:
     """Build structured instructor speaker notes for each rendered slide in `deck_pages(run, repeat)`."""
     folder = pipeline._run_dir(run["id"])
-    entries = sorted((entry for entry in run["results"] if entry["repeat"] == repeat
-                      and entry.get("has_html") and not entry.get("deleted")), key=lambda entry: entry["slide"])
-    entries = [e for e in entries if (folder / f"s{e['slide']}_r{repeat}.html").exists()]
+    active = {number for number, _ in _active_slide_files(run, repeat)}
+    entries = [entry for entry in latest_template_entries(run, repeat) if entry["slide"] in active]
+    from . import academic_verify
+
+    by_slide_refs: dict[int, dict[str, str]] = {}
+    record = academic_verify.load_verification(folder) or {}
+    for item in record.get("items", []):
+        if type(item.get("slide")) is not int:
+            continue
+        for ref in item.get("references") or []:
+            url = ref.get("url", "")
+            if isinstance(url, str) and url.startswith("https://") and ref.get("title"):
+                by_slide_refs.setdefault(item["slide"], {})[url] = str(ref["title"])
 
     ped = run.get("pedagogical_plan") or {}
     ped_by_slide: dict[int, dict] = {}
@@ -146,6 +168,9 @@ def deck_notes(run: dict, repeat: int) -> list[str]:
         spec = entry.get("spec") or {}
         title = str(spec.get("title") or f"Slide {snum}").strip()
         lines: list[str] = [f"Slide {snum}: {title}"]
+        if related := by_slide_refs.get(snum):
+            lines.append("Public references")
+            lines.extend(f"{name}\n{url}" for url, name in list(related.items())[:4])
 
         pinfo = ped_by_slide.get(snum)
         if pinfo:

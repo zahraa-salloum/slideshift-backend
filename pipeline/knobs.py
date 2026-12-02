@@ -252,6 +252,12 @@ KNOBS: list[dict[str, Any]] = [
     },
     # --------------------------------------------------------------- lesson
     {
+        "key": "academic_lesson", "group": "Lesson page", "label": "Source based academic lesson",
+        "type": "bool", "default": False,
+        "help": "Keep original figures and reveal worked steps using the source wording and equations.",
+        "expect": [["on", "An ordered worked example with its original figure and source equations."]],
+    },
+    {
         "key": "lesson_components", "group": "Lesson page", "label": "Components the model may choose",
         "type": "multi", "default": lesson.DEFAULT_COMPONENTS,
         "options": [[name, name.replace("_", " ")] for name in lesson.COMPONENTS],
@@ -506,16 +512,6 @@ KNOBS: list[dict[str, Any]] = [
         "expect": [["on", "Claims show supporting papers or a contradiction. One more small call and a few seconds of "
                           "search per chapter. Needs internet; without it claims stay unchecked."],
                    ["off", "Claims are checked against the uploaded document only."]],
-    },
-    {
-        "key": "video_illustrations", "group": "Video", "label": "An explanatory drawing on every beat",
-        "type": "bool", "default": True,
-        "help": "One small text call composes, for each beat with no other drawing, a visual from reusable parts "
-                "(particles, clusters, rings, boxes, labels, arrows, paths, measuring bars, notation, cards), revealed "
-                "as the voice speaks. Code checks every label and number against the source and draws it in the "
-                "theme colours; a plan that fails becomes a simple drawing made by code.",
-        "expect": [["on", "Every beat explains with a drawing. One more small call per chapter."],
-                   ["off", "Beats without a drawing show the book's figures or storyboard pictures."]],
     },
     {
         "key": "video_spoken_words", "group": "Video", "label": "Words for the voice",
@@ -891,6 +887,12 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "opening_header", "group": "Template slides", "label": "Opening slide header",
+        "type": "text", "default": "",
+        "help": "PDF to Slides uses the course code as the header when the app supplies it. Empty uses the subject label.",
+        "expect": [["empty", "Use the subject label above the project title."]],
+    },
+    {
         "key": "font", "group": "Template slides", "label": "Font",
         "type": "select", "default": "",
         "options": [["", "The template's own"], ["Inter", "Inter"], ["Plus Jakarta Sans", "Plus Jakarta Sans"],
@@ -1099,4 +1101,9 @@ def validate(raw: dict[str, Any] | None) -> dict[str, Any]:
                 values[key] = str(value)
         except (TypeError, ValueError) as error:
             raise ValueError(f"Setting '{knob['label']}': {error}") from error
+    values["academic_lesson"] = (
+        values["academic_lesson"] and values["output_mode"] == "lesson" and not values["video"]
+    )
+    if values["academic_lesson"]:
+        values.update(figure_mode="keep", picture_mode="keep", ai_explanations=False)
     return values

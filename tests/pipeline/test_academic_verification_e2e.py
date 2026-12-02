@@ -191,7 +191,9 @@ async def test_review_service_lifecycle_and_ownership_isolation(tmp_path: Path):
     run_dir = tmp_path / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     results = _sample_results()
+    results[0]["spec"]["figures"] = ["uploaded_figure", "derived_concept_map"]
     run_data = {
+        "edu_visuals": {"visuals": [{"slide": 1, "figure": "derived_concept_map"}]},
         "id": run_id,
         "title": "Biophysics Test",
         "deck_id": "test_deck_001",
@@ -279,6 +281,7 @@ async def test_review_service_lifecycle_and_ownership_isolation(tmp_path: Path):
             slide_entry = next(r for r in persisted_run["results"] if int(r["slide"]) == int(first_item["slide"]))
             persisted_texts = [it["text"] for it in slide_entry["spec"]["items"]]
             assert any(first_item["proposed_correction"] in t for t in persisted_texts)
+            assert slide_entry["spec"]["figures"] == ["uploaded_figure"]
 
             # 4. Reject second item
             after_reject = await svc.decide(project_id, second_item["id"], AcademicDecisionIn(action="reject"))
@@ -312,3 +315,94 @@ async def test_review_service_lifecycle_and_ownership_isolation(tmp_path: Path):
         assert filename.endswith(".md")
         assert "# Academic & Scientific Verification Report" in md
         assert str(project_id) in md
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("settings", [
+    {"verification_level": "source_only", "external_evidence_retrieval": True},
+    {"verification_level": "smart_academic", "external_evidence_retrieval": False},
+    {},
+])
+async def test_manual_reverification_respects_the_recorded_external_search_setting(tmp_path, settings):
+    from app.core.errors import AppError
+    from app.services.academic_review_service import AcademicReviewService
+
+    service = AcademicReviewService(None, None)
+    project_id = uuid.uuid4()
+    run = {"id": "qa_run", "deck_id": "qa_deck", "results": _sample_results()}
+    if settings:
+        save_verification(tmp_path, {"config": settings, "items": [{"id": "claim", "original_source": "claim"}]})
+    with (
+        patch.object(service, "_load_owned_run", return_value=(None, None, tmp_path, run)),
+        patch("pipeline.academic_verify.retrieve_external_evidence") as search,
+    ):
+        review = await service.get_review(project_id)
+        item = review["items"][0]
+        with pytest.raises(AppError) as error:
+            await service.reverify_item(project_id, item["id"])
+        assert error.value.code == "external_evidence_disabled"
+        assert review["external_queries_executed"] == 0
+        search.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_accepting_stale_proposal_leaves_the_slide_and_approval_record_intact(tmp_path):
+    from app.core.errors import ConflictError
+    from app.services.academic_review_service import AcademicDecisionIn, AcademicReviewService
+
+    service = AcademicReviewService(None, None)
+    run = {"results": [{"slide": 1, "spec": {"layout": "bullets", "items": [
+        {"text": "Water boils at different temperatures depending on pressure."},
+    ]}}]}
+    item = {"id": "claim", "slide": 1, "approval_status": "pending",
+            "current_generated": "Water boils at 85 ?C under standard pressure.",
+            "proposed_correction": "Water boils at 100 ?C under standard pressure."}
+    save_verification(tmp_path, {"items": [item]})
+    with (
+        patch.object(service, "_load_owned_run", return_value=(None, None, tmp_path, run)),
+        patch("app.services.academic_review_service._rerender_single_slide") as rerender,
+        pytest.raises(ConflictError) as error,
+    ):
+        await service.decide(uuid.uuid4(), "claim", AcademicDecisionIn(action="accept"))
+    assert error.value.code == "academic_slide_changed"
+    assert run["results"][0]["spec"]["items"][0]["text"] == "Water boils at different temperatures depending on pressure."
+    assert load_verification(tmp_path)["items"][0]["approval_status"] == "pending"
+    rerender.assert_not_called()
+
+
+def test_search_metadata_or_shared_words_do_not_verify_generated_content():
+    results = [{"slide": 1, "spec": {"title": "Review question", "items": [
+        {"text": "Water freezes at 96 degrees under standard pressure."},
+        {"text": "y = x^2 + 49"},
+    ]}}]
+    refs = [{"url": "https://example.com/reference", "title": "Water and physics"}]
+    with patch("pipeline.academic_verify.retrieve_external_evidence", return_value=(refs, "ok")):
+        report = run_academic_verification(_sample_deck(), results, {"verification_level": "deep_scientific"})
+    assert {item["verification_status"] for item in report["items"]} == {"unverified"}
+    assert all(item["references"] for item in report["items"])
+    assert report["summary"]["externally_supported_claims"] == 0
+    assert report["summary"]["scientifically_verified_equations"] == 0
+
+
+def test_equation_parser_accepts_math_and_skips_non_math_syntax():
+    from pipeline.math_semantics import verify_equation_equivalence
+
+    assert verify_equation_equivalence("y = x^2", "y = x*x")["equivalent"]
+    assert not verify_equation_equivalence("y = x", "y = x.real")["verifiable"]
+
+
+
+def test_smart_academic_adds_reviewed_public_papers_without_external_queries():
+    results = [{"slide": 1, "spec": {
+        "title": "Self-attention",
+        "items": [{"text": "Attention calculates a weighted sum of token value vectors."}],
+    }}]
+    with patch("pipeline.academic_verify.retrieve_external_evidence") as search:
+        report = run_academic_verification(_sample_deck(), results, {
+            "verification_level": "smart_academic", "external_evidence_retrieval": True,
+        })
+        search.assert_not_called()
+    assert report["evidence_retrieval_status"] == "local_references"
+    assert report["external_queries_executed"] == 0
+    assert report["items"][0]["references"][0]["url"] == "https://arxiv.org/abs/1706.03762"
+    assert report["summary"]["externally_supported_claims"] == 0

@@ -7,8 +7,10 @@ using symbolic simplification and numerical substitution tests to detect:
 """
 from __future__ import annotations
 
+import io
 import math
 import re
+import tokenize
 from typing import Any
 
 import sympy as sp
@@ -59,10 +61,32 @@ def _parse_side(expr: str) -> sp.Expr | None:
     if "=" in norm:
         parts = [p.strip() for p in norm.split("=") if p.strip()]
         norm = parts[-1] if parts else norm
+    allowed_ops = {"+", "-", "*", "/", "**", "(", ")"}
+    # SymPy parses through Python evaluation. Keep the lexer to arithmetic and
+    # named math symbols and prevent it from seeing arbitrary globals or builtins.
+    constructors = {
+        "Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational,
+        "Symbol": sp.Symbol, "Function": sp.Function,
+    }
     try:
-        local_dict = {"ln": sp.log, "log": sp.log, "sin": sp.sin, "cos": sp.cos, "tan": sp.tan, "exp": sp.exp, "sqrt": sp.sqrt, "pi": sp.pi, "e": sp.E}
-        return parse_expr(norm, local_dict=local_dict, transformations=_TRANSFORMS)
-    except Exception:
+        for token in tokenize.generate_tokens(io.StringIO(norm).readline):
+            if token.type == tokenize.NAME:
+                if token.string.startswith("_") or "__" in token.string or token.string in constructors:
+                    return None
+            elif token.type == tokenize.OP:
+                if token.string not in allowed_ops:
+                    return None
+            elif token.type not in (tokenize.NUMBER, tokenize.NEWLINE, tokenize.ENDMARKER):
+                return None
+        local_dict = {
+            "ln": sp.log, "log": sp.log, "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
+            "exp": sp.exp, "sqrt": sp.sqrt, "pi": sp.pi, "e": sp.E,
+        }
+        return parse_expr(
+            norm, local_dict=local_dict, global_dict={"__builtins__": {}, **constructors},
+            transformations=_TRANSFORMS,
+        )
+    except (SyntaxError, tokenize.TokenError, TypeError, ValueError, NameError):
         return None
 
 

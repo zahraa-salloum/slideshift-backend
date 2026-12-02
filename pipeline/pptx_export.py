@@ -112,12 +112,22 @@ READ_JS = r"""
 
   const EDITABLE_EQ = /*EDITABLE_EQ*/true;
   const isBlockMath = node => node.nodeType === 1 && node.classList && node.classList.contains('math-eq')
-    && (node.classList.contains('block') || (EDITABLE_EQ && !!node.querySelector('mfrac,msqrt,mtable')));
+    && (node.classList.contains('block') || !!node.querySelector('mfrac,mtable')
+      || (EDITABLE_EQ && !!node.querySelector('msqrt')));
 
   // The paragraphs of an element: runs of text with their look. A block inside starts a new
   // paragraph when `blocks` is true (a table cell), and is left out otherwise (it is read on its own).
-  function paragraphs(el, blocks, rects) {
+  function paragraphs(el, blocks, rects, fragments) {
     const out = [[]];
+    const bounds = [[]];
+    const newParagraph = () => { out.push([]); bounds.push([]); };
+    const measure = range => {
+      for (const rect of range.getClientRects()) {
+        if (rect.width <= 0) continue;
+        if (rects) rects.push(rect);
+        if (fragments) bounds[bounds.length - 1].push(rect);
+      }
+    };
     const pre = /^pre/.test(style(el).whiteSpace);
     const walk = node => {
       if (node.nodeType === 3) {
@@ -128,40 +138,40 @@ READ_JS = r"""
         if (!text) return;
         const lines = text.split('\n');
         lines.forEach((line, i) => {
-          if (i) out.push([]);
+          if (i) newParagraph();
           if (line) out[out.length - 1].push({ text: line, ...font(s) });
         });
-        if (rects && text.trim()) {
+        if ((rects || fragments) && text.trim()) {
           const range = document.createRange();
           range.selectNodeContents(node);
-          for (const r of range.getClientRects()) if (r.width > 0) rects.push(r);
+          measure(range);
         }
         return;
       }
       if (node.nodeType !== 1) return;
       const s = style(node);
       if (hidden(s)) return;
-      if (node.tagName === 'BR') { out.push([]); return; }
+      if (node.tagName === 'BR') { newParagraph(); return; }
       if (node.tagName === 'IMG' || node.tagName === 'svg' || node.tagName === 'CANVAS') return;
       // Standalone block equations (.math-eq.block) are exported as crisp positioned pictures/OMML;
       // inline equations (.math-eq without .block) stay INLINE as clean Unicode text so they NEVER collide with reflowed text!
-      if (isBlockMath(node)) return;
+      if (isBlockMath(node)) {
+        if (fragments) newParagraph();
+        return;
+      }
       if (node.tagName === 'MATH' || (node.classList && node.classList.contains('math-eq'))) {
         const uni = mathToUnicode(node).replace(/\s+/g, ' ').trim();
         if (uni) {
           out[out.length - 1].push({ text: uni, ...font(s) });
-          if (rects) {
-            const mr = node.getBoundingClientRect();
-            if (mr.width > 0) rects.push(mr);
-          }
+          if (rects || fragments) measure(node);
         }
         return;
       }
       if (!inline(node)) {
         if (!blocks) return;
-        out.push([]);
+        newParagraph();
         node.childNodes.forEach(walk);
-        out.push([]);
+        newParagraph();
         return;
       }
       node.childNodes.forEach(walk);
@@ -169,7 +179,7 @@ READ_JS = r"""
     el.childNodes.forEach(walk);
     // Trim each paragraph's ends and drop the empty ones a block boundary left.
     const kept = [];
-    for (const runs of out) {
+    for (const [index, runs] of out.entries()) {
       if (!pre) {
         while (runs.length && !runs[0].text.trim()) runs.shift();
         while (runs.length && !runs[runs.length - 1].text.trim()) runs.pop();
@@ -178,7 +188,10 @@ READ_JS = r"""
           runs[runs.length - 1].text = runs[runs.length - 1].text.replace(/\s+$/, '');
         }
       }
-      if (runs.length || (pre && kept.length)) kept.push(runs);
+      if (runs.length || (pre && kept.length)) {
+        kept.push(runs);
+        if (fragments) fragments.push(bounds[index]);
+      }
     }
     return kept;
   }
@@ -268,9 +281,22 @@ READ_JS = r"""
     picture(el, b);
   }
 
+  function textFragment(rects, right, equationBoxes) {
+    const left = Math.min(...rects.map(rect => rect.left));
+    const textRight = Math.max(...rects.map(rect => rect.right));
+    const top = Math.min(...rects.map(rect => rect.top));
+    const bottom = Math.max(...rects.map(rect => rect.bottom));
+    const limit = equationBoxes.reduce((edge, eq) =>
+      eq.left >= textRight - 1 && rects.some(rect => eq.top < rect.bottom && eq.bottom > rect.top)
+        ? Math.min(edge, eq.left) : edge, right);
+    return {left, top, height: bottom - top, right: limit};
+  }
+
   function list(el, s) {
     const top = content(el, s);
-    const hasBlockEq = [...el.querySelectorAll('.math-eq')].some(isBlockMath);
+    const blockEquations = [...el.querySelectorAll('.math-eq')].filter(eq => isBlockMath(eq) && !hidden(style(eq)));
+    const equationBoxes = blockEquations.map(eq => eq.getBoundingClientRect());
+    const hasBlockEq = blockEquations.length > 0;
     const paras = [];
     const add = (listEl, level) => {
       const listStyle = style(listEl);
@@ -300,17 +326,21 @@ READ_JS = r"""
         }
         const lb = box(li);
         const pad = px(ls.paddingLeft);
-        const runsList = paragraphs(li, false, null);
+        const fragments = hasBlockEq ? [] : null;
+        const runsList = paragraphs(li, false, null, fragments);
         const subs = [...li.children].filter(c => (c.tagName === 'UL' || c.tagName === 'OL') && !hidden(style(c)));
         if (hasBlockEq) {
-          // Place each list item at its exact HTML (x, y) box so block equations never overlap surrounding bullets!
-          if (runsList.length) {
-            const liParas = runsList.map((runs, i) => ({
-              runs, level, left: pad, indent: marker && i === 0 ? -pad : 0, marker: i === 0 ? marker : null,
-              after: 0, before: 0, size: px(ls.fontSize), ...paraLook(ls),
-            }));
-            items.push({ kind: 'list', box: [lb[0], lb[1], lb[2], Math.max(lb[3], px(ls.fontSize) * 1.4)], paras: liParas });
-          }
+          // Text before and after a display equation must keep its own position in PowerPoint.
+          runsList.forEach((runs, i) => {
+            if (!fragments[i].length) return;
+            const part = textFragment(fragments[i], lb[0] + lb[2], equationBoxes);
+            const bullet = i === 0 ? marker : null;
+            const left = bullet ? lb[0] : part.left;
+            items.push({ kind: 'list', box: [left, part.top, part.right - left, part.height],
+              rightLimit: part.right, paras: [{ runs, level, left: bullet ? pad : 0,
+                indent: bullet ? -pad : 0, marker: bullet, after: 0, before: 0,
+                size: px(ls.fontSize), ...paraLook(ls) }] });
+          });
           first = false;
           subs.forEach(sub => add(sub, level + 1));
           continue;
@@ -474,20 +504,32 @@ READ_JS = r"""
     let done = textDone;
     if (!textDone && textLike(el)) {
       const rects = [];
-      const paras = paragraphs(el, false, rects);
+      const equations = [...el.children].filter(isBlockMath).map(eq => eq.getBoundingClientRect());
+      const fragments = equations.length ? [] : null;
+      const paras = paragraphs(el, false, rects, fragments);
       if (paras.length && rects.length) {
         const c = content(el, s);
-        const top = Math.min(...rects.map(r => r.top)), bottom = Math.max(...rects.map(r => r.bottom));
-        const left = Math.min(c[0], ...rects.map(r => r.left));
-        const right = Math.max(c[0] + c[2], ...rects.map(r => r.right));
-        const t = [left, top, right - left, bottom - top];
-        const centered = s.display.includes('flex') && s.alignItems.includes('center') && s.justifyContent.includes('center');
-        if (!off(t)) {
-          items.push({
-            kind: 'text', box: t, paras: paras.map(runs => ({ runs })), ...paraLook(s),
-            valign: centered ? 'middle' : 'top',
-            title: tag === 'H1', size: px(s.fontSize), nowrap: /nowrap|pre$/.test(s.whiteSpace),
+        if (fragments) {
+          paras.forEach((runs, index) => {
+            if (!fragments[index].length) return;
+            const part = textFragment(fragments[index], c[0] + c[2], equations);
+            const t = [part.left, part.top, part.right - part.left, part.height];
+            if (!off(t)) items.push({ kind: 'text', box: t, rightLimit: part.right,
+              paras: [{runs}], ...paraLook(s), size: px(s.fontSize), title: tag === 'H1' && index === 0 });
           });
+        } else {
+          const top = Math.min(...rects.map(r => r.top)), bottom = Math.max(...rects.map(r => r.bottom));
+          const left = Math.min(c[0], ...rects.map(r => r.left));
+          const right = Math.max(c[0] + c[2], ...rects.map(r => r.right));
+          const t = [left, top, right - left, bottom - top];
+          const centered = s.display.includes('flex') && s.alignItems.includes('center') && s.justifyContent.includes('center');
+          if (!off(t)) {
+            items.push({
+              kind: 'text', box: t, paras: paras.map(runs => ({ runs })), ...paraLook(s),
+              valign: centered ? 'middle' : 'top',
+              title: tag === 'H1', size: px(s.fontSize), nowrap: /nowrap|pre$/.test(s.whiteSpace),
+            });
+          }
         }
       }
       done = true;
@@ -660,7 +702,8 @@ def _fill_paragraphs(text_frame, paras: list[dict], look: dict) -> None:
 def _text_box(slide, item: dict, size: tuple[float, float], title_used: list[bool]) -> None:
     left, top, width, height = item["box"]
     wrap = not item.get("nowrap")
-    width = min(width + SLACK_PX, size[0] - left) if wrap else width + SLACK_PX
+    right = min(size[0], item.get("rightLimit") or size[0])
+    width = min(width + SLACK_PX, right - left) if wrap else width + SLACK_PX
     box = [left, top, max(width, 1), height]
     title = slide.shapes.title if item.get("title") and not title_used[0] else None
     if title is not None:
@@ -680,7 +723,8 @@ def _text_box(slide, item: dict, size: tuple[float, float], title_used: list[boo
 
 def _list_box(slide, item: dict, size: tuple[float, float]) -> None:
     left, top, width, height = item["box"]
-    box = [left, top, min(width + SLACK_PX, size[0] - left), height]
+    right = min(size[0], item.get("rightLimit") or size[0])
+    box = [left, top, min(width + SLACK_PX, right - left), height]
     shape = slide.shapes.add_textbox(*_fit(box, *size))
     _frame(shape.text_frame)
     _fill_paragraphs(shape.text_frame, item["paras"], {})

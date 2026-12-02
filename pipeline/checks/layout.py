@@ -18,7 +18,7 @@ from ..diagram_render import SLIDE_PRINT
 
 MEASURE_JS = r"""
 ([W, H, MIN_FONT]) => {
-  const out = {overflow: [], overlaps: [], clipped: [], small: [], colors: [], page: null, scrolls: [], tiny: []};
+  const out = {overflow: [], overlaps: [], clipped: [], small: [], colors: [], page: null, scrolls: [], tiny: [], figures: []};
   const MEDIA = new Set(['IMG', 'SVG', 'CANVAS', 'VIDEO', 'TABLE', 'IFRAME']);
   const describe = el => {
     let name = el.tagName.toLowerCase();
@@ -158,12 +158,14 @@ MEASURE_JS = r"""
   // A slide's picture squeezed by the text around it (CENG415 ch1 creative slide 17, row 199).
   for (const img of Array.from(document.querySelectorAll('.fig[data-figure] > img'))) {
     const box = img.getBoundingClientRect();
+    const figure = img.parentElement.getAttribute('data-figure');
+    if (img.getClientRects().length) out.figures.push({id: figure, width: box.width, height: box.height});
     // Squeezed to nothing counts too; a picture hidden on purpose (display none) does not. A picture
     // that is thin or small itself (a banner of text, an icon) is not squeezed while it keeps at least
     // half the width it has, or could have (CENG415 ch3 slide 39, row 201).
     const room = Math.min(img.naturalWidth || img.width || 0, 1000);
     if (img.getClientRects().length && (box.height < 90 || box.width < 120) && box.width < room / 2) {
-      out.tiny.push(img.parentElement.getAttribute('data-figure') + ' is ' + Math.round(box.width) + ' x '
+      out.tiny.push(figure + ' is ' + Math.round(box.width) + ' x '
                     + Math.round(box.height) + ' px');
     }
   }

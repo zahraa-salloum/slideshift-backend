@@ -58,7 +58,8 @@ def detect_raw_math_syntax(html: str) -> list[str]:
 GREEK = {"β": r"\beta", "α": r"\alpha", "ω": r"\omega", "π": r"\pi", "θ": r"\theta", "λ": r"\lambda",
          "μ": r"\mu", "µ": r"\mu", "Δ": r"\Delta", "∞": r"\infty", "Ω": r"\Omega"}
 SYMBOLS = [("||", r" \parallel "), ("≈", r" \approx "), ("≡", r" \equiv "), ("⇒", r" \Rightarrow "),
-           ("->", r" \to "), ("→", r" \to "), (">>", r" \gg "), ("<<", r" \ll "), ("≥", r" \geq "),
+           ("->", r" \to "), ("→", r" \to "), (">>", r" \gg "), ("<<", r" \ll "),
+           (">=", r" \geq "), ("<=", r" \leq "), ("!=", r" \neq "), ("≥", r" \geq "),
            ("≤", r" \leq "), ("≠", r" \neq "), ("·", r" \cdot "), ("*", r" \cdot "), ("×", r" \times "),
            ("−", "-"), ("∴", r"\therefore "), ("≫", r" \gg "), ("≪", r" \ll "), ("⟺", r" \iff "),
            ("⇔", r" \iff "), ("⟹", r" \implies "), ("∫", r"\int "), ("∑", r"\sum "), ("±", r"\pm ")]
@@ -73,6 +74,8 @@ _SUB_DIGITS = str.maketrans("₀₁₂₃₄₅₆₇₈₉ₐₑₒₓₕₖₗ
 
 
 FUNCTIONS = {"sin", "cos", "tan", "log", "ln", "exp"}
+NAMED_OPERATORS = {"attention", "concat", "multihead", "score", "softmax"}
+_NAMED_FUNCTION = re.compile(r"(?<![\\\w])(" + "|".join(sorted(NAMED_OPERATORS)) + r")(?=\s*\()", re.I)
 DIFFERENTIALS = {"dx", "dy", "dz", "dt", "du", "dv", "dw", "dr", "ds"}
 MULTI_SYMBOL_PRODUCTS = {"RT", "KT", "kT", "PV", "nRT", "zF", "qV"}
 GREEK_NAMES = {
@@ -95,7 +98,9 @@ ACRONYMS_PLAIN = {
 }
 _CIRCUIT_SUB_SUFFIXES = {
     "th", "TH", "cc", "CC", "dd", "DD", "be", "BE", "ce", "CE", "bc", "BC", "gs", "GS",
-    "ds", "DS", "in", "out", "eq", "L", "B", "C", "E", "S", "D", "G", "T", "e", "b", "c", "o", "i",
+    "ds", "DS", "in", "IN", "out", "OUT", "eq", "EQ", "RC", "RE", "RB", "RL", "RS", "EE", "BB",
+    "SAT", "sat", "REF", "ref", "MAX", "max", "MIN", "min",
+    "L", "B", "C", "E", "S", "D", "G", "T", "e", "b", "c", "o", "i",
 }
 
 
@@ -169,6 +174,18 @@ def _operand_left(text: str, end: int) -> int:
             i -= 1
         while i > 0 and re.match(r"[\w\\_^]", text[i - 1]):
             i -= 1
+        # Include a leading multiplicative coefficient right after '=' (e.g. 'ΔV = m (v_i^2 - v_f^2) / (2 q)')
+        j = i
+        while j > 0 and text[j - 1] == " ":
+            j -= 1
+        if j < i and j > 0:
+            k = j
+            while k > 0 and re.match(r"[\w\\_{}^]", text[k - 1]):
+                k -= 1
+            prefix = text[:k].rstrip()
+            tok = text[k:j].strip()
+            if tok and tok not in (r"\ln", r"\log", r"\sin", r"\cos", r"\tan", r"\exp") and prefix.endswith("="):
+                i = k
         return max(i, 0)
     # Walk backwards across chained subscript/superscript groups like C_{6}^{3}, [Na^{+}]_{o}, or \frac{a}{b}.
     while i > 0:
@@ -189,6 +206,14 @@ def _operand_left(text: str, end: int) -> int:
             i -= 1
             continue
         break
+    # Include an adjacent bracketed concentration factor right after '=' (e.g. 'K_a = [H+] [HCO_3^-] / [H_2CO_3]')
+    j = i
+    while j > 0 and text[j - 1] == " ":
+        j -= 1
+    if j < i and j > 0 and text[j - 1] in "}]":
+        k = _operand_left(text, j)
+        if text[:k].rstrip().endswith("=") and text[k:j].lstrip().startswith("["):
+            i = k
     return max(i, 0)
 
 
@@ -425,6 +450,8 @@ def to_latex(plain: str) -> str:
     text = text.replace("; ", r";\quad ")
     # If already clean LaTeX containing \frac, \int, \sum, or \begin, keep its structure and only map Unicode symbols.
     if re.search(r"\\(?:frac|int|sum|sqrt|begin|left|right)\b", text):
+        # Normalize inner-product angle brackets <u, v> or <u - t v, u - t v> -> \langle ... \rangle before SYMBOLS.
+        text = re.sub(r"<([^<>=\n]+,[^<>=\n]+)>", r"\\langle \1 \\rangle ", text)
         for sign, latex in SYMBOLS:
             text = text.replace(sign, latex)
         for ch, gtex in GREEK.items():
@@ -451,6 +478,8 @@ def to_latex(plain: str) -> str:
         + (f"^{{{m.group(3).strip('{}')}}}" if m.group(3) else "") + " ",
         text,
     )
+    # Normalize un-caret chemical ions inside brackets: [H+] -> [H^+], [Na+] -> [Na^+], [Cl-] -> [Cl^-], [Ca2+] -> [Ca^{2+}].
+    text = re.sub(r"\[\s*([A-Z][a-z]?(?:_[0-9]+)?)\s*(\d*[+-])\s*\]", lambda m: f"[{m.group(1)}^{{{m.group(2)}}}]", text)
     # Fix dimensionally invalid LLM-emitted concentration log splits like ln([Na^+]_o) / [Na^+]_i -> ln([Na^+]_o / [Na^+]_i).
     text = re.sub(
         r"\b(ln|log(?:_\d+|_\{[^}]+\})?)\s*\(\s*(\[[^\]]+\](?:_\{?[A-Za-z0-9]+\}?)?)\s*\)\s*/\s*(\[[^\]]+\](?:_\{?[A-Za-z0-9]+\}?)?)",
@@ -464,17 +493,28 @@ def to_latex(plain: str) -> str:
     text = re.sub(rf"\b({_FUNCTION})\s*_\s*(\{{[^}}]*\}}|[A-Za-z0-9]+)",
                   lambda m: "\\" + m.group(1) + "_{" + m.group(2).strip("{}") + "}", text)
     text = re.sub(rf"(?<!\\)\b({_FUNCTION})(?=\s*[(^]|\s+[A-Za-z0-9])", lambda m: "\\" + m.group(1) + " ", text)
-    # Normalize v_0^2 -> v_{0}^{2} cleanly before generic underscore/caret splitting
-    text = re.sub(r"([A-Za-z])_([A-Za-z0-9]+)\^([0-9]+)", r"\1_{\2}^{\3}", text)
-    # Names written with "_" in the book (i_B, V_T, I_C,DC, v_be,AC) and a letter with a Greek subscript (rπ):
-    # written as one subscripted name (a BJT derivation, run bjtvideo01).
+    # Normalize simultaneous subscript + superscript (e.g. v_0^2, v_f^2, HCO_3^-, Ca_i^{2+}) before generic splitting.
+    text = re.sub(
+        r"([A-Za-z]+)_([A-Za-z0-9]+)\^(\{[^}]+\}|[-−+]?[0-9]*[+-]?|[0-9]+)",
+        lambda m: f"{m.group(1)}_{{{m.group(2)}}}^{{{m.group(3).strip('{}')}}}",
+        text,
+    )
+    # Names written with "_" in the book (i_B, V_T, I_C,DC, v_be,AC, [Na^+]_out, (V_o)_max) and Greek subscripts (rπ):
     text = re.sub(r"(?<![A-Za-z])([A-Za-z])([πα-ω])(?![A-Za-zα-ω])", r"\1_\2", text)
-    text = re.sub(r"([A-Za-zα-ω])_([A-Za-z0-9πα-ω]+(?:,[A-Za-z0-9]+)?)",
-                  lambda m: m.group(1) + "_{" + m.group(2).replace(",", _KEEP_COMMA) + "}", text)
-    # Normalize exponent expressions like e^(-x) -> e^{-x}, x^2 -> x^{2}, C_{9}^2.
-    text = re.sub(r"\^\(([^()]+)\)", r"^{\1}", text)
+    # Numeric subscripts (e.g. H_2CO_3 -> H_{2}CO_{3}) consume digits only so subsequent element letters stay on baseline!
+    text = re.sub(
+        r"([\])A-Za-zα-ω])_(\d+|[A-Za-zπα-ω][A-Za-z0-9πα-ω]*(?:,[A-Za-z0-9]+)?)",
+        lambda m: m.group(1) + "_{" + m.group(2).replace(",", _KEEP_COMMA) + "}",
+        text,
+    )
+    # Spreadsheet and PDF notation often use parentheses for compound indices and powers.
+    text = re.sub(r"([_^])\(((?:[^()]|\([^()]*\))+)\)", r"\1{\2}", text)
+    text = re.sub(r"√\s*([A-Za-z0-9]+(?:_\{[^}]+\})?)", r"\\sqrt{\1}", text)
+    text = _NAMED_FUNCTION.sub(r"\\operatorname{\1}", text)
     text = re.sub(r"\^([-−+]?[A-Za-z0-9.]+)", lambda m: (m[0] if len(m[1]) == 1 and m[1].isalpha()
                                else "^{" + m[1] + "}"), text)
+    # Normalize inner-product angle brackets <u, v> or <u - t v, u - t v> -> \langle ... \rangle before SYMBOLS.
+    text = re.sub(r"<([^<>=\n]+,[^<>=\n]+)>", r"\\langle \1 \\rangle ", text)
     for sign, latex in SYMBOLS:
         text = text.replace(sign, latex)
     out = []
@@ -494,12 +534,16 @@ def to_latex(plain: str) -> str:
             out.append("".join(GREEK[c] + " " if c in GREEK else c for c in piece))
     latex = "".join(out).replace(_KEEP_COMMA, ",")
     # Electrical labels can include their DC, AC or NET condition in the subscript. Function arguments stay outside.
-    latex = re.sub(r"(?<![\\a-z][a-z])([A-Za-z])_\{(\w+)\}\(\s*(?:\\text\{)?((?i:DC|AC|NET))\}?\s*\)",
-                   r"\1_{\2(\3)}", latex)
-    # Resolve fractions INSIDE function arguments first so ln([Na+]_o / [Na+]_i) -> \ln(\frac{[Na^+]_o}{[Na^+]_i}),
-    # NEVER \frac{\ln([Na^+]_o)}{[Na^+]_i}!
     latex = re.sub(
-        rf"(\\{_FUNCTION}(?:_\{{[^}}]*\}})?)\s*\(([^()]*/[^()]*)\)",
+        r"(?<![\\a-z][a-z])([A-Za-z])_\{(\w+)\}\s*\(\s*(?:\\(?:text|mathrm)\{)?((?i:DC|AC|NET))\}?\s*\)",
+        r"\1_{\2(\3)}",
+        latex,
+    )
+    # Resolve fractions INSIDE function arguments first so ln([Na+]_o / [Na+]_i) -> \ln(\frac{[Na^+]_o}{[Na^+]_i}),
+    # NEVER \frac{\ln([Na^+]_o)}{[Na^+]_i}! Supports one level of nested parens like log_10([HCO_3^-] / (0.03 * P_CO2)).
+    latex = re.sub(
+        rf"(\\{_FUNCTION}(?:_\{{[^}}]*\}})?|\\operatorname\{{[^}}]+\}})\s*"
+        r"\(((?:[^()]|\([^()]*\))*/(?:[^()]|\([^()]*\))*)\)",
         lambda m: f"{{{m.group(1)}\\left({_fractions(m.group(2))}\\right)}}",
         latex,
     )
@@ -513,14 +557,18 @@ def mathml(plain: str) -> str | None:
     tex = ""
     try:
         tex = to_latex(plain)
-        return latex_to_mathml(tex)
+        mml = latex_to_mathml(tex)
+        if mml:
+            # Fix latex2mathml bug where \log_{10} emits invalid 3-child <msub><mi>log</mi><mspace.../><mrow>10</mrow></msub>
+            mml = re.sub(r"(<msub><mi>[^<]+</mi>)<mspace[^>]*/?>(?:</mspace>)?", r"\1", mml)
+        return mml
     except DiagramError as err:
         _record_render_failure(plain, tex, str(err))
         return None
 
 
 _URL_LIKE = re.compile(r"https?://|www\.|@", re.IGNORECASE)
-_MATH_REL = r"(?:=|≈|≡|⇒|→|≠|≤|≥|≪|≫|>>|<<|<|>)"
+_MATH_REL = r"(?:<=|>=|!=|=|≈|≡|⇒|→|≠|≤|≥|≪|≫|>>|<<|<|>)"
 _POWER = r"(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿˣʸᵏ]+|\^(?:\{[^}]*\}|[-−]?[A-Za-z0-9]+))?"
 _INDEX = r"(?:_(?:\{[^}]*\}|[A-Za-z0-9]+))?"
 _MATH_ATOM = (
@@ -546,7 +594,8 @@ _TRAILING_EQ_REF = re.compile(
 )
 _PROSE_LOWER = re.compile(r"\b[a-z]{4,}\b")
 _MATH_WORDS_OK = {"sin", "cos", "tan", "log", "exp", "sqrt", "max", "min", "lim", "arg", "det",
-                  "beta", "alpha", "omega", "approx", "vout", "vin", "vbe", "vce", "vth", "rth", "vsat"}
+                  "beta", "alpha", "omega", "approx", "vout", "vin", "vbe", "vce", "vth", "rth", "vsat",
+                  *NAMED_OPERATORS}
 
 
 def _looks_like_math(candidate: str) -> bool:
@@ -670,6 +719,28 @@ def _inline_line(raw: str) -> str:
             return "".join(out_s)
     if not re.search(r"[=≈≡⇒→≠≤≥≪≫<>∫∑]|\|\||\\(?:int|sum|frac|sqrt)\b", raw):
         return _notation(raw)
+    for boundary in re.finditer(r"\.\s+(?=[A-Z][a-z])", raw):
+        leading = raw[:boundary.start()].strip()
+        if re.search(r"[=∑∫]", leading) and _looks_like_math(leading):
+            return _render_eq_span(leading, block=True) + " " + _inline_line(raw[boundary.end():])
+    # Long explanatory sentences often introduce an equation with a second colon
+    # or place a named function after the prose. Keep the whole equation together.
+    starts = {match.end() for match in re.finditer(r":\s+", raw)}
+    starts.update(match.start() for match in _NAMED_FUNCTION.finditer(raw))
+    for start in sorted(starts, reverse=True):
+        if start <= 0:
+            continue
+        tail = raw[start:]
+        sentence = re.search(r"(?:\.\s+(?=[A-Z])|,\s+(?=(?:where|which|letting|so|and|forming|yielding|giving)\b))", tail)
+        end = start + sentence.start() if sentence else len(raw)
+        candidate = raw[start:end].rstrip()
+        if candidate.endswith("."):
+            candidate = candidate[:-1].rstrip()
+        if not re.search(r"[=∑∫]", candidate) or not _looks_like_math(candidate):
+            continue
+        if ":" not in raw[:start] and not _NAMED_FUNCTION.match(tail):
+            continue
+        return _inline_line(raw[:start]) + _render_eq_span(candidate, block=len(candidate) >= 35) + _inline_line(raw[start + len(candidate):])
     # 1. Step/label prefix + full equation after ": " (e.g. "(6) Determine IE: IE = VE / RE = 0.66V / 1kΩ = 0.66mA").
     # Do NOT split on calculus evaluation bounds like "x: 0.2 → 1" or when head already holds an equation/integral!
     if ": " in raw:
@@ -781,6 +852,17 @@ def plain_text(text: str) -> str:
                   lambda m: small(m.group(1) or m.group(2), _SUB_TEXT) or m.group(0), str(text))
     return re.sub(r"(?<=[A-Za-z0-9)])\^(?:\{([^}]*)\}|([-−]?[A-Za-z0-9]+))",
                   lambda m: small(m.group(1) or m.group(2), _SUP_TEXT) or m.group(0), text)
+
+
+def incomplete_equation(text: str) -> bool:
+    """Recognise a detached exponent or comparison with a missing side in extracted text."""
+    value = text.strip().strip("$").strip()
+    if not re.search(r"[=\u2248\u2261\u2264\u2265]", value):
+        return False
+    return bool(re.search(
+        r"^[)\]}_^\u00b9\u00b2\u00b3\u2070-\u207f=\u2248\u2261]|[=\u2248\u2261\u2264\u2265]$",
+        value,
+    ))
 
 
 def inline_html(text: str) -> str:

@@ -85,6 +85,7 @@ ol.own>li::before{content:none}
 .cover{height:%(h)dpx;background:var(--primary);color:var(--background);
   display:flex;flex-direction:column;justify-content:center;padding:0 96px}
 .cover h1{color:var(--background);font-size:2.4em}
+.cover-header{font-size:.72em;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:18px}
 .cover .rule{margin:22px 0}
 /* A title slide after the first is a section divider (row 289): not a second cover. No big logo, the
    slide's own background with a band in the main colour, the heading in the main colour. Two classes,
@@ -125,6 +126,7 @@ body:has(>.head-logo) .content .bridge{max-width:calc(100%% - 260px)}
 .math-eq{display:inline-flex;align-items:center;vertical-align:middle;margin:0 0.08em;max-width:100%%;line-height:1.35;overflow:visible}
 .math-eq math{font-family:"Cambria Math","STIX Two Math","Latin Modern Math","Segoe UI Symbol",serif;font-size:1.02em}
 .math-eq.block{display:inline-flex;margin:0.18em 0 0.06em 0;padding:0.18em 0.5em;border-left:4px solid var(--accent);background:var(--primary-soft);border-radius:6px;max-width:100%%;line-height:1.35;overflow:visible}
+.content :is(li,p.caption) > .math-eq:is(.block,:has(mfrac,mtable)){display:flex;width:max-content}
 .cards .math-eq math{font-size:0.9em}
 .eq-ref{font-size:0.86em;opacity:0.78;margin-left:0.25em;white-space:nowrap}
 @media print{html{height:%(h)dpx;overflow:hidden}}
@@ -343,7 +345,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
     if spec.layout == "title":
         subtitle = f'<div class="subtitle">{board_math.inline_html(spec.subtitle)}</div>' if spec.subtitle else ""
         kind = "cover" if (is_cover(spec, number) if cover is None else cover) else "cover section"
-        return (f'<div class="{kind}">{cover_logo}<h1>{board_math.inline_html(spec.title)}</h1>'
+        header = f'<div class="cover-header">{escape(spec.text)}</div>' if kind == "cover" and spec.text else ""
+        return (f'<div class="{kind}">{cover_logo}{header}<h1>{board_math.inline_html(spec.title)}</h1>'
                 f'<div class="rule"></div>{subtitle}</div>'), ""
     if spec.layout == "explained":
         # Explain with an animation: the figure sits inside the explanation, with its circles over it.
@@ -546,7 +549,8 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
 
     if spec.layout == "callout":
         box = f'<div class="callout">{_lines(spec.text)}</div>' if spec.text else ""
-        return box + (_list(spec.items) if spec.items else ""), ""
+        points = _list(spec.items) if spec.items else ""
+        return (points + box if spec.worked_stage == "problem" else box + points), ""
 
     if spec.layout == "cards":
         # Each point is a card, its sub-points inside: still one list with its levels (row 251).
@@ -616,6 +620,17 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     css += NO_FIGURE_FRAME                                                               # row 326
     css += UNTITLED_GAP                                                                  # row 339
     css += f":root{{--fit:{scale}}}"       # code panels shrink with the slide's text (row 284)
+    if spec.worked_stage == "problem":
+        css += """
+.content>ul{margin-top:.95em;max-width:1050px;font-size:1.19em}
+.content>ul>li{margin-bottom:.55em}
+.content>.callout{max-width:1040px;margin-top:1.2em;padding:.65em .85em;font-size:1.24em}
+"""
+    elif spec.worked_stage == "result":
+        css += """
+.content>.callout{margin-top:1.25em;padding:.4em .65em;font-size:2.55em;color:var(--primary)}
+.content>.callout .math-eq{border:0;background:transparent;padding:0}
+"""
     if spec.layout == "explained":
         css += EXPLAINED_CSS                                     # Explain with an animation (explain_scene.py)
         if (spec.builds or {}).get("illustration") in smart.DIAGRAMS:

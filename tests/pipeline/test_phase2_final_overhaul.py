@@ -153,3 +153,35 @@ def test_layer_c_pptx_auditor_and_16_case_mutation_sensitivity(tmp_path: Path):
 
     sensitivity = detected / total_mutations
     assert detected == total_mutations, f"Mutation sensitivity {detected}/{total_mutations} ({sensitivity:.0%}), missed={missed}"
+
+def test_powerpoint_places_list_label_and_adjacent_display_equation_in_distinct_boxes():
+    from io import BytesIO
+
+    import pytest
+    from pptx import Presentation
+    from pipeline.checks import LayoutChecker
+    from pipeline.pptx_export import build
+    from pipeline.pptx_visual_audit import audit_pptx_artifact
+
+    html = """
+    <body style="font: 28px Arial; padding: 40px">
+      <h1>Ratio</h1>
+      <ul>
+        <li>Compare the ratio:
+          <span class="math-eq block" style="display:inline-block; vertical-align:middle; padding: 12px 30px">
+            <math display="block"><mfrac><mi>a</mi><mi>b</mi></mfrac></math>
+          </span>
+        </li>
+        <li>Use the original values.</li>
+      </ul>
+    </body>"""
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip(browser.reason)
+        data = build([html], browser, profile="universal")
+    slide = Presentation(BytesIO(data)).slides[0]
+    label = next(s for s in slide.shapes if s.has_text_frame and "Compare the ratio:" in s.text)
+    equation = next(s for s in slide.shapes if s.shape_type == 13)
+    assert label.left + label.width <= equation.left
+    result = audit_pptx_artifact(data)
+    assert result["passed"], result["critical_issues"]

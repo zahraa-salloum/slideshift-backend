@@ -9,6 +9,7 @@ import dataclasses
 import difflib
 import json
 import re
+import shutil
 import threading
 import time
 import traceback
@@ -316,6 +317,14 @@ def build_prompt(deck: Deck, slides: list[SlideIR], theme: Theme, knobs: dict) -
         )
     if knobs.get("_pedagogical_guidance"):
         enh_text = f"{enh_text}\n\n{knobs['_pedagogical_guidance']}"
+    if knobs.get("_teaching_focus"):
+        enh_text += ("\nUse the teaching focus to answer the learner question in a short explanation. Explain the "
+                     "mechanism or equation in plain terms and tell students what to notice in the figure. Preserve "
+                     "the source facts, exact formulas, and conditions. Use the same example and labels as nearby slides. "
+                     "State what changes and why before using formal terminology. Give each formula its own line after "
+                     "introducing the variables. If there is a diagram, give it a short explanation and reserve the rest "
+                     "of the slide for what the student should see in it. Keep dense derivations on their dedicated slides.")
+        slides_text += "\n\nTeaching focus for these slides (context only):\n" + knobs["_teaching_focus"]
     if knobs.get("_scientific_audit_notes"):
         enh_text = f"{enh_text}\n\n{knobs['_scientific_audit_notes']}"
     values = {
@@ -454,10 +463,30 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
     suppressed_figs: set[str] = set()
     lock_violations: list[dict] = []
     render_failures: list[dict] = []
+
+    def render_template(spec: SlideSpec) -> str:
+        from . import board_math
+
+        board_math.start_render_log()
+        rendered = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
+                                footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
+                                template_css=knobs.get("slide_template_css") or None,
+                                logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
+                                font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
+        render_failures[:] = [{**item, "slide": slide.number} for item in board_math.pop_render_log()]
+        return rendered
+
     if chunk is None or not chunk.strip():
         problems = problems or ["The model returned nothing for this slide."]
     elif knobs["output_mode"] == "template":
-        spec, found = parse_template(chunk, knobs["components"])
+        worked = None
+        if slide.worked_stage and knobs.get("enhancement") == "pdf_enhance":
+            from .split import worked_spec
+
+            worked = worked_spec(slide, knobs["components"])
+        spec, found = (worked, []) if worked is not None else parse_template(chunk, knobs["components"])
+        if spec is not None and worked is None:
+            spec.worked_stage = ""
         problems += found
         if spec and not smart.has_arrow_evidence(spec.layout, slide,
                                                  allow_derivation=(knobs.get("enhancement") == "pdf_enhance")):
@@ -510,17 +539,41 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             if knobs.get("_equation_registry"):
                 from . import equation_registry
                 spec, lock_violations = equation_registry.enforce_locked_equations(spec, knobs["_equation_registry"])
-            suppressed_figs = _suppress_duplicate_figures(spec, slide)
-            from . import board_math
-            board_math.start_render_log()
-            html = render_slide(spec, theme, shown or slide.number, total, 1.0, knobs["min_font_px"], figures,
-                           footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
-                           template_css=knobs.get("slide_template_css") or None,
-                           logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
-            render_failures = [
-                {**item, "slide": slide.number} for item in board_math.pop_render_log()
-            ]
+            if _academic_pdf_slides(knobs):
+                family = {"timeline": "timeline", "process": "scientific_mechanism"}.get(spec.layout)
+                box_like_kinds = {
+                    "timeline",
+                    "scientific_mechanism",
+                    "process_mechanism",
+                    "comparison",
+                    "state_comparison",
+                    "concept_hub",
+                    "structure_function",
+                    "architecture_flowchart",
+                    "matrix_grid",
+                }
+                derived = knobs.get("_edu_visual_types") or {}
+                placed = {figure.id: figure for figure in slide.figures if figure.id in spec.figures}
+                supplemental = [figure.id for figure in placed.values() if figure.vision_kind == "edu_visual"]
+                if supplemental:
+                    original = any(figure.vision_kind != "edu_visual" and not figure.logo and not figure.cover
+                                   for figure in placed.values())
+                    if original or spec.layout == "table":
+                        suppressed_figs.update(supplemental)
+                    else:
+                        if family:
+                            suppressed_figs.update(fid for fid in supplemental if derived.get(fid) == family)
+                        if spec.layout in smart.DIAGRAMS:
+                            suppressed_figs.update(
+                                fid for fid in supplemental if derived.get(fid) in box_like_kinds
+                            )
+                        remaining = [fid for fid in supplemental if fid not in suppressed_figs]
+                        suppressed_figs.update(remaining[1:])
+                    spec.figures = [fid for fid in spec.figures if fid not in suppressed_figs]
+            suppressed_figs |= _suppress_duplicate_figures(
+                spec, slide, preserve_source_drawings=knobs.get("enhancement") == "pdf_enhance",
+            )
+            html = render_template(spec)
     else:
         html, found = parse_raw_html(chunk)
         problems += found
@@ -536,15 +589,32 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
     if html is None:
         outcome["checks"] = [_format_check(problems, fatal=True)]
         return outcome
-    checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures) if spec else set()),
-                                    theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide),
-                                    allowed_texts=slide.source_texts(knobs["include_notes"]))
+    def check_page(page: str) -> tuple[list[dict], bytes | None]:
+        return run_checks(page, slide.source_texts(knobs["include_notes"], set(spec.figures) if spec else set()),
+                          theme.colors(), knobs, browser, slide.outline(), timings, _tables(slide),
+                          allowed_texts=slide.source_texts(knobs["include_notes"]))
+
+    checks, screenshot = check_page(html)
+    if spec is not None and _academic_pdf_slides(knobs):
+        generated = {figure.id for figure in slide.figures if figure.vision_kind == "edu_visual"}
+        geometry = next((check.get("figure_sizes", []) for check in checks if check["name"] == "layout"), [])
+        undersized = {box["id"] for box in geometry if box["id"] in generated
+                      and (box["width"] < 340 or box["height"] < 120)}
+        if undersized:
+            spec.figures = [figure_id for figure_id in spec.figures if figure_id not in undersized]
+            suppressed_figs.update(undersized)
+            html = render_template(spec)
+            checks, screenshot = check_page(html)
+            outcome.update(html=html, spec=spec.model_dump(), suppressed_figures=sorted(suppressed_figs),
+                           visual_rejections=[{"figure": box["id"], "reason": "too_small", **box}
+                                              for box in geometry if box["id"] in undersized])
     outcome["checks"] = [_format_check(problems, fatal=False)] + checks + _figure_checks(spec, slide, html, figures, suppressed_figs)
     outcome["screenshot"] = screenshot
     return outcome
 
 
-def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR) -> set[str]:
+def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR, *,
+                                preserve_source_drawings: bool = False) -> set[str]:
     """Remove cropped PDF equation/table screenshots from spec.figures when the slide already renders
     the equivalent native table or clean MathML equations. Keeps genuine diagrams, circuits, photos,
     and true plots intact. Returns the set of suppressed figure IDs so _figure_checks allows omitting them."""
@@ -579,7 +649,7 @@ def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR) -> set[str]:
                 continue
         # Case 1: Native table already rendered and figure is a plain-table crop or mislabeled table chart.
         if has_native_table and (
-            not fig.vision_kind
+            (not preserve_source_drawings and not fig.vision_kind)
             or fig.vision_kind == "calculation"
             or "table" in name_low
             or (fig.vision_kind == "chart" and label_tokens and len(label_tokens & spec_tokens) / max(len(label_tokens), 1) >= 0.6)
@@ -588,7 +658,9 @@ def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR) -> set[str]:
             suppressed.add(fid)
             continue
         # Case 2: Unclassified PyMuPDF equation crop (drawn=True, no vision_kind) whose math is already on the slide.
-        if not fig.vision_kind and has_math_items:
+        # In PDF enhancement, matching a plot's data labels proves its values were reused,
+        # not that its axes, trend, or geometry were reproduced.
+        if not preserve_source_drawings and not fig.vision_kind and has_math_items:
             if (label_tokens and len(label_tokens & spec_tokens) / max(len(label_tokens), 1) >= 0.5) or fig.width > fig.height * 2.2:
                 suppressed.add(fid)
                 continue
@@ -895,6 +967,10 @@ def _store_result(run: dict, slide: SlideIR, repeat: int, outcome: dict | None, 
         (folder / f"{name}.html").write_text(outcome["html"], encoding="utf-8")
     if outcome and outcome.get("screenshot"):
         (folder / f"{name}.png").write_bytes(outcome["screenshot"])
+    replace_at = next((index for index, entry in enumerate(run["results"])
+                       if entry["slide"] == slide.number and entry["repeat"] == repeat), None) if _academic_pdf_slides(run.get("knobs", {})) else None
+    if replace_at is not None:
+        attempts = run["results"][replace_at].get("attempts", []) + attempts
     checks = outcome["checks"] if outcome else []
     status = "error" if error else ("fail" if fail_count(checks) else "pass")
     entry = {
@@ -902,7 +978,7 @@ def _store_result(run: dict, slide: SlideIR, repeat: int, outcome: dict | None, 
         "error_type": error.error_type if error else "",
         "has_html": has_html, "has_screenshot": bool(outcome and outcome.get("screenshot")),
         "spec": outcome.get("spec") if outcome else None,
-        "raw": (outcome.get("raw") if outcome else "")[:20000],
+        "raw": ((outcome.get("raw") if outcome else "") or "")[:20000],
         "scale": outcome.get("scale", 1.0) if outcome else 1.0,
         "checks": checks, "attempts": attempts,
         "input_tokens": sum(a["input_tokens"] for a in attempts),
@@ -914,12 +990,21 @@ def _store_result(run: dict, slide: SlideIR, repeat: int, outcome: dict | None, 
         "text": visible_text(outcome["html"]) if has_html else "",
         "render_failures": list(outcome.get("render_failures") or []) if outcome else [],
         "lock_violations": list(outcome.get("lock_violations") or []) if outcome else [],
+        "visual_rejections": list(outcome.get("visual_rejections") or []) if outcome else [],
         # A lesson split into parts (lesson_part_size): one record per part, see _part_record().
         "parts": parts or [],
     }
     with _LOCK:
-        run["results"].append(entry)
-        run["progress"]["done"] += 1
+        if replace_at is not None:
+            prior = run["results"][replace_at]
+            if not has_html and prior.get("has_html"):
+                retained = ("status", "error", "error_type", "has_html", "has_screenshot", "spec", "raw",
+                            "scale", "checks", "text", "render_failures", "lock_violations", "visual_rejections", "parts")
+                entry.update({field: prior[field] for field in retained if field in prior})
+            run["results"][replace_at] = entry
+        else:
+            run["results"].append(entry)
+            run["progress"]["done"] += 1
 
 
 def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: SlideIR, repeat: int,
@@ -974,6 +1059,18 @@ def _process_slide(run: dict, deck: Deck, provider: dict, theme: Theme, slide: S
                                                          places_figures(knobs)), places_figures(knobs), knobs),
             "previous": best["raw"][:12000],
         }
+        if any(
+            finding.get("kind") == "copied_teaching_prose"
+            for check in best["checks"] if check["status"] == "fail"
+            for finding in check.get("findings", [])
+        ):
+            values["previous"] = "(The previous draft repeated source passages. Write a fresh teaching version.)"
+            values["findings"] += (
+                "\n- Rebuild the explanation directly from the source. Start with its causal question or takeaway, "
+                "then explain each distinct fact in short, connected steps. Keep every measurement, condition, "
+                "equation, table entry, and relevant figure. Use two columns for a contrast, cards for independent "
+                "concepts, or a process layout only when the source establishes a sequence."
+            )
         system, _, images = build_prompt(deck, [slide], theme, knobs)
         context = {"slides": [slide.model_dump()], "theme": theme.colors(), "mode": knobs["output_mode"],
                    "enhancement": knobs["enhancement"], "components": knobs["components"],
@@ -1696,8 +1793,11 @@ def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
     with _LOCK:
         run["progress"]["message"] = "Looking for pages too full for one slide"
 
+    teaching = _academic_pdf_slides(knobs)
+    plan_knobs = {**knobs, "max_tokens": max(knobs["max_tokens"], 5600)} if teaching else knobs
+
     def ask(system: str, user: str, context: dict) -> LLMResult:
-        return spend(run, call_llm(provider, run["model"], system, user, [], knobs, context))
+        return spend(run, call_llm(provider, run["model"], system, user, [], plan_knobs, context))
 
     from .checks.layout import check_layout
     from .render import min_scale
@@ -1716,7 +1816,8 @@ def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
             data, _, blocked = browser.measure(html, knobs["min_font_px"])
             return not has_overflow(check_layout(data, blocked))
 
-        new, record = split.split(deck, run["slides"], int(knobs["split_dense_words"]), ask, fits)
+        new, record = split.split(deck, run["slides"], int(knobs["split_dense_words"]), ask, fits,
+                                  worked_examples=teaching, pedagogy=run.get("pedagogical_plan") if teaching else None)
     if new is None:
         return deck
     numbers = [slide.number for slide in new.slides]
@@ -1735,17 +1836,18 @@ def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
 def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
     """PDF to slides: review the whole ordered deck with memory of earlier figures and steps, and attach
     progressive annotated or reference-edited visuals to figure-less slides explaining what changed."""
-    from . import visual_progress
+    from . import generation_config, visual_progress
 
     knobs = run["knobs"]
-    if not split_on(knobs) or provider["type"] == "mock" or creative_on(knobs) or knobs.get("enhancement") == "faithful":
+    teaching = _academic_pdf_slides(knobs)
+    if not (teaching or split_on(knobs)) or provider["type"] == "mock" or creative_on(knobs) or knobs.get("enhancement") == "faithful":
         return deck
     with _LOCK:
         run["progress"]["message"] = "Planning progressive visuals across slides"
 
     def ask(system: str, user: str, context: dict) -> LLMResult:
         return spend(run, call_llm(provider, run["model"], system, user, [],
-                                   {**knobs, "temperature": 0.2, "max_tokens": 3200}, context))
+                                   {**knobs, "temperature": 0.2, "max_tokens": 5000 if teaching else 3200}, context))
 
     image_provider = None
     image_model = str(knobs.get("image_model") or "")
@@ -1757,8 +1859,24 @@ def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: The
         except KeyError:
             image_provider = None
 
-    updated, report = visual_progress.enrich(deck, theme, ask, image_provider, image_model)
+    visualization = ((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}
+    allowed_categories = set(visualization.get("allowed_categories") or []) if visualization.get("visual_mode") == "custom" else None
+    remaining_visuals = None
+    if teaching:
+        max_visuals = generation_config.max_visuals_for_density(
+            visualization.get("visual_density", "adaptive"), len(run["slides"]),
+            (run.get("pedagogical_plan") or {}).get("subject", "general"),
+        )
+        remaining_visuals = max_visuals - int((run.get("edu_visuals") or {}).get("attached") or 0)
+    updated, report = visual_progress.enrich(deck, theme, ask, image_provider, image_model,
+                                             allowed_categories=allowed_categories,
+                                             teaching_slides=[number for number in run["slides"]
+                                                              if number != (run.get("opening_slide") or {}).get("number")]
+                                             if teaching else None,
+                                             pedagogy=run.get("pedagogical_plan") if teaching else None,
+                                             visual_limit=remaining_visuals)
     with _LOCK:
+        run["deck_id"] = updated.id
         run["visual_progress"] = report
         if report.get("cost"):
             run["extra_cost"] = round(float(run.get("extra_cost") or 0.0) + float(report["cost"]), 6)
@@ -1889,8 +2007,9 @@ def _read_picture_pages(run: dict, deck: Deck, slides: list[SlideIR]) -> bool:
     (scanned.py, row 315). A failure leaves them read from their picture by the AI, as before."""
     from . import scanned
     deck_dir = config.DECKS_DIR / deck.id
-    if any(not slide.elements and not slide.picture_page for slide in slides):
-        scanned.mark(diagrams.source_pdf(deck_dir), deck.slides)     # a deck uploaded before row 315
+    source = diagrams.source_pdf(deck_dir)
+    if source.is_file() and not run.get("opening_slide") and any(not slide.elements and not slide.picture_page for slide in slides):
+        scanned.mark(source, deck.slides)     # a deck uploaded before row 315
     if not any(slide.picture_page and slide.picture_read < scanned.VERSION for slide in slides):
         return False
 
@@ -1965,12 +2084,51 @@ def _recover_figures(run: dict, deck: Deck, provider: dict, theme: Theme) -> Dec
     return updated
 
 
+def _academic_pdf_slides(knobs: dict) -> bool:
+    return knobs.get("output_mode") == "template" and knobs.get("enhancement") == "pdf_enhance"
+
+
+def _opening_slide(run: dict, deck: Deck) -> Deck:
+    """Reserve the first slide for a cover while leaving every source page in the lesson."""
+    if deck.kind != "pdf":
+        return deck
+    chosen = set(run["slides"])
+    selected = [slide for slide in deck.slides if slide.number in chosen]
+    if not selected:
+        return deck
+    title = " ".join((run.get("label") or Path(deck.name).stem or "Lecture").split())[:120]
+    header = (run["knobs"].get("opening_header") or
+              (run.get("subject_profile") or {}).get("subject_label") or "Lecture")[:120]
+    cover = SlideIR(number=1, title=title, elements=[SlideElement(id="opening-title", kind="title", text=title)])
+    numbering = {slide.number: index for index, slide in enumerate(selected, start=2)}
+    content = [slide.model_copy(update={"number": numbering[slide.number]}) for slide in selected]
+    updated = deck.model_copy(update={"id": uuid.uuid4().hex[:12], "slides": [cover, *content]})
+    from_folder = config.DECKS_DIR / deck.id
+    to_folder = config.DECKS_DIR / updated.id
+    shutil.copytree(from_folder, to_folder)
+    (to_folder / "deck.json").write_text(updated.model_dump_json(), encoding="utf-8")
+
+    record = run.get("split") or {"source_deck_id": deck.id, "pages": [], "became": {}}
+    became = record.get("became") or {str(n): [n] for n in numbering}
+    record["became"] = {page: [numbering[n] for n in numbers if n in numbering] for page, numbers in became.items()}
+    for page in record.get("pages", []):
+        page["slides"] = [numbering[n] for n in page.get("slides", []) if n in numbering]
+    numbers = [slide.number for slide in updated.slides]
+    with _LOCK:
+        run.update(deck_id=updated.id, slides=numbers, split=record,
+                   opening_slide={"number": 1, "title": title, "header": header},
+                   slide_input={str(slide.number): slide_input(slide, run["knobs"]["input_mode"]) for slide in content})
+        run["progress"]["total"] = run["knobs"]["repeats"] * len(numbers)
+    _save(run)
+    return updated
+
+
 def _verify_scientific(run: dict, deck: Deck, provider: dict) -> Deck:
     """Hybrid deterministic (SymPy/rules) + multimodal scientific & completeness verification before splitting."""
     from . import scientific_verify
 
     knobs = run["knobs"]
-    if not split_on(knobs) or creative_on(knobs):
+    if creative_on(knobs) or not (split_on(knobs) or _academic_pdf_slides(knobs)):
         return deck
     with _LOCK:
         run["progress"]["message"] = "Verifying equations, completeness, and scientific accuracy"
@@ -1999,7 +2157,7 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
     from . import pedagogical_planner
 
     knobs = run["knobs"]
-    if not split_on(knobs) or creative_on(knobs):
+    if creative_on(knobs) or not (split_on(knobs) or _academic_pdf_slides(knobs)):
         return None
     with _LOCK:
         run["progress"]["message"] = "Planning subject-aware teaching sequence"
@@ -2007,7 +2165,7 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
     if provider["type"] != "mock":
         def ask(system, user, context):
             return _ask(run, provider, run["model"], system, user, [],
-                        {**knobs, "temperature": 0.2, "max_tokens": 2200}, context, None)
+                        {**knobs, "temperature": 0.2, "max_tokens": 4300 if _academic_pdf_slides(knobs) else 2200}, context, None)
     eff_pres = ((run.get("generation_config") or {}).get("effective_config") or {}).get("presentation") or {}
     eff_out = ((run.get("generation_config") or {}).get("effective_config") or {}).get("output") or {}
     plan = pedagogical_planner.plan_pedagogy(
@@ -2019,6 +2177,7 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
         audit=run.get("scientific_audit"),
         ask=ask,
         model=provider["id"] + ":" + run["model"],
+        beginner_teaching=_academic_pdf_slides(knobs),
     )
     guidance = pedagogical_planner.author_guidance(plan)
     extra_directives: list[str] = []
@@ -2036,24 +2195,42 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
     return plan
 
 
-def _attach_edu_visuals(run: dict, deck: Deck, theme: Theme) -> Deck:
-    """Phase 3: Attach grounded educational SVG visuals to figure-less split slides, honoring GenerationConfig."""
+def _attach_edu_visuals(run: dict, deck: Deck, theme: Theme, provider: dict | None = None) -> Deck:
+    """Attach audited scientific diagrams to slides with or without a page split."""
     from . import edu_visuals
 
     knobs = run["knobs"]
-    if not split_on(knobs) or creative_on(knobs) or knobs.get("enhancement") == "faithful":
+    academic_pdf = _academic_pdf_slides(knobs)
+    if creative_on(knobs) or knobs.get("enhancement") == "faithful" or not (split_on(knobs) or academic_pdf):
         return deck
-    eff_vis = ((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}
+    effective = (run.get("generation_config") or {}).get("effective_config") or {}
+    eff_vis = effective.get("visualization") or {}
+    use_scientific_plan = academic_pdf and eff_vis.get("visual_mode", "smart_auto") in ("smart_auto", "custom")
+
+    ask = None
+    if use_scientific_plan and provider is not None and provider.get("type") != "mock":
+        def ask(system: str, user: str) -> str:
+            return _ask(run, provider, run["model"], system, user, [],
+                        {**knobs, "temperature": 0.1, "max_tokens": 1600}, {"mode": "scientific_visual_plan"}, None).text
+
     updated, report = edu_visuals.attach_educational_visuals(
         deck,
         theme,
         audit=run.get("scientific_audit"),
         pedagogy=run.get("pedagogical_plan"),
         vis_config=eff_vis,
-        selected_slides=run.get("slides"),
+        selected_slides=[number for number in run["slides"]
+                         if number != (run.get("opening_slide") or {}).get("number")],
+        source_verified_visuals=use_scientific_plan,
+        visual_ask=ask,
     )
     with _LOCK:
+        run["deck_id"] = updated.id
         run["edu_visuals"] = report
+        if academic_pdf:
+            knobs["_edu_visual_types"] = {entry["figure"]: entry["kind"] for entry in report.get("visuals", [])}
+        if report.get("visual_intelligence_plan"):
+            run["visual_intelligence_plan"] = report["visual_intelligence_plan"]
     _save(run)
     return updated
 
@@ -2102,16 +2279,25 @@ def _is_non_educational_stopper(slide: SlideIR) -> bool:
 
 
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
+    from .pedagogical_planner import lesson_focus
+
     knobs = run["knobs"]
     started = time.perf_counter()
     raw_deck = deck
     vision_deck = deck
+    opening_enabled = deck.kind == "pdf" and not creative_on(knobs) and (split_on(knobs) or _academic_pdf_slides(knobs))
+    scanned_source = False
     try:
         _check_cancelled(run["id"])
         _resolve_generation_config(run, deck)
         _check_cancelled(run["id"])
         deck = _recover_figures(run, deck, provider, theme)
         _check_cancelled(run["id"])
+        if opening_enabled:
+            selected = set(run["slides"])
+            source_slides = [slide for slide in deck.slides if slide.number in selected]
+            scanned_source = _read_picture_pages(run, deck, source_slides)
+            _read_text_pictures(run, deck, source_slides)
         vision_deck = deck
         deck = _verify_scientific(run, deck, provider)
         _check_cancelled(run["id"])
@@ -2125,10 +2311,12 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         _check_cancelled(run["id"])
         if creative_on(knobs):
             deck = _plan_creative(run, deck, provider)
-        elif split_on(knobs):
-            deck = _split_dense(run, deck, provider, theme)
-            _check_cancelled(run["id"])
-            deck = _attach_edu_visuals(run, deck, theme)
+        elif split_on(knobs) or _academic_pdf_slides(knobs):
+            if split_on(knobs):
+                deck = _split_dense(run, deck, provider, theme)
+                _check_cancelled(run["id"])
+            deck = _opening_slide(run, deck)
+            deck = _attach_edu_visuals(run, deck, theme, provider)
             _check_cancelled(run["id"])
             eff_vis_mode = (((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}).get("visual_mode", "smart_auto")
             if eff_vis_mode not in ("source_only", "none"):
@@ -2141,7 +2329,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         if slides and len(slides) != len(run["slides"]):
             with _LOCK:
                 run["slides"] = [s.number for s in slides]
-        ocr_ran = _read_picture_pages(run, deck, slides)
+        ocr_ran = scanned_source if opening_enabled else _read_picture_pages(run, deck, slides)
         if ocr_ran:
             # Re-classify subject after OCR so scanned Physics/Math/Bio decks get accurate subject labels!
             from . import subject_classifier
@@ -2160,7 +2348,8 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 with _LOCK:
                     run["slides"] = kept
                 slides = [slide for slide in slides if slide.number in kept]
-        _read_text_pictures(run, deck, slides)
+        if not opening_enabled:
+            _read_text_pictures(run, deck, slides)
     except InterruptedError:
         _finish(run, provider, started, "cancelled", "Stopped by the user.")
         return
@@ -2169,7 +2358,9 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         _finish(run, provider, started, "error", str(error) or type(error).__name__)
         return
     size = knobs["slides_per_call"]
-    batches = [slides[i:i + size] for i in range(0, len(slides), size)]
+    opening = run.get("opening_slide")
+    author_slides = [slide for slide in slides if not opening or slide.number != opening["number"]]
+    batches = [author_slides[i:i + size] for i in range(0, len(author_slides), size)]
     consecutive_errors = 0
     figures = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
     phase = "rendering"
@@ -2194,6 +2385,21 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     process(run, deck, provider, theme, slides, repeat, browser, figures)
                     _save(run)
                     continue
+                if opening:
+                    cover = SlideSpec(layout="title", title=opening["title"], text=opening["header"])
+                    _, total = footer_numbers(run["slides"], closing=bool(knobs.get("thank_you")))
+                    html = render_slide(cover, theme, 1, total, 1.0, knobs["min_font_px"],
+                                        footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
+                                        template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""),
+                                        cover_logo=knobs.get("cover_logo", ""))
+                    _, screenshot = run_checks(html, slides[0].source_texts(False), theme.colors(), knobs, browser, None)
+                    _store_result(run, slides[0], repeat, {
+                        "spec": cover.model_dump(),
+                        "raw": "",
+                        "html": html,
+                        "screenshot": screenshot,
+                        "checks": [],
+                    }, [])
                 for batch in batches:
                     if run["id"] in _CANCELLED:
                         raise InterruptedError
@@ -2203,6 +2409,11 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                         run["progress"]["message"] = (f"Generating {label}"
                                                       + (f", repeat {repeat}" if knobs["repeats"] > 1 else ""))
                     batch_knobs = dict(knobs)
+                    if _academic_pdf_slides(knobs):
+                        batch_knobs["_teaching_focus"] = lesson_focus(run.get("pedagogical_plan"), batch) or (
+                            "Assume the learner is new to this topic. Introduce the terms needed for this slide, "
+                            "then explain how the result follows from the inputs using the source."
+                        )
                     if run.get("scientific_audit"):
                         from . import scientific_verify
                         batch_notes = scientific_verify.notes_for_slides(batch, run["scientific_audit"])
@@ -2263,6 +2474,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     render_failures=all_render_failures,
                     lock_violations=all_lock_violations,
                     run_dir=_run_dir(run["id"]),
+                    page_to_slides=(run.get("split") or {}).get("became"),
                 )
                 eff_vis = ((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}
                 run["educational_quality"] = scientific_verify.evaluate_educational_quality(
@@ -2335,7 +2547,10 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     if repair_rep["total_repair_attempts"] > 0:
                         with _LOCK:
                             run["scientific_audit"] = scientific_verify.verify_generated_slides(
-                                run["results"], run["scientific_audit"], run_dir=run_folder
+                                run["results"],
+                                run["scientific_audit"],
+                                run_dir=run_folder,
+                                page_to_slides=(run.get("split") or {}).get("became"),
                             )
                             run["quality_score"] = scientific_verify.compute_quality_score(
                                 run["scientific_audit"], run.get("educational_quality"), results=run["results"]
@@ -2374,12 +2589,27 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
             def _acad_progress(msg: str) -> None:
                 with _LOCK:
                     run["progress"]["message"] = msg
+            acad_ask = None
+            if provider["type"] != "mock" and eff_acad.get("verification_level") != "source_only":
+                def acad_ask(system_prompt: str, user_prompt: str) -> str:
+                    return _ask(
+                        run,
+                        provider,
+                        run["model"],
+                        system_prompt,
+                        user_prompt,
+                        [],
+                        {**knobs, "temperature": 0.0, "max_tokens": 3000},
+                        {},
+                        None,
+                    ).text
             acad_report = academic_verify.run_academic_verification(
                 deck,
                 run["results"],
                 eff_acad,
                 audit=run.get("scientific_audit"),
                 progress_cb=_acad_progress,
+                ask=acad_ask,
             )
             academic_verify.save_verification(run_folder, acad_report)
             with _LOCK:
@@ -2442,23 +2672,27 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
     # The figure reading calls are part of the run, so their tokens are part of its cost.
     # Creative slides: the planning call is part of the run too.
     planning = (run.get("creative") or {}).get("plan") or {}
+    pedagogy = run.get("pedagogical_plan") or {}
     visual = run.get("vision_figures") or {}
     audit = run.get("scientific_audit") or {}
     split_plan = run.get("split") or {}
     progress_plan = run.get("visual_progress") or {}
     plan_calls = (visual.get("calls", 0) + int(audit.get("calls") or 0)
                   + sum(page.get("calls", 0) for page in split_plan.get("pages", []))
-                  + (1 if progress_plan.get("input_tokens") else 0))
+                  + (1 if progress_plan.get("input_tokens") else 0)
+                  + int(pedagogy.get("calls") or 0))
     input_tokens = (sum(entry["input_tokens"] for entry in results) + figure_step["input_tokens"]
                     + sorting["input_tokens"] + int(planning.get("input_tokens") or 0)
                     + visual.get("input_tokens", 0) + int(audit.get("input_tokens") or 0)
                     + split_plan.get("input_tokens", 0)
-                    + int(progress_plan.get("input_tokens") or 0))
+                    + int(progress_plan.get("input_tokens") or 0)
+                    + int(pedagogy.get("input_tokens") or 0))
     output_tokens = (sum(entry["output_tokens"] for entry in results) + figure_step["output_tokens"]
                      + sorting["output_tokens"] + int(planning.get("output_tokens") or 0)
                      + visual.get("output_tokens", 0) + int(audit.get("output_tokens") or 0)
                      + split_plan.get("output_tokens", 0)
-                     + int(progress_plan.get("output_tokens") or 0))
+                     + int(progress_plan.get("output_tokens") or 0)
+                     + int(pedagogy.get("output_tokens") or 0))
     passed = sum(1 for entry in results if entry["status"] == "pass")
     money = cost_fields(provider, run["model"], input_tokens, output_tokens, passed)
     pictures = run.get("pictures")
@@ -2517,7 +2751,7 @@ def summarise(run: dict, provider: dict, wall_seconds: float) -> dict:
         "input_tokens": input_tokens, "output_tokens": output_tokens,
         "calls": sum(entry["calls"] for entry in results)
                  + sum(1 for record in run.get("diagrams") or [] if record["input_tokens"])
-                 + int(planning.get("calls") or 0),
+                 + int(planning.get("calls") or 0) + plan_calls,
         # Creative slides: how the plan went, and how many lines of the deck are on a new slide.
         "creative": ({"slides": len(results), "lines": len((run.get("creative") or {}).get("lines") or []),
                       "placed": sum(1 for line in (run.get("creative") or {}).get("lines") or [] if line.get("new")),

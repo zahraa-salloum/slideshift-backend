@@ -94,6 +94,17 @@ SEMANTIC_TO_CATEGORY: dict[str, VisualCategory] = {
     "timeline": "timelines",
     "comparison": "comparisons",
     "table": "structured_tables",
+    "mathematical_diagram": "mathematical_geometry",
+    "quantitative_graph": "charts",
+    "function_chart": "charts",
+    "anatomical_illustration": "anatomical_illustrations",
+    "state_comparison": "comparisons",
+    "scientific_mechanism": "flowcharts",
+    "architecture_flowchart": "flowcharts",
+    "engineering_schematic": "scientific_diagrams",
+    "matrix_grid": "structured_tables",
+    "code_trace": "progressive_explanations",
+    "progressive_explanation": "progressive_explanations",
 }
 
 

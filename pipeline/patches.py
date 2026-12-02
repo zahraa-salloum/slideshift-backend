@@ -126,7 +126,7 @@ def _mini_page(sections: list[dict], title: str, theme, knobs: dict, slides: lis
     return render_lesson(plan, theme, covers, knobs["ai_explanations"], layout=knobs.get("lesson_layout", "scroll"),
                          figures=sources, title_screen=False, template=knobs.get("lesson_template", "classic"),
                          template_css=knobs.get("lesson_template_css") or None, font_name=knobs.get("font", ""),
-                         first_number=first_number)
+                         first_number=first_number, academic=bool(knobs.get("academic_lesson")))
 
 
 def _call(run: dict, system: str, user: str, images: list[bytes], context: dict):

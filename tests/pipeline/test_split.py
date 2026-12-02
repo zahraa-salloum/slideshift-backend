@@ -65,7 +65,8 @@ def test_a_run_turns_a_full_page_into_several_slides(tmp_path, monkeypatch):
     pipeline._execute(run, DECK, config.get_provider("mock"), THEME)
     assert run["status"] == "done", run["error"]
     became = run["split"]["became"]
-    assert became["1"] == [1] and len(became["2"]) >= 2 and became["3"] == [became["2"][-1] + 1]
+    assert run["opening_slide"]["number"] == 1 and run["results"][0]["spec"]["layout"] == "title"
+    assert became["1"] == [2] and len(became["2"]) >= 2 and became["3"] == [became["2"][-1] + 1]
     assert run["slides"] == list(range(1, became["3"][0] + 1)) and len(run["results"]) == len(run["slides"])
     new = pipeline.load_deck(run["deck_id"])
     texts = " ".join(t for s in new.slides for t in s.source_texts(False))

@@ -66,6 +66,17 @@ Rules:
 - Choose visual_opportunity ONLY when grounded data exists in the document (never invent fake data).
 - Keep questions paired with their solutions across PDF page boundaries."""
 
+BEGINNER_TEACHING = """
+- In each teaching_sequence entry also include source_excerpt (an exact contiguous quotation of 7–22 words),
+  learner_question (one question this slide answers), and explanation_move (how to answer it from that excerpt).
+- Assume that the learner has never studied the chapter topic, while respecting the requested course level.
+  Explain unfamiliar terms before using them in a mechanism or equation. Progress from a concrete source case
+  to what changes, why it changes, and how the formula describes it. Give a worked transition room of its own
+  when the learner would have to infer multiple steps at once. Keep the same case and labels across those slides.
+- For visual_opportunity, describe the relationship, transformation, or comparison to make visible, or use none.
+  State the visible relationships or steps. Leave the image style and layout to SlideShift.
+"""
+
 
 def _deterministic_fallback_plan(
     deck: Deck,
@@ -149,6 +160,7 @@ def plan_pedagogy(
     audit: dict[str, Any] | None = None,
     ask=None,
     model: str = "",
+    beginner_teaching: bool = False,
 ) -> dict[str, Any]:
     """Classify the document and build a structured pedagogical plan (cached per deck+settings)."""
     classification = subject_classifier.classify(deck, numbers, requested_mode=educational_mode)
@@ -157,10 +169,20 @@ def plan_pedagogy(
         return base
 
     selected = [s for s in deck.slides if s.number in set(numbers)]
-    doc_text = "\n\n".join(
-        f"--- Page {s.number} ({s.title or 'untitled'}) ---\n" + "\n".join(s.source_texts(False)[:45])
-        for s in selected[:10]
-    )
+    # Share the input budget across the chapter so the plan includes the conclusion and later mechanisms.
+    if beginner_teaching:
+        page_budget = min(3600, 24_000 // max(len(selected), 1))
+        doc_text = "\n\n".join(
+            f"--- Page {s.number} ({s.title or 'untitled'}) ---\n" + "\n".join(s.source_texts(False))[:page_budget]
+            for s in selected
+        )
+        system = PLANNER_SYSTEM + BEGINNER_TEACHING
+    else:
+        doc_text = "\n\n".join(
+            f"--- Page {s.number} ({s.title or 'untitled'}) ---\n" + "\n".join(s.source_texts(False)[:45])
+            for s in selected[:10]
+        )[:10000]
+        system = PLANNER_SYSTEM
     mode_meta = subject_classifier.EDUCATIONAL_MODES[classification["resolved_mode"]]
     audit_note = ""
     if audit and audit.get("findings"):
@@ -173,7 +195,7 @@ def plan_pedagogy(
         f"Resolved educational mode: {mode_meta['label']} — {mode_meta['instruction']}\n"
         f"Target audience: {audience_level} | Level of detail: {detail_level}\n"
         f"Subject visual priorities: {', '.join(classification['visual_priorities'])}"
-        f"{audit_note}\n\nDocument content:\n{doc_text[:10000]}"
+        f"{audit_note}\n\nDocument content:\n{doc_text}"
     )
 
     cache_path: Path | None = None
@@ -182,7 +204,7 @@ def plan_pedagogy(
     if deck_dir.is_dir():
         cache_dir = deck_dir / ".vision_figures"
         cache_dir.mkdir(exist_ok=True)
-        digest = hashlib.sha256((model + PLANNER_SYSTEM + user_prompt).encode("utf-8")).hexdigest()
+        digest = hashlib.sha256((model + system + user_prompt).encode("utf-8")).hexdigest()
         cache_path = cache_dir / f"pedagogy_{digest}.json"
         if cache_path.is_file():
             try:
@@ -193,7 +215,7 @@ def plan_pedagogy(
     if parsed is None:
         base["calls"] = 1
         try:
-            res = ask(PLANNER_SYSTEM, user_prompt, {"stage": "pedagogical_planner"})
+            res = ask(system, user_prompt, {"stage": "pedagogical_planner"})
             base["input_tokens"] = res.input_tokens
             base["output_tokens"] = res.output_tokens
             parsed, _ = replies.read_object(res.text)
@@ -214,22 +236,48 @@ def plan_pedagogy(
         seq = parsed.get("teaching_sequence")
         if isinstance(seq, list):
             clean_seq = []
+            source = _normalized(" ".join(line for slide in selected for line in slide.source_texts(False)))
             for row in seq[:16]:
                 if not isinstance(row, dict) or not str(row.get("section") or "").strip():
                     continue
                 role = str(row.get("pedagogical_role") or "derivation").strip()
                 if role not in PEDAGOGY_ROLES:
                     role = "derivation"
-                clean_seq.append({
+                entry = {
                     "section": str(row["section"]).strip()[:80],
                     "pedagogical_role": role,
                     "recommended_layout": str(row.get("recommended_layout") or "steps").strip()[:30],
                     "teaching_goal": str(row.get("teaching_goal") or "").strip()[:220],
-                    "visual_opportunity": str(row.get("visual_opportunity") or "none").strip()[:40],
-                })
+                    "visual_opportunity": str(row.get("visual_opportunity") or "none").strip()[:180 if beginner_teaching else 40],
+                }
+                excerpt = _normalized(str(row.get("source_excerpt") or ""))
+                if beginner_teaching and 7 <= len(excerpt.split()) <= 22 and excerpt in source:
+                    entry.update(source_excerpt=excerpt,
+                                 learner_question=str(row.get("learner_question") or "").strip()[:160],
+                                 explanation_move=str(row.get("explanation_move") or "").strip()[:250])
+                clean_seq.append(entry)
             if clean_seq:
                 base["teaching_sequence"] = clean_seq
     return base
+
+
+def _normalized(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def lesson_focus(plan: dict[str, Any] | None, slides: list | None = None) -> str:
+    """Bring the verified segment of the teaching plan to splitting, authoring, and illustration."""
+    text = None if slides is None else [_normalized(" ".join(slide.source_texts(False))) for slide in slides]
+    focuses = []
+    for row in (plan or {}).get("teaching_sequence", []):
+        excerpt = row.get("source_excerpt")
+        if not excerpt or not row.get("explanation_move") or (text is not None and not any(excerpt in s for s in text)):
+            continue
+        focuses.append(f"- {row['section']} (source: {excerpt})\n"
+                       f"  Learner question: {row['learner_question']}\n"
+                       f"  Explanation: {row['explanation_move']}\n"
+                       f"  What the visual should make visible: {row['visual_opportunity']}")
+    return "\n".join(focuses)
 
 
 def split_guidance(plan: dict[str, Any] | None) -> str:
@@ -247,6 +295,9 @@ def split_guidance(plan: dict[str, Any] | None) -> str:
     ]
     if plan.get("concept_dependencies"):
         lines.append("- Concept progression: " + " -> ".join(plan["concept_dependencies"][:6]))
+    focus = lesson_focus(plan)
+    if focus:
+        lines.append("Source-anchored teaching beats:\n" + focus)
     return "\n".join(lines)
 
 
@@ -262,12 +313,18 @@ def author_guidance(plan: dict[str, Any] | None) -> str:
         f"- Teaching approach: {mode_meta.get('instruction', '')}",
         "- LAYOUT DIVERSITY (CRITICAL): Match layout to pedagogical role and AVOID repeating identical bullet/icon-card "
         "slides back to back:",
-        "  * Problem Setup / Given vs Goal or Dual Marginals (e.g. g(x) vs h(y)) -> use 'two_column'.",
+        "  * Compare two conditions, forces, or compartments, or show Given vs Goal -> use 'two_column'.",
+        "  * Parallel concepts or an idea with its independent effects -> use 'cards'.",
+        "  * A source-stated mechanism with an established sequence -> use 'process'.",
+        "  * Use a relevant figure to explain how or why the concept works. Use concise prose for definitions.",
         "  * Step-by-step derivations & calculations -> use 'steps' (with clean MathML blocks and brief 'why' context).",
         "  * Probability distributions / comparisons -> use 'table' (and pass highlight_cells: [[row, col], ...] to "
         "highlight target event cells when answering a probability question like P(X+Y ≤ 1) or P(0 < X ≤ 2)).",
         "  * Key conclusions, domain validity checks, or core theorems -> use 'callout' (concise takeaway banner + proof).",
         "  * Avoid unnecessary decorative icons on pure math or formal academic slides.",
+        "- Conceptual precision: Explain causal driving forces first, state any contrasted companion process (such as "
+        "osmosis) once without repeating it in both lead-in text and bullets, and always name which substance's "
+        "concentration a gradient refers to (e.g. ion concentration vs. water concentration).",
     ]
     if plan.get("common_misconceptions"):
         lines.append("- Watch for common student misconceptions when grounded in the slide: "

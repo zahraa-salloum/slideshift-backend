@@ -20,11 +20,16 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import shutil
+import tempfile
+import uuid
 from html import escape
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 from . import config, sci_diagrams
 from .schemas import Deck, Figure, SlideIR, Theme
+from .split import is_worked_example
 
 _esc = escape
 
@@ -552,17 +557,21 @@ def attach_educational_visuals(
     pedagogy: dict[str, Any] | None = None,
     vis_config: dict[str, Any] | None = None,
     selected_slides: list[int] | None = None,
+    *,
+    source_verified_visuals: bool = False,
+    visual_ask: Callable[[str, str], str] | None = None,
 ) -> tuple[Deck, dict[str, Any]]:
     """Universal semantic visualization stage: attaches grounded SVG diagrams across Probability,
     Vector Algebra/Engineering, Biology/Medicine, Chemistry, and general processes, while honoring
     GenerationConfig.visualization (smart_auto | custom | source_only | none + allowed_categories + density)."""
-    from . import generation_config
+    from . import academic_diagrams, generation_config, scientific_visual_intelligence as visual_intelligence
 
     deck_dir = config.DECKS_DIR / deck.id
     vc = vis_config or {}
     vis_mode = str(vc.get("visual_mode") or "smart_auto")
     vis_density = str(vc.get("visual_density") or "adaptive")
-    allowed_cats = set(vc.get("allowed_categories") or generation_config.ALL_VISUAL_CATEGORIES)
+    configured_categories = vc.get("allowed_categories")
+    allowed_cats = set(generation_config.ALL_VISUAL_CATEGORIES if configured_categories is None else configured_categories)
 
     if not deck_dir.is_dir():
         return deck, {"attached": 0, "preserved_source_figures": 0, "visuals": [], "specs": [], "visual_mode": vis_mode, "visual_density": vis_density}
@@ -592,11 +601,54 @@ def attach_educational_visuals(
             return cat in allowed_cats
         return True
 
+    verified: dict[int, tuple[visual_intelligence.SlideVisualSpec, str]] = {}
+    decisions: list[dict[str, Any]] = []
+    scientific_candidates: set[int] = set()
+    plan_summary = None
+    if source_verified_visuals and vis_mode in ("smart_auto", "custom"):
+        plan = visual_intelligence.plan_deck_visual_intelligence(
+            updated, selected_slides=[slide.number for slide in target_slides],
+            detected_discipline=subject, ask=visual_ask, source_grounded=True,
+        )
+        plan_summary = plan.model_dump()
+        by_number = {slide.number: slide for slide in target_slides}
+        for spec in plan.slides:
+            slide = by_number[spec.slide]
+            if spec.visual_decision != "generate_scientific_diagram":
+                if spec.pedagogical_stage == "derivation" or spec.restraint_reason.startswith("Slide contains a native"):
+                    scientific_candidates.add(spec.slide)
+                continue
+            scientific_candidates.add(spec.slide)
+            if len(verified) >= max_allowed or not _permitted(spec.visual_family):
+                continue
+            if _is_metadata_slide(slide, " ".join(slide.source_texts(False)).casefold()):
+                continue
+            svg = visual_intelligence.render_scientific_svg(spec, theme)
+            visual_audit = visual_intelligence.audit_visual_spec(spec, svg)
+            worth_it, worth_reason = visual_intelligence.is_visual_worth_showing(slide, spec, svg)
+            if not worth_it and worth_reason not in visual_audit["issues"]:
+                visual_audit = {**visual_audit, "passed": False, "issues": [*visual_audit["issues"], worth_reason]}
+            decisions.append({"spec": spec.model_dump(), "audit": visual_audit, "worth_showing": worth_it})
+            if visual_audit["passed"] and worth_it:
+                verified[spec.slide] = (spec, svg)
+        if verified:
+            # Runs using different visual settings can share the same uploaded source.
+            # Publish a separate deck so the new assets never leak into the upload.
+            updated.id = uuid.uuid4().hex[:12]
+            target_dir = config.DECKS_DIR / updated.id
+            with tempfile.TemporaryDirectory(prefix=".visuals-", dir=config.DECKS_DIR) as staging:
+                candidate = Path(staging) / updated.id
+                shutil.copytree(deck_dir, candidate)
+                (candidate / "deck.json").write_text(updated.model_dump_json(), encoding="utf-8")
+                candidate.rename(target_dir)
+            deck_dir = target_dir
+
     for slide in target_slides:
         lines = slide.source_texts(False)
         blob = "\n".join(lines)
         blob_low = blob.casefold()
         title_low = (slide.title or "").casefold()
+        worked_example = is_worked_example(slide)
 
         # Strip degenerate decorative divider/rule strips (e.g. horizontal blue lines extracted by PyMuPDF)
         # so they are never counted as preserved scientific figures or rendered on slides.
@@ -620,6 +672,49 @@ def attach_educational_visuals(
         if vis_mode in ("none", "source_only") or len(attached) >= max_allowed:
             continue
         if _is_metadata_slide(slide, blob_low):
+            continue
+        if visual_intelligence._has_pipe_or_native_table(slide, lines):
+            continue
+
+        # Prefer an explanatory drawing over a generic text diagram when the source states
+        # the physical relationship. A recovered book figure still gets the primary space.
+        if source_verified_visuals and not any(not f.logo and not f.cover and not f.slot for f in slide.figures):
+            drawing = academic_diagrams.choose(slide, theme)
+            if drawing:
+                kind, name, svg, labels = drawing
+                key = ("scientific_diagram", kind)
+                if key not in used_kinds and _permitted("scientific_diagram"):
+                    used_kinds.add(key)
+                    fid = f"s{slide.number}v1"
+                    fname = f"edu_{fid}.svg"
+                    (deck_dir / fname).write_text(svg, encoding="utf-8")
+                    slide.figures.append(Figure(id=fid, file=fname, width=academic_diagrams.WIDTH,
+                                                height=academic_diagrams.HEIGHT, vision_kind="edu_visual",
+                                                vision_name=name, vision_place="right"))
+                    attached.append({"slide": slide.number, "figure": fid, "kind": kind})
+                    specs.append(_visual_spec(visual_id=fid, slide=slide.number, subject=subject,
+                                              semantic_type=kind, learning_objective=name, labels=labels,
+                                              rendering_strategy="deterministic_svg", provenance="source_verified"))
+                    continue
+
+        if slide.number in verified:
+            spec, svg = verified[slide.number]
+            fid = f"s{slide.number}v1"
+            fname = f"svi_{fid}.svg"
+            (deck_dir / fname).write_text(svg, encoding="utf-8")
+            slide.figures.append(Figure(id=fid, file=fname, width=spec.layout_requirements.width_px,
+                                        height=spec.layout_requirements.height_px, vision_kind="edu_visual",
+                                        vision_name=spec.concept_to_visualize, vision_place="right"))
+            attached.append({"slide": slide.number, "figure": fid, "kind": spec.visual_family})
+            specs.append(_visual_spec(
+                visual_id=fid, slide=slide.number, subject=subject, semantic_type=spec.visual_family,
+                learning_objective=spec.educational_purpose, labels=spec.required_labels,
+                rendering_strategy="deterministic_svg", engine="scientific_visual_intelligence",
+                provenance="source_verified", asset_hash=hashlib.sha256(svg.encode("utf-8")).hexdigest()[:16],
+            ))
+            continue
+
+        if slide.number in scientific_candidates:
             continue
 
         # 1. Sample space / combinatorics urn visual (only on figure-less setup slides).
@@ -810,7 +905,7 @@ def attach_educational_visuals(
 
         # 7. Scientific Illustration Engine: Alveolar–Capillary Diffusion Diagram (respiratory context ONLY;
         # NEVER fall back to generic 'Key Function' / 'Functional Result' placeholder diagrams!).
-        if re.search(r"\b(?:gas exchange|alveol\w*|pulmonary|capillar\w*|respirat\w*)\b", blob_low) and len(lines) >= 3 and _permitted("structure_function"):
+        if re.search(r"\b(?:gas exchange|alveol\w*|pulmonary|capillar\w*|respirat\w*)\b", f"{title_low} {blob_low}") and len(lines) >= 3 and _permitted("structure_function"):
             factors = [ln.strip("•- ") for ln in lines if 4 <= len(ln.strip()) <= 60 and ln.strip().casefold() != title_low][:4]
             key = ("structure_function", title_low)
             if len(factors) >= 3 and key not in used_kinds:
@@ -854,20 +949,19 @@ def attach_educational_visuals(
                 ))
                 continue
 
-        # 9. Chronological Timeline Diagram (History of Science, Evolution, Milestones).
+        # 9. Chronological Timeline Diagram (History of Science, Evolution, Milestones — citation-stripped & distinct lines only).
         scientists = [name for name in ("Dalton", "Thomson", "Rutherford", "Bohr", "Chadwick", "Schrodinger") if name.lower() in blob_low]
-        years = re.findall(r"\b(1[6-9]\d{2}|20[0-2]\d)\b", blob)
-        if (len(scientists) >= 2 or len(set(years)) >= 2 or "history" in title_low or "timeline" in title_low) and _permitted("timeline"):
+        chron_milestones = visual_intelligence._extract_chronological_milestones(
+            slide.title or "", lines, source_grounded=source_verified_visuals,
+        )
+        if (len(scientists) >= 2 or len(chron_milestones) >= 2) and _permitted("timeline"):
             key = ("timeline", title_low)
             if key not in used_kinds and len(slide.figures) <= 1:
                 used_kinds.add(key)
                 if len(scientists) >= 2:
                     milestones = [(s, f"{s}'s atomic model") for s in scientists[:4]]
-                elif len(set(years)) >= 2:
-                    uniq_y = sorted(set(years))[:4]
-                    milestones = [(y, next((ln.strip()[:38] for ln in lines if y in ln), f"Milestone {y}")) for y in uniq_y]
                 else:
-                    milestones = [(f"Stage {i+1}", ln.strip()[:38]) for i, ln in enumerate(lines[:4])]
+                    milestones = [(y, desc[:38]) for y, desc in chron_milestones[:4]]
                 svg, w, h = _svg_timeline(slide.title or "Historical Timeline", milestones, theme)
                 fid = f"s{slide.number}v1"
                 fname = f"edu_{fid}.svg"
@@ -883,10 +977,10 @@ def attach_educational_visuals(
                 ))
                 continue
 
-        # 10. Comparison / Pitfall ("Correct vs Common Error" or "A vs B") Diagram.
+        # 10. Comparison / Pitfall ("Correct vs Common Error" or explicit "X vs Y" title) Diagram — NEVER emit "Concept A / Concept B"!
         is_pitfall = bool(re.search(r"\b(?:common error|not true that|pitfall|mistake|watch out|incorrect)\b", blob_low))
-        is_compare = bool(re.search(r"\b(?:vs\.?|versus|difference between|compare|chemical and nuclear|positive and negative)\b", blob_low))
-        if (is_pitfall or is_compare) and _permitted("comparison"):
+        m_pair = re.search(r"\b([A-Za-z][A-Za-z0-9_-]{2,})\s+(?:vs\.?|versus)\s+([A-Za-z][A-Za-z0-9_-]{2,})\b", slide.title or "", re.I)
+        if not source_verified_visuals and (is_pitfall or (m_pair is not None and not worked_example)) and _permitted("comparison"):
             key = ("comparison", title_low)
             if key not in used_kinds and len(slide.figures) <= 1:
                 used_kinds.add(key)
@@ -895,9 +989,9 @@ def attach_educational_visuals(
                     l_pts = ["Test with simple numbers first", "Verify exponent & root rules", "Check sign & domain bounds"]
                     r_pts = [ln.strip()[:34] for ln in lines if re.search(r"not true|error|≠|cannot|wrong", ln, re.I)][:3] or ["Do not distribute roots over +", "Avoid unverified shortcuts"]
                 else:
-                    m_pair = re.search(r"\b([A-Za-z]+)\s+(?:vs\.?|versus|and)\s+([A-Za-z]+)\b", slide.title or "", re.I)
-                    l_hdr = m_pair.group(1).title() if m_pair else "Concept A"
-                    r_hdr = m_pair.group(2).title() if m_pair else "Concept B"
+                    assert m_pair is not None
+                    l_hdr = m_pair.group(1).title()
+                    r_hdr = m_pair.group(2).title()
                     clean_pts = [ln.strip("•- ") for ln in lines if len(ln.strip()) >= 8 and ln.strip().casefold() != title_low]
                     mid = max(1, len(clean_pts) // 2)
                     l_pts = clean_pts[:mid][:3] or [f"Key feature of {l_hdr}"]
@@ -917,9 +1011,15 @@ def attach_educational_visuals(
                 ))
                 continue
 
-        # 11. Formula / Notation Anatomy Diagram (Powers, Indices, Roots, General Defining Equations).
-        if not slide.figures and _permitted("sample_space"):
-            if re.search(r"\b(?:power|powers|index|indices|exponent|base)\b", blob_low) and ("powers_anatomy" not in [k[1] for k in used_kinds]):
+        # 11. Formula / Notation Anatomy Diagram (ONLY when slide title explicitly teaches elementary powers/indices/roots!).
+        advanced_math_ml = bool(re.search(
+            r"\b(?:autoencoder|variational|neural|generative|transformer|latent|gaussian|posterior|kl\s+divergence|"
+            r"probability|distribution|matrix|eigen\w*|fourier|laplace|spectrum|amplifier|circuit)\b",
+            blob_low,
+        ))
+        if not source_verified_visuals and not slide.figures and not advanced_math_ml and _permitted("sample_space"):
+            if (re.search(r"\b(?:powers?|indices|exponents?)\b", title_low)
+                    and ("powers_anatomy" not in [k[1] for k in used_kinds])):
                 used_kinds.add(("formula_anatomy", "powers_anatomy"))
                 svg, w, h = _svg_formula_anatomy(
                     slide.title or "Anatomy of a Power",
@@ -940,7 +1040,8 @@ def attach_educational_visuals(
                     rendering_strategy="deterministic_svg", provenance="educational_addition",
                 ))
                 continue
-            if re.search(r"\b(?:square root|cube root|higher root|radical|√)\b", blob_low) and ("roots_anatomy" not in [k[1] for k in used_kinds]):
+            if (re.search(r"\b(?:square roots?|cube roots?|higher roots?|radicals?|roots?)\b", title_low)
+                    and ("roots_anatomy" not in [k[1] for k in used_kinds])):
                 used_kinds.add(("formula_anatomy", "roots_anatomy"))
                 svg, w, h = _svg_formula_anatomy(
                     slide.title or "Anatomy of a Root",
@@ -962,11 +1063,19 @@ def attach_educational_visuals(
                 ))
                 continue
 
-        # 12. Universal Concept Hub Diagram (any remaining figure-less conceptual slide with >= 3 points).
-        if not slide.figures and len(lines) >= 3 and slide.title and _permitted("structure_function"):
+        # 12. Taxonomy Concept Hub Diagram (ONLY short <= 4-word noun-phrase branches in non-source-verified mode; NEVER parrot prose sentences!).
+        if (not source_verified_visuals and not slide.figures and not worked_example and not advanced_math_ml
+                and not visual_intelligence._is_photorealistic_empirical_topic(slide.title or "", blob_low)
+                and len(lines) >= 3 and slide.title and _permitted("structure_function")):
             hub_key = ("concept_hub", title_low)
             if hub_key not in used_kinds and not any(k[0] == "concept_hub" for k in used_kinds):
-                clean_branches = [ln.strip("•- ") for ln in lines if 6 <= len(ln.strip()) <= 70 and ln.strip().casefold() != title_low and not ln.strip().endswith(":")][:4]
+                clean_branches = [
+                    ln.strip("•- ") for ln in lines
+                    if 4 <= len(ln.strip("•- ")) <= 44
+                    and len(ln.strip("•- ").split()) <= 6
+                    and ln.strip().casefold() != title_low
+                    and not ln.strip().endswith((".", ":", "?", "!"))
+                ][:4]
                 if len(clean_branches) >= 3:
                     used_kinds.add(hub_key)
                     svg, w, h = _svg_concept_hub(slide.title, slide.title[:22], clean_branches, theme)
@@ -994,4 +1103,6 @@ def attach_educational_visuals(
         "max_allowed": max_allowed,
         "visuals": attached,
         "specs": specs,
+        "source_verified_visuals": {"schema_version": 1, "decisions": decisions},
+        "visual_intelligence_plan": plan_summary,
     }

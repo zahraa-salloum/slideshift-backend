@@ -18,7 +18,7 @@ from pathlib import Path
 import pymupdf
 
 from . import config, figures, ocr
-from .schemas import Deck, Paragraph, SlideElement, SlideIR, Theme
+from .schemas import Deck, Figure, Paragraph, SlideElement, SlideIR, Theme
 
 RENDER_WIDTH = 1600
 _SOFFICE_PATHS = [
@@ -609,18 +609,83 @@ def _page_number(text: str, top: float, height: float) -> bool:
     return bool(re.fullmatch(r"\d{1,3}", text.strip())) and top > (1 - EDGE_BAND) * height
 
 
-def _pdf_parts(page: pymupdf.Page) -> dict:
+def _fraction_regions(page: pymupdf.Page) -> list[pymupdf.Rect]:
+    """Find display equations where a real fraction bar separates math on two baselines."""
+    spans = [span for block in page.get_text("dict")["blocks"]
+             for line in block.get("lines", []) for span in line["spans"]
+             if span["text"].strip() and "math" in span["font"].casefold()]
+    if not spans:
+        return []
+
+    regions: list[pymupdf.Rect] = []
+    for drawing in page.get_drawings():
+        bar = drawing["rect"]
+        if len(drawing["items"]) != 1 or not 3 <= bar.width <= page.rect.width * 0.8 or bar.height > 1.5:
+            continue
+        center = (bar.y0 + bar.y1) / 2
+        across = [span for span in spans if span["bbox"][0] < bar.x1 and span["bbox"][2] > bar.x0]
+        above = [span for span in across if 1 < center - span["origin"][1] <= 1.2 * span["size"]]
+        below = [span for span in across if 2 < span["origin"][1] - center <= 1.5 * span["size"]]
+        if not above or not below:
+            continue
+
+        top = min(span["bbox"][1] for span in above)
+        bottom = max(span["bbox"][3] for span in below)
+        row = sorted((span for span in spans if top <= span["origin"][1] <= bottom),
+                     key=lambda span: span["bbox"][0])
+        # Keep separate columns separate. Within an expression, the next term can sit a short
+        # distance from the fraction or the equals sign.
+        groups: list[tuple[pymupdf.Rect, list[str]]] = []
+        for span in row:
+            box = pymupdf.Rect(span["bbox"])
+            if groups and box.x0 - groups[-1][0].x1 <= 2 * span["size"]:
+                extent, texts = groups[-1]
+                extent.include_rect(box)
+                texts.append(span["text"])
+            else:
+                groups.append((box, [span["text"]]))
+        for extent, texts in groups:
+            if extent.x0 <= bar.x0 < extent.x1 and any("=" in text for text in texts):
+                regions.append(extent | bar)
+                break
+
+    merged: list[pymupdf.Rect] = []
+    for region in sorted(regions, key=lambda box: (box.y0, box.x0)):
+        for existing in merged:
+            if existing.intersects(region):
+                existing.include_rect(region)
+                break
+        else:
+            merged.append(region)
+    return [(region + (-3, -3, 3, 3)) & page.rect for region in merged]
+
+
+def _in_equation_region(row: dict, regions: list[pymupdf.Rect]) -> bool:
+    box = pymupdf.Rect(row["x"], row["y"], row["x1"], row["y1"])
+    return any((box & region).get_area() >= box.get_area() * 0.85
+               for region in regions) if box.get_area() else False
+
+
+def _pdf_parts(page: pymupdf.Page, preserve_fractions: bool = False) -> dict:
     tables = _pdf_tables(page)
-    paragraphs = _pdf_paragraphs([row for row in _pdf_rows(page) if not _inside(row, tables)], page.rect.width)
+    regions = [box for box in _fraction_regions(page)
+               if not any((box & table["bbox"]).get_area() > 0.5 * box.get_area() for table in tables)
+               ] if preserve_fractions else []
+    rows = [row for row in _pdf_rows(page)
+            if not _inside(row, tables) and not _in_equation_region(row, regions)]
+    paragraphs = _pdf_paragraphs(rows, page.rect.width)
     height = page.rect.height
     edge = {running_key(p["text"]) for p in paragraphs if _at_edge(p["top"], height)}
     return {"tables": tables, "paragraphs": paragraphs, "height": height, "edge": edge,
-            "pictures": len(page.get_images(full=True))}
+            "pictures": len(page.get_images(full=True)), "fraction_regions": regions}
 
 
-def _pdf_slides(doc: pymupdf.Document) -> tuple[list[SlideIR], list[str]]:
+def _pdf_slides(doc: pymupdf.Document, fraction_regions: list[list[pymupdf.Rect]] | None = None
+                ) -> tuple[list[SlideIR], list[str]]:
     """Every page as a slide, without the header and footer. Also returns the header and footer texts left out."""
-    parts = [_pdf_parts(page) for page in doc]
+    parts = [_pdf_parts(page, preserve_fractions=fraction_regions is not None) for page in doc]
+    if fraction_regions is not None:
+        fraction_regions.extend(part["fraction_regions"] for part in parts)
     running = find_running([part["edge"] for part in parts])
     left_out: list[str] = []
     for part in parts:
@@ -1086,6 +1151,30 @@ def _without_ocr(step, default):
         return default
 
 
+def _save_source_equations(source: Path, out_dir: Path, slides: list[SlideIR],
+                           regions: list[list[pymupdf.Rect]]) -> None:
+    """Keep exact source pixels and their bounding box for formulas broken by linear extraction."""
+    if not any(regions):
+        return
+    with pymupdf.open(source) as doc:
+        for slide, page, boxes in zip(slides, doc, regions):
+            for box in boxes:
+                existing = next((figure for figure in slide.figures if figure.box
+                                 and pymupdf.Rect(figure.box).contains(box)), None)
+                if existing is not None:
+                    continue
+                zoom = min(5.0, 1600 / box.width)
+                image = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=box, alpha=False)
+                figure_id = f"s{slide.number}f{len(slide.figures) + 1}"
+                filename = f"figure_{figure_id}.png"
+                image.save(out_dir / filename)
+                slide.figures.append(Figure(
+                    id=figure_id, file=filename, width=image.width, height=image.height,
+                    box=list(box), drawn=True, vision_kind="equation",
+                    vision_name="Complete equation from the original page",
+                ))
+
+
 # ------------------------------------------------------------------- entry
 def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
     """Parse `source` (already saved inside the deck folder) into a Deck."""
@@ -1106,14 +1195,16 @@ def ingest(source: Path, deck_id: str, original_name: str) -> Deck:
 
     ocr_notes: list[str] = []
     if kind == "pdf":
+        fraction_regions: list[list[pymupdf.Rect]] = []
         with pymupdf.open(source) as doc:
             if doc.page_count > config.MAX_SLIDES:
                 raise ValueError(f"This deck has {doc.page_count} pages. SlideShift accepts up to {config.MAX_SLIDES}.")
-            slides, left_out = _pdf_slides(doc)
+            slides, left_out = _pdf_slides(doc, fraction_regions)
         lap("read_text")
         images = _render_pdf_pages(source, deck_dir)
         lap("render_images")
         figures.extract(source, slides, deck_dir)
+        _save_source_equations(source, deck_dir, slides, fraction_regions)
         lap("figures")
         ocr_notes = _without_ocr(lambda: ocr.read_slides(source, slides), [])
         lap("ocr")

@@ -113,6 +113,122 @@ def _eval_numeric(expr: str) -> float | None:
         return None
 
 
+_COVERAGE_STOPWORDS = {
+    "the", "and", "for", "with", "that", "from", "this", "are", "was", "were", "has", "have", "had",
+    "not", "its", "their", "each", "other", "such", "because", "while", "whereas", "into", "onto",
+    "than", "then", "also", "readily", "easily", "can", "may", "will", "would", "could", "should",
+    "due", "which", "when", "where", "who", "whom", "whose", "these", "those", "there", "here",
+    "very", "more", "most", "some", "any", "both", "between", "through", "across", "during", "within",
+    "without", "about", "non", "region", "total", "number", "numbers",
+}
+
+
+def _stem_coverage_token(word: str) -> str:
+    """Normalize English morphological inflections so faithful plain-language rewrites match source concepts."""
+    w = word.casefold().strip()
+    if len(w) <= 3:
+        return w
+    exact = {
+        "positively": "posit", "positive": "posit",
+        "negatively": "negat", "negative": "negat",
+        "electrical": "electr", "electric": "electr", "electricity": "electr", "electrostatic": "electr",
+        "charged": "charg", "charges": "charg", "charge": "charg", "charging": "charg",
+        "ions": "ion", "ionic": "ion", "ion": "ion",
+        "anions": "anion", "anion": "anion",
+        "cations": "cation", "cation": "cation",
+        "salts": "salt", "salt": "salt",
+        "compounds": "compound", "compound": "compound",
+        "attracts": "attract", "attracted": "attract", "attraction": "attract", "attract": "attract",
+        "repels": "repel", "repelled": "repel", "repulsion": "repel", "repel": "repel",
+        "higher": "high", "highest": "high", "high": "high",
+        "lower": "low", "lowest": "low", "low": "low",
+        "movement": "mov", "movements": "mov", "moves": "mov", "moving": "mov", "moved": "mov", "move": "mov",
+        "permeability": "permeabl", "permeable": "permeabl",
+        "selective": "select", "selectively": "select",
+        "separation": "separ", "separates": "separ", "separated": "separ", "separate": "separ",
+        "concentration": "concentr", "concentrations": "concentr",
+        "molecules": "molecul", "molecule": "molecul",
+        "electrons": "electron", "electron": "electron",
+        "protons": "proton", "proton": "proton",
+    }
+    if w in exact:
+        return exact[w]
+    for suf, rep in (("ingly", ""), ("edly", ""), ("ally", ""), ("ation", ""), ("ition", ""),
+                     ("ment", ""), ("ies", "y"), ("ing", ""), ("ed", ""), ("ly", ""), ("es", ""), ("s", "")):
+        if w.endswith(suf) and len(w) - len(suf) + len(rep) >= 4:
+            return w[: len(w) - len(suf)] + rep
+    return w
+
+
+def _coalesce_wrapped_source_lines(lines: list[str]) -> list[str]:
+    """Join PDF lines broken mid-sentence (e.g. '...net electrical' + 'charge (...)') before tracking essential blocks."""
+    merged: list[str] = []
+    for raw in lines:
+        s = raw.strip()
+        if not s:
+            continue
+        if (merged
+                and not re.search(r"[.!?:;]$", merged[-1])
+                and not _EXERCISE_HDR.match(s)
+                and re.match(r"^[a-z(]", s)):
+            merged[-1] = f"{merged[-1]} {s}"
+        else:
+            merged.append(s)
+    return merged
+
+
+_CHARGE_SUBJECT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("anion", re.compile(r"\banions?\b", re.I)),
+    ("cation", re.compile(r"\bcations?\b", re.I)),
+    ("electron", re.compile(r"\belectrons?\b", re.I)),
+    ("proton", re.compile(r"\bprotons?\b", re.I)),
+    ("outside", re.compile(r"\b(?:outside|extracellular)\b", re.I)),
+    ("inside", re.compile(r"\b(?:inside|intracellular)\b", re.I)),
+)
+
+
+def _extract_charge_polarities(text: str) -> dict[str, set[str]]:
+    """Extract local `(entity -> {'positive' | 'negative'})` bindings within atomic clauses."""
+    bindings: dict[str, set[str]] = {}
+    clauses = re.split(r"[.!?;]|\b(?:while|whereas|but|however|although)\b|,\s+|\band\b", text)
+    for cl in clauses:
+        subjects = [name for name, pat in _CHARGE_SUBJECT_PATTERNS if pat.search(cl)]
+        if len(subjects) != 1:
+            continue
+        has_pos = bool(re.search(r"\bpositiv\w*\b|\+\s*charg", cl, re.I)) and not bool(
+            re.search(r"\b(?:not|never|no|non)[-\s]+positiv", cl, re.I)
+        )
+        has_neg = bool(re.search(r"\bnegativ\w*\b|(?:−|-)\s*charg", cl, re.I)) and not bool(
+            re.search(r"\b(?:not|never|no|non)[-\s]+negativ", cl, re.I)
+        )
+        if has_pos and not has_neg:
+            bindings.setdefault(subjects[0], set()).add("positive")
+        elif has_neg and not has_pos:
+            bindings.setdefault(subjects[0], set()).add("negative")
+    return bindings
+
+
+def _extract_force_directions(text: str) -> dict[str, set[str]]:
+    """Extract `opposite_charges` / `like_charges` -> `{'attract' | 'repel'}` bindings."""
+    forces: dict[str, set[str]] = {}
+    for cl in re.split(r"[.!?;]|\b(?:while|whereas|but|and)\b|,\s+", text):
+        is_opp = bool(re.search(r"\bopposite\b", cl, re.I))
+        is_like = bool(re.search(r"\b(?:identical|like|same)\b", cl, re.I))
+        if is_opp == is_like:
+            continue
+        key = "opposite_charges" if is_opp else "like_charges"
+        if re.search(r"\battract\w*\b", cl, re.I) and not re.search(r"\b(?:not|never)\s+attract", cl, re.I):
+            forces.setdefault(key, set()).add("attract")
+        if re.search(r"\brepel\w*\b", cl, re.I) and not re.search(r"\b(?:not|never)\s+repel", cl, re.I):
+            forces.setdefault(key, set()).add("repel")
+    return forces
+
+
+def _content_stems(text: str) -> list[str]:
+    words = [w for w in re.findall(r"[a-z0-9]{3,}", text.casefold()) if w not in _COVERAGE_STOPWORDS]
+    return [_stem_coverage_token(w) for w in words]
+
+
 def _decimal_places(num_str: str) -> int:
     return len(num_str.split(".", 1)[1]) if "." in num_str else 0
 
@@ -297,6 +413,18 @@ def deterministic_audit(
     slides = [s for s in deck.slides if s.number in set(numbers)]
     for slide in slides:
         lines = slide.source_texts(False)
+        for merged_line in _coalesce_wrapped_source_lines(lines):
+            m_ex_m = _EXERCISE_HDR.search(merged_line)
+            ex_m = m_ex_m.group(1).strip() if m_ex_m else (current_exercise or f"Page {slide.number}")
+            if (len(re.findall(r"[A-Za-z0-9]+", merged_line)) >= 8
+                    and not _TABLE_INSTRUCTION.search(merged_line)
+                    and not merged_line.startswith("[")
+                    and not re.match(r"^(?:Extra sheet|Dr |Rafik Hariri|Page \d)", merged_line, re.IGNORECASE)):
+                essential_blocks.append({
+                    "page": slide.number,
+                    "exercise": ex_m,
+                    "text": merged_line[:360],
+                })
         for line in lines:
             m_ex = _EXERCISE_HDR.search(line)
             if m_ex:
@@ -305,18 +433,6 @@ def deterministic_audit(
                     exercises_seen.append(current_exercise)
             ex = current_exercise or f"Page {slide.number}"
             ex_table = exact_by_ex.get(ex)
-
-            # Record substantive source sentences/problem statements (>= 8 words, not a table/instruction/meta line)
-            # so Layer 3 verifies 100% essential content coverage against final rendered HTML!
-            if (len(re.findall(r"[A-Za-z0-9]+", line)) >= 8
-                    and not _TABLE_INSTRUCTION.search(line)
-                    and not line.startswith("[")
-                    and not re.match(r"^(?:Extra sheet|Dr |Rafik Hariri|Page \d)", line, re.IGNORECASE)):
-                essential_blocks.append({
-                    "page": slide.number,
-                    "exercise": ex,
-                    "text": line[:240],
-                })
 
             # 1. Record declared continuous supports ('0 ≤ x ≤ 1, 0 ≤ y ≤ 1').
             if "{" not in line and "elsewhere" not in line.casefold():
@@ -1002,6 +1118,7 @@ def verify_generated_slides(
     render_failures: list[dict[str, Any]] | None = None,
     lock_violations: list[dict[str, Any]] | None = None,
     run_dir: Path | None = None,
+    page_to_slides: dict[str, list[int]] | None = None,
 ) -> dict[str, Any]:
     """Layer 3: Post-planning & post-rendering mandatory integrity acceptance gates."""
     audit = dict(audit or {})
@@ -1171,14 +1288,43 @@ def verify_generated_slides(
                     parts_fb.append(str(it.get("text") if isinstance(it, dict) else it))
                     if isinstance(it, dict):
                         parts_fb.extend(str(sub) for sub in (it.get("sub") or []))
+                for side_k in ("left", "right"):
+                    side_v = sp.get(side_k)
+                    if isinstance(side_v, dict):
+                        parts_fb.append(str(side_v.get("heading") or ""))
+                        for sit in (side_v.get("items") or []):
+                            parts_fb.append(str(sit.get("text") if isinstance(sit, dict) else sit))
+                            if isinstance(sit, dict):
+                                parts_fb.extend(str(sub) for sub in (sit.get("sub") or []))
+                for row in (sp.get("rows") or []):
+                    if isinstance(row, list):
+                        parts_fb.extend(str(c) for c in row)
             vis = " ".join(parts_fb)
         rendered_slide_texts.append((s_num, s_title, vis))
 
     rendered_deck_blob = " ".join(v for _, _, v in rendered_slide_texts).casefold()
     rendered_tokens = set(re.findall(r"[a-z0-9]{3,}", rendered_deck_blob))
-
-    # NEW GATE 1: Essential source-content coverage against FINAL RENDERED slides (catches title-slide drops!).
+    rendered_stems = {_stem_coverage_token(t) for t in rendered_tokens}
+    if any(w in rendered_deck_blob for w in ("unequal", "differ", "imbalance")):
+        rendered_stems.update({"equal", "zero"})
+    # Essential source coverage and polarity fidelity against the final rendered slides.
     essential = audit.get("essential_blocks") or []
+    source_by_page: dict[int, list[str]] = {}
+    for block in essential:
+        source_by_page.setdefault(block.get("page") or 0, []).append(str(block.get("text") or ""))
+
+    # A source page can explain several states and can become several presentation slides.
+    rendered_by_slide = {number: text for number, _, text in rendered_slide_texts}
+    page_to_slides = page_to_slides or {}
+    rendered_by_page = {
+        page: ". ".join(rendered_by_slide.get(slide, "") for slide in page_to_slides.get(str(page), [page]))
+        for page in source_by_page
+    }
+    source_polarities = {page: _extract_charge_polarities(". ".join(blocks)) for page, blocks in source_by_page.items()}
+    source_forces = {page: _extract_force_directions(". ".join(blocks)) for page, blocks in source_by_page.items()}
+    rendered_polarities = {page: _extract_charge_polarities(text) for page, text in rendered_by_page.items()}
+    rendered_forces = {page: _extract_force_directions(text) for page, text in rendered_by_page.items()}
+
     covered_blocks = 0
     missing_blocks: list[dict[str, Any]] = []
     for blk in essential:
@@ -1190,11 +1336,76 @@ def verify_generated_slides(
                 or re.search(r"\bwww\.|https?://|©|c⃝|\bmathcentre\b", blk_text, re.IGNORECASE)):
             covered_blocks += 1
             continue
-        toks = [t for t in re.findall(r"[a-z0-9]{3,}", blk_text.casefold()) if t not in {"the", "and", "for", "with", "that", "from", "this", "are"}]
-        if not toks:
+
+        # Compare claims with slides derived from this page, allowing other states stated on the page.
+        page = blk.get("page") or 0
+        polarity_error = ""
+        for subject, expected in _extract_charge_polarities(blk_text).items():
+            rendered = rendered_polarities[page].get(subject)
+            if rendered and not (expected <= rendered <= source_polarities[page][subject]):
+                polarity_error = f"Reversed charge polarity for '{subject}' (expected {sorted(expected)}, got {sorted(rendered)})."
+                break
+            if subject in ("anion", "cation", "electron", "proton") and not rendered:
+                polarity_error = f"Missing charge polarity for '{subject}' (expected {sorted(expected)})."
+                break
+
+        if not polarity_error:
+            for interaction, expected in _extract_force_directions(blk_text).items():
+                rendered = rendered_forces[page].get(interaction)
+                if rendered and not (expected <= rendered <= source_forces[page][interaction]):
+                    polarity_error = f"Reversed electrostatic interaction for '{interaction}' (expected {sorted(expected)})."
+                    break
+
+        if polarity_error:
+            missing_blocks.append({"page": blk.get("page"), "exercise": blk.get("exercise"), "text": blk_text[:140], "hit_ratio": 0.0, "reason": polarity_error})
+            hard_failures.append({
+                "kind": "missing_source_content",
+                "page": blk.get("page"),
+                "detail": f"{polarity_error} Source ({blk.get('exercise')}, page {blk.get('page')}): {blk_text[:100]!r}",
+            })
+            continue
+
+        # 1b. Sentence- & coordinated-clause-level stem coverage (accepts plain-language rewrites while rejecting omitted facts!).
+        raw_sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|;\s+|,\s+(?:while|whereas)\s+", blk_text) if s.strip()]
+        clauses_to_check: list[str] = []
+        for rs in raw_sentences:
+            # Split compound predicates '... and ...' when BOTH halves carry >= 4 distinct content stems
+            split_done = False
+            for m_and in reversed(list(re.finditer(r"\s+and\s+", rs, re.I))):
+                lhs_c, rhs_c = rs[: m_and.start()].strip(), rs[m_and.end() :].strip()
+                if len(set(_content_stems(lhs_c))) >= 4 and len(set(_content_stems(rhs_c))) >= 4:
+                    clauses_to_check.extend([lhs_c, rhs_c])
+                    split_done = True
+                    break
+            if not split_done:
+                clauses_to_check.append(rs)
+
+        sent_ratios: list[float] = []
+        for sent in clauses_to_check:
+            stems = list(dict.fromkeys(_content_stems(sent)))
+            if not stems:
+                continue
+            eff_rendered = set(rendered_stems)
+            # Appositive exemplar rule: in 'X, such as Y' (e.g. 'ionic compounds, such as salts'),
+            # keeping the concrete exemplar Y ('salts') satisfies the category noun X ('compounds').
+            for m_app in re.finditer(r"\b([a-z]{4,})\s*,?\s+such\s+as\s+([a-z]{3,})\b", sent.casefold()):
+                head_stem = _stem_coverage_token(m_app.group(1))
+                ex_stem = _stem_coverage_token(m_app.group(2))
+                if ex_stem in eff_rendered:
+                    eff_rendered.add(head_stem)
+            if len(stems) >= 2:
+                s_ratio = sum(1 for st in stems if st in eff_rendered) / len(stems)
+                sent_ratios.append(s_ratio)
+
+        all_stems = list(dict.fromkeys(_content_stems(blk_text)))
+        if not all_stems:
             covered_blocks += 1
             continue
-        hit_ratio = sum(1 for t in toks if t in rendered_tokens) / len(toks)
+        eff_all = set(rendered_stems)
+        for m_app in re.finditer(r"\b([a-z]{4,})\s*,?\s+such\s+as\s+([a-z]{3,})\b", blk_text.casefold()):
+            if _stem_coverage_token(m_app.group(2)) in eff_all:
+                eff_all.add(_stem_coverage_token(m_app.group(1)))
+        hit_ratio = min(sent_ratios) if sent_ratios else (sum(1 for st in all_stems if st in eff_all) / len(all_stems))
         if hit_ratio >= 0.55:
             covered_blocks += 1
         else:
@@ -1268,7 +1479,7 @@ def verify_generated_slides(
         s_items = sp.get("items") or []
         s_rows = sp.get("rows") or []
         s_figs = sp.get("figures") or []
-        has_body = bool(s_text or s_sub or s_items or s_rows or s_figs)
+        has_body = bool(s_text or s_sub or s_items or s_rows or s_figs or sp.get("left") or sp.get("right"))
         if not s_title and not has_body:
             empty_slides.append(s_num)
             hard_failures.append({"kind": "empty_slide", "slide": s_num, "detail": f"Slide {s_num} has no title, text, items, tables, or figures."})

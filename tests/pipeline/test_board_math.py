@@ -74,4 +74,8 @@ def test_a_formula_keeps_time_arguments_outside_subscripts():
     result = board_math.to_latex(formula)
     assert "V_{C}(t)" in result
     assert "V_{C(t)}" not in result
-    assert "V_{OUT(NET)}" in board_math.to_latex("VOUT(NET) = VOUT(DC) + VOUT(AC)")
+    net_tex = board_math.to_latex("VOUT(NET) = VOUT(DC) + VOUT(AC)")
+    assert "V_{OUT(NET)}" in net_tex
+    assert "V_{OUT(DC)}" in net_tex
+    assert "V_{OUT(AC)}" in net_tex
+    assert "V_{OUT}(t)" in board_math.to_latex("VOUT(t) = VOUT(DC) + v_ac(t)")

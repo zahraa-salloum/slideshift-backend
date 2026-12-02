@@ -29,7 +29,7 @@ from typing import Callable
 
 from . import config, creative
 from .llm import LLMError, LLMResult
-from .schemas import Deck, Figure, SlideIR
+from .schemas import Deck, Figure, Item, SlideIR, SlideSpec
 
 MAX_LINES = 14            # a page with more lines than this is dense whatever its word count
 PART_WORDS = 165          # healthy teaching slide target: coherent grouped steps, never sparse micro-slides
@@ -202,6 +202,13 @@ def _title_on_page(title: str, page: str) -> bool:
     return bool(ws) and sum(w[:5] in known for w in ws) / len(ws) >= 0.6
 
 
+def _introduces_formula(left: str, right: str) -> bool:
+    """Recognize a display equation immediately after its introductory line."""
+    return left.rstrip().endswith(":") and bool(re.match(
+        r"^\s*(?:\$|\\\()?[\w·^_{},()\[\]/ ]{1,38}\s*(?:=|≈|≡|≤|≥)", right,
+    ))
+
+
 def check(planned: list[dict], lines: list[dict], page_title: str, limit: int,
           figures: dict | None = None) -> tuple[list[dict], list[str]]:
     """(the plan with every line placed, findings for the model). A left-out line goes on the slide that holds
@@ -220,6 +227,15 @@ def check(planned: list[dict], lines: list[dict], page_title: str, limit: int,
         before = [r for r in rows if any(order[i] < order[line_id] for i in r["lines"])]
         target = max(before, key=lambda r: max(order[i] for i in r["lines"])) if before else rows[0]
         target["lines"].append(line_id)
+    # Avoid a dangling explanation on one slide and its equation on the next.
+    owners = {line_id: row for row in rows for line_id in row["lines"]}
+    for before, after in zip(lines, lines[1:]):
+        left, right = owners[before["id"]], owners[after["id"]]
+        if left is not right and _introduces_formula(before["text"], after["text"]):
+            right["lines"].remove(after["id"])
+            left["lines"].append(after["id"])
+            owners[after["id"]] = left
+            findings.append(f"Keep the equation on line {after['id']} with its introduction on line {before['id']}.")
     for k, row in enumerate(rows):
         row["lines"].sort(key=order.get)
         count = sum(words(text[i]) for i in row["lines"])
@@ -299,11 +315,17 @@ def halves(row: dict, text: dict[str, str]) -> list[dict]:
     the figure stays on the first half, the second half is titled "... (cont.)"."""
     ids = row["lines"]
     total = sum(words(text[i]) for i in ids)
-    best, run_ = 1, 0
+    best, best_distance, run_ = None, float("inf"), 0
     for k in range(1, len(ids)):
         run_ += words(text[ids[k - 1]])
-        if abs(run_ - total / 2) < abs(sum(words(text[i]) for i in ids[:best]) - total / 2):
+        if _introduces_formula(text[ids[k - 1]], text[ids[k]]):
+            continue
+        distance = abs(run_ - total / 2)
+        if distance < best_distance:
             best = k
+            best_distance = distance
+    if best is None:
+        return [row]
     title = row["title"].removesuffix(" (cont.)")
     return [{**row, "lines": ids[:best]}, {"title": f"{title} (cont.)", "lines": ids[best:], "figures": [], "picture": ""}]
 
@@ -325,6 +347,9 @@ def fit(rows: list[dict], lines: list[dict], fits: Fits | None, limit: int) -> t
             out.append(row)
             return
         parts = halves(row, text)
+        if len(parts) == 1:
+            out.append(row)
+            return
         if len(row["lines"]) <= 3 and sum(words(text[i]) for i in row["lines"]) <= limit:
             # When splitting already short content, both candidate slides must fit.
             # An overflow that the cut cannot resolve should not produce sparse fragments.
@@ -362,7 +387,8 @@ def _captioned_visuals(lines: list[dict], figures: dict[str, tuple[int, Figure]]
     return plan
 
 
-def plan_page(deck: Deck, slide: SlideIR, limit: int, ask: Ask, fits: Fits | None = None) -> tuple[list[dict], dict]:
+def plan_page(deck: Deck, slide: SlideIR, limit: int, ask: Ask, fits: Fits | None = None, *,
+              teaching_focus: str = "") -> tuple[list[dict], dict]:
     """(the page's slides, the record of its planning). At most two model calls."""
     lines = page_lines(deck, slide.number)
     figures = creative._owned_figures(deck, [slide.number])
@@ -378,6 +404,9 @@ def plan_page(deck: Deck, slide: SlideIR, limit: int, ask: Ask, fits: Fits | Non
         page_text += "\n\nSource visual descriptions:\n" + "\n".join(visual_context)
     target = PART_WORDS
     system = SYSTEM.replace("{words}", str(target))
+    if teaching_focus:
+        system += "\n\n" + TEACHING_SPLIT
+        page_text += "\n\nTeaching focus:\n" + teaching_focus
     user = (USER.replace("{page}", str(slide.number)).replace("{lines}", str(len(lines)))
             .replace("{count}", str(sum(words(line["text"]) for line in lines))).replace("{page_text}", page_text))
     record = {"page": slide.number, "calls": 0, "input_tokens": 0, "output_tokens": 0, "status": "first time",
@@ -417,8 +446,18 @@ def plan_page(deck: Deck, slide: SlideIR, limit: int, ask: Ask, fits: Fits | Non
     return best, record
 
 
-def plan_deck(deck: Deck, numbers: list[int], limit: int, ask: Ask,
-              fits: Fits | None = None) -> tuple[dict[int, list[dict]] | None, list[dict]]:
+TEACHING_SPLIT = (
+    "Use the source-anchored teaching guidance to decide where a new slide is useful. "
+    "Introduce a new term with a meaningful observation or example before the formal explanation. "
+    "Give a beginner an extra slide when moving from a diagram to an equation, or when a mechanism "
+    "has a distinct intermediate state. Use a separate group for a figure-led explanation and a "
+    "separate group for a worked calculation when they would compete for the slide. "
+    "Assign a contiguous group of original source lines to each step and preserve the figure and line coverage."
+)
+
+
+def plan_deck(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | None = None, *,
+              teaching_focus: str = "") -> tuple[dict[int, list[dict]] | None, list[dict]]:
     """Review the whole PDF first in one holistic call so slide titles, groupings, and figure placements
     form one coherent presentation instead of disconnected per-page splits."""
     selected = [s for s in deck.slides if s.number in numbers]
@@ -442,6 +481,9 @@ def plan_deck(deck: Deck, numbers: list[int], limit: int, ask: Ask,
     deck_text = "\n\n".join(page_blocks)
     target = PART_WORDS
     system = DECK_SYSTEM.replace("{words}", str(target))
+    if teaching_focus:
+        system += "\n\n" + TEACHING_SPLIT
+        deck_text += "\n\nTeaching focus:\n" + teaching_focus
     user = (DECK_USER.replace("{pages}", str(len(selected)))
             .replace("{lines}", str(len(all_lines)))
             .replace("{count}", str(sum(words(line["text"]) for line in all_lines)))
@@ -509,7 +551,7 @@ def derive(deck: Deck, numbers: list[int], plans: dict[int, list[dict]]) -> tupl
             number = len(slides) + 1
             own = [figures[f].model_copy(update={"cover": False, "logo": False}) for f in row["figures"] if f in figures]
             title = own[0].vision_caption if not row["lines"] and own and own[0].vision_caption else row["title"]
-            slides.append(SlideIR(number=number, title=title,
+            slides.append(SlideIR(number=number, title=title, worked_stage=row.get("worked_stage", ""),
                                   elements=creative._elements(number, title, [all_known[i] for i in row["lines"] if i in all_known]),
                                   figures=own, image=slide.image, notes=slide.notes if first else "",
                                   pictures_read=slide.pictures_read, picture_read=slide.picture_read))
@@ -551,7 +593,7 @@ def strip_boilerplate(deck: Deck, numbers: list[int]) -> None:
                 if norm and len(norm) <= 60 and norm not in seen_page:
                     counts[norm] = counts.get(norm, 0) + 1
                     seen_page.add(norm)
-    repeated = {k for k, n in counts.items() if n >= 2 and not re.search(r"[=≈≡]|^\(\d+\)", k)}
+    repeated = {k for k, n in counts.items() if n >= 2 and not _SOLUTION_LABEL.fullmatch(k) and not re.search(r"[=≈≡]|^\(\d+\)", k)}
     for slide in selected:
         kept_els = []
         for el in slide.elements:
@@ -569,23 +611,112 @@ def strip_boilerplate(deck: Deck, numbers: list[int]) -> None:
         slide.elements = kept_els
 
 
-def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | None = None) -> tuple[Deck | None, dict]:
+_SOLUTION_LABEL = re.compile(r"(?:worked\s+)?solution\s*:?", re.IGNORECASE)
+_NUMERICAL_RESULT = re.compile(r"[^=]{1,32}=\s*[+\-\u2212]?\s*\d+(?:[.,]\d+)?(?:\s+[\w/\u00b0]+)?\s*[.]?")
+
+
+def is_worked_example(slide: SlideIR) -> bool:
+    """Identify split worked stages and explicitly marked unsplit calculations."""
+    if slide.worked_stage:
+        return True
+    lines = slide.source_texts(False)
+    marker = next((index for index, line in enumerate(lines) if _SOLUTION_LABEL.fullmatch(line.strip())), None)
+    return marker is not None and any("=" in line for line in lines[marker + 1:])
+
+
+def _worked_page(deck: Deck, page: SlideIR) -> list[dict]:
+    """A marked numerical exercise with complete original equation crops has a source order."""
+    lines = page_lines(deck, page.number)
+    figures = list(creative._owned_figures(deck, [page.number]).values())
+    if not 1 <= len(figures) <= 2 or any(figure.vision_kind != "equation" for _, figure in figures):
+        return []
+    if any(line["kind"] == "table" for line in lines):
+        return []
+    marker = next((i for i, line in enumerate(lines) if _SOLUTION_LABEL.fullmatch(line["text"])), 0)
+    if marker < 2 or marker + 2 >= len(lines) or not _NUMERICAL_RESULT.fullmatch(lines[-1]["text"]):
+        return []
+    problem = lines[:marker]
+    if words(problem[0]["text"]) <= 5 and not problem[0]["text"].rstrip().endswith(("?", ":")):
+        title, problem = problem[0]["text"], problem[1:]
+    else:
+        title = "The problem"
+    equations = sorted((figure for _, figure in figures), key=lambda figure: figure.box[1] if figure.box else 0)
+    parts = [
+        ("problem", title, problem, []),
+        ("derivation", "From the principle to the equation", lines[marker + 1:-1], [equations[0].id]),
+    ]
+    if len(equations) == 2:
+        parts.append(("substitution", "Substitute the given values", [], [equations[1].id]))
+    parts.append(("result", "The result", lines[-1:], []))
+    return [{"worked_stage": stage, "title": heading, "lines": [line["id"] for line in body],
+             "figures": images, "picture": ""} for stage, heading, body, images in parts]
+
+
+def worked_spec(slide: SlideIR, allowed: list[str]) -> SlideSpec | None:
+    """Use the selected presentation template with content organised by the exercise's stage."""
+    if not slide.worked_stage:
+        return None
+    body: list[str] = []
+    for line in slide.source_texts(False):
+        if not line.strip() or line == slide.title:
+            continue
+        if body and re.match(r"[a-z]", line) and not body[-1].endswith((".", ":", "?", "!")):
+            body[-1] += " " + line
+        else:
+            body.append(line)
+    figures = [figure.id for figure in slide.figures if figure.vision_kind == "equation"]
+    common = {"title": slide.title, "worked_stage": slide.worked_stage}
+    if figures and "figure" in allowed:
+        return SlideSpec(layout="figure", text="\n".join(body), figures=figures, **common)
+    if slide.worked_stage == "result" and "callout" in allowed:
+        return SlideSpec(layout="callout", text="\n".join(body), **common)
+    if slide.worked_stage == "problem" and "callout" in allowed and body and re.match(
+        r"(?:calculate|find|determine|compute|what|how)\b", body[-1], re.IGNORECASE
+    ):
+        return SlideSpec(layout="callout", text=body[-1],
+                         items=[Item(text=line, bullet=False) for line in body[:-1]], **common)
+    if "bullets" in allowed:
+        return SlideSpec(layout="bullets", figures=figures,
+                         items=[Item(text=line, bullet=False) for line in body], **common)
+    return None
+
+
+def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | None = None, *,
+          worked_examples: bool = False, pedagogy: dict | None = None) -> tuple[Deck | None, dict]:
     """(the new deck, or None when no page needs it; the record for run["split"]). Reviews the whole PDF
     holistically when 2 to WHOLE_PDF_MAX_PAGES dense pages are selected; otherwise plans per page."""
+    from .pedagogical_planner import lesson_focus
+
     if is_pdf(deck):
         strip_boilerplate(deck, numbers)
     selected = [slide for slide in deck.slides if slide.number in numbers]
-    dense = [slide for slide in selected if is_dense(deck, slide.number, limit)]
     plans: dict[int, list[dict]] = {}
     pages: list[dict] = []
-    if len(dense) >= 2 and is_pdf(deck) and 2 <= len(selected) <= WHOLE_PDF_MAX_PAGES and not any(slide_shaped(deck, s.number) for s in selected):
-        whole_plans, whole_records = plan_deck(deck, numbers, limit, ask, fits)
-        if whole_plans:
-            plans, pages = whole_plans, whole_records
-    if not plans:
+    if worked_examples and limit > 0 and is_pdf(deck):
         for slide in selected:
+            rows = [] if slide_shaped(deck, slide.number) else _worked_page(deck, slide)
+            if not rows:
+                continue
+            plans[slide.number] = rows
+            pages.append({"page": slide.number, "calls": 0, "input_tokens": 0, "output_tokens": 0,
+                          "status": "worked exercise from the source", "findings": [], "error": "", "cut_to_fit": 0})
+    remaining = [slide for slide in selected if slide.number not in plans]
+    dense = [slide for slide in remaining if is_dense(deck, slide.number, limit)]
+    whole_plans = {}
+    if len(dense) >= 2 and is_pdf(deck) and len(remaining) <= WHOLE_PDF_MAX_PAGES and not any(slide_shaped(deck, s.number) for s in remaining):
+        whole_plans, whole_records = plan_deck(
+            deck, [slide.number for slide in remaining], limit, ask, fits,
+            teaching_focus=lesson_focus(pedagogy, remaining),
+        )
+        if whole_plans:
+            plans.update(whole_plans)
+            pages.extend(whole_records)
+    if not whole_plans:
+        for slide in remaining:
             if is_dense(deck, slide.number, limit):
-                plans[slide.number], record = plan_page(deck, slide, limit, ask, fits)
+                plans[slide.number], record = plan_page(
+                    deck, slide, limit, ask, fits, teaching_focus=lesson_focus(pedagogy, [slide]),
+                )
                 pages.append(record)
             elif fits is not None and is_pdf(deck) and not slide_shaped(deck, slide.number):
                 lines = page_lines(deck, slide.number)

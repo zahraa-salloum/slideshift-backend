@@ -189,6 +189,7 @@ def candidates(slide: SlideIR) -> list:
     if slide.picture_page:
         return []                  # read whole by scanned.py
     return [figure for figure in slide.figures if (not figure.drawn or not figure.labels) and not figure.cover
+            and figure.vision_kind != "equation"
             and figure.box and min(figure.width, figure.height) >= MIN_SIDE_PX]
 
 

@@ -14,13 +14,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+import anyio
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import AppError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import Project, Run, RunStatus, User
-from pipeline import academic_verify, board_math, config as pipe_config, figures as figure_tools, render
+from pipeline import academic_verify, board_math, config as pipe_config, edits, figures as figure_tools, render
 from pipeline.schemas import Deck, SlideSpec, Theme
 
 DecisionAction = Literal["accept", "reject", "keep_original", "edit", "restore", "undo", "redo"]
@@ -51,47 +52,49 @@ def _replace_in_spec(spec: dict[str, Any], old_text: str, new_text: str) -> tupl
             return val.replace(old_clean, new_clean, 1)
         return val
 
-    for k in ("text", "subtitle", "title", "bridge"):
+    for k in ("text", "subtitle", "title", "bridge", "body", "note", "callout"):
         if isinstance(updated.get(k), str) and updated[k]:
             updated[k] = _swap(updated[k])
 
-    for it in (updated.get("items") or []):
-        if isinstance(it, dict) and isinstance(it.get("text"), str):
-            it["text"] = _swap(it["text"])
-            if isinstance(it.get("sub"), list):
-                it["sub"] = [_swap(s) if isinstance(s, str) else s for s in it["sub"]]
-
-    for col in ("left", "right"):
-        c = updated.get(col)
-        if isinstance(c, dict) and isinstance(c.get("items"), list):
-            for it in c["items"]:
-                if isinstance(it, dict) and isinstance(it.get("text"), str):
-                    it["text"] = _swap(it["text"])
-
-    # Fallback: if exact substring wasn't matched (e.g. reworded by LLM), append/update slide text cleanly
-    if not changed:
-        if isinstance(updated.get("items"), list) and updated["items"]:
-            # Update first matching item by keyword overlap or append a verified note item
-            old_toks = {t for t in old_clean.casefold().split() if len(t) >= 4}
-            best_it = None
-            best_hits = 0
-            for it in updated["items"]:
-                if isinstance(it, dict) and isinstance(it.get("text"), str):
-                    hits = sum(1 for t in old_toks if t in it["text"].casefold())
-                    if hits > best_hits:
-                        best_hits = hits
-                        best_it = it
-            if best_it is not None and best_hits >= 2:
-                best_it["text"] = new_clean
-                changed = True
-            else:
-                updated["items"].append({"text": new_clean, "sub": [], "bullet": True, "icon": ""})
-                changed = True
-        else:
-            updated["text"] = new_clean
-            changed = True
+    for section in (updated, updated.get("left"), updated.get("right")):
+        if not isinstance(section, dict):
+            continue
+        for key in ("items", "bullets", "points", "steps", "cards"):
+            rows = section.get(key)
+            if not isinstance(rows, list):
+                continue
+            for index, row in enumerate(rows):
+                if isinstance(row, str):
+                    rows[index] = _swap(row)
+                elif isinstance(row, dict):
+                    for field in ("text", "body", "title", "detail", "label", "value"):
+                        if isinstance(row.get(field), str):
+                            row[field] = _swap(row[field])
+                    if isinstance(row.get("sub"), list):
+                        row["sub"] = [_swap(item) if isinstance(item, str) else item for item in row["sub"]]
 
     return updated, changed
+
+
+def _apply_correction(entry: dict[str, Any] | None, current: str, replacement: str) -> None:
+    if not entry or not entry.get("spec"):
+        raise ConflictError("The slide is no longer available to edit.", code="academic_slide_changed")
+    spec, applied = _replace_in_spec(entry["spec"], current, replacement)
+    if not applied:
+        raise ConflictError(
+            "This proposal no longer matches the slide text. Review the current slide before applying it.",
+            code="academic_slide_changed",
+        )
+    entry["spec"] = spec
+
+
+def _remove_derived_visuals(run: dict[str, Any], entry: dict[str, Any]) -> None:
+    """Withhold generated visuals that may still quote the previous slide text."""
+    visuals = (run.get("edu_visuals") or {}).get("visuals") or []
+    stale = {visual.get("figure") for visual in visuals if visual.get("slide") == entry["slide"]}
+    spec = entry["spec"]
+    if stale and spec.get("figures"):
+        spec["figures"] = [figure_id for figure_id in spec["figures"] if figure_id not in stale]
 
 
 def _rerender_single_slide(run_dir: Path, run: dict[str, Any], slide_num: int) -> None:
@@ -155,6 +158,7 @@ class AcademicReviewService:
         if not run_json_p.is_file():
             raise NotFoundError("Run artifacts not found on disk.")
         run_data = json.loads(run_json_p.read_text(encoding="utf-8"))
+        run_data["id"] = run_data.get("id") or run_dir.name
         return project, run_row, run_dir, run_data
 
     def _ensure_record(self, run_dir: Path, run_data: dict[str, Any]) -> dict[str, Any]:
@@ -163,9 +167,12 @@ class AcademicReviewService:
             return rec
         deck_p = pipe_config.DECKS_DIR / run_data["deck_id"] / "deck.json"
         deck = Deck.model_validate_json(deck_p.read_text(encoding="utf-8")) if deck_p.is_file() else Deck(id=run_data["deck_id"], name=run_data.get("deck_name", "deck.pdf"), kind="pdf", slides=[])
-        eff_acad = ((run_data.get("generation_config") or {}).get("effective_config") or {}).get("academic") or {}
+        # Opening a legacy review must not start a remote search when the run has no recorded choice.
+        eff_acad = ((run_data.get("generation_config") or {}).get("effective_config") or {}).get("academic")
+        if not eff_acad:
+            eff_acad = {"verification_level": "source_only"}
         rec = academic_verify.run_academic_verification(
-            deck, run_data.get("results") or [], eff_acad, audit=run_data.get("scientific_audit")
+            deck, run_data.get("results") or [], eff_acad, audit=run_data.get("scientific_audit"), allow_model=True
         )
         academic_verify.save_verification(run_dir, rec)
         return rec
@@ -221,7 +228,7 @@ class AcademicReviewService:
                 "action": "undo",
                 "detail": "Restored previous verification and slide state.",
             })
-            (run_dir / "run.json").write_text(json.dumps(run_data, indent=1, ensure_ascii=False), encoding="utf-8")
+            edits._save(run_data)
             academic_verify.save_verification(run_dir, rec)
             return await self.get_review(project_id)
 
@@ -253,7 +260,7 @@ class AcademicReviewService:
                 "action": "redo",
                 "detail": "Reapplied verification and slide state.",
             })
-            (run_dir / "run.json").write_text(json.dumps(run_data, indent=1, ensure_ascii=False), encoding="utf-8")
+            edits._save(run_data)
             academic_verify.save_verification(run_dir, rec)
             return await self.get_review(project_id)
 
@@ -276,9 +283,9 @@ class AcademicReviewService:
             new_text = (target.get("proposed_correction") or "").strip()
             if not new_text:
                 raise AppError("This item has no proposed correction to accept.", code="no_proposal")
-            if slide_entry and slide_entry.get("spec"):
-                slide_entry["spec"], _ = _replace_in_spec(slide_entry["spec"], target.get("current_generated") or target.get("original_source") or "", new_text)
-                _rerender_single_slide(run_dir, run_data, snum)
+            _apply_correction(slide_entry, target.get("current_generated") or target.get("original_source") or "", new_text)
+            _remove_derived_visuals(run_data, slide_entry)
+            _rerender_single_slide(run_dir, run_data, snum)
             target["current_generated"] = new_text
             target["approval_status"] = "accepted"
             if target.get("item_type") == "equation":
@@ -290,9 +297,9 @@ class AcademicReviewService:
             new_text = (body.edited_text or "").strip()
             if not new_text:
                 raise AppError("Edited text cannot be empty.", code="empty_edit")
-            if slide_entry and slide_entry.get("spec"):
-                slide_entry["spec"], _ = _replace_in_spec(slide_entry["spec"], target.get("current_generated") or target.get("original_source") or "", new_text)
-                _rerender_single_slide(run_dir, run_data, snum)
+            _apply_correction(slide_entry, target.get("current_generated") or target.get("original_source") or "", new_text)
+            _remove_derived_visuals(run_data, slide_entry)
+            _rerender_single_slide(run_dir, run_data, snum)
             target["current_generated"] = new_text
             target["proposed_correction"] = new_text
             target["approval_status"] = "edited"
@@ -301,15 +308,18 @@ class AcademicReviewService:
             rev_label = f"Edited correction on Slide {snum}"
             rev_kind = "manually_edited"
         elif body.action in ("reject", "keep_original"):
+            orig_text = (target.get("original_source") or "").strip()
+            if orig_text and target.get("current_generated") != orig_text:
+                _apply_correction(slide_entry, target.get("current_generated") or "", orig_text)
+                _rerender_single_slide(run_dir, run_data, snum)
+                target["current_generated"] = orig_text
             target["approval_status"] = "rejected" if body.action == "reject" else "kept_original"
             rev_label = f"{'Rejected correction' if body.action == 'reject' else 'Kept original'} on Slide {snum}"
             rev_kind = "original_faithful"
         elif body.action == "restore":
             orig_text = (target.get("original_source") or "").strip()
-            if slide_entry and slide_entry.get("spec"):
-                init_spec = (rec.get("initial_specs") or {}).get(str(snum))
-                if init_spec and target.get("current_generated") != orig_text:
-                    slide_entry["spec"], _ = _replace_in_spec(slide_entry["spec"], target.get("current_generated") or "", orig_text)
+            if target.get("current_generated") != orig_text:
+                _apply_correction(slide_entry, target.get("current_generated") or "", orig_text)
                 _rerender_single_slide(run_dir, run_data, snum)
             target["current_generated"] = orig_text
             target["approval_status"] = "pending"
@@ -328,7 +338,7 @@ class AcademicReviewService:
             "action": body.action,
             "detail": (target.get("current_generated") or "")[:180],
         })
-        (run_dir / "run.json").write_text(json.dumps(run_data, indent=1, ensure_ascii=False), encoding="utf-8")
+        edits._save(run_data)
         academic_verify.save_verification(run_dir, rec)
         return await self.get_review(project_id)
 
@@ -339,14 +349,22 @@ class AcademicReviewService:
         target = next((i for i in (rec.get("items") or []) if i.get("id") == item_id), None)
         if target is None:
             raise NotFoundError(f"Verification item {item_id!r} not found.")
+        config = rec.get("config") or {}
+        if config.get("verification_level") == "source_only" or config.get("external_evidence_retrieval") is not True:
+            raise AppError("External evidence retrieval is disabled for this run.", code="external_evidence_disabled")
+
         query = f"{target.get('original_source', '')[:90]} {target.get('reason', '')[:50]}"
-        refs, status = academic_verify.retrieve_external_evidence(query, max_results=3)
+        refs, status = await anyio.to_thread.run_sync(academic_verify.retrieve_external_evidence, query, 3)
+        rec["external_queries_executed"] = int(rec.get("external_queries_executed") or 0) + 1
         if refs:
             existing_urls = {r.get("url") for r in (target.get("references") or [])}
             target.setdefault("references", []).extend([r for r in refs if r.get("url") not in existing_urls])
-            rec["external_queries_executed"] = int(rec.get("external_queries_executed") or 0) + 1
             rec["evidence_retrieval_status"] = "completed"
         else:
+            if rec.get("evidence_retrieval_status") == "completed":
+                rec["evidence_retrieval_status"] = "partial"
+            elif rec.get("evidence_retrieval_status") != "partial":
+                rec["evidence_retrieval_status"] = "no_results" if status == "ok" else "unavailable"
             target.setdefault("limitations", []).append("Additional external search returned no new references.")
         academic_verify.save_verification(run_dir, rec)
         return await self.get_review(project_id)

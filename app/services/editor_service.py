@@ -193,13 +193,13 @@ def text_fields(spec: dict[str, Any], was: dict[str, str], layout: str = "") -> 
 
 
 def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[EditorItem]:
-    entries = sorted(
-        (e for e in state.get("results", []) if e.get("repeat", 1) == REPEAT),
-        key=lambda e: int(e["slide"]),
-    )
+    from pipeline.export import latest_template_entries
+
+    entries = latest_template_entries(state, REPEAT)
     items: list[EditorItem] = []
     shown = 0
     folder = _run_folder(state)
+    opening_number = (state.get("opening_slide") or {}).get("number")
     for entry in entries:
         deleted = bool(entry.get("deleted"))
         if not deleted:
@@ -212,7 +212,7 @@ def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[Editor
                 number=shown if not deleted else 0,
                 title=str(spec.get("title") or titles.get(number) or f"Slide {number}"),
                 kind=str(spec.get("layout", "")),
-                source_slides=[number],
+                source_slides=[] if number == opening_number else [number],
                 state=result_state(_without_waiting(entry)),
                 deleted=deleted,
                 edited=bool(entry.get("edited")),

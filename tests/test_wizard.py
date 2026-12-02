@@ -228,14 +228,10 @@ async def test_lesson_settings_map_to_the_pipeline(
     # AI written text is no longer offered; a draft saved with it on writes none.
     assert knobs["ai_explanations"] is False
     assert knobs["lesson_components"] == ["text", "steps", "quiz"]
-    assert knobs["figure_mode"] == "rebuild"
-    assert knobs["unverified_diagrams"] == "fallback"
-    # AI pictures, with the image model the admin chose
-    assert knobs["picture_mode"] == "replace"
-    assert knobs["picture_kinds"] == ["photo"]
-    assert knobs["picture_style"] == "flat"
-    assert knobs["picture_approval"] is False
-    assert (knobs["image_provider"], knobs["image_model"]) == ("mock", "mock-image")
+    assert knobs["academic_lesson"] is True
+    assert knobs["figure_mode"] == "keep"
+    assert knobs["picture_mode"] == "keep"
+    assert "image_provider" not in knobs
 
 
 async def test_slides_are_always_light_changes(

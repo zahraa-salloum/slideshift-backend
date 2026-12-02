@@ -178,7 +178,9 @@ def build_knobs(
             | {"footer_text": footer_text(data, course_code)}
         )
     ai = data.slides_ai if data.mode.slides_settings else data.lesson_ai
-    if settings is not None:
+    if data.mode is ProjectMode.LESSON:
+        knobs["picture_mode"] = "keep"
+    elif settings is not None:
         knobs |= picture_knobs(ai.pictures, settings, image_model or settings.image_model)
     if data.mode.slides_settings:
         ai = data.slides_ai
@@ -186,6 +188,7 @@ def build_knobs(
         knobs |= {
             # PDF to slides: a page too full for one slide becomes several (pipeline/split.py).
             "split_dense_words": SPLIT_WORDS if data.mode is ProjectMode.PDF_SLIDES else 0,
+            "opening_header": course_code if data.mode is ProjectMode.PDF_SLIDES else "",
             "find_missing_figures": data.mode is ProjectMode.PDF_SLIDES,
             # PDF to slides sees full deck outline + adjacent previous/next slides unless strict faithful mode.
             "deck_context": "full" if (data.mode is ProjectMode.PDF_SLIDES and not is_faithful) else FIXED_KNOBS["deck_context"],
@@ -208,6 +211,7 @@ def build_knobs(
         lesson = data.lesson_ai
         knobs |= {
             "output_mode": "lesson",
+            "academic_lesson": data.mode is ProjectMode.LESSON,
             "max_tokens": LESSON_MAX_TOKENS,
             # The AI always regroups the slides: keeping one screen per slide is no longer offered, and a
             # draft or course default saved with it regroups too. Runs made before keep theirs.
@@ -217,7 +221,7 @@ def build_knobs(
             "lesson_components": list(lesson.components),
             # AI written explanations are no longer offered, and one saved on stays off.
             "ai_explanations": False,
-            "figure_mode": lesson.figure_mode,
+            "figure_mode": "keep" if data.mode is ProjectMode.LESSON else lesson.figure_mode,
             "diagram_kinds": list(lesson.diagram_kinds),
             "unverified_diagrams": UNVERIFIED[lesson.unverified],
             "show_original": lesson.show_original_button,

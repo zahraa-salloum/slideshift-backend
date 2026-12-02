@@ -7,7 +7,7 @@ from .colors import check_colors
 from .layout import LayoutChecker, check_layout, diagram_trouble, has_overflow
 from .structure import check_structure
 from ..figures import AI_IMAGE_LABEL
-from .text_source import check_footer, check_text, visible_text
+from .text_source import check_footer, check_teaching_prose, check_text, visible_text
 
 __all__ = ["run_checks", "LayoutChecker", "diagram_trouble", "has_overflow", "visible_text"]
 
@@ -59,6 +59,11 @@ def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs:
     ]
     if browser is not None and data is None:
         results[-1]["error_type"] = "browser"      # a browser was wanted but did not measure the page
+    if pdf_enhanced and knobs.get("output_mode") == "template":
+        results[-1]["figure_sizes"] = data.get("figures", []) if data else []
+        teaching = check_teaching_prose(html, source_texts)
+        if teaching:
+            results.append(teaching)
     if timings is not None:
         timings["browser"] = round(timings.get("browser", 0) + measured - started, 4)
         timings["checks"] = round(timings.get("checks", 0) + time.perf_counter() - measured, 4)

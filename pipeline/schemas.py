@@ -91,6 +91,7 @@ class Figure(BaseModel):
 class SlideIR(BaseModel):
     number: int
     title: str = ""
+    worked_stage: Literal["", "problem", "derivation", "substitution", "result"] = ""
     # A page that is only a picture of the slide (scanned.py, row 315), and the version of scanned.py that
     # read its text and figures from that picture (0: not read yet; read at the first run of the deck).
     picture_page: bool = False
@@ -320,6 +321,8 @@ class SlideSpec(BaseModel):
     emptied: bool = False
     # The timed builds of an explained slide (explain_scene.plan): set by code only.
     builds: dict = Field(default_factory=dict)
+    # Presentation role assigned by the PDF planner.
+    worked_stage: Literal["", "problem", "derivation", "substitution", "result"] = ""
 
     model_config = {"extra": "ignore"}
 

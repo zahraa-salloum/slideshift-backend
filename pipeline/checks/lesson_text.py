@@ -84,6 +84,7 @@ class _RoleCollector(HTMLParser):
         self._buffer: list[str] = []
         self._stack: list[tuple[str, str, str]] = []
         self._skip = 0
+        self._expression_depth = 0
 
     def _role(self) -> str:
         return self._stack[-1][1] if self._stack else ""
@@ -102,6 +103,13 @@ class _RoleCollector(HTMLParser):
         if tag in SKIP_TAGS:
             self._skip += 1
         attributes = dict(attrs)
+        if tag == "span":
+            if self._expression_depth:
+                self._expression_depth += 1
+            elif not self._skip and "data-source-expression" in attributes:
+                # The renderer stores the expression before MathML splits its tokens into nodes.
+                self._buffer.append(attributes["data-source-expression"])
+                self._expression_depth = 1
         own = attributes.get("data-role")
         if tag in BLOCK_TAGS or own is not None:
             self._flush()
@@ -110,6 +118,8 @@ class _RoleCollector(HTMLParser):
                                 attributes.get("data-section") or self._section()))
 
     def handle_endtag(self, tag):
+        if tag == "span" and self._expression_depth:
+            self._expression_depth -= 1
         if tag in SKIP_TAGS and self._skip:
             self._skip -= 1
         if not any(entry[0] == tag for entry in self._stack):
@@ -119,7 +129,7 @@ class _RoleCollector(HTMLParser):
             pass
 
     def handle_data(self, data):
-        if not self._skip:
+        if not self._skip and not self._expression_depth:
             self._buffer.append(data)
 
     def close(self):
