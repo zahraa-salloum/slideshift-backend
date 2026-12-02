@@ -42,3 +42,21 @@ def test_a_generated_graphic_goes_beside_the_text_when_too_little_room_is_left_u
     assert render.picture_place(crowded, {"g": graphic}, 3) in ("left", "right")
     short = SlideSpec(title="Pipeline", layout="bullets", text="One line", figures=["g"])
     assert render.picture_place(short, {"g": graphic}, 3) == "below"
+
+
+def test_a_known_figure_is_taken_from_its_source_before_one_is_drawn(monkeypatch):
+    """Razan, 2 December 2026: attention and the Transformer must come from their source (free), not be invented."""
+    import base64
+
+    from pipeline import commons_images
+    plan = vp.parse_plan('{"schema_version": 1, "visuals": [{"slide": 2, "mode": "infographic", "image_prompt": "x", '
+                         '"labels": ["Encoder", "Decoder"], "search": "transformer model architecture"}]}', {2}, set())
+    assert plan[0]["search"] == "transformer model architecture"
+    uri = "data:image/png;base64," + base64.b64encode(_png(["Encoder", "Decoder"])).decode()
+    monkeypatch.setattr(commons_images, "lookup", lambda q: {"uri": uri, "credit": "Image: A, CC BY-SA, Wikimedia Commons",
+                                                             "source": "https://x", "license": "CC BY-SA 4.0"})
+    found = vp.sourced_figure("transformer model architecture", ["Encoder", "Decoder"], ["The encoder feeds the decoder"])
+    assert found and "CC BY-SA" in found["credit"]
+    other = "data:image/png;base64," + base64.b64encode(_png(["Banana", "Rocket"])).decode()
+    monkeypatch.setattr(commons_images, "lookup", lambda q: {"uri": other, "credit": "c", "source": "", "license": ""})
+    assert vp.sourced_figure("transformer model architecture", ["Encoder"], ["The encoder"]) is None
