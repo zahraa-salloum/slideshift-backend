@@ -431,11 +431,14 @@ function SS_MATH(p, s, D, box) {
       nodes = next;
     });
   } else if (s.scene === 'table') {
-    const R = s.rows.length, C = s.cols.length, cw = Math.min(150, (bw - 120) / (C + 1)), ch = Math.min(80, (bh - 100) / (R + 1));
+    const R = s.rows.length, C = s.cols.length, cw = Math.min(230, (bw - 120) / (C + 1)), ch = Math.min(80, (bh - 100) / (R + 1));
+    // Every label fits its cell: long headers ("Intracellular") ran into the next one and the stage check showed a
+    // page of text instead (BMEN 610 run 8f2b43c8f795).
+    const fit = (text, base) => Math.max(13, Math.min(base, (cw - 14) / Math.max(1, String(text).length * .56)));
     const left = cx - (cw * (C + 1)) / 2, top = by + (bh - ch * (R + 1)) / 2;
-    const head = T(g, `${s.row_label} \\ ${s.col_label}`, {x: left + cw / 2, y: top + ch * .62, size: 26, weight: 700, fill: COL.task, anchor: 'middle', o: 0}); show(head, .2, .3);
-    s.cols.forEach((c, j) => { const t = T(g, c, {x: left + cw * (j + 1.5), y: top + ch * .62, size: 28, weight: 700, fill: COL.task, anchor: 'middle', o: 0}); show(t, .3, .3); });
-    s.rows.forEach((r, i) => { const t = T(g, r, {x: left + cw / 2, y: top + ch * (i + 1.62), size: 28, weight: 700, fill: COL.task, anchor: 'middle', o: 0}); show(t, .3, .3); });
+    const head = T(g, `${s.row_label} \\ ${s.col_label}`, {x: left + cw / 2, y: top + ch * .62, size: fit(`${s.row_label} \ ${s.col_label}`, 26), weight: 700, fill: COL.task, anchor: 'middle', o: 0}); show(head, .2, .3);
+    s.cols.forEach((c, j) => { const t = T(g, c, {x: left + cw * (j + 1.5), y: top + ch * .62, size: fit(c, 28), weight: 700, fill: COL.task, anchor: 'middle', o: 0}); show(t, .3, .3); });
+    s.rows.forEach((r, i) => { const t = T(g, r, {x: left + cw / 2, y: top + ch * (i + 1.62), size: fit(r, 28), weight: 700, fill: COL.task, anchor: 'middle', o: 0}); show(t, .3, .3); });
     for (let i = 0; i <= R + 1; i++) mk('line', {x1: left, y1: top + i * ch, x2: left + cw * (C + 1), y2: top + i * ch, stroke: COL.faint, 'stroke-width': i === 1 ? 3 : 1.5}, g);
     for (let j = 0; j <= C + 1; j++) mk('line', {x1: left + j * cw, y1: top, x2: left + j * cw, y2: top + ch * (R + 1), stroke: COL.faint, 'stroke-width': j === 1 ? 3 : 1.5}, g);
     const lit = new Set(s.highlight.map(([i, j]) => i + ',' + j));
@@ -443,7 +446,7 @@ function SS_MATH(p, s, D, box) {
     s.cells.forEach((row, i) => row.forEach((cell, j) => {
       const at = step(k++, R * C + 2);
       if (lit.has(i + ',' + j)) mk('rect', {x: left + cw * (j + 1) + 3, y: top + ch * (i + 1) + 3, width: cw - 6, height: ch - 6, rx: 8, fill: COL.task, 'fill-opacity': .22}, later(step(R * C, R * C + 2)));
-      if (cell) { const t = T(g, cell, {x: left + cw * (j + 1.5), y: top + ch * (i + 1.62), size: Math.min(26, cw / 6), fill: COL.chalk, anchor: 'middle', o: 0}); show(t, at, .25); }
+      if (cell) { const t = T(g, cell, {x: left + cw * (j + 1.5), y: top + ch * (i + 1.62), size: fit(cell, 26), fill: COL.chalk, anchor: 'middle', o: 0}); show(t, at, .25); }
     }));
   } else if (s.scene === 'bars') {
     const vals = s.p.map((v) => { const m = String(v).match(/-?\d+(\.\d+)?(\/\d+)?/); if (!m) return 0; const [a, b] = m[0].split('/'); return b ? parseFloat(a) / parseFloat(b) : parseFloat(a); });
