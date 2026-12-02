@@ -81,7 +81,8 @@ def good_code(context: dict) -> dict:
     return {"beats": {str(n): context["fallbacks"][n] + "\npulse(t, D * 0.8, 1.03);" for n in asked}}
 
 
-def video_run(tmp_path, monkeypatch, script=None, browser=None, code=None, before=None, **overrides) -> dict:
+def video_run(tmp_path, monkeypatch, script=None, browser=None, code=None, before=None, subject=None,
+              **overrides) -> dict:
     """A video run of the 6 slide deck in two chapters, with a fake model: the lesson plan of the
     chapter's slides, then `script(numbers)` (default: a good script), then `code(context)` for the
     animation (default: good code)."""
@@ -120,6 +121,8 @@ def video_run(tmp_path, monkeypatch, script=None, browser=None, code=None, befor
     run = {"id": "a1b2c3d4e5f6", "status": "running", "deck_id": DECK.id, "provider": "mock", "model": "test",
            "theme": THEME.colors(), "knobs": knobs, "slides": [s.number for s in SLIDES],
            "progress": {"done": 0, "total": 1, "message": ""}, "results": [], "summary": {}, "error": ""}
+    if subject:
+        run["subject_profile"] = {"subject": subject, "subject_label": subject, "archetype": "conceptual_lecture"}
     (tmp_path / "runs" / run["id"]).mkdir(parents=True)
     if before:
         before()                    # a test may replace the fake model here
@@ -177,6 +180,28 @@ def test_a_plan_that_can_not_be_read_is_written_by_code_and_the_chapter_is_made(
     assert plan["status"] == "warn" and "written by code" in plan["summary"]
     spec = run["results"][0]["spec"]
     assert [s["source_slides"] for s in spec["sections"]] == [[1], [2], [3]]
+
+
+def test_a_plan_left_with_no_section_to_narrate_is_written_by_code_and_the_chapter_is_made(tmp_path, monkeypatch):
+    # Run 19c8f80c05de: the lesson plan kept no section the video could narrate, and the video stopped on
+    # "no source entries or no narratable sections". A plan of only a quiz has nothing to narrate either.
+    def quiz_only():
+        real = pipeline.call_llm
+
+        def reply(provider, model, system, user, images, knob_values, context):
+            if context.get("mode") == "lesson":
+                plan = {"title": "Topics", "subtitle": "", "sections": [
+                    {"component": "quiz", "heading": "Check", "source_slides": [1], "reason": "r",
+                     "questions": [{"question": "Which topic?", "options": ["Topic 1", "Topic 2"]}]}]}
+                return LLMResult(text=json.dumps(plan), input_tokens=3, output_tokens=3)
+            return real(provider, model, system, user, images, knob_values, context)
+        monkeypatch.setattr(pipeline, "call_llm", reply)
+    run = video_run(tmp_path, monkeypatch, browser=FakeBrowser(), before=quiz_only)
+    found = run["video"]["chapters"]
+    assert [c["state"] for c in found] == ["pass", "pass"], [c["note"] for c in found]
+    plan = {check["name"]: check for check in found[0]["checks"]}["plan"]
+    assert plan["status"] == "warn" and "no section to narrate" in plan["summary"]
+    assert [s["source_slides"] for s in run["results"][0]["spec"]["sections"]] == [[1], [2], [3]]
 
 
 def test_a_model_that_can_not_be_reached_still_fails_the_chapter(tmp_path, monkeypatch):

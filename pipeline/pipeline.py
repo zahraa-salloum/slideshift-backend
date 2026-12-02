@@ -22,7 +22,7 @@ import pymupdf
 from pydantic import ValidationError
 
 from . import config, creative, diagrams, errors, figures as figure_tools, knobs as knob_defs, lesson, math_text, prompts, replies
-from . import logo as logo_tools, smart, tools as tool_defs, video
+from . import logo as logo_tools, smart, tools as tool_defs, video, video_subject
 from . import chapters as chapter_tools
 from .checks import LayoutChecker, diagram_trouble, has_overflow, run_checks, visible_text
 from .checks.structure import nest_items
@@ -1370,9 +1370,15 @@ def lesson_check(failed: list[dict]) -> dict:
     findings = [{"kind": check["name"], "detail": f"{check['label']}: {finding['detail']}"}
                 for check in failed for finding in (check.get("findings") or [])[:3]]
     return {"name": "lesson", "label": "Chapter lesson plan", "status": "warn",
-            "summary": "The lesson plan failed " + ", ".join(check["label"] for check in failed[:3])
-                       + ". The video's own words and stage were checked against the book again.",
+            "summary": "The lesson plan failed these checks: " + ", ".join(check["label"] for check in failed[:3])
+                       + ". The video's own words and stage were checked against the slides again.",
             "findings": findings[:12]}
+
+
+def _narratable(spec: dict) -> bool:
+    """Whether a lesson plan has a section the video can narrate: one that is not a quiz."""
+    return any(isinstance(section, dict) and section.get("component") != "quiz"
+               for section in spec.get("sections") or [])
 
 
 def video_on(knobs: dict) -> bool:
@@ -1467,7 +1473,11 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
             _video_progress(run, index, state="working", stage="plan")
         best, attempts, error, records = _lesson_outcome(run, deck, provider, theme, part, repeat, browser, figures)
         planned_by_code = False
-        if not error and not (best and best.get("spec")):
+        # Row R42, widened: a plan that was read but kept no section to narrate is as useless to the video as no
+        # plan. Both sections of run 19c8f80c05de were figures of a diagram that could not be cut out; code left
+        # the figures out, the plan kept no section, and the video stopped on "no narratable sections".
+        empty_plan = bool(best and best.get("spec")) and not _narratable(best["spec"])
+        if not error and (empty_plan or not (best and best.get("spec"))):
             # Row R42: the plan could not be read even after its repairs, and the chapter made no video
             # (run 9d6451d1836d). Code writes a plain plan from the slides instead: one section per slide.
             plan = lesson.code_plan(part, knobs["lesson_components"], knobs["include_notes"], set(figures))
@@ -1515,8 +1525,16 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
             return result
 
         folder = _run_dir(run["id"]) / "chapters" / f"ch{chapter['number']:02d}"
+        # Biology: the slides' own pictures and few drawings, with the costly visual calls off (video_subject).
+        chapter_knobs, subject_changed = video_subject.chapter_knobs(knobs, run.get("subject_profile"))
+        video_part, video_figures, video_spec, slide_pictures = part, figures, best["spec"], {}
+        if video_subject.is_biology(run.get("subject_profile")):
+            video_part, video_figures, slide_pictures = video_subject.slide_pictures(
+                part, config.DECKS_DIR / deck.id, figures)
+            video_spec = video_subject.attach(best["spec"], slide_pictures)
         try:
-            record = video.make_chapter(folder, chapter["title"], best["spec"], part, theme, knobs, figures,
+            record = video.make_chapter(folder, chapter["title"], video_spec, video_part, theme, chapter_knobs,
+                                        video_figures,
                                         browser, ask, stage, number=chapter["number"],
                                         deck_dir=config.DECKS_DIR / deck.id,
                                         use_source_plan=provider.get("id") == "gemini"
@@ -1536,6 +1554,8 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                       "beats": None, "attempts": [], "ai_texts": [], "has_player": False, "has_mp4": False}
         if lesson_findings:
             record["checks"] = [lesson_check(lesson_findings)] + list(record.get("checks") or [])
+        if video_subject.is_biology(run.get("subject_profile")):
+            record["checks"] = [video_subject.check(subject_changed, slide_pictures)] + list(record.get("checks") or [])
         if record.get("ai_images") or record.get("image_cost"):
             # AI images of the video (row R43) are paid per picture, counted like AI pictures of slides.
             with _LOCK:
@@ -1543,9 +1563,11 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                 pictures["made"] += len(record.get("ai_images") or [])
                 pictures["cost"] = round(pictures["cost"] + float(record.get("image_cost") or 0), 6)
         if planned_by_code:
+            why = ("The model's plan kept no section to narrate" if empty_plan
+                   else "The model's plan could not be read after its repairs")
             record["checks"] = [{"name": "plan", "label": "Lesson plan", "status": "warn",
-                                 "summary": "The model's plan could not be read after its repairs, so the lesson "
-                                            "was written by code from the slides, one section per slide.",
+                                 "summary": f"{why}, so the lesson was written by code from the slides, "
+                                            "one section per slide.",
                                  "findings": []}] + list(record.get("checks") or [])
         with _LOCK:
             _video_progress(run, index, state=record["status"], stage="done", note=record.get("note", ""),
@@ -2620,6 +2642,10 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 run["scientific_audit"]["quality_score"] = run["quality_score"]
             needs_rev = bool(unresolved_crit or run["scientific_audit"].get("needs_review") or not run["quality_score"].get("passed", True))
             actionable = list(repair_rep["actionable_errors"] if repair_rep else review["actionable_errors"])
+            for failed in run["quality_score"]["slide_check_failures"]:
+                message = f"Slide {failed['slide']}: {failed['summary']}"
+                if message not in actionable:
+                    actionable.append(message)
             for hf in (run["scientific_audit"].get("hard_failures") or []):
                 msg_hf = f"{hf.get('kind')}: {hf.get('detail')}"
                 if msg_hf not in actionable:

@@ -63,6 +63,7 @@ _REPLY_STARTS = (
     (CARDS_TO_POINTS, "cards_to_points"),
     (FIGURE_DROPPED, "figure_dropped"),
     ("A figure section with no figure and no text was left out by code", "figure_dropped"),
+    ("Figure sections whose figure ids are on no slide were written by code", "figure_dropped"),
     (FIGURE_PLACED, "figure_placed"),
     (LEAD_DROPPED, "lead_dropped"),
     (PICTURE_TEXT_DROPPED, "picture_text_dropped"),

@@ -25,6 +25,8 @@ dependencies = [
     "python-multipart>=0.0.18",
     "rapidocr-onnxruntime==1.4.4",
     "edge-tts>=7.2,<8",
+    # A bundled ffmpeg for the chapter MP4s when none is installed on the machine (video.ffmpeg_path).
+    "imageio-ffmpeg>=0.6",
 ]
 
 [dependency-groups]

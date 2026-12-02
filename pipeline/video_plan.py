@@ -584,8 +584,10 @@ def analyze(title, spec, slides, include_notes, ask) -> dict:
                 for n, item in enumerate(spec.get("sections") or [], 1) if item.get("component") != "quiz"}
     out = {"status": "fail", "findings": [], "approved": {}, "blocked": [], "attempts": [], "topics": []}
     try:
-        if not sections or not source:
-            raise ValueError("There are no source entries or no narratable sections.")
+        if not sections:
+            raise ValueError("The chapter's lesson plan has no section to narrate.")
+        if not source:
+            raise ValueError("The chapter's slides have no text or figure to review.")
         request = {"chapter": title, "sections": sections, "source": source}
         understanding = _call(ask, UNDERSTAND, request, "video_understanding", Understanding, out["attempts"])
         ids = {}

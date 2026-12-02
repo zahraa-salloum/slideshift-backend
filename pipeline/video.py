@@ -26,13 +26,14 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
+from . import video_subject
 from . import chapters as chapter_limits, claim_evidence, config, illustration, network_scene, visual_scene, operation_words, sync_check, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
 from .checks import math_narration
 from .checks.lesson_text import Source
 from .checks.text_source import tokens
-from .checks.narration import MARK, check_script, spoken
+from .checks.narration import MARK, MAX_EXPLANATIONS, check_script, spoken
 from .lesson import LessonPlan
 from .llm import LLMError
 from .lesson_render import render_lesson
@@ -151,7 +152,8 @@ def values_of(knobs: dict) -> dict:
             "questions": bool(knobs.get("video_questions", True)),
             "comprehension": float(knobs.get("video_comprehension", 2.5)),
             "teacher": knobs.get("narration_style", "book") == "teacher",
-            "spoken": bool(knobs.get("video_spoken_words", True))}
+            "spoken": bool(knobs.get("video_spoken_words", True)),
+            "max_explanations": int(knobs.get("video_max_explanations") or MAX_EXPLANATIONS)}
 
 
 # Words for the ear (Razan, 29 November 2026): the voice read "v_be" and "≠" as they are printed. After the script
@@ -349,8 +351,11 @@ def check_beats(beats: list[dict], spec: dict, source_texts: list[str], page_htm
                         headings=[s.get("heading") or "" for s in sections],
                         unspoken={n for n, s in enumerate(sections, start=1) if s.get("component") == "quiz"},
                         teacher=bool(values.get("teacher")), beat_words=int(values["scene_words"]),
-                        verified_numbers=verified_numbers)
+                        verified_numbers=verified_numbers,
+                        max_explanations=values.get("max_explanations", MAX_EXPLANATIONS))
     if content:
+        if values.get("diagram_tour"):
+            cleaned = video_subject.tour_objectives(cleaned, values["diagram_tour"])
         cleaned, tidied = video_plan.tidy_scenes(cleaned, content)
         findings = video_plan.check_scenes(cleaned, content)
         checks.append({"name": "education_scenes", "label": "Scene plan and verified claims",
@@ -622,6 +627,10 @@ would show to help a student see the idea, for example "a cube built from 64 sma
 Describe only what the narration is about. No words, letters, numbers or labels in the picture.
 Leave it out for a scene whose section has its own figure."""
     user = prompts.fill(USER_VIDEO, {"title": title, "plan": lesson.numbered_plan(spec)})
+    if values.get("diagram_tour"):
+        system += prompts.fill(video_subject.TOUR_PROMPT, {
+            "labels": "\n".join(f"{n}. {label}" for n, label in enumerate(values["diagram_tour"], 1)),
+            "explains": str(values.get("max_explanations", MAX_EXPLANATIONS))})
     if math_scenes.looks_mathematical(" ".join(source_texts)):
         if values.get("teacher"):
             system += MATH_TEACHING
@@ -1498,6 +1507,59 @@ def draw_section_anchors(beats, anchors, drawn, assets, title, fallbacks, scenes
                      "anchor": key}
 
 
+def tour_scenes(beats: list[dict], spec: dict, sources: dict[str, dict], figures: dict[str, str], title: str,
+                fallbacks: dict, scenes: dict, safe: dict) -> dict | None:
+    """The slide tour (video_subject): every beat of a section made from a slide shown as a diagram shows that
+    diagram, with the parts the voice has explained so far drawn in full and the part it explains now boxed. A
+    diagram simple enough to redraw (lines, boxes, labels) is redrawn by code and built up beat by beat; a complex
+    one is the slide's picture. Returns the chapter's check, or None when the chapter has no such slide."""
+    sections = spec.get("sections") or []
+    toured = [key for key, source in sources.items() if source.get("slide_picture") and key in figures]
+    if not toured:
+        return None
+    said = [spoken(beat["say"]) for beat in beats]
+    boxed, redrawn = 0, 0
+    for key in toured:
+        source = sources[key]
+        parts = source.get("parts") or []
+        own = [n for n, beat in enumerate(beats, 1) if beat.get("section")
+               and key in (sections[beat["section"] - 1].get("figures") or [])]
+        if not own:
+            continue
+        spots = video_subject.tour_spots([said[n - 1] for n in own], parts)
+        named = {i for i, part in enumerate(parts) if any(video_subject.mentions(said[n - 1], part["label"])
+                                                           for n in own)}
+        layers = source.get("layers")
+        aspect = (source.get("width") or 1) / max(1, source.get("height") or 1)
+        explained: set[int] = set()
+        for n, beat_spots in zip(own, spots):
+            explained |= {i for i, part in enumerate(parts) for spot in beat_spots if not spot["past"]
+                          and [spot["x"], spot["y"], spot["w"], spot["h"]] == part["box"]}
+            picture = key
+            if layers:
+                # Parts the voice never names are drawn from the start, so the finished diagram is complete.
+                picture = f"{key}b{n}"
+                figures[picture] = video_subject.redraw_svg(layers, explained | (set(range(len(parts))) - named))
+            section = sections[beats[n - 1]["section"] - 1]
+            fallbacks[n] = illustrated_video.annotated_figure_scene(
+                section.get("heading") or title, picture, False, [], [], [], aspect=aspect, spots=beat_spots)
+            safe[n] = video_render.safe_code(section, title, [key])
+            scenes[n] = {"scene": "slide tour", "extras": [], "visual": "book figure", "anchor": key,
+                         "redrawn": bool(layers)}
+            boxed += any(not spot["past"] for spot in beat_spots)
+            redrawn += bool(layers)
+    count = sum(1 for scene in scenes.values() if scene.get("scene") == "slide tour")
+    if not count:
+        return None
+    return {"name": "slide_tour", "label": "Diagram explained part by part",
+            "status": "pass" if boxed else "warn",
+            "summary": (f"{count} beat(s) walk through the slide's diagram"
+                        + (", redrawn by code from the slide" if redrawn else ", shown as the slide's picture")
+                        + f"; {boxed} of them point at the part they explain"),
+            "findings": [] if boxed else [{"kind": "tour", "detail": "No beat names a part of the diagram, so "
+                                                                     "nothing on it is pointed at."}]}
+
+
 def is_icon_only(scene: dict, script: str) -> bool:
     return scene.get("visual") == "icon" or ("SS_ICON(" in script and "FIGURE(" not in script)
 
@@ -1776,6 +1838,10 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             for n, section in enumerate(spec.get("sections") or [], 1)
         }
     font = knobs.get("font", "")
+    if tour := video_subject.tour_labels(sources):
+        # A slide shown as a diagram is walked through part by part, explained like a teacher (video_subject).
+        values |= {"diagram_tour": tour, "teacher": True, "explanations": True,
+                   "max_explanations": max(values["max_explanations"], min(video_subject.MAX_TOUR_EXPLAINS, len(tour)))}
     folder.mkdir(parents=True, exist_ok=True)
     for name in FILES:
         (folder / name).unlink(missing_ok=True)
@@ -1915,6 +1981,14 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                    for slide in slides for figure in slide.figures if figure.id in sources
                    and str(sources[figure.id].get("src", "")).startswith("data:image/")}
         assets = illustrated_video.source_assets(beats, sections, slides, figures)
+        # A biology slide shown as its own picture (video_subject.slide_pictures) stays on screen on every beat that
+        # narrates its slide, not on one beat only: the voice explains what the learner sees on the slide.
+        for figure_id, source in sources.items():
+            if source.get("slide_picture") and figure_id in figures:
+                for beat, group in zip(beats, assets):
+                    if (beat.get("section") and figure_id in (sections[beat["section"] - 1].get("figures") or [])
+                            and not any(asset.get("figure") == figure_id for asset in group)):
+                        group.insert(0, {"figure": figure_id})
         # An equation goes on the board only when every number in it is printed on the page (its text or OCR):
         # the clean lines of a calculation are a vision model's transcription of the page (figure_vision).
         printed = number_set(source_texts)
@@ -2253,6 +2327,10 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         if directed["check"]:
             record["director"] = directed["check"]
         attempts = attempts + anchor_info["attempts"] + directed["attempts"]
+    if illustrated:
+        toured = tour_scenes(beats, spec, sources, figures, title, fallbacks, scenes, safe)
+        if toured:
+            record["checks"].append(toured)
     if used_art:
         record["visual_assets"] = used_art
     if online_art:

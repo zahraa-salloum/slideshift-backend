@@ -30,6 +30,7 @@ from app.core.logging import configure_logging
 from app.db.session import create_engine, create_session_factory
 from app.models import (
     Project,
+    ProjectMode,
     ProjectStatus,
     Run,
     RunStatus,
@@ -326,7 +327,10 @@ class Worker:
                 project.slide_count = len(states)
             if status is not RunStatus.DONE or project.failed_count:
                 project.status = ProjectStatus.FAILED
-            elif project.review_count:
+            elif project.review_count or (
+                project.mode is ProjectMode.PDF_SLIDES
+                and (state or {}).get("delivery_status") == "degraded"
+            ):
                 project.status = ProjectStatus.NEEDS_REVIEW
             else:
                 project.status = ProjectStatus.READY

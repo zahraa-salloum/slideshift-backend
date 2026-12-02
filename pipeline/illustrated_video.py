@@ -380,6 +380,17 @@ function SS_ANNOTATED(p, s, D) {
     put(ring, {o: 0});
     show(ring, .25 + i * .2, .3);
   });
+  // The part of a slide the voice is explaining, boxed where it is on the slide (a slide tour, video_subject): the
+  // parts explained before keep a faint box, so the student sees the diagram walked through part by part.
+  (s.spots || []).forEach((r, i) => {
+    const pad = 8, rx = bx + r.x * bw - pad, ry = by + r.y * bh - pad;
+    const box = mk('rect', {x: rx, y: ry, width: r.w * bw + 2 * pad, height: r.h * bh + 2 * pad, rx: 10,
+                            fill: r.past ? 'none' : COL.task, 'fill-opacity': r.past ? 0 : .12, stroke: COL.task,
+                            'stroke-opacity': r.past ? .35 : 1, 'stroke-width': r.past ? 2 : 5}, p);
+    box.setAttribute('data-overlay', '1');
+    put(box, {o: 0});
+    show(box, r.past ? 0 : .2 + i * .25, r.past ? .15 : .35);
+  });
   // A part the step takes out of the circuit ("treat the capacitor as an open circuit"): crossed out where it
   // is, with the word "open" beside it, so the figure itself changes with the step.
   (s.opens || []).forEach((o, i) => {
@@ -1084,7 +1095,7 @@ def rich_points(points: list[str]) -> list:
 def annotated_figure_scene(heading: str, key: str, ai: bool, badges: list[dict],
                            eqs: list[dict], points: list[str], rings: list[dict] | None = None,
                            aspect: float = 0.0, opens: list[dict] | None = None,
-                           avoid: list[dict] | None = None) -> str:
+                           avoid: list[dict] | None = None, spots: list[dict] | None = None) -> str:
     """Persistent figure with on-figure value badges and matched step equations beside it: the lines written
     before (past, faded) stay above the new ones, and the parts the new lines use are circled."""
     data = {
@@ -1092,6 +1103,8 @@ def annotated_figure_scene(heading: str, key: str, ai: bool, badges: list[dict],
         "subject": {"key": key, "ai": ai},
         "badges": badges,
         "rings": rings or [],
+        # Boxes around the parts of a slide the voice explains (x, y, w, h as shares of the picture; past: faint).
+        "spots": spots or [],
         "aspect": round(aspect, 4),
         # Parts the step takes out of the circuit ("treat the capacitor as an open circuit"), crossed out.
         "opens": opens or [],

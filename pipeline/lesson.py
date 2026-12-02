@@ -1212,6 +1212,46 @@ def _adopt_orphan_sections(plan: "LessonPlan", slides: list[SlideIR]) -> list[st
     return notes
 
 
+FIGURELESS_NOTE = ("Figure sections whose figure ids are on no slide were written by code from their slide's text, "
+                   "because those slides have no figure to show")      # "figure_dropped"
+
+
+def _figureless_to_text(plan: "LessonPlan", slides: list[SlideIR], knobs: dict) -> list[str]:
+    """Rewrite a figure section left with no figure and no text as a section of its slides' own words.
+    Run 19c8f80c05de: slide 1 was a diagram drawn with 11 loose shapes, so it had no figure to cut out, yet the
+    model made both sections figures of a made-up id, s1f1. Code left the id out, both sections were then
+    left out as empty, the plan kept no section, and the chapter got no lesson page and no video.
+    A slide's words go into one such section only: a second figureless section of the same slide is left out
+    by the caller, so the words are not shown twice."""
+    allowed = knobs["lesson_components"]
+    component = next((name for name in ("key_points", "text") if name in allowed), "")
+    if not component:
+        return []
+    texts = {slide.number: [" ".join(text.split()) for text in slide.source_texts(knobs["include_notes"])
+                            if text.strip()] for slide in slides}
+    titles = {slide.number: " ".join(slide.title.split()) for slide in slides}
+    used = {number for section in plan.sections if section.component != "figure" or section.figures
+            for number in section.source_slides}
+    changed = []
+    for position, section in enumerate(plan.sections, 1):
+        if section.component != "figure" or section.figures or section.text.strip():
+            continue
+        numbers = [number for number in section.source_slides if number in texts and number not in used]
+        lines = [line for number in numbers for line in texts[number]
+                 if line != titles[number] and line != " ".join(section.heading.split())]
+        lines = list(dict.fromkeys(lines))
+        if not lines:
+            continue
+        used.update(numbers)
+        if component == "key_points":
+            section.component, section.items = "key_points", [LessonItem(text=line) for line in lines]
+        else:
+            section.component, section.text = "text", "\n".join(lines)
+        section.reason = "Written by code from the slide: the plan named a figure the slide does not have."
+        changed.append(str(position))
+    return [f"{FIGURELESS_NOTE}: section(s) {', '.join(changed)}."] if changed else []
+
+
 def _same_words(a: list[str], b: list[str]) -> bool:
     return bool(a and b) and sum(word in b for word in a) >= 0.8 * len(a) and sum(word in a for word in b) >= 0.8 * len(b)
 
@@ -1523,6 +1563,8 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
             dropped += gone
         if academic:
             problems += _keep_academic_figures(plan, slides)
+        # A figure section whose figures were all made up shows its slide's words instead (run 19c8f80c05de).
+        problems += _figureless_to_text(plan, slides, knobs)
         # A figure section with no figure and no text left has nothing to show.
         plan.sections = [section for section in plan.sections
                          if not (section.component == "figure" and not section.figures and not section.text.strip())]

@@ -26,6 +26,7 @@ import math
 import re
 import shutil
 import uuid
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -227,6 +228,39 @@ def _extract_force_directions(text: str) -> dict[str, set[str]]:
 def _content_stems(text: str) -> list[str]:
     words = [w for w in re.findall(r"[a-z0-9]{3,}", text.casefold()) if w not in _COVERAGE_STOPWORDS]
     return [_stem_coverage_token(w) for w in words]
+
+
+_EXAMPLE_LEAD = re.compile(r"^in (?:this|the) example\s*[, :]\s*", re.I)
+_MEASUREMENT = re.compile(r"(?<![\w.])([+-]?\d+(?:\.\d+)?)\s+([a-z]+)\b", re.I)
+_ORDERED_INSTRUCTION = re.compile(
+    r"^(?P<action>[a-z]+)\s+(?:the|a|an)\s+[^.;!?]{1,90}?\s+"
+    r"(?P<relation>when|before|after|until)\s+(?P<event>.+)$", re.I,
+)
+_ORDINAL = re.compile(r"\b(?:first|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\b", re.I)
+
+
+def _example_measurements(text: str) -> set[tuple[Decimal, str]]:
+    return {(Decimal(value), _stem_coverage_token(unit)) for value, unit in _MEASUREMENT.findall(text)}
+
+
+def _has_ordered_instruction(direction: re.Match[str], page_text: str) -> bool:
+    """Keep the action and its ordered landmark together across a procedural paraphrase."""
+    event = direction["event"].casefold()
+    ordinals = set(_ORDINAL.findall(event))
+    if not ordinals:
+        return True
+    action = re.escape(direction["action"])
+    relation = re.escape(direction["relation"])
+    actual = re.compile(rf"^\s*(?:then\s+)?{action}\b[^.;!?]{{1,90}}?\b{relation}\s+(?P<event>.+)$", re.I)
+    required = set(_content_stems(event))
+    for clause in re.split(r"[.!?;\n]|\band\s+", page_text, flags=re.I):
+        match = actual.match(clause)
+        if match:
+            written = match["event"].casefold()
+            if (ordinals <= set(_ORDINAL.findall(written))
+                    and len(required & set(_content_stems(written))) >= 0.6 * len(required)):
+                return True
+    return False
 
 
 def _decimal_places(num_str: str) -> int:
@@ -1382,6 +1416,17 @@ def verify_generated_slides(
 
         sent_ratios: list[float] = []
         for sent in clauses_to_check:
+            # Transitional phrases carry no facts, but their measurements still have to appear on the
+            # slides linked to this source page. A number in a different unit cannot stand in for them.
+            example = _EXAMPLE_LEAD.sub("", sent)
+            if example != sent and not (_example_measurements(example) <= _example_measurements(rendered_by_page[page])):
+                sent_ratios.append(0.0)
+                continue
+            direction = _ORDERED_INSTRUCTION.match(sent)
+            if direction and not _has_ordered_instruction(direction, rendered_by_page[page]):
+                sent_ratios.append(0.0)
+                continue
+            sent = example
             stems = list(dict.fromkeys(_content_stems(sent)))
             if not stems:
                 continue
@@ -1725,7 +1770,17 @@ def compute_quality_score(
     vis_score = round(max(0.0, 100.0 * (0.6 * min(1.0, vis_rel) + 0.4 * min(1.0, opp_cov)) - vis_ir_pen), 1)
 
     # 6. Layout quality (10%)
-    res_list = results or []
+    res_list = [entry for entry in (results or []) if not entry.get("deleted")]
+    slide_check_failures = []
+    for entry in res_list:
+        failed_checks = [check for check in (entry.get("checks") or []) if check.get("status") == "fail"]
+        if entry.get("status") in ("error", "fail") and not failed_checks:
+            failed_checks = [{"name": "generation", "summary": "The slide could not be generated."}]
+        slide_check_failures.extend(
+            {"slide": entry.get("slide"), "check": check["name"],
+             "summary": check.get("summary") or check.get("label") or "A slide check failed."}
+            for check in failed_checks
+        )
     layout_fails = sum(
         1 for r in res_list
         if any(c.get("name") == "layout" and c.get("status") == "fail" for c in (r.get("checks") or []))
@@ -1752,6 +1807,7 @@ def compute_quality_score(
         or not gates.get("zero_render_failures", True)
         or not gates.get("zero_conversion_errors", True)
         or not gates.get("invalid_solution_suppression", True)
+        or bool(slide_check_failures)
         or len(ir_crit) > 0
         or (ev and not ev.get("passed", True))
     )
@@ -1759,6 +1815,7 @@ def compute_quality_score(
         "total_score": weighted,
         "threshold": 85.0,
         "critical_failure": bool(critical_failure),
+        "slide_check_failures": slide_check_failures,
         "passed": (weighted >= 85.0) and (not critical_failure),
         "breakdown": {
             "scientific_accuracy": {"weight": 0.20, "score": sci_score},

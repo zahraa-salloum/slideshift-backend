@@ -87,7 +87,8 @@ def check_script(beats: list[dict], source_texts: list[str], page_html: str, ste
                  explanations: bool, headings: list[str] | None = None,
                  unspoken: set[int] | None = None, teacher: bool = False,
                  beat_words: int | None = None,
-                 verified_numbers: dict[int, set[str]] | None = None) -> tuple[list[dict], list[dict]]:
+                 verified_numbers: dict[int, set[str]] | None = None,
+                 max_explanations: int = MAX_EXPLANATIONS) -> tuple[list[dict], list[dict]]:
     """(checks, beats with every mark that can not be done removed, and explanations removed when
     they are not allowed). `steps` is how many parts each section can reveal one by one. `headings`
     are the lesson's section headings, which the lesson checks already allow, so the voice may say
@@ -164,10 +165,11 @@ def check_script(beats: list[dict], source_texts: list[str], page_html: str, ste
             marks.append({"kind": "explain", "detail": f"{at}: an explanation was removed, since explanations "
                                                        "are switched off for this project."})
             explain = ""
-        if explain and len(written) >= MAX_EXPLANATIONS:
+        if explain and len(written) >= max_explanations:
             # Gemini wrote one for 17 beats of a chapter (run 72e01563): 17 approvals for one video.
+            # A biology chapter keeps fewer (video_subject): the lecturer asked it to explain only a little.
             marks.append({"kind": "explain", "detail": f"{at}: an explanation was removed, since a chapter keeps "
-                                                       f"at most {MAX_EXPLANATIONS}."})
+                                                       f"at most {max_explanations}."})
             explain = ""
         if explain:
             written.append({"kind": "ai", "detail": f'New text, labelled AI added: "{explain[:180]}"',

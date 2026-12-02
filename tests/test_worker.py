@@ -72,11 +72,13 @@ WARN = {"slide": 2, "status": "pass", "checks": [{"status": "warn"}]}
 FAIL = {"slide": 2, "status": "fail", "checks": [{"status": "fail"}]}
 
 
-async def queued_run(client: httpx.AsyncClient, headers: dict[str, str]) -> dict[str, Any]:
+async def queued_run(
+    client: httpx.AsyncClient, headers: dict[str, str], *, mode: str = "slides"
+) -> dict[str, Any]:
     course = await create_course(client, headers)
     deck = (await upload(client, headers, make_pdf(["Sorting", "Merge sort"]))).json()
     response = await client.post(
-        "/projects", json=wizard_body(course["id"], deck["id"]), headers=headers
+        "/projects", json=wizard_body(course["id"], deck["id"], mode=mode), headers=headers
     )
     created: dict[str, Any] = response.json()
     return created
@@ -154,6 +156,29 @@ async def test_failed_slides_mark_the_project_failed(
     _, project = await load(session_factory, created["run_id"])
     assert project.status is ProjectStatus.FAILED
     assert project.failed_count == 1
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [("pdf_slides", ProjectStatus.NEEDS_REVIEW), ("slides", ProjectStatus.READY)],
+)
+async def test_pdf_project_status_honors_deck_level_review(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    fast: Settings,
+    mode: str,
+    expected: ProjectStatus,
+) -> None:
+    created = await queued_run(client, auth, mode=mode)
+    finished = state("done", [PASS, {**PASS, "slide": 2}])
+    finished["delivery_status"] = "degraded"
+    worker = Worker(session_factory, fast, FakeRunner([finished]))
+    assert await worker.run_once() is True
+    run, project = await load(session_factory, created["run_id"])
+    assert run.status is RunStatus.DONE
+    assert project.failed_count == project.review_count == 0
+    assert project.status is expected
 
 
 async def test_a_stop_request_reaches_the_pipeline(

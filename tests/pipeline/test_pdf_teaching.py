@@ -1,3 +1,29 @@
+import pytest
+
+
+@pytest.mark.parametrize(
+    ("instruction", "duration", "covered"),
+    [
+        ("and stop it when it crosses the second mark", "3 seconds", True),
+        ("", "3 seconds", False),
+        ("and stop it when it crosses the first mark", "3 seconds", False),
+        ("and stop it when it crosses the second mark", "4 seconds", False),
+    ],
+)
+def test_procedural_paraphrase_keeps_the_action_landmark_and_measured_example(instruction, duration, covered):
+    from pipeline import scientific_verify
+
+    audit = {"essential_blocks": [{"page": 1, "exercise": "Page 1", "text": (
+        "Stop the timer when the cart crosses the second mark. In this example the trip takes 3 seconds."
+    )}]}
+    actual = f"Start the timer when the cart crosses the first mark {instruction} (takes {duration})."
+    # A separate formula can still show the original numeral. The measured example must carry its own unit.
+    rendered = [{"slide": 2, "spec": {"layout": "bullets", "title": "Timing"},
+                 "text": actual + "\nAverage speed: 12 m / 3 s."}]
+    review = scientific_verify.verify_generated_slides(rendered, audit, page_to_slides={"1": [2]})
+    assert (review["source_coverage_ratio"] == 1.0) is covered
+
+
 def test_pdf_enhancement_repairs_long_copied_explanations():
     from pipeline.checks import run_checks
     from pipeline.knobs import defaults

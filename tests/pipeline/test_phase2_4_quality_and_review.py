@@ -9,6 +9,32 @@ from pipeline import board_math, document_ir, edu_visuals, independent_review, p
 from pipeline.schemas import Deck, Figure, Paragraph, SlideElement, SlideIR, Theme
 
 
+def test_academic_delivery_never_passes_with_a_failed_visible_slide():
+    from pipeline.scientific_verify import compute_quality_score
+
+    passing = {"slide": 1, "status": "pass", "checks": [{"name": "layout", "status": "pass"}]}
+    failed = {"slide": 2, "status": "fail", "checks": [
+        {"name": "teaching_prose", "status": "fail", "summary": "Copied teaching prose."},
+    ]}
+    result = compute_quality_score({}, results=[passing, failed])
+    assert result["total_score"] >= result["threshold"]
+    assert result["critical_failure"] is True and result["passed"] is False
+    assert result["slide_check_failures"] == [
+        {"slide": 2, "check": "teaching_prose", "summary": "Copied teaching prose."},
+    ]
+    assert compute_quality_score({}, results=[passing])["passed"] is True
+
+
+def test_academic_delivery_reports_a_slide_without_output_after_a_failed_call():
+    from pipeline.scientific_verify import compute_quality_score
+
+    result = compute_quality_score({}, results=[{"slide": 4, "status": "error", "has_html": False}])
+    assert result["passed"] is False
+    assert result["slide_check_failures"] == [
+        {"slide": 4, "check": "generation", "summary": "The slide could not be generated."},
+    ]
+
+
 def _slide(num: int, title: str, lines: list[str] | None = None, figures: list[Figure] | None = None) -> SlideIR:
     elems = []
     if lines:
