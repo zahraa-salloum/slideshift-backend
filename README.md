@@ -168,6 +168,8 @@ The copy resolves the data, layout, quick style, colors and cached drawing. It k
 
 ## Security
 
+The threats, the defence against each, its test or real run, and what is still at risk are in [THREAT_MODEL.md](THREAT_MODEL.md).
+
 * **Passwords** are hashed with Argon2id and upgraded automatically when the parameters change. Login spends the same time on unknown emails, and the error never says which part was wrong.
 * **Sessions.** A short access token (15 minutes, JWT with issuer, audience, type and version) is kept in memory by the web app. The refresh token is a random string in an HttpOnly, SameSite=Strict cookie limited to `/api/v1/auth`. Only its SHA 256 hash is stored.
 * **Rotation and theft detection.** Every refresh replaces the token. If an old token comes back, the whole login family is revoked. Within 10 seconds of a renewal the old token is renewed again instead, as long as the login is still live: that covers two tabs refreshing at once and a page reload that lost the new cookie. A logout, password change or revocation leaves no live token, so the grace window never brings a session back.
