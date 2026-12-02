@@ -180,7 +180,8 @@ class Worker:
             logger.info("run_started", extra={"run_id": str(run.id), "pipeline_run": pipeline_id})
 
             while True:
-                await asyncio.sleep(self.settings.worker_poll_seconds)
+                # Poll frequently (0.4s) while a run is active so Stop/Cancel takes effect immediately.
+                await asyncio.sleep(min(0.4, float(self.settings.worker_poll_seconds)))
                 state = await asyncio.to_thread(self.runner.poll, pipeline_id)
                 await db.refresh(run)
                 if state is None:
@@ -195,7 +196,8 @@ class Worker:
                     }.get(str(state.get("status")), RunStatus.FAILED)
                     await self.finish(db, run, status, str(state.get("error") or ""), state)
                     await db.commit()
-                    logger.info("run_finished", extra={"run_id": str(run.id), "status": status})
+                    logger.info("run_finished", extra={"run_id": str(run.id), "pipeline_run": pipeline_id,
+                                                       "status": status, "failure": state.get("failure")})
                     return
                 if run.cancel_requested or self.stopping.is_set():
                     await asyncio.to_thread(self.runner.cancel, pipeline_id)
@@ -297,6 +299,9 @@ class Worker:
             states = list((run.progress.get("slides") or {}).values())
             project.failed_count = states.count("fail")
             project.review_count = states.count("review")
+            if project.mode.makes_slides and states:
+                # The slides made, not the pages chosen: a full PDF page becomes several slides (split.py).
+                project.slide_count = len(states)
             if status is not RunStatus.DONE or project.failed_count:
                 project.status = ProjectStatus.FAILED
             elif project.review_count:

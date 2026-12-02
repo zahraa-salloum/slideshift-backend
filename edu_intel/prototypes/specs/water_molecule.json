@@ -1,0 +1,351 @@
+{
+ "version": "0.1",
+ "id": "water_molecule",
+ "discipline": "chemistry",
+ "level": "university",
+ "title": "Water: a bent, polar molecule",
+ "objective": "Explain how the bent shape and uneven sharing of electrons let water molecules attract each other",
+ "source": {
+  "kind": "development example: phys_91172_Atoms.pdf (slide 3) plus general chemistry; geometry values need source verification",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "The outermost electrons are involved in bonding atoms into compounds, e.g. hydrogen reacts with oxygen forming water (slide 3)."
+   },
+   {
+    "id": "c2",
+    "text": "Water is bent, with an H–O–H angle of about 104.5° and O–H bonds about 0.96 Å long."
+   },
+   {
+    "id": "c3",
+    "text": "Oxygen attracts the shared electrons more strongly, leaving it partly negative (δ−) and the hydrogens partly positive (δ+)."
+   },
+   {
+    "id": "c4",
+    "text": "The δ+ hydrogen of one molecule is attracted to the δ− oxygen of another: a hydrogen bond."
+   }
+  ]
+ },
+ "approximations": [
+  "atoms drawn as spheres at their nuclear positions; bond lengths in ångström, the angle to scale"
+ ],
+ "elements": [
+  {
+   "id": "fr",
+   "type": "frame",
+   "kind": "2d",
+   "region": "main",
+   "axes": false,
+   "range_x": [
+    -2,
+    3.6
+   ],
+   "range_y": [
+    -3.2,
+    1
+   ]
+  },
+  {
+   "id": "b1",
+   "type": "segment",
+   "frame": "fr",
+   "from": [
+    0,
+    0
+   ],
+   "to": [
+    -0.759,
+    -0.587
+   ],
+   "role": "ink"
+  },
+  {
+   "id": "b2",
+   "type": "segment",
+   "frame": "fr",
+   "from": [
+    0,
+    0
+   ],
+   "to": [
+    0.759,
+    -0.587
+   ],
+   "role": "ink"
+  },
+  {
+   "id": "O",
+   "type": "point",
+   "frame": "fr",
+   "at": [
+    0,
+    0
+   ],
+   "size": "l",
+   "role": "c",
+   "text": "O"
+  },
+  {
+   "id": "H1",
+   "type": "point",
+   "frame": "fr",
+   "at": [
+    -0.759,
+    -0.587
+   ],
+   "size": "m",
+   "role": "ink",
+   "text": "H"
+  },
+  {
+   "id": "H2",
+   "type": "point",
+   "frame": "fr",
+   "at": [
+    0.759,
+    -0.587
+   ],
+   "size": "m",
+   "role": "ink",
+   "text": "H"
+  },
+  {
+   "id": "b3",
+   "type": "segment",
+   "frame": "fr",
+   "from": [
+    1.9,
+    -1.75
+   ],
+   "to": [
+    2.86,
+    -1.75
+   ],
+   "role": "ink"
+  },
+  {
+   "id": "b4",
+   "type": "segment",
+   "frame": "fr",
+   "from": [
+    1.9,
+    -1.75
+   ],
+   "to": [
+    1.66,
+    -2.68
+   ],
+   "role": "ink"
+  },
+  {
+   "id": "O2",
+   "type": "point",
+   "frame": "fr",
+   "at": [
+    1.9,
+    -1.75
+   ],
+   "size": "l",
+   "role": "c",
+   "text": "O"
+  },
+  {
+   "id": "H3",
+   "type": "point",
+   "frame": "fr",
+   "at": [
+    2.86,
+    -1.75
+   ],
+   "size": "m",
+   "role": "ink",
+   "text": "H"
+  },
+  {
+   "id": "H4",
+   "type": "point",
+   "frame": "fr",
+   "at": [
+    1.66,
+    -2.68
+   ],
+   "size": "m",
+   "role": "ink",
+   "text": "H"
+  },
+  {
+   "id": "hb",
+   "type": "segment",
+   "frame": "fr",
+   "from": [
+    0.759,
+    -0.587
+   ],
+   "to": [
+    1.9,
+    -1.75
+   ],
+   "role": "a",
+   "style": "dashed",
+   "label": "hydrogen bond"
+  },
+  {
+   "id": "angle",
+   "type": "label",
+   "target": "O",
+   "text": "104.5°",
+   "side": "top"
+  },
+  {
+   "id": "dm",
+   "type": "label",
+   "target": "O2",
+   "text": "δ−",
+   "side": "left",
+   "role": "c"
+  },
+  {
+   "id": "dp",
+   "type": "label",
+   "target": "H2",
+   "text": "δ+",
+   "side": "right",
+   "role": "b"
+  },
+  {
+   "id": "steps",
+   "type": "sequence",
+   "region": "side",
+   "orientation": "vertical",
+   "items": [
+    {
+     "id": "s1",
+     "label": "bent shape"
+    },
+    {
+     "id": "s2",
+     "label": "uneven sharing"
+    },
+    {
+     "id": "s3",
+     "label": "partial charges"
+    },
+    {
+     "id": "s4",
+     "label": "hydrogen bonds"
+    }
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1",
+    "c2"
+   ],
+   "text": "Hydrogen and oxygen bond by sharing their outer electrons. In water, one oxygen shares a pair with each of two hydrogens, and the molecule is bent, at about a hundred and four and a half degrees, not straight."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c3"
+   ],
+   "text": "The sharing is not fair. Oxygen pulls the shared electrons closer to itself, so it ends up slightly negative, and each hydrogen slightly positive."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c2",
+    "c3"
+   ],
+   "text": "Because the molecule is bent, those charges do not cancel out. One side is negative and the other positive, so the whole molecule is polar."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c4"
+   ],
+   "text": "Bring in a second molecule. The positive hydrogen of the first is drawn to the negative oxygen of the second. That attraction is a hydrogen bond, and it is why water holds together so strongly."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "show",
+   "targets": [
+    "fr",
+    "O",
+    "H1",
+    "H2"
+   ]
+  },
+  {
+   "cue": "n1",
+   "op": "draw",
+   "targets": [
+    "b1",
+    "b2"
+   ],
+   "at": 2
+  },
+  {
+   "cue": "n1",
+   "op": "show",
+   "target": "angle",
+   "at": 7
+  },
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "steps",
+   "dur": 0.4
+  },
+  {
+   "cue": "n1",
+   "op": "highlight",
+   "target": "steps.s1",
+   "at": 6
+  },
+  {
+   "cue": "n2",
+   "op": "highlight",
+   "target": "steps.s2"
+  },
+  {
+   "cue": "n2",
+   "op": "show",
+   "target": "dp",
+   "at": 4
+  },
+  {
+   "cue": "n3",
+   "op": "highlight",
+   "target": "steps.s3"
+  },
+  {
+   "cue": "n4",
+   "op": "show",
+   "targets": [
+    "O2",
+    "H3",
+    "H4",
+    "b3",
+    "b4",
+    "dm"
+   ]
+  },
+  {
+   "cue": "n4",
+   "op": "highlight",
+   "target": "steps.s4",
+   "at": 2
+  },
+  {
+   "cue": "n4",
+   "op": "draw",
+   "target": "hb",
+   "at": 3
+  }
+ ]
+}

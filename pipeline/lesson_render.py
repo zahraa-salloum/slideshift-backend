@@ -16,6 +16,7 @@ import re
 from html import escape
 from typing import Callable
 
+from .board_math import incomplete_equation, inline_html
 from .diagram_render import page_assets
 from .figures import figure_html, on_fixed_slides
 from .fonts import font_css
@@ -98,6 +99,12 @@ button{font:inherit;color:inherit;text-align:left;cursor:pointer}
 .reveal .a>div{overflow:hidden;min-height:0;color:var(--primary)}
 .reveal.open .a{grid-template-rows:1fr}
 .reveal.open .a>div{padding-top:8px}
+.reveal .a:has(math){transition:none}
+.reveal.open .a>div:has(math){overflow:visible;padding-bottom:8px;line-height:1.65}
+.guided-step .a>.step-content{display:block;overflow:hidden;min-width:0;min-height:0;color:var(--text)}
+.guided-step.open .a>.step-content{padding-top:8px}
+.reveal .math-eq.block{display:block;max-width:100%;overflow-x:auto;margin:.4em 0;padding:.2em 0}
+.guided-step .step-detail{display:block;margin-top:.35em}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
 .chip{background:var(--background);border:1px solid var(--line);border-top:4px solid var(--accent);
@@ -198,6 +205,7 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
   .slides.js .nav,.slides.js .bar{display:none}
   /* On paper nothing can be clicked open, so every hidden part is printed. */
   :root .reveal .a{grid-template-rows:1fr}
+  :root .guided-step .a>.step-content{overflow:visible}
   :root .faces{display:block;transform:none}
   :root .face{transform:none;backface-visibility:visible;margin-bottom:6px}
   :root .pane{display:block;margin-bottom:8px}
@@ -208,6 +216,7 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 
 /* Layout check mode: every hidden part is laid out in full so it can be measured. */
 .checking .reveal .a{grid-template-rows:1fr}
+.checking .reveal .a>div,.checking .guided-step .a>.step-content{overflow:visible}
 .checking .faces{display:block;transform:none}
 .checking .face{transform:none;backface-visibility:visible;margin-bottom:6px}
 .checking .pane{display:block;margin-bottom:8px}
@@ -220,7 +229,9 @@ ZOOM_FROM_PX = 600        # automatic fit zooms screens this wide and wider, nev
 
 SCRIPT = """
 document.querySelectorAll('.reveal').forEach(function(b){b.onclick=function(){
-  b.setAttribute('aria-expanded',b.classList.toggle('open'));};});
+  var open=b.classList.toggle('open'),answer=b.querySelector('.step-content');
+  b.setAttribute('aria-expanded',open);
+  if(answer)answer.setAttribute('aria-hidden',!open);};});
 document.querySelectorAll('.flip').forEach(function(b){b.onclick=function(){
   b.setAttribute('aria-pressed',b.classList.toggle('on'));};});
 document.querySelectorAll('.tabset').forEach(function(s){
@@ -344,7 +355,32 @@ def _ul(items: list[str]) -> str:
     return "<ul class=\"points\">" + "".join(f"<li>{escape(item)}</li>" for item in items if item.strip()) + "</ul>"
 
 
-def _section_body(section, covers: Callable[[str], bool], allow_ai: bool, quiz: tuple[int, int] | None = None) -> str:
+def _worked_text(text: str) -> str:
+    if incomplete_equation(text):
+        return '<span data-role="ui">Equation needs review. See the original page.</span>'
+    rendered = inline_html(text).replace('class="math-eq block"', 'class="math-eq block" data-scroll="x"')
+    if "<math" not in rendered:
+        return rendered
+    return f'<span data-source-expression="{escape(text, quote=True)}">{rendered}</span>'
+
+
+def _guided_steps(section, lead: str) -> str:
+    buttons = []
+    for index, item in enumerate(section.items, start=1):
+        title = (f'<span data-role="label">{escape(item.title)}</span>' if item.title
+                 else f'<span data-role="ui">Step {index}</span>')
+        supporting = "".join(f'<span class="step-detail">{_worked_text(line)}</span>'
+                             for line in [item.detail, *item.sub] if line.strip())
+        buttons.append(
+            '<button class="reveal guided-step" type="button" aria-expanded="false">'
+            f'<span class="q">{title}</span><span class="a"><span class="step-content" aria-hidden="true">'
+            f'{_worked_text(item.text)}{supporting}</span></span></button>'
+        )
+    return f'<div class="card">{lead}{"".join(buttons)}</div>'
+
+
+def _section_body(section, covers: Callable[[str], bool], allow_ai: bool, quiz: tuple[int, int] | None = None,
+                  academic: bool = False) -> str:
     """`quiz` is (quiz number, questions in the whole quiz) for a part of a quiz split over screens."""
     kind = section.component
     if kind == "figure":
@@ -372,9 +408,10 @@ def _section_body(section, covers: Callable[[str], bool], allow_ai: bool, quiz: 
         return f'<div class="card">{lead}<ul class="points">{"".join(rows)}</ul></div>'
 
     if kind == "reveal":
+        line = _worked_text if academic else escape
         buttons = "".join(
-            f'<button class="reveal" type="button" aria-expanded="false"><div class="q"><span>{escape(item.text)}</span></div>'
-            f'<div class="a"><div>{escape(item.detail)}</div></div></button>' for item in section.items)
+            f'<button class="reveal" type="button" aria-expanded="false"><div class="q"><span>{line(item.text)}</span></div>'
+            f'<div class="a"><div>{line(item.detail)}</div></div></button>' for item in section.items)
         return (f'<div class="card">{lead}{buttons}'
                 '<p class="hint" data-role="ui">Select a line to show the rest.</p></div>')
 
@@ -405,6 +442,8 @@ def _section_body(section, covers: Callable[[str], bool], allow_ai: bool, quiz: 
         return f'<div class="card tabset">{lead}<div class="tabs" role="tablist">{tabs}</div>{panes}</div>'
 
     if kind == "steps":
+        if academic:
+            return _guided_steps(section, lead)
         rows = "".join(
             "<li>" + (f'<b data-role="label">{escape(item.title)}</b>' if item.title else "") + escape(item.text) + "</li>"
             for item in section.items)
@@ -453,7 +492,7 @@ def _section_body(section, covers: Callable[[str], bool], allow_ai: bool, quiz: 
 
 def _section_html(section, number: int, covers: Callable[[str], bool], allow_ai: bool,
                   figures: dict[str, dict] | None = None, title_from_slide: bool = False,
-                  quiz: tuple[int, int] | None = None) -> str:
+                  quiz: tuple[int, int] | None = None, academic: bool = False) -> str:
     """`title_from_slide` marks a heading that is the slide's own title, put there by code. It has
     no role, so the text checks treat it as slide text."""
     tag = AI_TAG if section.component == "quiz" else ""
@@ -472,8 +511,10 @@ def _section_html(section, number: int, covers: Callable[[str], bool], allow_ai:
     if pictures.count("<figure") > 1:              # stacked they would be too tall, so side by side
         pictures = f'<div class="figs">{pictures}</div>'
     number_attribute = f' data-section="{section._number}"' if getattr(section, "_number", 0) else ""
+    body = _section_body(section, covers, allow_ai, quiz, academic)
+    content = pictures + body if academic and section.component in ("reveal", "steps") else body + pictures
     return (f'<section class="sec" data-component="{section.component}"{number_attribute}>{heading}'
-            f'{_section_body(section, covers, allow_ai, quiz)}{pictures}{credit}{note}</section>')
+            f'{content}{credit}{note}</section>')
 
 
 def number_sections(plan) -> None:
@@ -515,11 +556,12 @@ def arrange_kept(sections: list, title: str) -> list[tuple[object, bool]]:
 
 
 def render_fragments(plan, covers: Callable[[str], bool], allow_ai: bool,
-                     slide_numbers: list[int], slide_titles: dict[int, str] | None = None) -> dict[int, str]:
+                     slide_numbers: list[int], slide_titles: dict[int, str] | None = None,
+                     academic: bool = False) -> dict[int, str]:
     """The HTML of each original slide's sections on its own, for checking a slide against itself."""
     titles = slide_titles or {}
     number_sections(plan)
-    return {number: "".join(_section_html(section, 0, covers, allow_ai, title_from_slide=from_slide)
+    return {number: "".join(_section_html(section, 0, covers, allow_ai, title_from_slide=from_slide, academic=academic)
                             for section, from_slide in arrange_kept(sections, titles.get(number, "")))
             for number, sections in group_by_slide(plan.sections, slide_numbers).items()}
 
@@ -573,7 +615,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                   thanks: bool = False,
                   title_screen: bool = True, template: str = "classic",
                   template_css: str | None = None, logo: str = "", font_name: str = "",
-                  first_number: int = 1) -> str:
+                  first_number: int = 1, academic: bool = False) -> str:
     """Build the page. `first_number` is the number of the first section with a heading: a preview of
     one screen shows the number it has in the lecture, not 1 (row 277). `covers(text)` says whether a text comes from the slides.
 
@@ -598,6 +640,9 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
     title_screen False leaves out the lecture title: a preview of some sections in the editor shows
                  only their own screens, as the student sees them (run 1643edfd195f, a table on 2 screens).
     """
+    if academic:
+        figures = {figure_id: {key: value for key, value in asset.items() if key != "diagram"}
+                   for figure_id, asset in (figures or {}).items() if "src" in asset and not asset.get("ai_image")}
     if layout == "slides":                          # a screen can not scroll, see on_fixed_slides
         figures = on_fixed_slides(figures)
     hero = ('<header class="hero">' + hero_logo(logo) +
@@ -609,7 +654,7 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
     def numbered(section, title_from_slide: bool = False, quiz: tuple[int, int] | None = None) -> str:
         nonlocal count
         count += 1 if section.heading else 0        # a section with no heading continues the one above
-        return _section_html(section, count, covers, allow_ai, figures, title_from_slide, quiz)
+        return _section_html(section, count, covers, allow_ai, figures, title_from_slide, quiz, academic)
 
     screens: list[tuple[str, str]] = []             # (attributes, inner html)
     if keep_slides:
@@ -656,13 +701,13 @@ def render_lesson(plan, theme: Theme, covers: Callable[[str], bool], allow_ai: b
                                                     "note": "", "attribution": ""})]
             quiz = (len(screens), len(section.questions)) if len(parts) > 1 and section.component == "quiz" else None
             attributes, body = screens[-1]
-            first = (_section_html(parts[0], count, covers, allow_ai, figures, quiz=quiz) if carried
+            first = (_section_html(parts[0], count, covers, allow_ai, figures, quiz=quiz, academic=academic) if carried
                      else numbered(parts[0], quiz=quiz))
             if joined:
                 first = first.replace('<section class="sec"', f'<section class="sec" data-joined="{index}"', 1)
             screens[-1] = (attributes, body + first)
             for part in parts[1:]:                  # the rest of a long table or quiz, same number, one screen each
-                screens.append(("", _section_html(part, count, covers, allow_ai, figures, quiz=quiz)))
+                screens.append(("", _section_html(part, count, covers, allow_ai, figures, quiz=quiz, academic=academic)))
 
     if not title_screen and screens and screens[0][1].startswith(hero):
         rest = screens[0][1][len(hero):]           # a section with no heading may share the title screen

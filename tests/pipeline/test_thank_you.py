@@ -33,6 +33,34 @@ def test_a_deck_ends_with_its_last_slide_otherwise(tmp_path, monkeypatch):
     assert len(export.deck_pages(_run(tmp_path, monkeypatch, False), 1)) == 2
 
 
+def test_a_repaired_slide_has_one_page_and_one_matching_note(tmp_path, monkeypatch):
+    run = _run(tmp_path, monkeypatch, False)
+    run["results"] += [
+        {"slide": 1, "repeat": 1, "has_html": True, "spec": {"title": "Accepted revision"}},
+        {"slide": 1, "repeat": 1, "has_html": False, "spec": None},
+    ]
+    assert len(export.deck_pages(run, 1)) == 2
+    notes = export.deck_notes(run, 1)
+    assert len(notes) == 2
+    assert notes[0].startswith("Slide 1: Accepted revision")
+    assert notes[1].startswith("Slide 2: Slide 2")
+
+
+def test_pdf_repair_preserves_one_result_and_keeps_existing_html_on_a_failed_revision(tmp_path, monkeypatch):
+    from pipeline.schemas import SlideIR
+
+    run = _run(tmp_path, monkeypatch, False)
+    run.update(results=[], progress={"done": 0})
+    run["knobs"]["enhancement"] = "pdf_enhance"
+    slide = SlideIR(number=1, title="A slide")
+    pipeline._store_result(run, slide, 1, {"html": "<p>Original</p>", "checks": []}, [])
+    pipeline._store_result(run, slide, 1, {"html": "<p>Revised</p>", "checks": []}, [])
+    pipeline._store_result(run, slide, 1, None, [])
+    assert run["progress"]["done"] == 1
+    assert len(run["results"]) == 1
+    assert export.deck_pages(run, 1) == ["<p>Revised</p>"]
+
+
 def test_a_lecture_ends_with_a_thank_you_screen_the_checks_leave_out():
     plan = lesson.LessonPlan.model_validate(
         {

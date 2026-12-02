@@ -2,10 +2,11 @@
 of control characters before it reaches a service."""
 
 import re
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, PlainSerializer, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, PlainSerializer, StringConstraints, model_validator
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -62,6 +63,15 @@ class ApiModel(BaseModel):
 
 class OutModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def _times_are_utc(self) -> "OutModel":
+        """The database keeps UTC times without a zone. Sent as they were, a browser read them as local time, and a
+        run that had just started showed 'Running for 124 minutes' in Beirut (UTC+2). They leave marked as UTC."""
+        for name, value in self.__dict__.items():
+            if isinstance(value, datetime) and value.tzinfo is None:
+                object.__setattr__(self, name, value.replace(tzinfo=timezone.utc))
+        return self
 
 
 # Money leaves the API as a string ("7.40") so no float rounding happens in transit.

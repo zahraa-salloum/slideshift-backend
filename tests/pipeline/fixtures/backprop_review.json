@@ -1,0 +1,548 @@
+{
+ "approved": {
+  "c1": {
+   "section": 1,
+   "id": "c1",
+   "statement": "The problem asks for the new values of Θ22⁽¹⁾ and Θ21⁽²⁾ at the same epoch in a feedforward neural network.",
+   "kind": "fact",
+   "sources": [
+    "p1e2",
+    "p1e4"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c1_2": {
+   "section": 2,
+   "id": "c1_2",
+   "statement": "Assume the actual output is 0.03, the activation function used in each layer is sigmoid, and the learning rate is 0.01.",
+   "kind": "fact",
+   "sources": [
+    "p1e5"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c1_3": {
+   "section": 3,
+   "id": "c1_3",
+   "statement": "Consider the given feedforward neural network configuration for calculating backpropagation steps.",
+   "kind": "fact",
+   "sources": [
+    "p1e3"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c1_4": {
+   "section": 4,
+   "id": "c1_4",
+   "statement": "Z_1^(2) = (Θ_11^(1) * a_1^(1)) + (Θ_12^(1) * a_2^(1)) + a_0^(1)",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c2": {
+   "section": 4,
+   "id": "c2",
+   "statement": "(0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.5 * 0.1) + (0.1 * 0.3) + 0.4",
+    "result": "0.48"
+   },
+   "table": null
+  },
+  "c3": {
+   "section": 4,
+   "id": "c3",
+   "statement": "Z_2^(2) = (Θ_21^(1) * a_1^(1)) + (Θ_22^(1) * a_2^(1)) + a_1^(1)",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c4": {
+   "section": 4,
+   "id": "c4",
+   "statement": "(0.62 * 0.1) + (0.2 * 0.3) − 0.1 = 0.022",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.62 * 0.1) + (0.2 * 0.3) - 0.1",
+    "result": "0.022"
+   },
+   "table": null
+  },
+  "c5": {
+   "section": 4,
+   "id": "c5",
+   "statement": "a_1^(2) = σ(Z_1^(2)) = (1) / (1 + e^{-Z_1^(2)})",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c6": {
+   "section": 4,
+   "id": "c6",
+   "statement": "(1) / (1 + e^{-0.48}) = 0.6177",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-0.48))",
+    "result": "0.617748"
+   },
+   "table": null
+  },
+  "c7": {
+   "section": 4,
+   "id": "c7",
+   "statement": "a_2^(2) = σ(Z_2^(2)) = (1) / (1 + e^{-Z_2^(2)})",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c1_5": {
+   "section": 5,
+   "id": "c1_5",
+   "statement": "Z_1^(3) = (Θ_11^(2) * a_1^(2)) + (Θ_12^(2) * a_2^(2)) + a_0^(2)",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c2_2": {
+   "section": 5,
+   "id": "c2_2",
+   "statement": "(−0.2 * 0.6177) + (0.3 * 0.505) + (1.83 + 0) = 1.85796",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(-0.2 * 0.6177) + (0.3 * 0.505) + 1.83",
+    "result": "1.85796"
+   },
+   "table": null
+  },
+  "c3_2": {
+   "section": 5,
+   "id": "c3_2",
+   "statement": "a_1^(3) = σ(Z_1^(3)) = (1) / (1 + e^{-Z_1^(3)})",
+   "kind": "relationship",
+   "sources": [
+    "p2e1",
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c5_2": {
+   "section": 5,
+   "id": "c5_2",
+   "statement": "Error = (1 / 2) (a_1^(3) − y)^2",
+   "kind": "relationship",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c6_2": {
+   "section": 5,
+   "id": "c6_2",
+   "statement": "(1 / 2) (0.865 − 0.03) = 0.4175",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": {
+    "expression": "0.5 * (0.865 - 0.03)^2",
+    "result": "0.3486125"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.4175",
+    "correct": "0.3486125",
+    "expression": "0.5 * (0.865 - 0.03)^2",
+    "reason": "The worksheet computes Error as 0.5 * (0.865 - 0.03) without squaring the difference, yielding 0.4175 instead of the correct value 0.3486."
+   }
+  },
+  "c1_6": {
+   "section": 6,
+   "id": "c1_6",
+   "statement": "(∂J / ∂a_1^(3)) = (∂ / ∂a_1^(3)) ((1 / 2) (a_1^(3) − y)^2) = a_1^(3) − y",
+   "kind": "relationship",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c2_3": {
+   "section": 6,
+   "id": "c2_3",
+   "statement": "0.865 − 0.03 = 0.835",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": {
+    "expression": "0.865 - 0.03",
+    "result": "0.835"
+   },
+   "table": null
+  },
+  "c3_3": {
+   "section": 6,
+   "id": "c3_3",
+   "statement": "(∂a_1^(3) / ∂Z_1^(3)) = (∂ / ∂Z_1^(3)) (σ(Z_1^(3))) = (σ(Z_1^(3))) * (1 − (σ(Z_1^(3))))",
+   "kind": "relationship",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c4_3": {
+   "section": 6,
+   "id": "c4_3",
+   "statement": "0.865 * (1 − 0.865) = 0.116775",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": {
+    "expression": "0.865 * (1 - 0.865)",
+    "result": "0.116775"
+   },
+   "table": null
+  },
+  "c5_3": {
+   "section": 6,
+   "id": "c5_3",
+   "statement": "(∂Z_1^(3) / ∂a_2^(2)) = (∂ / ∂a_2^(2)) ((Θ_11^(2) * a_1^(2)) + (Θ_12^(2) * a_2^(2)) + a_0^(2)) = Θ_12^(2)",
+   "kind": "relationship",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c6_3": {
+   "section": 6,
+   "id": "c6_3",
+   "statement": "Θ_12^(2) = 0.3",
+   "kind": "relationship",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c7_2": {
+   "section": 6,
+   "id": "c7_2",
+   "statement": "(∂a_2^(2) / ∂Z_2^(2)) = (∂ / ∂Z_2^(2)) (σ(Z_2^(2))) = σ(Z_2^(2)) * (1 − σ(Z_2^(2)))",
+   "kind": "relationship",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c1_7": {
+   "section": 7,
+   "id": "c1_7",
+   "statement": "(0.505) * (1 - 0.505) = 0.25",
+   "kind": "calculation",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": {
+    "expression": "0.505 * (1 - 0.505)",
+    "result": "0.249975"
+   },
+   "table": null
+  },
+  "c3_4": {
+   "section": 7,
+   "id": "c3_4",
+   "statement": "a_2^(1) = 0.3",
+   "kind": "relationship",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c6_4": {
+   "section": 7,
+   "id": "c6_4",
+   "statement": "θ₂₂⁽¹⁾ = θ₂₂⁽¹⁾ - α (∂ J)/(∂ θ₂₂⁽¹⁾)",
+   "kind": "relationship",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c7_3": {
+   "section": 7,
+   "id": "c7_3",
+   "statement": "0.2 - (0.01 * 0.00219) = 0.199978",
+   "kind": "calculation",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": {
+    "expression": "0.2 - (0.01 * 0.00219)",
+    "result": "0.1999781"
+   },
+   "table": null
+  },
+  "c1_8": {
+   "section": 8,
+   "id": "c1_8",
+   "statement": "(∂ J)/(∂ a₁⁽³⁾) = 0.835",
+   "kind": "fact",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c2_5": {
+   "section": 8,
+   "id": "c2_5",
+   "statement": "(∂ a₁⁽³⁾)/(∂ z₁⁽³⁾) = 0.116775",
+   "kind": "relationship",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c3_5": {
+   "section": 8,
+   "id": "c3_5",
+   "statement": "(∂ z₁⁽³⁾)/(∂ θ₂₁⁽²⁾) = ∂/(∂ θ₂₁⁽²⁾) ((Θ₁₁⁽²⁾ * a₁⁽²⁾) + (Θ₁₂⁽²⁾ * a₂⁽²⁾) + a₀⁽²⁾) = a_2^(2)",
+   "kind": "relationship",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c4_5": {
+   "section": 8,
+   "id": "c4_5",
+   "statement": "a_2^(2) = 0.505",
+   "kind": "relationship",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c5_5": {
+   "section": 8,
+   "id": "c5_5",
+   "statement": "(∂ J)/(∂ θ₂₁⁽²⁾) = (∂ J)/(∂ a₁⁽²⁾) * (∂ a₁⁽²⁾)/(∂ z₁⁽²⁾) * (∂ z₁⁽²⁾)/(∂ θ₂₁⁽²⁾)",
+   "kind": "relationship",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c8_2": {
+   "section": 8,
+   "id": "c8_2",
+   "statement": "0.3 - 0.01(0.049241) = 0.30049",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": {
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "result": "0.29950759"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.30049",
+    "correct": "0.29950759",
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "reason": "The worksheet incorrectly adds the gradient term instead of subtracting it during gradient descent, yielding 0.30049 instead of the correct value 0.2995."
+   }
+  }
+ },
+ "corrections": [
+  {
+   "claim": "c6_2",
+   "section": 5,
+   "printed": "0.4175",
+   "correct": "0.3486125",
+   "expression": "0.5 * (0.865 - 0.03)^2",
+   "reason": "The worksheet computes Error as 0.5 * (0.865 - 0.03) without squaring the difference, yielding 0.4175 instead of the correct value 0.3486."
+  },
+  {
+   "claim": "c8_2",
+   "section": 8,
+   "printed": "0.30049",
+   "correct": "0.29950759",
+   "expression": "0.3 - (0.01 * 0.049241)",
+   "reason": "The worksheet incorrectly adds the gradient term instead of subtracting it during gradient descent, yielding 0.30049 instead of the correct value 0.2995."
+  }
+ ],
+ "beats": [
+  {
+   "section": 1,
+   "say": "[[a]]Consider the following feedforward neural network: what is the new value of Θ22⁽¹⁾ and Θ21⁽²⁾ at the same epoch?",
+   "scene": {
+    "title": "Problem Overview",
+    "objective": "Understand the backpropagation problem overview and identify the target weights to update.",
+    "claim_ids": [
+     "c1"
+    ],
+    "visual_purpose": "Display problem statement and network objectives.",
+    "transition": "cut"
+   }
+  },
+  {
+   "section": 2,
+   "say": "[[a]]Make sure to show your calculations step by step, assuming that [[b]]the actual output is 0.03, the activation function used in each layer is sigmoid, and the learning rate is 0.01.",
+   "scene": {
+    "title": "Assumptions & Setup",
+    "objective": "State the network assumptions, parameters, and activation functions.",
+    "claim_ids": [
+     "c1_2"
+    ],
+    "visual_purpose": "List the baseline parameters and assumptions.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 3,
+   "say": "We consider the given feedforward neural network configuration for calculating backpropagation steps.",
+   "scene": {
+    "title": "Network Architecture",
+    "objective": "Examine the feedforward neural network structure for the backpropagation example.",
+    "claim_ids": [
+     "c1_3"
+    ],
+    "visual_purpose": "Show visual diagrams of the neural network.",
+    "transition": "compare"
+   }
+  },
+  {
+   "section": 4,
+   "say": "During forward propagation, [[a]]Z_1^(2) = (Θ_11^(1) * a_1^(1)) + (Θ_12^(1) * a_2^(1)) + a_0^(1) evaluates to 0.48. [[b]]Then, Z_2^(2) evaluates to 0.022. [[c]]Next, a_1^(2) = σ(Z_1^(2)) = (1) / (1 + e^{-Z_1^(2)}) gives 0.6177, [[d]]and a_2^(2) = σ(Z_2^(2)) gives 0.505.",
+   "scene": {
+    "title": "Forward Propagation",
+    "objective": "Compute the pre-activation values and activations for the second layer during forward propagation.",
+    "claim_ids": [
+     "c1_4",
+     "c2",
+     "c3",
+     "c4",
+     "c5",
+     "c6",
+     "c7"
+    ],
+    "visual_purpose": "Build forward propagation steps sequentially on screen.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 5,
+   "say": "Continuing forward propagation, [[a]]Z_1^(3) = (Θ_11^(2) * a_1^(2)) + (Θ_12^(2) * a_2^(2)) + a_0^(2) equals 1.85796. [[b]]Then a_1^(3) = σ(Z_1^(3)) = (1) / (1 + e^{-Z_1^(3)}) equals 0.865. [[c]]Finally, Error = (1 / 2) (a_1^(3) − y)^2 evaluates to 0.4175 as printed, though the correct calculated value is 0.3486125.",
+   "scene": {
+    "title": "Forward Propagation & Error",
+    "objective": "Complete forward propagation to compute the output activation and the network error.",
+    "claim_ids": [
+     "c1_5",
+     "c2_2",
+     "c3_2",
+     "c5_2",
+     "c6_2"
+    ],
+    "visual_purpose": "Display final layer forward calculation and resulting error value.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 6,
+   "say": "For backward propagation regarding Θ₂₂⁽¹⁾, [[a]]∂J / ∂a₁⁽³⁾ = a₁⁽³⁾ − y = 0.835. [[b]]Next, ∂a₁⁽³⁾ / ∂Z₁⁽³⁾ = σ(Z₁⁽³⁾) * (1 − σ(Z₁⁽³⁾)) = 0.116775. [[c]]Then, ∂Z₁⁽³⁾ / ∂a₂⁽²⁾ = Θ₁₂⁽²⁾ = 0.3. [[d]]Finally, ∂a₂⁽²⁾ / ∂Z₂⁽²⁾ = σ(Z₂⁽²⁾) * (1 − σ(Z₂⁽²⁾)) = 0.25.",
+   "scene": {
+    "title": "Backward Propagation Part 1",
+    "objective": "Compute initial partial derivatives for backward propagation regarding Θ₂₂⁽¹⁾.",
+    "claim_ids": [
+     "c1_6",
+     "c2_3",
+     "c3_3",
+     "c4_3",
+     "c5_3",
+     "c6_3",
+     "c7_2"
+    ],
+    "visual_purpose": "Walk through chain rule steps for backpropagating through network layers.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 7,
+   "say": "[[a]]∂Z₂⁽²⁾ / ∂θ₂₂⁽¹⁾ = a₂⁽¹⁾ = 0.3. [[b]]The combined partial derivative ∂J / ∂θ₂₂⁽¹⁾ equals 0.00219. [[c]]Applying gradient descent, θ₂₂⁽¹⁾ = θ₂₂⁽¹⁾ − α (∂J / ∂θ₂₂⁽¹⁾) gives 0.199978.",
+   "scene": {
+    "title": "Backward Propagation Part 2",
+    "objective": "Compute final partial derivative and update Θ₂₂⁽¹⁾ using gradient descent.",
+    "claim_ids": [
+     "c1_7",
+     "c3_4",
+     "c6_4",
+     "c7_3"
+    ],
+    "visual_purpose": "Calculate final gradient product and apply weight update for Θ₂₂⁽¹⁾.",
+    "transition": "continue"
+   }
+  },
+  {
+   "section": 8,
+   "say": "For backward propagation for Θ₂₁⁽²⁾, [[a]]the first two steps give 0.835 and 0.116775. [[b]]Next, ∂z₁⁽³⁾ / ∂θ₂₁⁽²⁾ = a₂⁽²⁾ = 0.505. [[c]]Then, ∂J / ∂θ₂₁⁽²⁾ equals 0.049241. [[d]]Finally, the gradient descent update results in 0.30049 as printed, though correcting the sign yields 0.29950759.",
+   "scene": {
+    "title": "Backward Propagation for Θ₂₁⁽²⁾",
+    "objective": "Compute partial derivatives and update Θ₂₁⁽²⁾ using gradient descent.",
+    "claim_ids": [
+     "c1_8",
+     "c2_5",
+     "c3_5",
+     "c4_5",
+     "c5_5",
+     "c8_2"
+    ],
+    "visual_purpose": "Walk through separate backward path and update for Θ₂₁⁽²⁾.",
+    "transition": "continue"
+   }
+  }
+ ]
+}

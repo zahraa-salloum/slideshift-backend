@@ -35,6 +35,16 @@ NARRATION_WORDS = frozenset(
     "welcome explore exploring course covering begin beginning moving through learn learning also "
     "which called known so well what how why where when".split())
 MAX_EXPLANATIONS = 3       # explanations in the model's own words, for the whole chapter
+# Teacher narration (knob narration_style "teacher"): the model explains each step in its own words, like a
+# teacher at the board. A beat passes with this share of its content words from the book, when every number
+# and every symbol in it is the book's; the beats in its own words are listed for the lecturer's approval.
+TEACHER_COVERAGE = 0.4
+SYMBOL = re.compile(r"\b(?:[A-Za-z]*\d[A-Za-z\d]*|[A-Za-z]*[A-Z][A-Za-z]*[A-Z][A-Za-z\d]*)\b")   # VB, R1, 2N3904, IC
+
+
+def symbols(text: str) -> list[str]:
+    """Names of quantities and parts: a token with a digit or with two capitals (R1, VB, Vout is not: one)."""
+    return [s for s in SYMBOL.findall(text) if not s.isdigit() and not re.fullmatch(r"\d+(\.\d+)?[a-zA-Z]{0,3}", s)]
 
 
 def spoken(text: str) -> str:
@@ -75,7 +85,9 @@ def _mark_problem(action: dict, screen: str, steps: int) -> str:
 def check_script(beats: list[dict], source_texts: list[str], page_html: str, steps: dict[int, int],
                  strictness: float, max_seconds: float, seconds_per_word: float,
                  explanations: bool, headings: list[str] | None = None,
-                 unspoken: set[int] | None = None) -> tuple[list[dict], list[dict]]:
+                 unspoken: set[int] | None = None, teacher: bool = False,
+                 beat_words: int | None = None,
+                 verified_numbers: dict[int, set[str]] | None = None) -> tuple[list[dict], list[dict]]:
     """(checks, beats with every mark that can not be done removed, and explanations removed when
     they are not allowed). `steps` is how many parts each section can reveal one by one. `headings`
     are the lesson's section headings, which the lesson checks already allow, so the voice may say
@@ -84,8 +96,15 @@ def check_script(beats: list[dict], source_texts: list[str], page_html: str, ste
     source = Source(source_texts + [screens.get(0, "")] + list(headings or []), strictness)
     source.words |= {stem(word) for word in NARRATION_WORDS}
     allowed_numbers = number_set(source_texts)
+    book_symbols = {s.lower() for text in source_texts + list(headings or []) for s in symbols(text)}
+    # OCR reads a subscript apart ("V RC", "nV T"): a name is the book's when its letters stand together there.
+    condensed = re.sub(r"\s+", "", " ".join(source_texts)).lower()
+
+    def known_symbol(name: str) -> bool:
+        return name.lower() in book_symbols or name.lower() in condensed
 
     added: list[dict] = []
+    taught: list[dict] = []
     marks: list[dict] = []
     written: list[dict] = []
     cleaned: list[dict] = []
@@ -94,12 +113,34 @@ def check_script(beats: list[dict], source_texts: list[str], page_html: str, ste
         at = f"Beat {position} (section {beat['section']})"
         text = spoken(beat["say"])
         words_said += len(tokens(text)) + len(tokens(beat.get("explain") or ""))
-        changed = [number for number in dict.fromkeys(numbers(text)) if number not in allowed_numbers]
+        permitted = allowed_numbers | (verified_numbers or {}).get(position, set())
+        changed = [number for number in dict.fromkeys(numbers(text)) if number not in permitted]
         coverage = source.coverage(text)
-        if changed:
+        new_symbols = [s for s in dict.fromkeys(symbols(text)) if not known_symbol(s)] if teacher else []
+        too_long = teacher and beat_words and len(tokens(text)) > beat_words * 1.3
+        if too_long:
+            # Gemini answered a repair by reciting a whole page of equations in one beat (200 words).
+            added.append({"kind": "too_long", "beat": position,
+                          "detail": f"{at} has {len(tokens(text))} words, at most {beat_words}: split it into two "
+                                    "beats and explain each step in your own words instead of reading the equations out."})
+        elif changed:
             added.append({"kind": "changed_number", "beat": position,
                           "detail": f'{at}: "{text[:160]}" says the number(s) {", ".join(changed[:5])}, '
                                     "which are not in the book."})
+        elif new_symbols:
+            added.append({"kind": "changed_symbol", "beat": position,
+                          "detail": f'{at}: "{text[:160]}" names {", ".join(new_symbols[:5])}, which the book does not. '
+                                    "Use the book's own names for quantities and parts."})
+        elif teacher and coverage < strictness:
+            # A teacher's own words around the book's facts: allowed, and listed for the lecturer.
+            if coverage < TEACHER_COVERAGE:
+                added.append({"kind": "added_text", "beat": position,
+                              "detail": f'{at}: "{text[:160]}" is too far from the book ({coverage:.0%} of its '
+                                        "words match). Explain the section's own step with its own terms."})
+            else:
+                taught.append({"kind": "teacher", "beat": position,
+                               "detail": f'{at}, explained in the AI\'s words (numbers and names from the book): '
+                                         f'"{text[:180]}"'})
         elif coverage < strictness:
             added.append({"kind": "added_text", "beat": position,
                           "detail": f'{at}: "{text[:160]}" is not from the book ({coverage:.0%} of its words '
@@ -149,10 +190,11 @@ def check_script(beats: list[dict], source_texts: list[str], page_html: str, ste
                     else "Every mark has an action that can be shown",
          "findings": marks[:25]},
         {"name": "ai_text", "label": "AI written text",
-         "status": "warn" if written else "pass",
-         "summary": f"{len(written)} explanation(s) in the model's own words need your approval" if written
-                    else "The narration has no text of the model's own",
-         "findings": written[:40]},
+         "status": "warn" if written or taught else "pass",
+         "summary": (f"{len(taught)} beat(s) explained in the AI's words and {len(written)} explanation(s) need your "
+                     "approval" if taught else f"{len(written)} explanation(s) in the model's own words need your approval")
+                    if written or taught else "The narration has no text of the model's own",
+         "findings": (taught + written)[:40], "taught": sorted({item["beat"] for item in taught})},
         {"name": "video_length", "label": "Chapter video stays within its length",
          "status": "fail" if seconds > max_seconds else "pass",
          "summary": f"About {seconds:.0f} seconds of narration, the limit is {max_seconds:.0f}",

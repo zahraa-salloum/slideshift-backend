@@ -74,7 +74,7 @@ def test_video_choices_map_to_the_pipeline(settings: Settings) -> None:
     )
     knobs = build_knobs(data, settings.model_copy(update={"video_voice": "edge"}))
     assert knobs["output_mode"] == "lesson" and knobs["video"] is True
-    assert knobs["video_voice"] == "edge" and knobs["video_minutes"] == 3 and knobs["video_explanations"] is True
+    assert knobs["video_voice"] == "edge_ava" and knobs["video_minutes"] == 3 and knobs["video_explanations"] is True
     assert '"title": "One"' in knobs["video_chapters"]
     assert not ProjectMode.VIDEO.makes_slides
 
@@ -117,6 +117,17 @@ async def test_a_video_project_is_made_chapter_by_chapter(
     chapter = made[0]
     assert chapter["script"] and all(not b["say"].count("[[") for b in chapter["script"])
     token = videos["page_token"]
+    studio_url = f"/projects/{project.id}/video/chapters/{chapter['number']}/studio"
+    studio = await client.get(studio_url, headers=auth)
+    assert studio.status_code == 200, studio.text
+    assert studio.json()["active"] == "original"
+    assert studio.json()["exports"] == {"draft": True, "verified": False, "reviewed": False}
+    report = await client.get(studio_url.removesuffix("/studio") + "/file.json",
+                              params={"token": token, "download": "true", "export": "draft"})
+    assert report.status_code == 200 and report.json()["export"] == "draft"
+    blocked = await client.get(studio_url.removesuffix("/studio") + "/file.html",
+                               params={"token": token, "download": "true", "export": "verified"})
+    assert blocked.status_code == 400 and blocked.json()["code"] == "video_export_blocked"
     player = await client.get(f"/projects/{project.id}/video/chapters/{chapter['number']}/file.html?token={token}")
     assert player.status_code == 200 and "media-src data:" in player.headers["content-security-policy"]
     captions = await client.get(f"/projects/{project.id}/video/chapters/{chapter['number']}/file.srt?token={token}")

@@ -24,6 +24,7 @@ from .figures import AI_IMAGE_LABEL
 from .checks.layout import LayoutChecker, light_pictures
 from .checks.lesson_text import Source, check_lesson_text
 from .checks.text_source import flat, without_counting
+from .board_math import incomplete_equation
 from .lesson_render import render_fragments, render_lesson
 from .schemas import SlideIR, Theme, uneven_rows
 
@@ -370,12 +371,27 @@ def component_docs(allowed: list[str]) -> str:
     return "\n".join(f"- {name}: {COMPONENTS[name][0]}\n  {COMPONENTS[name][1]}" for name in allowed)
 
 
+ACADEMIC_LESSON_RULE = (
+    'Teach the source in concept order. For an exercise, present the original problem and its given '
+    'information before revealing the solution. Keep any original equation image with the step it '
+    'supports, in source order. Use steps for a worked example, derivation, or a diagram '
+    'whose stages the source explains. Give each step exact source text or an equation in "text", '
+    'and put the source line that explains it in "detail" when available. Short step titles may '
+    'guide the learner. Preserve the order of a derivation and copy its formula, operators, units '
+    'and grouping exactly. Use reveal for a source-backed question and answer or cause and effect. '
+    'Keep each original figure with the section that explains it and cite its slide in "source_slides". '
+    'Plan at most three worked steps per screen so the learner can read the open steps and figure.'
+)
+
+
 def structure_rules(knobs: dict) -> str:
     """The lines added to the user message for the page style and slide structure settings."""
     keep = knobs["lesson_structure"] == "keep"
     rules = [prompts.pick(knobs, RULE_KEEP, RULE_KEEP_POSITIVE)] if keep else []
     if knobs["lesson_layout"] == "slides":
         rules.append(RULE_SLIDES_KEEP if keep else RULE_SLIDES_FREE)
+    if knobs.get("academic_lesson"):
+        rules.append(ACADEMIC_LESSON_RULE)
     return ("\n" + "\n".join(rules) + "\n") if rules else ""
 
 
@@ -1122,7 +1138,8 @@ def _kept_text_checks(plan: "LessonPlan", slides: list[SlideIR], html: str, sour
     """Text checks for kept slides: each slide's sections are compared with that slide only,
     so content moved from one slide to another shows up as added on one and lost on the other."""
     fragments = render_fragments(plan, source.covers, knobs["ai_explanations"], [slide.number for slide in slides],
-                                 {slide.number: slide.title for slide in slides})
+                                 {slide.number: slide.title for slide in slides},
+                                 academic=bool(knobs.get("academic_lesson")))
     added: list[dict] = []
     lost: list[dict] = []
     added_on: set[int] = set()
@@ -1219,6 +1236,110 @@ def _place_left_out_figures(plan: "LessonPlan", slides: list[SlideIR]) -> list[s
             listed.add(figure.id)
             placed.append(figure.id)
     return [f"{replies.FIGURE_PLACED}: {', '.join(placed)}."] if placed else []
+
+
+def _keep_academic_figures(plan: LessonPlan, slides: list[SlideIR]) -> list[str]:
+    """Use each original content figure once and tie it to its source slide."""
+    owners = {figure.id: slide.number for slide in slides for figure in slide.figures
+              if not (figure.logo or figure.cover or figure.slot or figure.scan)}
+    placed: set[str] = set()
+    removed: list[str] = []
+    for section in plan.sections:
+        kept = []
+        for figure_id in section.figures:
+            if (owners.get(figure_id) in section.source_slides
+                    and figure_id not in placed and section.component != "quiz"):
+                kept.append(figure_id)
+                placed.add(figure_id)
+            else:
+                removed.append(figure_id)
+        section.figures = kept
+
+    for slide in slides:
+        missing = [figure.id for figure in slide.figures if figure.id in owners and figure.id not in placed]
+        if not missing:
+            continue
+        homes = [section for section in plan.sections
+                 if slide.number in section.source_slides and section.component != "quiz"]
+        if homes:
+            home = min(homes, key=lambda section: (
+                section.component not in ("steps", "reveal"), len(section.source_slides)
+            ))
+            home.figures.extend(missing)
+        else:
+            plan.sections.append(Section(
+                component="figure", heading=slide.title, source_slides=[slide.number],
+                reason="Preserve the original figure.", figures=missing,
+            ))
+    return [f"Reassigned figure placement for {', '.join(dict.fromkeys(removed))}."] if removed else []
+
+
+_SOLUTION_HEADING = re.compile(r"(?:worked\s+)?solutions?\s*:?", re.IGNORECASE)
+
+
+def _worked_sequence_check(plan: LessonPlan, slides: list[SlideIR]) -> dict:
+    """For exercises with a source solution heading, check that the question comes first."""
+    findings = []
+    for slide in slides:
+        lines = slide.source_texts(False)
+        marker = next((i for i, line in enumerate(lines) if _SOLUTION_HEADING.fullmatch(line.strip())), None)
+        if marker is None:
+            continue
+        problem = [" ".join(line.split()) for line in lines[:marker] if len(line.split()) >= 5 and line != slide.title]
+        solution = [" ".join(line.split()) for line in lines[marker + 1:] if len(line.split()) >= 4 or "=" in line]
+        if not problem or not solution:
+            continue
+        problem_section = solution_section = None
+        equations = {figure.id for figure in slide.figures if figure.vision_kind == "equation"}
+        for number, section in enumerate(plan.sections, start=1):
+            if slide.number not in section.source_slides or section.component == "quiz":
+                continue
+            visible = " ".join(" ".join([
+                section.text, *(part for item in section.items for part in (item.text, item.detail, *item.sub)),
+                *(text for group in section.groups for text in group.items),
+            ]).split())
+            if problem_section is None and any(line in visible for line in problem):
+                problem_section = number
+            if solution_section is None and (any(line in visible for line in solution)
+                                             or equations.intersection(section.figures)):
+                solution_section = number
+        if solution_section is not None and (problem_section is None or solution_section <= problem_section):
+            findings.append({
+                "kind": "solution_before_problem",
+                "detail": f"Section {solution_section}: show the problem from slide {slide.number} before its solution.",
+            })
+    return {"name": "worked_sequence", "label": "Problem before solution", "status": "fail" if findings else "pass",
+            "summary": "Worked solutions need their questions first." if findings else "Problem order verified where marked.",
+            "findings": findings}
+
+
+def _academic_steps_check(plan: LessonPlan, slides: list[SlideIR], include_notes: bool) -> dict:
+    """Check formula operators and supporting lines against each step's own source."""
+    by_slide = {slide.number: " ".join(" ".join(slide.source_texts(include_notes)).split())
+                for slide in slides}
+    findings = []
+    for number, section in enumerate(plan.sections, start=1):
+        if section.component not in ("steps", "reveal"):
+            continue
+        source = " ".join(by_slide.get(slide, "") for slide in section.source_slides)
+        for item in section.items:
+            for text in (item.text, item.detail, *item.sub):
+                space_normalized = " ".join(text.split())
+                if incomplete_equation(text):
+                    findings.append({
+                        "kind": "incomplete_equation",
+                        "detail": f'Section {number}: "{text[:160]}" is a fragment. Use the original page.',
+                    })
+                elif space_normalized and not re.search(r"(?<!\w)" + re.escape(space_normalized) + r"(?!\w)", source):
+                    findings.append({
+                        "kind": "unsupported_step",
+                        "detail": f'Section {number}: "{text[:160]}" does not match its cited source slides.',
+                    })
+    return {"name": "academic_steps", "label": "Worked steps from the source",
+            "status": "fail" if findings else "pass",
+            "summary": f"{len(findings)} worked step line(s) need review." if findings
+            else "Worked steps use the original phrasing and equations.",
+            "findings": findings}
 
 
 def _drop_made_up_leads(plan: "LessonPlan", slides: list[SlideIR], knobs: dict) -> list[str]:
@@ -1389,6 +1510,7 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
     """
     started = time.perf_counter()
     timings: dict[str, float] = {}
+    academic = bool(knobs.get("academic_lesson"))
     plan, problems = parse_plan(reply or "", knobs["lesson_components"])
     if not (reply or "").strip():
         problems = ["The model returned nothing for this lesson."]
@@ -1399,11 +1521,15 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
         for section in plan.sections:
             section.figures, gone = figure_tools.drop_unknown(section.figures, slides)
             dropped += gone
+        if academic:
+            problems += _keep_academic_figures(plan, slides)
         # A figure section with no figure and no text left has nothing to show.
         plan.sections = [section for section in plan.sections
                          if not (section.component == "figure" and not section.figures and not section.text.strip())]
         problems = problems + _adopt_orphan_sections(plan, slides)                      # row 346
-        problems = problems + figure_tools.dropped_note(dropped) + _place_left_out_figures(plan, slides)
+        problems += figure_tools.dropped_note(dropped)
+        if not academic:
+            problems += _place_left_out_figures(plan, slides)
         problems = problems + _drop_made_up_leads(plan, slides, knobs) + _restore_rank_columns(plan, slides)
         problems = problems + _drop_picture_text(plan, slides, knobs)
         problems = problems + _missing_plan_fields(plan)
@@ -1435,7 +1561,7 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
                              figure_caps=caps, apart=apart, thanks=bool(knobs.get("thank_you")),
                              template=knobs.get("lesson_template", "classic"),
                              template_css=knobs.get("lesson_template_css") or None, logo=knobs.get("logo", ""),
-                             font_name=knobs.get("font", ""))
+                             font_name=knobs.get("font", ""), academic=academic)
 
     html = build()
     outcome["html"] = html
@@ -1552,7 +1678,8 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
     text_checks[1] = _table_columns(plan, slides, text_checks[1])
     figure_check = figure_tools.check_figures(
         [(figure_id, section.source_slides) for section in plan.sections for figure_id in section.figures],
-        slides, keep, html, {figure_id for figure_id, figure in (figures or {}).items() if figure.get("hidden")})
+        slides, keep or academic, html,
+        {figure_id for figure_id, figure in (figures or {}).items() if figure.get("hidden")})
     outcome["checks"] = [
         _format_check(problems, fatal=False),
         check_colors(html, theme.colors(), knobs["color_tolerance"], knobs["allow_neutrals"], computed=computed),
@@ -1560,6 +1687,8 @@ def evaluate(reply: str | None, slides: list[SlideIR], theme: Theme, knobs: dict
         *([_kept_check(plan, slides, knobs["include_notes"])] if keep else
           [_covered_check(plan, slides, text_checks[1], knobs["include_notes"])]),
         *([figure_check] if figure_check else []),
+        *([_academic_steps_check(plan, slides, knobs["include_notes"]), _worked_sequence_check(plan, slides)]
+          if academic else []),
         *([rebuilt] if (rebuilt := diagrams.page_check(html, figures)) else []),
         _layout_check(per_width, blocked, reason, _tall_screens(screen_sizes), tall_fails=not keep, fitted=fitted),
     ]

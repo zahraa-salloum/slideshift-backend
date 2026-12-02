@@ -142,29 +142,46 @@ def animate(title: str, spec: dict, beats: list[dict], media: list[dict], fallba
                     failing[beat + 1] = [finding["detail"] for finding in findings]
         return failing
 
+    def diagnostics(kind: str, result, targets: list[int], rejected: dict[int, list[str]],
+                    format_findings: list[str]) -> dict:
+        return {"kind": kind, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
+                "latency": result.latency, "raw": result.text[:30000], "failing": sorted(rejected),
+                "targets": targets, "response_chars": len(result.text), "truncated": result.truncated,
+                "provider_retries": result.retries, "finish_reason": result.finish_reason,
+                "format": format_findings, "rejections": rejected}
+
+    targets = list(range(1, count + 1))
     try:
         result = ask(system, user, context)
     except LLMError as error:
-        return {"codes": {}, "fallback": {n: f"The model call failed: {error}" for n in range(1, count + 1)},
-                "attempts": [], "findings": {}}
+        reason = f"The model call failed ({error.error_type})."
+        attempts.append({"kind": "generate", "targets": targets, "provider_error": error.error_type,
+                         "failing": targets})
+        return {"codes": {}, "fallback": dict.fromkeys(targets, reason), "attempts": attempts, "findings": {}}
     codes, format_problems = parse_code(result.text, count)
     problems = check(codes)
-    attempts.append({"kind": "generate", "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
-                     "latency": result.latency, "raw": result.text[:30000], "failing": sorted(problems)})
+    if format_problems:
+        problems = dict.fromkeys(targets, format_problems)
+    attempts.append(diagnostics("generate", result, targets, problems, format_problems))
+    repair_loops = min(repair_loops, 3)
     while problems and repair_loops > 0:
         repair_loops -= 1
         findings = "\n".join(f"Beat {n}: " + " ".join(found[:4]) for n, found in sorted(problems.items()))
         previous = json.dumps({str(n): codes.get(n, "") for n in sorted(problems)}, ensure_ascii=False)[:12000]
+        targets = sorted(problems)
         try:
             result = ask(system, user + "\n\n" + prompts.fill(REPAIR_CODE, {"findings": findings, "previous": previous}),
-                         {**context, "repair": True, "attempt": len(attempts), "failing": sorted(problems)})
-        except LLMError:
+                         {**context, "repair": True, "attempt": len(attempts), "failing": targets})
+        except LLMError as error:
+            attempts.append({"kind": "repair", "targets": targets, "provider_error": error.error_type,
+                             "failing": targets})
             break
-        fixed, _ = parse_code(result.text, count)
+        fixed, repair_format = parse_code(result.text, count)
         merged = {**codes, **{n: code for n, code in fixed.items() if n in problems}}
         still = check(merged)
-        attempts.append({"kind": "repair", "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
-                         "latency": result.latency, "raw": result.text[:30000], "failing": sorted(still)})
+        if repair_format:
+            still = {**still, **{n: repair_format for n in targets}}
+        attempts.append(diagnostics("repair", result, targets, still, repair_format))
         codes, problems = merged, still
     good = {n: code for n, code in codes.items() if n not in problems}
     return {"codes": good, "fallback": {n: "; ".join(found)[:400] for n, found in problems.items()},

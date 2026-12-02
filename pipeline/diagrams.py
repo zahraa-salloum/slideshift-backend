@@ -41,6 +41,7 @@ from .checks.text_source import tokens
 from .schemas import SlideIR
 
 KINDS = ["line_chart", "bar_chart", "equation", "flow", "function_plot", "code"]
+REDRAW_KINDS = {"chart": ["line_chart", "bar_chart", "function_plot"], "calculation": ["equation"]}
 KIND_NAMES = {"line_chart": "Line chart", "bar_chart": "Bar chart", "equation": "Equations (LaTeX)",
               "flow": "Flow or block diagram", "function_plot": "Function plot",
               "code": "Code from a screenshot"}
@@ -453,6 +454,19 @@ def source_pdf(deck_dir: Path) -> Path:
                 deck_dir / "source.pdf")
 
 
+def original_page(run: dict, deck_dir: Path, number: int) -> tuple[Path, int]:
+    """The original one-based page of a slide, including slides derived from a split PDF."""
+    from . import config
+
+    split = run.get("split") or {}
+    source_id = split.get("source_deck_id")
+    if source_id and config.ID_PATTERN.fullmatch(source_id):
+        for page, outputs in (split.get("became") or {}).items():
+            if number in outputs:
+                return source_pdf(config.DECKS_DIR / source_id), int(page)
+    return source_pdf(deck_dir), number
+
+
 def _cache_key(png: bytes, provider: dict, model: str, kinds: list[str], positive: bool = False) -> str:
     digest = hashlib.sha256(png)
     # Only the positive prompt adds to the key, so readings cached with the original prompt stay valid.
@@ -463,7 +477,9 @@ def _cache_key(png: bytes, provider: dict, model: str, kinds: list[str], positiv
 
 def rebuild(slides: list[SlideIR], sources: dict[str, dict], provider: dict, model: str, knobs: dict,
             deck_dir: Path, call: Callable, cancelled: Callable[[], bool] = lambda: False,
-            progress: Callable[[str], None] = lambda message: None) -> list[dict]:
+            progress: Callable[[str], None] = lambda message: None, *,
+            references: dict[str, list[bytes]] | None = None,
+            source_texts: dict[str, str] | None = None) -> list[dict]:
     """Read and draw every figure of `slides`. A drawn figure gets "diagram" (its HTML) in `sources`.
 
     `call(system, user, images, context)` is the model call (llm.call_llm with the run's settings).
@@ -476,7 +492,8 @@ def rebuild(slides: list[SlideIR], sources: dict[str, dict], provider: dict, mod
     positive = knobs.get("instruction_style") == "positive"
     cache = deck_dir / CACHE_DIR
     cache.mkdir(exist_ok=True)
-    inside = figure_texts(source_pdf(deck_dir), slides)
+    inside = figure_texts(source_pdf(deck_dir), slides) if source_texts is None else source_texts
+    references = references or {}
     records: list[dict] = []
     figures = [(slide, figure) for slide in slides for figure in slide.figures]
     for position, (slide, figure) in enumerate(figures, start=1):
@@ -486,18 +503,20 @@ def rebuild(slides: list[SlideIR], sources: dict[str, dict], provider: dict, mod
         record = {"figure": figure.id, "slide": slide.number, "kind": "", "status": "fallback", "labels": "",
                   "reason": "", "input_tokens": 0, "output_tokens": 0, "latency": 0.0, "cached": False}
         records.append(record)
-        if figure.drawn:
+        if figure.drawn and figure.id not in references and figure.vision_kind not in REDRAW_KINDS:
             # Drawn with shapes in the deck, so it is already sharp, and its icons and subscripts are
             # lost when it is drawn again: slide 43 of CENG415 ch1 became empty boxes labelled "R_s".
             # Reading the 27 drawn diagrams also made the run 19% dearer (row 171).
+            # Recovered vision charts/calculations may still be rebuilt when figure_mode asks for rebuild.
             record.update(kind="keep", status="kept", reason="drawn with shapes, kept as drawn")
             continue
         path = deck_dir / figure.file
         if figure.id not in sources or not path.exists():
             record["reason"] = "the picture file is missing"
             continue
-        png = path.read_bytes()
-        key = cache / f"{figure.id}_{_cache_key(png, provider, model, kinds, positive)}.json"
+        images = references.get(figure.id) or [path.read_bytes()]
+        cache_bytes = (b"source-page-redraw-v1" + b"".join(images)) if figure.id in references else images[0]
+        key = cache / f"{figure.id}_{_cache_key(cache_bytes, provider, model, kinds, positive)}.json"
         if key.exists() and provider["type"] != "mock":
             reply = json.loads(key.read_text(encoding="utf-8"))["reply"]
             record["cached"] = True
@@ -505,7 +524,7 @@ def rebuild(slides: list[SlideIR], sources: dict[str, dict], provider: dict, mod
             context = {"mode": "diagram", "figure": figure.id, "figure_text": inside.get(figure.id, ""),
                        "title": slide.title, "kinds": kinds}
             try:
-                result = call(system_prompt(kinds, positive), user_prompt(figure.id, slide), [png], context)
+                result = call(system_prompt(kinds, positive), user_prompt(figure.id, slide), images, context)
             except LLMError as error:
                 record["reason"] = f"the model call failed: {error}"
                 continue

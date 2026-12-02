@@ -228,14 +228,10 @@ async def test_lesson_settings_map_to_the_pipeline(
     # AI written text is no longer offered; a draft saved with it on writes none.
     assert knobs["ai_explanations"] is False
     assert knobs["lesson_components"] == ["text", "steps", "quiz"]
-    assert knobs["figure_mode"] == "rebuild"
-    assert knobs["unverified_diagrams"] == "fallback"
-    # AI pictures, with the image model the admin chose
-    assert knobs["picture_mode"] == "replace"
-    assert knobs["picture_kinds"] == ["photo"]
-    assert knobs["picture_style"] == "flat"
-    assert knobs["picture_approval"] is False
-    assert (knobs["image_provider"], knobs["image_model"]) == ("mock", "mock-image")
+    assert knobs["academic_lesson"] is True
+    assert knobs["figure_mode"] == "keep"
+    assert knobs["picture_mode"] == "keep"
+    assert "image_provider" not in knobs
 
 
 async def test_slides_are_always_light_changes(
@@ -243,7 +239,8 @@ async def test_slides_are_always_light_changes(
     auth: dict[str, str],
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
-    """The "How much may change" choice is gone; faithful or rich saved before is light."""
+    """The "How much may change" choice is gone; faithful or rich saved before is diagrams (smart.py), the
+    level every Slides run uses since 28 November 2026."""
     course = await create_course(client, auth)
     deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
     for level in ("faithful", "rich"):
@@ -252,7 +249,7 @@ async def test_slides_are_always_light_changes(
         async with session_factory() as db:
             run = await db.get(Run, uuid.UUID(created["run_id"]))
             assert run is not None
-            assert run.request["knobs"]["enhancement"] == "light"
+            assert run.request["knobs"]["enhancement"] == "diagrams"
 
 
 async def test_wizard_rejects_bad_choices(client: httpx.AsyncClient, auth: dict[str, str]) -> None:

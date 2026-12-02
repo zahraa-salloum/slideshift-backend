@@ -1,0 +1,314 @@
+{
+ "version": "0.1",
+ "id": "bounded_queue",
+ "discipline": "computer science",
+ "level": "university",
+ "title": "A bounded message queue: who waits, and why",
+ "objective": "Explain the full and empty cases of a bounded FIFO queue and what lets each side resume",
+ "source": {
+  "kind": "development fixture: bounded message queue (semantic_scenes FIFO test fixture)",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "A producer puts messages at the tail of a queue; a consumer removes them from the head, oldest first (FIFO)."
+   },
+   {
+    "id": "c2",
+    "text": "The queue holds at most 4 messages; when it is full, the producer must wait."
+   },
+   {
+    "id": "c3",
+    "text": "When the consumer removes a message, a slot frees and the waiting producer can resume."
+   },
+   {
+    "id": "c4",
+    "text": "When the queue is empty, the consumer waits until a message arrives."
+   }
+  ]
+ },
+ "approximations": [
+  "the four slots are reused in a circle (a ring buffer), one common way to build a bounded queue"
+ ],
+ "elements": [
+  {
+   "id": "row",
+   "type": "container",
+   "region": "full",
+   "weight": 1,
+   "style": "none",
+   "layout": {
+    "type": "row"
+   },
+   "members": [
+    "prod",
+    "q",
+    "cons"
+   ]
+  },
+  {
+   "id": "prod",
+   "type": "entity",
+   "shape": "box",
+   "label": "producer",
+   "role": "b"
+  },
+  {
+   "id": "q",
+   "type": "array",
+   "values": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "pointers": [
+    {
+     "name": "head",
+     "role": "c"
+    },
+    {
+     "name": "tail",
+     "role": "a"
+    }
+   ],
+   "steps": [
+    {
+     "values": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "pointers": {
+      "head": 0,
+      "tail": 0
+     },
+     "note": "empty: the consumer has nothing to take, so it waits"
+    },
+    {
+     "values": [
+      "m1",
+      null,
+      null,
+      null
+     ],
+     "pointers": {
+      "head": 0,
+      "tail": 1
+     },
+     "note": "m1 enters at the tail"
+    },
+    {
+     "values": [
+      "m1",
+      "m2",
+      null,
+      null
+     ],
+     "pointers": {
+      "head": 0,
+      "tail": 2
+     },
+     "note": "m2 joins behind m1"
+    },
+    {
+     "values": [
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+     ],
+     "pointers": {
+      "head": 0,
+      "tail": 0
+     },
+     "note": "full: 4 of 4 slots used, the producer must wait"
+    },
+    {
+     "values": [
+      null,
+      "m2",
+      "m3",
+      "m4"
+     ],
+     "pointers": {
+      "head": 1,
+      "tail": 0
+     },
+     "note": "the consumer takes m1, the oldest; a slot frees"
+    },
+    {
+     "values": [
+      "m5",
+      "m2",
+      "m3",
+      "m4"
+     ],
+     "pointers": {
+      "head": 1,
+      "tail": 1
+     },
+     "note": "the producer resumes: m5 reuses slot 0"
+    }
+   ]
+  },
+  {
+   "id": "cons",
+   "type": "entity",
+   "shape": "box",
+   "label": "consumer",
+   "role": "d"
+  },
+  {
+   "id": "rules",
+   "type": "table",
+   "region": "bottom",
+   "weight": 0.6,
+   "header": [
+    "case",
+    "who waits",
+    "what lets it resume"
+   ],
+   "rows": [
+    [
+     "queue full",
+     "producer",
+     "consumer removes a message"
+    ],
+    [
+     "queue empty",
+     "consumer",
+     "producer adds a message"
+    ]
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1"
+   ],
+   "text": "Two programs share a queue. The producer creates messages; the consumer processes them. The queue lets them work at different speeds."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c4"
+   ],
+   "text": "At first the queue is empty. The consumer looks for work, finds none, and has to wait."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c1"
+   ],
+   "text": "The producer puts message one at the tail, and the consumer is woken. More messages join behind it in order of arrival."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c2"
+   ],
+   "text": "Suppose the producer is faster. After four messages every slot is used. The queue is bounded, so the producer cannot add a fifth; it has to wait. That limit stops a fast producer from using up all the memory."
+  },
+  {
+   "id": "n5",
+   "claims": [
+    "c3"
+   ],
+   "text": "The consumer takes message one from the head, the oldest, first in, first out. That frees a slot, and the waiting producer resumes. Its fifth message reuses the slot that was just emptied."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "show",
+   "targets": [
+    "prod",
+    "cons"
+   ]
+  },
+  {
+   "cue": "n1",
+   "op": "show",
+   "target": "q",
+   "at": 3
+  },
+  {
+   "cue": "n2",
+   "op": "step",
+   "target": "q",
+   "value": 0
+  },
+  {
+   "cue": "n2",
+   "op": "set_role",
+   "target": "cons",
+   "role": "negative",
+   "at": 2
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "q",
+   "value": 1,
+   "at": 1
+  },
+  {
+   "cue": "n3",
+   "op": "set_role",
+   "target": "cons",
+   "role": "d",
+   "at": 2
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "q",
+   "value": 2,
+   "at": 5
+  },
+  {
+   "cue": "n4",
+   "op": "step",
+   "target": "q",
+   "value": 3,
+   "at": 3
+  },
+  {
+   "cue": "n4",
+   "op": "set_role",
+   "target": "prod",
+   "role": "negative",
+   "at": 6
+  },
+  {
+   "cue": "n5",
+   "op": "step",
+   "target": "q",
+   "value": 4,
+   "at": 2
+  },
+  {
+   "cue": "n5",
+   "op": "set_role",
+   "target": "prod",
+   "role": "b",
+   "at": 6
+  },
+  {
+   "cue": "n5",
+   "op": "step",
+   "target": "q",
+   "value": 5,
+   "at": 8
+  },
+  {
+   "cue": "n5",
+   "op": "show",
+   "target": "rules",
+   "at": 10
+  }
+ ]
+}

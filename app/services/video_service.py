@@ -67,7 +67,8 @@ def chapter_out(chapter: dict[str, Any]) -> VideoChapterOut:
         ],
         script=[
             VideoBeat(section=int(b["section"]), say=spoken(str(b.get("say", ""))),
-                      explain=str(b.get("explain") or ""), seconds=b.get("duration"))
+                      explain=str(b.get("explain") or ""), seconds=b.get("duration"), scene=b.get("scene"),
+                      visual_edit=b.get("visual_edit"))
             for b in chapter.get("beats") or []
         ],
     )
@@ -77,7 +78,10 @@ def _chapters(pipeline_run_id: str) -> list[dict[str, Any]]:
     from pipeline import pipeline
 
     state = pipeline.get_run(pipeline_run_id) or {}
-    return list((state.get("video") or {}).get("chapters") or [])
+    from app.services.video_studio import Studio
+    chapters = (state.get("video") or {}).get("chapters") or []
+    return [Studio(chapter_folder(pipeline_run_id, chapter["number"]), chapter).current()[2]
+            for chapter in chapters]
 
 
 def _approve(pipeline_run_id: str, number: int, text_id: str, approved: bool) -> list[dict[str, Any]]:
@@ -89,6 +93,10 @@ def _approve(pipeline_run_id: str, number: int, text_id: str, approved: bool) ->
     chapter = next((c for c in chapters if int(c.get("number", 0)) == number), None)
     if chapter is None:
         raise NotFoundError("No such chapter.", code="chapter_not_found")
+    from app.services.video_studio import Studio
+    studio = Studio(chapter_folder(pipeline_run_id, number), chapter)
+    if studio.decide_text(text_id, approved):
+        return _chapters(pipeline_run_id)
     text = next((t for t in chapter.get("ai_texts") or [] if t.get("id") == text_id), None)
     if text is None:
         raise NotFoundError("No such explanation.", code="ai_text_not_found")
@@ -96,7 +104,7 @@ def _approve(pipeline_run_id: str, number: int, text_id: str, approved: bool) ->
     from pipeline import edits
 
     edits._save(state)  # the copy kept in memory too, or the next read would not see it
-    return chapters
+    return _chapters(pipeline_run_id)
 
 
 class VideoService:

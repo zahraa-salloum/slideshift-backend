@@ -1,0 +1,910 @@
+{
+ "understanding": {
+  "subject": "Logarithms",
+  "discipline": "Mathematics",
+  "audience": "university",
+  "sections": [
+   {
+    "number": 1,
+    "title": "Introduction and Definition of Logarithms",
+    "sources": [
+     "s1e1",
+     "s1e2",
+     "s1e3",
+     "s1e4",
+     "s1e5"
+    ],
+    "gist": "Definition of logarithms as the inverse of exponentiation, along with foundational examples."
+   },
+   {
+    "number": 2,
+    "title": "Fundamental Properties and Special Bases",
+    "sources": [
+     "s1e6",
+     "s1e7",
+     "s1e8"
+    ],
+    "gist": "Core laws of logarithms such as product, quotient, power, and change of base rules, plus common bases."
+   },
+   {
+    "number": 3,
+    "title": "Solving Exponential Equations",
+    "sources": [
+     "s2e1",
+     "s2e2",
+     "s2e3"
+    ],
+    "gist": "Step-by-step procedure for solving exponential equations using logarithms."
+   }
+  ],
+  "claims": [
+   {
+    "id": "c1",
+    "section": 1,
+    "text": "A logarithm is the inverse operation of exponentiation.",
+    "kind": "definition",
+    "sources": [
+     "s1e3"
+    ]
+   },
+   {
+    "id": "c2",
+    "section": 1,
+    "text": "log_b(x) = y if and only if b^y = x, where b > 0, b != 1, and x > 0.",
+    "kind": "equation",
+    "sources": [
+     "s1e4"
+    ]
+   },
+   {
+    "id": "c3",
+    "section": 1,
+    "text": "log_2(8) = 3 because 2^3 = 8.",
+    "kind": "example",
+    "sources": [
+     "s1e5"
+    ]
+   },
+   {
+    "id": "c4",
+    "section": 1,
+    "text": "log_10(100) = 2 because 10^2 = 100.",
+    "kind": "example",
+    "sources": [
+     "s1e5"
+    ]
+   },
+   {
+    "id": "c5",
+    "section": 1,
+    "text": "log_5(1/25) = -2 because 5^-2 = 1/25.",
+    "kind": "example",
+    "sources": [
+     "s1e5"
+    ]
+   },
+   {
+    "id": "c6",
+    "section": 2,
+    "text": "Product Rule: log_b(M * N) = log_b(M) + log_b(N).",
+    "kind": "equation",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c7",
+    "section": 2,
+    "text": "Quotient Rule: log_b(M / N) = log_b(M) - log_b(N).",
+    "kind": "equation",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c8",
+    "section": 2,
+    "text": "Power Rule: log_b(M^k) = k * log_b(M).",
+    "kind": "equation",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c9",
+    "section": 2,
+    "text": "Change of Base Formula: log_b(x) = log_c(x) / log_c(b).",
+    "kind": "equation",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c10",
+    "section": 2,
+    "text": "Identity Rules: log_b(1) = 0 and log_b(b) = 1.",
+    "kind": "equation",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c11",
+    "section": 2,
+    "text": "Common logarithm uses base 10 and is written without a subscript.",
+    "kind": "definition",
+    "sources": [
+     "s1e8"
+    ]
+   },
+   {
+    "id": "c12",
+    "section": 2,
+    "text": "Natural logarithm uses Euler's number e approximately equal to 2.71828 as the base and is denoted as ln x.",
+    "kind": "definition",
+    "sources": [
+     "s1e8"
+    ]
+   },
+   {
+    "id": "c13",
+    "section": 2,
+    "text": "Binary logarithm uses base 2 and is denoted as log_2 x.",
+    "kind": "definition",
+    "sources": [
+     "s1e8"
+    ]
+   },
+   {
+    "id": "c14",
+    "section": 3,
+    "text": "To solve 3^x = 20, take the natural logarithm of both sides to get ln(3^x) = ln(20).",
+    "kind": "procedure",
+    "sources": [
+     "s2e2"
+    ]
+   },
+   {
+    "id": "c15",
+    "section": 3,
+    "text": "Apply the Power Rule to get x * ln(3) = ln(20).",
+    "kind": "procedure",
+    "sources": [
+     "s2e2"
+    ]
+   },
+   {
+    "id": "c16",
+    "section": 3,
+    "text": "Isolate x to get x = ln(20) / ln(3) approximately equal to 2.727.",
+    "kind": "result",
+    "sources": [
+     "s2e2"
+    ]
+   }
+  ],
+  "notation": [
+   {
+    "symbol": "b",
+    "meaning": "base of the logarithm, where b > 0 and b != 1",
+    "source": "s1e4"
+   },
+   {
+    "symbol": "x",
+    "meaning": "argument of the logarithm, where x > 0",
+    "source": "s1e4"
+   },
+   {
+    "symbol": "y",
+    "meaning": "exponent",
+    "source": "s1e4"
+   },
+   {
+    "symbol": "M",
+    "meaning": "first logarithmic argument in operational rules",
+    "source": "s1e7"
+   },
+   {
+    "symbol": "N",
+    "meaning": "second logarithmic argument in operational rules",
+    "source": "s1e7"
+   },
+   {
+    "symbol": "k",
+    "meaning": "exponent multiplier",
+    "source": "s1e7"
+   },
+   {
+    "symbol": "c",
+    "meaning": "alternative base in change of base formula",
+    "source": "s1e7"
+   },
+   {
+    "symbol": "e",
+    "meaning": "Euler's number approximately equal to 2.71828",
+    "source": "s1e8"
+   }
+  ],
+  "figures": [],
+  "source_issues": []
+ },
+ "concepts": {
+  "concepts": [
+   {
+    "id": "logarithm",
+    "name": "Logarithm",
+    "kind": "entity",
+    "definition": "A logarithm is the inverse operation of exponentiation.",
+    "claims": [
+     "c1",
+     "c2"
+    ],
+    "prerequisites": [],
+    "symbols": [
+     "b",
+     "x",
+     "y"
+    ]
+   },
+   {
+    "id": "exponentiation",
+    "name": "Exponentiation",
+    "kind": "process",
+    "definition": "Exponentiation is the inverse operation of which the logarithm is the reverse.",
+    "claims": [
+     "c1",
+     "c2"
+    ],
+    "prerequisites": [],
+    "symbols": [
+     "b",
+     "y",
+     "x"
+    ]
+   },
+   {
+    "id": "product_rule",
+    "name": "Product Rule",
+    "kind": "principle",
+    "definition": "Product Rule: log_b(M * N) = log_b(M) + log_b(N).",
+    "claims": [
+     "c6"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": [
+     "b",
+     "M",
+     "N"
+    ]
+   },
+   {
+    "id": "quotient_rule",
+    "name": "Quotient Rule",
+    "kind": "principle",
+    "definition": "Quotient Rule: log_b(M / N) = log_b(M) - log_b(N).",
+    "claims": [
+     "c7"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": [
+     "b",
+     "M",
+     "N"
+    ]
+   },
+   {
+    "id": "power_rule",
+    "name": "Power Rule",
+    "kind": "principle",
+    "definition": "Power Rule: log_b(M^k) = k * log_b(M).",
+    "claims": [
+     "c8"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": [
+     "b",
+     "M",
+     "k"
+    ]
+   },
+   {
+    "id": "change_of_base",
+    "name": "Change of Base Formula",
+    "kind": "principle",
+    "definition": "Change of Base Formula: log_b(x) = log_c(x) / log_c(b).",
+    "claims": [
+     "c9"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": [
+     "b",
+     "x",
+     "c"
+    ]
+   },
+   {
+    "id": "identity_rules",
+    "name": "Identity Rules",
+    "kind": "principle",
+    "definition": "Identity Rules: log_b(1) = 0 and log_b(b) = 1.",
+    "claims": [
+     "c10"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": [
+     "b"
+    ]
+   },
+   {
+    "id": "common_logarithm",
+    "name": "Common Logarithm",
+    "kind": "entity",
+    "definition": "Common logarithm uses base 10 and is written without a subscript.",
+    "claims": [
+     "c11"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": []
+   },
+   {
+    "id": "natural_logarithm",
+    "name": "Natural Logarithm",
+    "kind": "entity",
+    "definition": "Natural logarithm uses Euler's number e approximately equal to 2.71828 as the base and is denoted as ln x.",
+    "claims": [
+     "c12"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": [
+     "e"
+    ]
+   },
+   {
+    "id": "binary_logarithm",
+    "name": "Binary Logarithm",
+    "kind": "entity",
+    "definition": "Binary logarithm uses base 2 and is denoted as log_2 x.",
+    "claims": [
+     "c13"
+    ],
+    "prerequisites": [
+     "logarithm"
+    ],
+    "symbols": []
+   }
+  ],
+  "relations": [
+   {
+    "source": "logarithm",
+    "type": "inversely_proportional_to",
+    "target": "exponentiation",
+    "claims": [
+     "c1"
+    ]
+   }
+  ],
+  "misconceptions": []
+ },
+ "objectives": {
+  "objectives": [
+   {
+    "id": "obj1",
+    "statement": "Explain the relationship between logarithmic and exponential forms.",
+    "verb": "explain",
+    "concepts": [
+     "logarithm",
+     "exponentiation"
+    ],
+    "check_question": "Rewrite log_2(8) = 3 as an exponential equation."
+   },
+   {
+    "id": "obj2",
+    "statement": "Apply logarithmic rules such as the product, quotient, and power rules to simplify expressions.",
+    "verb": "apply",
+    "concepts": [
+     "product_rule",
+     "quotient_rule",
+     "power_rule"
+    ],
+    "check_question": "Simplify log_b(M * N) using the product rule."
+   },
+   {
+    "id": "obj3",
+    "statement": "Apply the change of base formula and logarithmic properties to evaluate logarithms.",
+    "verb": "apply",
+    "concepts": [
+     "change_of_base",
+     "natural_logarithm",
+     "common_logarithm"
+    ],
+    "check_question": "Express log_b(x) using base c with the change of base formula."
+   }
+  ]
+ },
+ "storyboard": {
+  "steps": [
+   {
+    "id": "step1",
+    "move": "hook",
+    "concepts": [
+     "logarithm",
+     "exponentiation"
+    ],
+    "relations": [],
+    "objective": "Understand the importance of logarithms as inverses of exponentiation",
+    "claims": [
+     "c1"
+    ],
+    "equation": "",
+    "why": "Students see the big picture and why learning logarithms matters."
+   },
+   {
+    "id": "step2",
+    "move": "introduce",
+    "concepts": [
+     "exponentiation",
+     "logarithm"
+    ],
+    "relations": [],
+    "objective": "Define logarithmic and exponential forms",
+    "claims": [
+     "c1",
+     "c2"
+    ],
+    "equation": "",
+    "why": "Builds the foundational understanding of how logarithms and exponents relate."
+   },
+   {
+    "id": "step3",
+    "move": "worked_example",
+    "concepts": [
+     "logarithm",
+     "exponentiation"
+    ],
+    "relations": [],
+    "objective": "Convert between logarithmic and exponential forms",
+    "claims": [
+     "c3",
+     "c4",
+     "c5"
+    ],
+    "equation": "log_2(8) = 3 because 2^3 = 8",
+    "why": "Applies the core definition with concrete numbers."
+   },
+   {
+    "id": "step4",
+    "move": "check",
+    "concepts": [
+     "logarithm"
+    ],
+    "relations": [],
+    "objective": "Check understanding of logarithmic and exponential forms",
+    "claims": [
+     "c2",
+     "c3"
+    ],
+    "equation": "",
+    "why": "Verifies comprehension before moving to rules."
+   },
+   {
+    "id": "step5",
+    "move": "introduce",
+    "concepts": [
+     "product_rule",
+     "quotient_rule",
+     "power_rule"
+    ],
+    "relations": [],
+    "objective": "Introduce basic logarithmic rules",
+    "claims": [
+     "c6",
+     "c7",
+     "c8"
+    ],
+    "equation": "",
+    "why": "Provides the tools needed to simplify complex logarithmic expressions."
+   },
+   {
+    "id": "step6",
+    "move": "worked_example",
+    "concepts": [
+     "product_rule",
+     "quotient_rule",
+     "power_rule"
+    ],
+    "relations": [],
+    "objective": "Apply logarithmic rules to simplify expressions",
+    "claims": [
+     "c6",
+     "c7",
+     "c8"
+    ],
+    "equation": "log_b(M * N) = log_b(M) + log_b(N)",
+    "why": "Shows how to manipulate expressions using the rules."
+   },
+   {
+    "id": "step7",
+    "move": "check",
+    "concepts": [
+     "product_rule",
+     "quotient_rule",
+     "power_rule"
+    ],
+    "relations": [],
+    "objective": "Check application of logarithmic rules",
+    "claims": [
+     "c6",
+     "c7"
+    ],
+    "equation": "",
+    "why": "Ensures the student can use the product and quotient rules correctly."
+   },
+   {
+    "id": "step8",
+    "move": "introduce",
+    "concepts": [
+     "change_of_base",
+     "common_logarithm",
+     "natural_logarithm"
+    ],
+    "relations": [],
+    "objective": "Introduce change of base and special logarithms",
+    "claims": [
+     "c9",
+     "c11",
+     "c12"
+    ],
+    "equation": "",
+    "why": "Expands evaluation capabilities to any base."
+   },
+   {
+    "id": "step9",
+    "move": "worked_example",
+    "concepts": [
+     "change_of_base"
+    ],
+    "relations": [],
+    "objective": "Evaluate logarithms using the change of base formula",
+    "claims": [
+     "c9"
+    ],
+    "equation": "log_b(x) = log_c(x) / log_c(b)",
+    "why": "Demonstrates practical calculation of arbitrary logarithms."
+   },
+   {
+    "id": "step10",
+    "move": "summarize",
+    "concepts": [
+     "logarithm",
+     "exponentiation",
+     "product_rule",
+     "quotient_rule",
+     "power_rule",
+     "change_of_base"
+    ],
+    "relations": [],
+    "objective": "Summarize key logarithmic concepts and rules",
+    "claims": [
+     "c1",
+     "c2",
+     "c6",
+     "c9"
+    ],
+    "equation": "",
+    "why": "Consolidates all learned material for long-term retention."
+   }
+  ]
+ },
+ "beats": [
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Why this matters",
+    "objective": "Students see the big picture and why learning logarithms matters.",
+    "visual_purpose": "structure: Students see the big picture and why learning logarithms matters.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1"
+    ]
+   },
+   "director": {
+    "move": "hook",
+    "representation": "structure",
+    "primitives": [
+     "sequence",
+     "hierarchy",
+     "network",
+     "state_machine",
+     "array"
+    ],
+    "concepts": [
+     "logarithm",
+     "exponentiation"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Exponentiation, Logarithm",
+    "objective": "Builds the foundational understanding of how logarithms and exponents relate.",
+    "visual_purpose": "structure: Builds the foundational understanding of how logarithms and exponents relate.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1",
+     "c2"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "structure",
+    "primitives": [
+     "sequence",
+     "hierarchy",
+     "network",
+     "state_machine",
+     "array"
+    ],
+    "concepts": [
+     "exponentiation",
+     "logarithm"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Logarithm, Exponentiation",
+    "objective": "Applies the core definition with concrete numbers.",
+    "visual_purpose": "mathematics: Applies the core definition with concrete numbers.",
+    "transition": "continue",
+    "claim_ids": [
+     "c3",
+     "c4",
+     "c5"
+    ]
+   },
+   "director": {
+    "move": "worked_example",
+    "representation": "mathematics",
+    "primitives": [
+     "expression"
+    ],
+    "concepts": [
+     "logarithm",
+     "exponentiation"
+    ],
+    "equation": "log_2(8) = 3 because 2^3 = 8"
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Verifies comprehension before moving to rules.",
+    "visual_purpose": "objects: Verifies comprehension before moving to rules.",
+    "transition": "cut",
+    "claim_ids": [
+     "c2",
+     "c3"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "logarithm"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Product Rule, Quotient Rule, Power Rule",
+    "objective": "Provides the tools needed to simplify complex logarithmic expressions.",
+    "visual_purpose": "annotations: Provides the tools needed to simplify complex logarithmic expressions.",
+    "transition": "cut",
+    "claim_ids": [
+     "c6",
+     "c7",
+     "c8"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "product_rule",
+     "quotient_rule",
+     "power_rule"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Product Rule, Quotient Rule, Power Rule",
+    "objective": "Shows how to manipulate expressions using the rules.",
+    "visual_purpose": "mathematics: Shows how to manipulate expressions using the rules.",
+    "transition": "continue",
+    "claim_ids": [
+     "c6",
+     "c7",
+     "c8"
+    ]
+   },
+   "director": {
+    "move": "worked_example",
+    "representation": "mathematics",
+    "primitives": [
+     "expression"
+    ],
+    "concepts": [
+     "product_rule",
+     "quotient_rule",
+     "power_rule"
+    ],
+    "equation": "log_b(M * N) = log_b(M) + log_b(N)"
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Ensures the student can use the product and quotient rules correctly.",
+    "visual_purpose": "annotations: Ensures the student can use the product and quotient rules correctly.",
+    "transition": "cut",
+    "claim_ids": [
+     "c6",
+     "c7"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "product_rule",
+     "quotient_rule",
+     "power_rule"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Change of Base Formula, Common Logarithm, Natural Logarithm",
+    "objective": "Expands evaluation capabilities to any base.",
+    "visual_purpose": "objects: Expands evaluation capabilities to any base.",
+    "transition": "cut",
+    "claim_ids": [
+     "c9",
+     "c11",
+     "c12"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "objects",
+    "primitives": [
+     "entity",
+     "label"
+    ],
+    "concepts": [
+     "change_of_base",
+     "common_logarithm",
+     "natural_logarithm"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Change of Base Formula",
+    "objective": "Demonstrates practical calculation of arbitrary logarithms.",
+    "visual_purpose": "mathematics: Demonstrates practical calculation of arbitrary logarithms.",
+    "transition": "continue",
+    "claim_ids": [
+     "c9"
+    ]
+   },
+   "director": {
+    "move": "worked_example",
+    "representation": "mathematics",
+    "primitives": [
+     "expression"
+    ],
+    "concepts": [
+     "change_of_base"
+    ],
+    "equation": "log_b(x) = log_c(x) / log_c(b)"
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "What to remember",
+    "objective": "Consolidates all learned material for long-term retention.",
+    "visual_purpose": "structure: Consolidates all learned material for long-term retention.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1",
+     "c2",
+     "c6",
+     "c9"
+    ]
+   },
+   "director": {
+    "move": "summarize",
+    "representation": "structure",
+    "primitives": [
+     "sequence",
+     "hierarchy",
+     "network",
+     "state_machine",
+     "array"
+    ],
+    "concepts": [
+     "logarithm",
+     "exponentiation",
+     "product_rule",
+     "quotient_rule",
+     "power_rule",
+     "change_of_base"
+    ],
+    "equation": ""
+   }
+  }
+ ]
+}

@@ -43,6 +43,16 @@ class DeckTooLargeError(DeckError):
     code = "deck_too_large"
 
 
+def _becomes(deck: object, number: int) -> int:
+    """About how many slides page `number` becomes in PDF to slides mode (split.estimate); 1 if unknown."""
+    try:
+        from pipeline import split
+
+        return split.estimate(deck, number, split.DEFAULT_LIMIT)  # type: ignore[arg-type]
+    except Exception:  # noqa: BLE001 - an estimate only: the run splits for real
+        return 1
+
+
 def clean_name(filename: str | None) -> str:
     name = Path(filename or "deck").name
     name = _UNSAFE_NAME.sub("_", name).strip(" .") or "deck"
@@ -280,6 +290,8 @@ class DeckService:
                     "title": _title_of(s),
                     "has_text": bool(s.elements),
                     "figures": len(getattr(s, "figures", []) or []),
+                    # About how many slides this page becomes: a full PDF page is split (split.py).
+                    "becomes": _becomes(deck, s.number),
                 }
                 for s in slides
             ],

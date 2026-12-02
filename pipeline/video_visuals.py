@@ -106,13 +106,15 @@ def prompt_for(beat: dict, heading: str, colors: dict[str, str]) -> str:
 
 
 def anchor_requests(spec: dict, beats: list[dict], figures: dict[int, list[dict]],
-                    limit: int, briefs: dict[int, str] | None = None) -> list[tuple[int, dict]]:
+                    limit: int, briefs: dict[int, str] | None = None,
+                    skip_sections: set[int] = frozenset()) -> list[tuple[int, dict]]:
     """Choose one anchor per narrated section and reserve paid slots across the chapter."""
     sections = spec.get("sections") or []
     by_section: dict[int, list[tuple[int, dict]]] = {}
     for n, beat in enumerate(beats, 1):
         section = beat["section"]
-        if 0 < section <= len(sections) and sections[section - 1].get("component") != "quiz":
+        if (0 < section <= len(sections) and section not in skip_sections
+                and sections[section - 1].get("component") != "quiz"):
             by_section.setdefault(section, []).append((n, beat))
     chosen = {}
     missing = []

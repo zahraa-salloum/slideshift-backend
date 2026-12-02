@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from . import icons, images, replies, video_render, video_visuals
+from . import icons, illustrated_video, images, replies, video_render, video_visuals
 from .checks.lesson_text import Source
 from .checks.narration import spoken
 from .checks.text_source import tokens
@@ -97,6 +97,9 @@ def prompt_user(spec: dict, beats: list[dict], books: dict[int, list[str]], figu
             continue                              # a quiz, or a beat not planned again
         lines.append(f"Beat {n}, section {beat['section']}: {section.get('heading') or 'the chapter opening'}")
         lines.append(f"  Narration: {spoken(beat['say'])[:500]}")
+        if scene := beat.get("scene"):
+            lines.append(f"  Learning objective: {scene['objective']}. Visual action: {scene['visual_purpose']}. "
+                         f"Transition: {scene['transition']}.")
         book = " | ".join(books.get(n) or [])[:900]
         if book:
             lines.append(f"  Book text: {book}")
@@ -284,7 +287,23 @@ def cue(words: list, phrase: str, default: float) -> float:
     return default
 
 
-def scene_code(scene: dict, keys: dict, words: list, length: float, points: list[str], previous: dict) -> str:
+def _match_anchor(label: str, anchors: dict[str, tuple[float, float]]) -> tuple[float, float] | None:
+    if not anchors:
+        return None
+    low = label.strip().casefold()
+    for key, pos in anchors.items():
+        if key.strip().casefold() == low:
+            return pos
+    words = [w for w in tokens(label) if len(w) >= 2]
+    for key, pos in anchors.items():
+        klow = key.strip().casefold()
+        if klow and (klow in low or any(w == klow for w in words)):
+            return pos
+    return None
+
+
+def scene_code(scene: dict, keys: dict, words: list, length: float, points: list[str], previous: dict,
+               figure_anchors: dict[str, dict[str, tuple[float, float]]] | None = None) -> str:
     """The beat's code: one template call with every key and time worked out here."""
     def key_of(obj: dict) -> str:
         return keys[("icon", obj["icon"])] if "icon" in obj else keys[("figure", obj["figure"])] if "figure" in obj \
@@ -304,8 +323,11 @@ def scene_code(scene: dict, keys: dict, words: list, length: float, points: list
         data["a"] = {"key": key_of(scene["a"]), "label": scene["a"]["label"], "note": scene["a"]["note"], "at": a_at}
         cycle, last = [], b_at
         for item in scene["b"]["cycle"]:
-            last = max(last + 1.0, cue(words, item["at"], last + 1.5))
-            cycle.append({"label": item["label"], "at": round(min(last, max(length - 0.5, 0.5)), 2)})
+            at = min(max(last + 1.0, cue(words, item["at"], last + 1.5)), length - .5)
+            if at - last < .65:
+                break
+            cycle.append({"label": item["label"], "at": round(at, 2)})
+            last = at
         data["b"] = {"key": key_of(scene["b"]), "label": scene["b"]["label"], "note": scene["b"]["note"], "at": b_at,
                      "cycle": cycle}
         call = "SS_TRANSFORM"
@@ -313,7 +335,7 @@ def scene_code(scene: dict, keys: dict, words: list, length: float, points: list
         left_at = cue(words, scene["left"]["at"], 0.3)
         right_at = max(left_at + 1.2, cue(words, scene["right"]["at"], max(left_at + 1.2, length * 0.45)))
         for side, when in (("left", left_at), ("right", right_at)):
-            data[side] = {"key": key_of(scene[side]), "label": scene[side]["label"], "points": scene[side]["points"],
+            data[side] = {"key": key_of(scene[side]), "label": scene[side]["label"], "points": illustrated_video.rich_points(scene[side]["points"]),
                           "at": when}
         call = "SS_COMPARE"
     elif kind == "timeline":
@@ -323,10 +345,17 @@ def scene_code(scene: dict, keys: dict, words: list, length: float, points: list
     else:
         region = lambda name: {"x": REGIONS[name][0], "y": REGIONS[name][1]}
         key = key_of(scene["subject"])
-        data["subject"] = {"key": key, "ai": key.startswith("ai:")}
-        data["labels"] = [{"text": item["text"], **region(item["region"]),
-                           "at": cue(words, item["at"], spread(i, len(scene["labels"])))}
-                          for i, item in enumerate(scene["labels"])]
+        is_ai = key.startswith("ai:")
+        known = {} if is_ai else (figure_anchors or {}).get(key, {})
+        data["subject"] = {"key": key, "ai": is_ai}
+        labels_out = []
+        for i, item in enumerate(scene["labels"]):
+            found = None if is_ai else _match_anchor(item["text"], known)
+            pos = {"x": round(found[0], 3), "y": round(found[1], 3)} if found else region(item["region"])
+            # Row R54: never draw a guessed pointer on an AI image or an unlocated part of a figure.
+            labels_out.append({"text": item["text"], **pos, "anchored": bool(found),
+                               "at": cue(words, item["at"], spread(i, len(scene["labels"])))})
+        data["labels"] = labels_out
         call = "SS_ANATOMY"
     return f"const p = panel(0);\n{call}(p, {video_render.js_json(data)}, D);"
 

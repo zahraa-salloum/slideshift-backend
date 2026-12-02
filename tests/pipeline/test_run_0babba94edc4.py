@@ -106,10 +106,6 @@ def test_cards_and_key_point_have_their_rules():
     assert not SlideSpec(layout="key_point", title="t", text="main", items=["a"]).problems(["key_point"])
 
 
-def test_creative_runs_ask_for_varied_layouts_and_old_courses_get_the_new_ones():
-    from app.schemas.course import CREATIVE_LAYOUTS, DEFAULT_LAYOUTS
-    from app.services.run_settings import creative_layouts
+def test_creative_runs_ask_for_varied_layouts():
     from pipeline import prompts
     assert "at most two slides in a row" in prompts.ENHANCEMENT_TEXT["varied"]
-    assert creative_layouts(list(DEFAULT_LAYOUTS)) == list(CREATIVE_LAYOUTS)
-    assert creative_layouts(["title", "bullets"]) == ["title", "bullets"]

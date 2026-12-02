@@ -1,0 +1,47 @@
+{
+  "version": "0.1", "id": "conditional_probability", "discipline": "mathematics", "level": "university",
+  "title": "Conditioning on one black ball",
+  "objective": "Read P(X = x | Y = 1) by shrinking the world to one row of the joint table",
+  "source": {"kind": "development fixture: extra -proba.pdf, Exercise 1 (slides 1 to 9)",
+    "claims": [{"id": "c1", "text": "A box contains 4 white, 2 red and 3 black balls; two are drawn together without replacement. X counts white balls, Y counts black balls."},
+               {"id": "c2", "text": "Joint probabilities: P(0,0) = 1/36, P(0,1) = 6/36, P(0,2) = 3/36, P(1,0) = 8/36, P(1,1) = 12/36, P(2,0) = 6/36."},
+               {"id": "c3", "text": "h(1) = P(0,1) + P(1,1) = 18/36 = 0.5."},
+               {"id": "c4", "text": "P(X = 0 | Y = 1) = (6/36)/(18/36) = 1/3 and P(X = 1 | Y = 1) = 2/3. The source adds the two (≈ 0.99), which is the total of the conditional distribution, not one probability."}]},
+  "approximations": ["ball colours are shown with theme roles: white = light, red = red role, black = dark grey"],
+  "elements": [
+    {"id": "box", "type": "container", "region": "left", "weight": 0.9, "label": "the box: 9 balls", "layout": {"type": "grid", "columns": 5}, "members": ["w1", "w2", "w3", "w4", "r1", "r2", "b1", "b2", "b3"]},
+    {"id": "w1", "type": "entity", "shape": "circle", "size": "s", "role": "ink"}, {"id": "w2", "type": "entity", "shape": "circle", "size": "s", "role": "ink"},
+    {"id": "w3", "type": "entity", "shape": "circle", "size": "s", "role": "ink"}, {"id": "w4", "type": "entity", "shape": "circle", "size": "s", "role": "ink"},
+    {"id": "r1", "type": "entity", "shape": "circle", "size": "s", "role": "c"}, {"id": "r2", "type": "entity", "shape": "circle", "size": "s", "role": "c"},
+    {"id": "b1", "type": "entity", "shape": "circle", "size": "s", "role": "muted"}, {"id": "b2", "type": "entity", "shape": "circle", "size": "s", "role": "muted"},
+    {"id": "b3", "type": "entity", "shape": "circle", "size": "s", "role": "muted"},
+    {"id": "joint", "type": "table", "region": "left", "weight": 1.1,
+     "header": ["", "X = 0", "X = 1", "X = 2", "h(y)"],
+     "rows": [["Y = 0", "1/36", "8/36", "6/36", "15/36"], ["Y = 1", "6/36", "12/36", "0", "18/36"], ["Y = 2", "3/36", "0", "0", "3/36"]]},
+    {"id": "row", "type": "annotation", "kind": "highlight", "target": "joint.r2", "role": "a"},
+    {"id": "eqs", "type": "expression", "region": "right", "steps": [
+      {"math": "P(X = x | Y = 1) = P(x, 1) / h(1)"}, {"math": "h(1) = 6/36 + 12/36 = 18/36 = 0.5"},
+      {"math": "P(X = 0 | Y = 1) = (6/36)/(18/36) = 1/3"}, {"math": "P(X = 1 | Y = 1) = (12/36)/(18/36) = 2/3", "role": "a"},
+      {"math": "1/3 + 2/3 = 1: a distribution, not one answer", "role": "c"}]}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "The box holds four white, two red and three black balls, and we draw two at once. X counts the white balls we get, Y counts the black ones."},
+    {"id": "n2", "claims": ["c2"], "text": "There are thirty six equally likely pairs. The joint table records how many pairs give each combination: for example twelve pairs are one white and one black."},
+    {"id": "n3", "claims": ["c3"], "text": "Now suppose we are told that exactly one ball is black. That news throws away every pair outside the row Y equals one. Only eighteen pairs survive, half of all pairs."},
+    {"id": "n4", "claims": ["c4"], "text": "Inside that smaller world, six of the eighteen pairs have no white ball and twelve have one. So the chance of no white ball is one third, and of one white ball, two thirds. Dividing by h of one is exactly this rescaling."},
+    {"id": "n5", "claims": ["c4"], "text": "A common slip, and one this worksheet makes, is to add the two answers. Their sum is always one, because together they are the whole conditional distribution. The question asks for each value separately."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "target": "box"},
+    {"cue": "n1", "op": "show", "targets": ["w1", "w2", "w3", "w4"], "at": 2},
+    {"cue": "n1", "op": "show", "targets": ["r1", "r2"], "at": 3},
+    {"cue": "n1", "op": "show", "targets": ["b1", "b2", "b3"], "at": 4},
+    {"cue": "n2", "op": "show", "target": "joint"},
+    {"cue": "n3", "op": "show", "target": "row", "at": 4},
+    {"cue": "n3", "op": "show", "target": "eqs", "at": 4},
+    {"cue": "n3", "op": "step", "target": "eqs", "value": 2, "at": 8},
+    {"cue": "n4", "op": "step", "target": "eqs", "value": 3, "at": 2},
+    {"cue": "n4", "op": "step", "target": "eqs", "value": 4, "at": 6},
+    {"cue": "n5", "op": "step", "target": "eqs", "value": 5, "at": 3}
+  ]
+}

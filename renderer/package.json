@@ -1,0 +1,16 @@
+{
+  "name": "slideshift-renderer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Draws the explanation scenes planned and checked by the pipeline (pipeline/explain.py). Remotion, free licence for teams of up to 3.",
+  "type": "module",
+  "dependencies": {
+    "@remotion/bundler": "4.0.547",
+    "@remotion/cli": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "katex": "0.16.22",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.547"
+  }
+}

@@ -1,0 +1,92 @@
+[
+ {
+  "title": "BMEN 610 Lecture 3, Origin of Biopotential",
+  "errors_raw": 0,
+  "errors_resolved": 0,
+  "repaired": 0,
+  "remaining": {},
+  "representations": [
+   "annotations",
+   "quantitative",
+   "objects",
+   "objects",
+   "objects",
+   "objects",
+   "objects"
+  ]
+ },
+ {
+  "title": "BJT small signal model",
+  "errors_raw": 10,
+  "errors_resolved": 6,
+  "repaired": 4,
+  "remaining": {
+   "unknown_concept": 4,
+   "example_without_principle": 2
+  },
+  "representations": [
+   "annotations",
+   "quantitative",
+   "quantitative",
+   "comparison",
+   "quantitative",
+   "mathematics",
+   "mathematics",
+   "annotations"
+  ]
+ },
+ {
+  "title": "Introduction to Generative AI",
+  "errors_raw": 23,
+  "errors_resolved": 15,
+  "repaired": 8,
+  "remaining": {
+   "unknown_concept": 15
+  },
+  "representations": [
+   "annotations",
+   "objects",
+   "annotations",
+   "annotations",
+   "comparison",
+   "annotations",
+   "annotations",
+   "annotations",
+   "annotations",
+   "annotations"
+  ]
+ },
+ {
+  "title": "ECG-based classification paper",
+  "errors_raw": 10,
+  "errors_resolved": 0,
+  "repaired": 9,
+  "remaining": {},
+  "representations": [
+   "objects",
+   "objects",
+   "objects",
+   "quantitative",
+   "mathematics",
+   "objects"
+  ]
+ },
+ {
+  "title": "Diodes and applications (PPTX)",
+  "errors_raw": 5,
+  "errors_resolved": 0,
+  "repaired": 5,
+  "remaining": {},
+  "representations": [
+   "annotations",
+   "objects",
+   "objects",
+   "objects",
+   "objects",
+   "objects",
+   "objects",
+   "objects",
+   "annotations"
+  ]
+ }
+]

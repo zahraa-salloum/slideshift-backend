@@ -35,3 +35,11 @@ def test_illustrated_chapter_renders_code_comparison_and_steps_in_browser():
                                         "Review performance"], .8, video_render.allowed_colors(theme), coded=set())
     assert found == {0: [], 1: []}, found
 
+
+
+def test_equation_build_keeps_parenthesized_steps_together():
+    from pipeline import illustrated_video
+
+    assert illustrated_video.equation_pieces("(P x V = constant)") == ["(P x V = constant)"]
+    assert illustrated_video.equation_pieces("36 = (6 + 6) + 24") == ["36", "= (6 + 6)", "+ 24"]
+    assert illustrated_video.equation_pieces("36 = 6 x 6") == ["36", "= 6 x 6"]

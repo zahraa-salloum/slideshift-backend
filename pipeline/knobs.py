@@ -165,7 +165,8 @@ KNOBS: list[dict[str, Any]] = [
         "key": "deck_context", "group": "What the model sees", "label": "Deck context",
         "type": "select", "default": "none",
         "options": [["none", "None"], ["outline", "Titles of all slides"],
-                    ["neighbours", "Full text of nearby slides"]],
+                    ["neighbours", "Full text of nearby slides"],
+                    ["full", "Outline + previous and next slides"]],
         "help": "Whether the model is told what the rest of the deck is about. In lesson mode only when the lesson is split into parts (Slides per lesson part), since one lesson call already sees all selected slides.",
         "expect": [
             ["none", "Each slide is converted in isolation. Most predictable."],
@@ -219,13 +220,15 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "enhancement", "group": "What the model produces", "label": "Enhancement level",
         "type": "select", "default": "light",
-        "options": [["faithful", "Faithful"], ["light", "Light"], ["rich", "Rich"], ["varied", "Varied"]],
+        "options": [["faithful", "Faithful"], ["light", "Light"], ["diagrams", "Diagrams"],
+                    ["pdf_enhance", "PDF enhancement"], ["rich", "Rich"], ["varied", "Varied"]],
         "help": "How far the model may go beyond a plain copy of the slide.",
         "expect": [
             ["faithful", "Closest to the original. Almost no interactivity."],
             ["light", "Step by step reveal for sequences and two columns for comparisons. All text kept."],
             ["rich", "Quizzes and more interactive layouts. A quiz adds new sentences, so the added text check will flag them for lecturer approval."],
             ["varied", "Creative slides: a different layout from slide to slide (cards, key point, steps ...). All text kept."],
+            ["diagrams", "Slides as diagrams, like SmartArt: process, cycle, hub, pyramid, timeline, 2 by 2 matrix, each point with an icon (smart.py). Bullets only when nothing else fits. All text kept."],
         ],
     },
     {
@@ -248,6 +251,12 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     # --------------------------------------------------------------- lesson
+    {
+        "key": "academic_lesson", "group": "Lesson page", "label": "Source based academic lesson",
+        "type": "bool", "default": False,
+        "help": "Keep original figures and reveal worked steps using the source wording and equations.",
+        "expect": [["on", "An ordered worked example with its original figure and source equations."]],
+    },
     {
         "key": "lesson_components", "group": "Lesson page", "label": "Components the model may choose",
         "type": "multi", "default": lesson.DEFAULT_COMPONENTS,
@@ -332,6 +341,14 @@ KNOBS: list[dict[str, Any]] = [
             ["rebuild", "Each figure is sent on its own to the model, which says what it shows. Charts, equations, flows and function plots are drawn again by code, interactive and in the theme colors. One extra call per figure (cached, so a rerun is free). Any figure that fails a check keeps its picture, and the reason is listed."],
         ],
         "note": "The model must accept images. The figure is the only picture sent, with the slide title.",
+    },
+    {
+        "key": "find_missing_figures", "group": "Figures", "label": "Find missed PDF figures",
+        "type": "bool", "default": False,
+        "help": "Before planning, inspect selected PDF pages with uncropped drawings. Recover the original "
+                "figures in a run copy and try safe background removal for line art.",
+        "expect": [["on", "A bounded vision pass for likely missed figures."],
+                   ["off", "Use the figures extracted at upload."]],
     },
     {
         "key": "diagram_kinds", "group": "Figures", "label": "Diagram types to rebuild",
@@ -447,12 +464,15 @@ KNOBS: list[dict[str, Any]] = [
     },
     {
         "key": "video_voice", "group": "Video", "label": "Voice",
-        "type": "select", "default": "edge",
-        "options": [["edge", "Edge voice (online, edge-tts)"], ["windows", "Windows voice (offline)"],
-                    ["mock", "Silent (for tests)"]],
+        "type": "select", "default": "edge_ava",
+        "options": [["edge_ava", "Ava (online, natural)"], ["edge_emma", "Emma (online, natural)"],
+                    ["edge", "Ava (older choice Andrew)"], ["edge_brian", "Emma (older choice Brian)"],
+                    ["windows", "Windows voice (offline, robotic)"], ["mock", "Silent (for tests)"]],
         "help": "Who reads the narration. The model writes only the script, code makes the voice, frames and file.",
         "expect": [
             ["edge", "A natural voice with an exact timing for every word. Needs the network on the worker and sends the narration text to Microsoft."],
+            ["edge_ava", "Ava's US English neural voice. Uses Edge online."],
+            ["edge_brian", "Brian's US English neural voice. Uses Edge online."],
             ["windows", "Offline on a Windows worker. Highlights and captions follow the synthesizer's word timings."],
             ["mock", "No sound, evenly timed. For tests."],
         ],
@@ -483,6 +503,38 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "video_evidence", "group": "Video", "label": "Check facts in published papers",
+        "type": "bool", "default": True,
+        "help": "After the source review, each fact and relationship (up to 12 per chapter) is searched in OpenAlex, "
+                "Crossref and Europe PMC with a short query made from the claim alone, never the document. One small "
+                "call judges each abstract, and code keeps a verdict only when its quote is really in the abstract. "
+                "A contradicted claim goes to the lecturer, it is not deleted. Calculations are checked by code.",
+        "expect": [["on", "Claims show supporting papers or a contradiction. One more small call and a few seconds of "
+                          "search per chapter. Needs internet; without it claims stay unchecked."],
+                   ["off", "Claims are checked against the uploaded document only."]],
+    },
+    {
+        "key": "video_spoken_words", "group": "Video", "label": "Words for the voice",
+        "type": "bool", "default": True,
+        "help": "After the script passes, one small call rewrites each beat as a lecturer says it: v_BE is "
+                "\"the base to emitter voltage\", ≠ is \"is different from\". Code keeps a rewrite only when its "
+                "numbers and marks are the beat's. The captions and checks keep the book's names.",
+        "expect": [["on", "The voice explains symbols in words. One more small model call per chapter."],
+                   ["off", "Symbols are said by code only (v_BE becomes \"v BE\")."]],
+    },
+    {
+        "key": "narration_style", "group": "Video", "label": "Narration style",
+        "type": "select", "default": "book",
+        "options": [["book", "Read the book's words"], ["teacher", "Explain like a teacher"]],
+        "help": "book: the voice says the book's own words, guiding words allowed (80% of its words from the book). "
+                "teacher: the voice explains each step in its own words, why it is done and how the numbers come, "
+                "while every number and every symbol or part name (R1, VB, 2N3904) must be the book's; at least 40% "
+                "of its words are still the book's, and each beat in its own words is listed for the lecturer's "
+                "approval (checks/narration.py).",
+        "expect": [["book", "Faithful but reads like headings on worked examples."],
+                   ["teacher", "Sounds like a lecturer; more to approve."]],
+    },
+    {
         "key": "narration_strictness", "group": "Video", "label": "Narration match strictness",
         "type": "number", "min": 0.5, "max": 1, "step": 0.05, "default": 0.8,
         "help": "Share of the content words of each spoken beat that must be in the book. Guiding words such as \"let us look at\" are always allowed. Numbers must match exactly.",
@@ -508,6 +560,12 @@ KNOBS: list[dict[str, Any]] = [
         "type": "bool", "default": True,
         "help": "The quiz questions of the chapter's lesson appear after their section, and the video waits for an answer. Left out of the MP4.",
         "expect": [["on", "The student answers before going on."], ["off", "The video plays straight through."]],
+    },
+    {
+        "key": "video_comprehension", "group": "Video", "label": "Time to read a completed construction",
+        "type": "number", "min": 0, "max": 5, "step": 0.5, "default": 2.5,
+        "help": "Minimum seconds after the voice on complex illustrated maths scenes. The ordinary player pause still applies.",
+        "expect": [["0", "Use the ordinary pause."], ["2.5", "Give students time to read the completed construction."]],
     },
     {
         "key": "video_fps", "group": "Video", "label": "MP4 frames per second",
@@ -540,7 +598,7 @@ KNOBS: list[dict[str, Any]] = [
     },
     {
         "key": "video_ai_images", "group": "Video", "label": "AI images",
-        "type": "bool", "default": True,
+        "type": "bool", "default": False,
         "help": "For Illustrated explainer. An image model draws a picture for a beat that has no book figure, "
                 "diagram or library illustration. Each image is captioned \"AI generated image\" and waits for the "
                 "lecturer's approval. The picture has no writing in it, so it can not misspell a label. It sends a "
@@ -700,6 +758,22 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "split_dense_words", "group": "Template slides", "label": "Split PDF pages with more words than",
+        "type": "int", "min": 0, "max": 1000, "step": 10, "default": 0,
+        "help": "Template mode, PDF only (a PowerPoint slide always stays one slide), not creative. Off in Slides "
+                "mode (one slide per page); the PDF to slides mode sets 150. A PDF page with "
+                "more words than this (or more than 14 lines) is too full for one slide, as the pages of a book or "
+                "of lecture notes are. One model call per such page plans its slides, each filled to about 120 "
+                "words, and code checks that every line is on one of them. Every planned slide, and every other "
+                "page, is then measured in the browser: one that does not fit at a readable size is cut in two "
+                "by code (split.py). 0: never split.",
+        "expect": [
+            ["0", "One slide per page, however full: dense pages shrink to tiny text or run off the slide."],
+            ["150", "Slide PDFs are not touched; a book page of 300 words becomes about 3 full slides."],
+            ["80", "Splits ordinary dense slides too. More slides, larger text."],
+        ],
+    },
+    {
         "key": "auto_nest", "group": "Checks and repair", "label": "Automatic bullet structure (no model call)",
         "type": "bool", "default": True,
         "help": "Template mode only. Our code gives the items the bullet structure read from the original slide: a sub-bullet shown as a main bullet is moved back under its bullet, and a plain line shown with a bullet loses it.",
@@ -804,17 +878,42 @@ KNOBS: list[dict[str, Any]] = [
         ],
     },
     {
+        "key": "cover_logo", "group": "Template slides", "label": "Cover logo",
+        "type": "text", "default": "",
+        "help": "Optional alternate logo PNG data URI used on dark cover slides (e.g. a white university seal on a dark cover while the main logo appears on light content slides).",
+        "expect": [
+            ["empty", "Uses the main course logo on the cover too."],
+            ["a PNG data URI", "Uses this logo on cover slides and the main logo on content slides."],
+        ],
+    },
+    {
+        "key": "opening_header", "group": "Template slides", "label": "Opening slide header",
+        "type": "text", "default": "",
+        "help": "PDF to Slides uses the course code as the header when the app supplies it. Empty uses the subject label.",
+        "expect": [["empty", "Use the subject label above the project title."]],
+    },
+    {
         "key": "font", "group": "Template slides", "label": "Font",
         "type": "select", "default": "",
         "options": [["", "The template's own"], ["Inter", "Inter"], ["Plus Jakarta Sans", "Plus Jakarta Sans"],
                     ["Source Serif 4", "Source Serif 4"], ["Atkinson Hyperlegible", "Atkinson Hyperlegible"],
                     ["Source Sans 3", "Source Sans 3"], ["Lexend", "Lexend"], ["Merriweather", "Merriweather"],
-                    ["Nunito", "Nunito"], ["IBM Plex Sans", "IBM Plex Sans"]],
+                    ["Nunito", "Nunito"], ["IBM Plex Sans", "IBM Plex Sans"],
+                    ["Calibri", "Calibri"], ["Arial", "Arial"], ["Aptos", "Aptos"],
+                    ["Times New Roman", "Times New Roman"], ["Cambria", "Cambria"],
+                    ["Georgia", "Georgia"], ["Verdana", "Verdana"], ["Tahoma", "Tahoma"],
+                    ["Trebuchet MS", "Trebuchet MS"]],
         "help": "Set by the app from the project's look. The font of every slide, lecture page and download, built into the page (fonts.py), so it shows offline too.",
         "expect": [
             ["empty", "The system font, as before."],
             ["a font", "Every text in that font: about 50 KB more per page."],
         ],
+    },
+    {
+        "key": "style_guide", "group": "Template slides", "label": "Lecturer style guide",
+        "type": "text", "default": "",
+        "help": "Concise writing and formatting style extracted from a lecturer's reference deck.",
+        "expect": [["empty", "Default SlideShift phrasing."], ["set", "Matches the lecturer's wording tone and bullet rhythm."]],
     },
     {
         "key": "thank_you", "group": "Template slides", "label": "Thank you at the end",
@@ -828,8 +927,9 @@ KNOBS: list[dict[str, Any]] = [
     {
         "key": "logo_place", "group": "Template slides", "label": "Logo place",
         "type": "select", "default": "cover_footer",
-        "options": [["cover_footer", "Cover and footer"], ["cover", "Cover only"], ["footer", "Footer of every slide"],
-                    ["none", "Not on slides"]],
+        "options": [["cover_footer", "Cover and footer"], ["cover_top_right", "Cover and top-right"],
+                    ["top_right", "Top-right of every slide"], ["cover", "Cover only"],
+                    ["footer", "Footer of every slide"], ["none", "Not on slides"]],
         "help": "Template mode only, with a course logo. Where code draws it: big above the cover title, small at the left of the footer (the footer text moves right of it), or both.",
         "expect": [
             ["cover_footer", "Big on the cover, small in the footer of every other slide."],
@@ -847,6 +947,48 @@ KNOBS: list[dict[str, Any]] = [
             ["14", "A reasonable lower limit."],
             ["18 or more", "Strict. Dense slides will fail and should be split."],
         ],
+    },
+    {
+        "key": "educational_mode", "group": "Prompts", "label": "Educational presentation mode",
+        "type": "select", "default": "smart_auto",
+        "options": [
+            ["smart_auto", "Smart Auto (recommended)"],
+            ["faithful_conversion", "Faithful Conversion"],
+            ["teach_from_scratch", "Teach From Scratch"],
+            ["visual_learning", "Visual Learning"],
+            ["problem_solving_workshop", "Problem-Solving Workshop"],
+            ["exam_revision", "Exam Revision"],
+            ["academic_lecture", "Academic Lecture"],
+            ["interactive_learning", "Interactive Learning"],
+        ],
+        "help": "Pedagogical goal for PDF-to-Slides presentations. Smart Auto picks the best mode from subject and document structure.",
+        "expect": [
+            ["smart_auto", "Detects worked problem sheets, conceptual lectures, or lab guides automatically."],
+            ["problem_solving_workshop", "Structures exercises into setup -> method -> derivation -> highlighted result."],
+        ],
+    },
+    {
+        "key": "audience_level", "group": "Prompts", "label": "Target audience",
+        "type": "select", "default": "university",
+        "options": [
+            ["school", "School students"],
+            ["university", "University students"],
+            ["postgraduate", "Postgraduate researchers"],
+            ["professional", "Professional training"],
+        ],
+        "help": "Adjusts explanation depth and framing without altering source scientific accuracy.",
+        "expect": [],
+    },
+    {
+        "key": "detail_level", "group": "Prompts", "label": "Level of detail",
+        "type": "select", "default": "balanced",
+        "options": [
+            ["concise", "Concise summary"],
+            ["balanced", "Balanced"],
+            ["comprehensive", "Comprehensive"],
+        ],
+        "help": "Controls pacing density while preserving all required source formulas and definitions.",
+        "expect": [],
     },
     # -------------------------------------------------------------- prompts
     {
@@ -888,6 +1030,12 @@ KNOBS: list[dict[str, Any]] = [
         "key": "repair_prompt", "group": "Prompts", "label": "Repair prompt",
         "type": "textarea", "default": prompts.REPAIR_PROMPT,
         "help": "Sent when checks fail. Placeholders: {number} {findings} {slides} {previous}",
+        "expect": [],
+    },
+    {
+        "key": "generation_config", "group": "Prompts", "label": "Generation configuration (Phase 2.0)",
+        "type": "json", "default": {},
+        "help": "Centralized GenerationConfig JSON (presentation, visualization, output controls).",
         "expect": [],
     },
 ]
@@ -941,13 +1089,21 @@ def validate(raw: dict[str, Any] | None) -> dict[str, Any]:
                     raise ValueError("pick at least one")
                 values[key] = chosen
             elif kind == "json":
-                text = str(value).strip() or "{}"
-                parsed = json.loads(text)
-                if not isinstance(parsed, dict):
-                    raise ValueError("must be a JSON object such as {}")
-                values[key] = text
+                if isinstance(value, dict):
+                    values[key] = value
+                else:
+                    text = str(value).strip() or "{}"
+                    parsed = json.loads(text)
+                    if not isinstance(parsed, dict):
+                        raise ValueError("must be a JSON object such as {}")
+                    values[key] = parsed
             else:
                 values[key] = str(value)
         except (TypeError, ValueError) as error:
             raise ValueError(f"Setting '{knob['label']}': {error}") from error
+    values["academic_lesson"] = (
+        values["academic_lesson"] and values["output_mode"] == "lesson" and not values["video"]
+    )
+    if values["academic_lesson"]:
+        values.update(figure_mode="keep", picture_mode="keep", ai_explanations=False)
     return values

@@ -1,0 +1,1712 @@
+[
+ {
+  "deck": "39d6e94480de",
+  "title": "BMEN 610 Lecture 3, Origin of Biopotential",
+  "slides": [
+   1,
+   15
+  ],
+  "entries": 32,
+  "understanding": {
+   "sections": 2,
+   "claims": 6,
+   "source_issues": [
+    {
+     "where": "Slide 5 and Slide 6",
+     "problem": "Inconsistent dates given for Galvani's discovery.",
+     "evidence": "Slide 5 mentions 1789, while Slide 6 mentions 1791 for the publication."
+    }
+   ],
+   "notation": 0
+  },
+  "plan": {
+   "steps": 7,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "introduce",
+    "address_misconception",
+    "check",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "quantitative",
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "objects"
+   ],
+   "errors": [],
+   "warnings": []
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "quantitative",
+    "first_try": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 0.818,
+     "fail": [
+      "explains",
+      "visual_relevance"
+     ],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "fail",
+       0.0,
+       [
+        "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.17 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "fail",
+       0.0,
+       [
+        "cues ['n1'] share fewer than 2 key terms with what is on screen"
+       ]
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   },
+   {
+    "step": "s3",
+    "move": "introduce",
+    "family": "objects",
+    "first_try": {
+     "errors": 0,
+     "warnings": 1
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 1
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 1.0,
+     "fail": [],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "pass",
+       1.0,
+       [
+        "3.9 explanatory connectives per 100 words"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.35 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "pass",
+       1.0,
+       []
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 1548,
+    "output_tokens": 910,
+    "seconds": 3.7
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 667,
+    "output_tokens": 300,
+    "seconds": 1.7
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 769,
+    "output_tokens": 139,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 1079,
+    "output_tokens": 311,
+    "seconds": 1.7
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 1996,
+    "output_tokens": 260,
+    "seconds": 1.8
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 579,
+    "output_tokens": 97,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 431,
+    "output_tokens": 45,
+    "seconds": 1.0
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2003,
+    "output_tokens": 330,
+    "seconds": 2.2
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 647,
+    "output_tokens": 288,
+    "seconds": 2.0
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 643,
+    "output_tokens": 46,
+    "seconds": 1.1
+   }
+  ]
+ },
+ {
+  "deck": "6c08b47deb80",
+  "title": "BJT small signal model",
+  "slides": [
+   1,
+   11
+  ],
+  "entries": 27,
+  "understanding": {
+   "sections": 3,
+   "claims": 5,
+   "source_issues": [
+    {
+     "where": "slide 10",
+     "problem": "Text block repeats paragraph from slide 9 verbatim before starting new derivation.",
+     "evidence": "Slide 10 starts with 'This r_pi is the BJT active mode small-signal input resistance...' before mentioning i_E."
+    }
+   ],
+   "notation": 5
+  },
+  "plan": {
+   "steps": 8,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "compare",
+    "check",
+    "worked_example",
+    "worked_example",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "quantitative",
+    "quantitative",
+    "comparison",
+    "quantitative",
+    "mathematics",
+    "mathematics",
+    "annotations"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'r_pi'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'r_e'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'r_pi'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'beta'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'g_m'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'r_e'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'V_T'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'g_m'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "example_without_principle",
+     "where": "steps[5] (s6)",
+     "reason": "A worked example comes before the principle it applies.",
+     "fix": "Introduce the principle first."
+    },
+    {
+     "severity": "error",
+     "code": "example_without_principle",
+     "where": "steps[6] (s7)",
+     "reason": "A worked example comes before the principle it applies.",
+     "fix": "Introduce the principle first."
+    }
+   ],
+   "warnings": [
+    {
+     "severity": "warn",
+     "code": "objective_not_checked",
+     "where": "obj2",
+     "reason": "Objective 'Apply the given equations to relate r_pi to beta and g_m.' is taught but never checked.",
+     "fix": "Add a 'check' step for it."
+    },
+    {
+     "severity": "warn",
+     "code": "objective_not_checked",
+     "where": "obj3",
+     "reason": "Objective 'Apply the given equations to relate r_e to V_T, I_E, alpha, and g_m.' is taught but never checked.",
+     "fix": "Add a 'check' step for it."
+    }
+   ]
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "quantitative",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] unknown_name at elements[0].var: Uses undefined names ['r_pi']. Fix: Use model params or vars."
+    ],
+    "changes": [
+     "Fixed schema formatting for narration levels."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   },
+   {
+    "step": "s4",
+    "move": "compare",
+    "family": "comparison",
+    "first_try": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 0.909,
+     "fail": [
+      "visual_relevance"
+     ],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "pass",
+       1.0,
+       [
+        "5.3 explanatory connectives per 100 words"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.44 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "fail",
+       0.0,
+       [
+        "cues ['n1'] share fewer than 2 key terms with what is on screen"
+       ]
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   },
+   {
+    "step": "s6",
+    "move": "worked_example",
+    "family": "mathematics",
+    "first_try": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 0.818,
+     "fail": [
+      "explains",
+      "visual_relevance"
+     ],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "fail",
+       0.0,
+       [
+        "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.50 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "fail",
+       0.0,
+       [
+        "cues ['n1'] share fewer than 2 key terms with what is on screen"
+       ]
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 1892,
+    "output_tokens": 1097,
+    "seconds": 4.1
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 742,
+    "output_tokens": 269,
+    "seconds": 1.6
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 826,
+    "output_tokens": 277,
+    "seconds": 1.7
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 1003,
+    "output_tokens": 610,
+    "seconds": 2.8
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2183,
+    "output_tokens": 200,
+    "seconds": 1.9
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 763,
+    "output_tokens": 230,
+    "seconds": 1.7
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 521,
+    "output_tokens": 114,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 632,
+    "output_tokens": 546,
+    "seconds": 2.2
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2271,
+    "output_tokens": 205,
+    "seconds": 1.8
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 876,
+    "output_tokens": 135,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 453,
+    "output_tokens": 63,
+    "seconds": 1.0
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2100,
+    "output_tokens": 117,
+    "seconds": 1.7
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 676,
+    "output_tokens": 150,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 477,
+    "output_tokens": 93,
+    "seconds": 1.7
+   }
+  ]
+ },
+ {
+  "deck": "048da2ddf6d1",
+  "title": "Introduction to Generative AI",
+  "slides": [
+   1,
+   10
+  ],
+  "entries": 96,
+  "understanding": {
+   "sections": 6,
+   "claims": 21,
+   "source_issues": [],
+   "notation": 12
+  },
+  "plan": {
+   "steps": 10,
+   "moves": [
+    "hook",
+    "introduce",
+    "check",
+    "introduce",
+    "compare",
+    "check",
+    "introduce",
+    "demonstrate",
+    "check",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "annotations",
+    "annotations",
+    "annotations",
+    "comparison",
+    "annotations",
+    "annotations",
+    "annotations",
+    "annotations",
+    "annotations"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'Artificial Intelligence'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'Machine Learning'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'Deep Learning'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'Generative AI'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'explicit models'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'implicit generative models'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Generator'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Discriminator'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[1] (s2)",
+     "reason": "Unknown concept 'Artificial Intelligence'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[1] (s2)",
+     "reason": "Unknown concept 'Machine Learning'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[1] (s2)",
+     "reason": "Unknown concept 'Deep Learning'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[1] (s2)",
+     "reason": "Unknown concept 'Generative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[3] (s4)",
+     "reason": "Unknown concept 'explicit models'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[3] (s4)",
+     "reason": "Unknown concept 'implicit generative models'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[4] (s5)",
+     "reason": "Unknown concept 'explicit models'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[4] (s5)",
+     "reason": "Unknown concept 'implicit generative models'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[6] (s7)",
+     "reason": "Unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[6] (s7)",
+     "reason": "Unknown concept 'Generator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[6] (s7)",
+     "reason": "Unknown concept 'Discriminator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[7] (s8)",
+     "reason": "Unknown concept 'Generator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[7] (s8)",
+     "reason": "Unknown concept 'Discriminator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[7] (s8)",
+     "reason": "Unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare it."
+    }
+   ],
+   "warnings": [
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c13",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c14",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c15",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c16",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c17",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c18",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c19",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c20",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c21",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c5",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c6",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    }
+   ]
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "annotations",
+    "first_try": {
+     "errors": 0,
+     "warnings": 3
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 3
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 0.909,
+     "fail": [
+      "explains"
+     ],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "fail",
+       0.0,
+       [
+        "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.25 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "pass",
+       1.0,
+       []
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   },
+   {
+    "step": "s5",
+    "move": "compare",
+    "family": "comparison",
+    "first_try": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 0.991,
+     "fail": [],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "pass",
+       0.9,
+       [
+        "2.7 explanatory connectives per 100 words"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.21 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "pass",
+       1.0,
+       []
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 5445,
+    "output_tokens": 3078,
+    "seconds": 10.9
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 1811,
+    "output_tokens": 442,
+    "seconds": 1.9
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 1973,
+    "output_tokens": 271,
+    "seconds": 1.6
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 2057,
+    "output_tokens": 744,
+    "seconds": 3.1
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2458,
+    "output_tokens": 356,
+    "seconds": 2.1
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 1126,
+    "output_tokens": 565,
+    "seconds": 2.2
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 856,
+    "output_tokens": 173,
+    "seconds": 1.1
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2340,
+    "output_tokens": 171,
+    "seconds": 1.5
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 938,
+    "output_tokens": 266,
+    "seconds": 1.6
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 571,
+    "output_tokens": 270,
+    "seconds": 1.6
+   }
+  ]
+ },
+ {
+  "deck": "1b2780f3520e",
+  "title": "ECG-based classification paper",
+  "slides": [
+   1,
+   9
+  ],
+  "entries": 47,
+  "understanding": {
+   "sections": 3,
+   "claims": 2,
+   "source_issues": [
+    {
+     "where": "s5e1",
+     "problem": "Typo in pseudoscope reference",
+     "evidence": "Text refers to pseudoscope instead of pseudocode."
+    }
+   ],
+   "notation": 2
+  },
+  "plan": {
+   "steps": 6,
+   "moves": [
+    "hook",
+    "introduce",
+    "check",
+    "introduce",
+    "worked_example",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "annotations",
+    "annotations",
+    "annotations",
+    "mathematics",
+    "annotations"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'ECG dataset'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept '0th-order wavelet scattering coefficient'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[0] (step1)",
+     "reason": "Unknown concept 'ECG dataset'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[1] (step2)",
+     "reason": "Unknown concept 'ECG dataset'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[2] (step3)",
+     "reason": "Unknown concept 'ECG dataset'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[3] (step4)",
+     "reason": "Unknown concept '0th-order wavelet scattering coefficient'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[4] (step5)",
+     "reason": "Unknown concept '0th-order wavelet scattering coefficient'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "example_without_principle",
+     "where": "steps[4] (step5)",
+     "reason": "A worked example comes before the principle it applies.",
+     "fix": "Introduce the principle first."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[5] (step6)",
+     "reason": "Unknown concept 'ECG dataset'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[5] (step6)",
+     "reason": "Unknown concept '0th-order wavelet scattering coefficient'.",
+     "fix": "Declare it."
+    }
+   ],
+   "warnings": []
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "step2",
+    "move": "introduce",
+    "family": "annotations",
+    "first_try": {
+     "errors": 3,
+     "warnings": 5
+    },
+    "first_issues": [
+     "[error] dangling_reference at elements[3].target: target '' does not exist. Fix: Point to an existing element id.",
+     "[error] unknown_name at elements[1].var: Uses undefined names ['beats']. Fix: Use model params or vars.",
+     "[error] unknown_name at elements[2].var: Uses undefined names ['subjects']. Fix: Use model params or vars."
+    ],
+    "changes": [
+     "Removed invalid 'var' and 'unit' fields from entity elements.",
+     "Removed the unused annotation element 'ann_1' to fix the dangling reference and never_shown warnings.",
+     "Corrected layout and level structures to match the expected schema."
+    ],
+    "error": "'str' object has no attribute 'get'"
+   },
+   {
+    "step": "step5",
+    "move": "worked_example",
+    "family": "mathematics",
+    "first_try": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 0
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 0.902,
+     "fail": [
+      "visual_relevance"
+     ],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "pass",
+       0.93,
+       [
+        "2.8 explanatory connectives per 100 words"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.38 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "fail",
+       0.0,
+       [
+        "cues ['n1'] share fewer than 2 key terms with what is on screen"
+       ]
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 6319,
+    "output_tokens": 665,
+    "seconds": 2.5
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 458,
+    "output_tokens": 124,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 513,
+    "output_tokens": 132,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 688,
+    "output_tokens": 506,
+    "seconds": 2.0
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 1994,
+    "output_tokens": 513,
+    "seconds": 2.4
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 661,
+    "output_tokens": 152,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 544,
+    "output_tokens": 90,
+    "seconds": 1.1
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 1025,
+    "output_tokens": 437,
+    "seconds": 2.3
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2002,
+    "output_tokens": 133,
+    "seconds": 1.7
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 568,
+    "output_tokens": 213,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 503,
+    "output_tokens": 35,
+    "seconds": 1.1
+   }
+  ]
+ },
+ {
+  "deck": "348d62b547ed",
+  "title": "Diodes and applications (PPTX)",
+  "slides": [
+   1,
+   12
+  ],
+  "entries": 35,
+  "understanding": {
+   "sections": 3,
+   "claims": 6,
+   "source_issues": [],
+   "notation": 1
+  },
+  "plan": {
+   "steps": 9,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "demonstrate",
+    "check",
+    "introduce",
+    "introduce",
+    "check",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "annotations"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'Ideal Diode'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'Ideal Diode'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Rectifier'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Resistor'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Ideal Diode'.",
+     "fix": "Declare the concept."
+    }
+   ],
+   "warnings": []
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "objects",
+    "first_try": {
+     "errors": 0,
+     "warnings": 2
+    },
+    "first_issues": [],
+    "final": {
+     "errors": 0,
+     "warnings": 2
+    },
+    "final_issues": [],
+    "quality": {
+     "score": 0.909,
+     "fail": [
+      "explains"
+     ],
+     "warn": [],
+     "results": {
+      "arithmetic": [
+       "pass",
+       1.0,
+       [
+        "no calculations written"
+       ]
+      ],
+      "source_numbers": [
+       "pass",
+       1.0,
+       []
+      ],
+      "explains": [
+       "fail",
+       0.0,
+       [
+        "0.0 explanatory connectives per 100 words (because, so, this means, for example)"
+       ]
+      ],
+      "no_agenda_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_formula_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "no_heading_reading": [
+       "pass",
+       1.0,
+       []
+      ],
+      "pacing": [
+       "pass",
+       1.0,
+       [
+        "median 2.33 words per second"
+       ]
+      ],
+      "visual_relevance": [
+       "pass",
+       1.0,
+       []
+      ],
+      "meaningful_animation": [
+       "pass",
+       1.0,
+       []
+      ],
+      "objective_coverage": [
+       "pass",
+       1.0,
+       []
+      ],
+      "approximations": [
+       "pass",
+       1.0,
+       []
+      ]
+     }
+    }
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 1365,
+    "output_tokens": 1043,
+    "seconds": 4.1
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 597,
+    "output_tokens": 438,
+    "seconds": 2.2
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 818,
+    "output_tokens": 250,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 1234,
+    "output_tokens": 464,
+    "seconds": 2.0
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2050,
+    "output_tokens": 350,
+    "seconds": 2.0
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 714,
+    "output_tokens": 154,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 543,
+    "output_tokens": 89,
+    "seconds": 1.2
+   }
+  ]
+ }
+]

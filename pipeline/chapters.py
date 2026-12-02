@@ -30,7 +30,14 @@ def _clean(title: str, fallback: str) -> str:
 def ranges(starts: list[tuple[int, str]], last_page: int) -> list[dict]:
     """[(first page, title)] in page order → [{"number", "title", "first", "last"}], each ending
     before the next one starts. Pages before the first start join the first chapter."""
-    starts = sorted({page: title for page, title in starts if 1 <= page <= last_page}.items())
+    # Several starts on one page (a one page sheet with bookmarks "1. What Is a Logarithm?", "2. ...", "3. Common
+    # Special Bases"): the first names the chapter. The last one did, and every scene of chapter 1 said "3. Common
+    # Special Bases" (logarithms sheet, 29 November 2026).
+    first_title: dict[int, str] = {}
+    for page, title in starts:
+        if 1 <= page <= last_page:
+            first_title.setdefault(page, title)
+    starts = sorted(first_title.items())
     if not starts:
         return []
     chapters = []
@@ -97,8 +104,60 @@ def _pdf_of(deck: Deck) -> Path | None:
     return None
 
 
+# ---------------------------------------------------------------------------------------------- length limit
+# One video teaches at most MAX_MINUTES. A chapter of 60 pages read in six minutes was rushed: steps skipped,
+# beats packed, no room for a drawing (1 December 2026). A chapter is measured by its words, not its pages, and one
+# with more than a video can teach well is split into parts.
+MAX_MINUTES = 10
+WORDS_PER_MINUTE = 150      # source words a minute of narrated video teaches well (a voice says about 150 a minute)
+MAX_VIDEOS = 30             # more parts than this and the document is too long for one project
+
+
+def page_words(deck: Deck) -> dict[int, int]:
+    """The words on each page: title, text and speaker notes."""
+    words = {}
+    for slide in deck.slides:
+        text = " ".join([slide.title or "", *(str(getattr(e, "text", "") or "") for e in slide.elements),
+                         slide.notes or ""])
+        words[slide.number] = len(text.split())
+    return words
+
+
+def fit(chapters: list[dict], deck: Deck, minutes: int = MAX_MINUTES) -> list[dict]:
+    """Each chapter with its estimated minutes; one longer than `minutes` split into consecutive parts that fit
+    ("Atoms (part 1 of 2)"). A single page longer than the limit stays one part: it can not be split by page."""
+    words = page_words(deck)
+    budget = max(1, minutes) * WORDS_PER_MINUTE
+    out = []
+    for chapter in chapters:
+        pages = list(range(chapter["first"], chapter["last"] + 1))
+        parts, current, size = [], [], 0
+        for page in pages:
+            count = words.get(page, 0)
+            if current and size + count > budget:
+                parts.append(current)
+                current, size = [], 0
+            current.append(page)
+            size += count
+        if current:
+            parts.append(current)
+        for k, part in enumerate(parts, 1):
+            total = sum(words.get(p, 0) for p in part)
+            title = chapter["title"] if len(parts) == 1 else f"{chapter['title'][:100]} (part {k} of {len(parts)})"
+            out.append({**chapter, "title": title, "first": part[0], "last": part[-1],
+                        "minutes": round(min(total / WORDS_PER_MINUTE, 60), 1), "split": len(parts) > 1})
+    for number, chapter in enumerate(out, 1):
+        chapter["number"] = number
+    return out
+
+
 def detect(deck: Deck) -> tuple[list[dict], str]:
-    """(chapters, how they were found: "bookmarks", "titles" or "blocks")."""
+    """(chapters, how they were found: "bookmarks", "titles" or "blocks"), each short enough for one video."""
+    found, how = _detect(deck)
+    return fit(found, deck), how
+
+
+def _detect(deck: Deck) -> tuple[list[dict], str]:
     count = len(deck.slides)
     if count == 0:
         return [], "blocks"
@@ -116,7 +175,31 @@ def detect(deck: Deck) -> tuple[list[dict], str]:
     found = from_titles(deck)
     if found:
         return found, "titles"
-    return blocks(count), "blocks"
+    return named(blocks(count), deck), "blocks"
+
+
+_GENERIC = re.compile(r"^(introduction|intro|outline|agenda|overview|contents?|summary|conclusions?|questions\??|"
+                      r"thank you|thanks|references|review|recap|objectives?|lecture.*|chapter.*|part.*)$", re.I)
+
+
+def named(chapters: list[dict], deck: Deck) -> list[dict]:
+    """Page blocks named by their slides' own titles ("Donnan Equilibrium, Semi-Permeable Membrane"), not "Pages 1
+    to 15", which the video's cover showed as the chapter name (BMEN 610, 2 December 2026). The words are the
+    deck's; a block whose slides have no usable title keeps its pages."""
+    titles = {slide.number: " ".join(str(slide.title or "").split()) for slide in deck.slides}
+    out = []
+    for chapter in chapters:
+        picked: list[str] = []
+        for page in range(chapter["first"], chapter["last"] + 1):
+            title = titles.get(page, "").strip(" :.-")
+            if (3 <= len(title) <= 60 and not _GENERIC.match(title) and not re.search(r"\d{3,}|@|https?:", title)
+                    and title.lower() not in {t.lower() for t in picked}):
+                picked.append(title)
+            if len(picked) == 2:
+                break
+        name = ", ".join(picked)
+        out.append({**chapter, "title": name[:90]} if picked else chapter)
+    return out
 
 
 def clean(chapters: list, count: int) -> list[dict]:

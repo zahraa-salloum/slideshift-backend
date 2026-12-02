@@ -1,0 +1,43 @@
+{
+  "version": "0.1", "id": "circuit_build", "discipline": "engineering", "level": "beginner",
+  "title": "Building a series circuit, one part at a time",
+  "objective": "Explain why current flows only when the loop is closed, and how I = V/R follows",
+  "source": {"kind": "development example (general circuit fundamentals, not from an uploaded deck)",
+    "claims": [{"id": "c1", "text": "Current flows only around a closed conducting loop."},
+               {"id": "c2", "text": "In a single loop the same current flows through every component."},
+               {"id": "c3", "text": "Ohm's law: I = V / R; with V = 6 V and R = 12 Ω, I = 0.5 A."}]},
+  "approximations": ["the lamp is treated as part of a fixed 12 Ω total resistance; a real filament's resistance rises when hot"],
+  "model": {"params": {"V": 6, "R": 12}, "clock": {"from": 0, "to": 1}, "vars": {"I": "V/R*t"}},
+  "elements": [
+    {"id": "loop", "type": "container", "region": "main", "layout": {"type": "loop"}, "members": ["bat", "sw", "lamp", "res"]},
+    {"id": "bat", "type": "entity", "symbol": "battery", "label": "V = 6 V"},
+    {"id": "sw", "type": "entity", "symbol": "switch", "label": "switch"},
+    {"id": "lamp", "type": "entity", "symbol": "lamp", "label": "lamp"},
+    {"id": "res", "type": "entity", "symbol": "resistor", "label": "R = 12 Ω total"},
+    {"id": "flow", "type": "flow", "along": "loop", "carriers": 12, "role": "a", "speed": 0.08},
+    {"id": "gap", "type": "annotation", "kind": "callout", "target": "sw", "text": "open: the loop is broken", "role": "negative", "side": "bottom"},
+    {"id": "ammeter", "type": "quantity", "kind": "gauge", "region": "side", "var": "I", "min": 0, "max": 1, "label": "I", "unit": "A", "role": "a"},
+    {"id": "law", "type": "expression", "region": "side", "steps": [{"math": "I = V / R"}, {"math": "I = 6 V / 12 Ω = 0.5 A"}]}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "Start with a battery. On its own it pushes nothing, because there is no path for charge to travel around."},
+    {"id": "n2", "claims": ["c1"], "text": "Add a switch, a lamp and a resistor, and join them into one loop. With the switch open the loop is broken, so still no current flows."},
+    {"id": "n3", "claims": ["c1", "c2"], "text": "Close the switch. Now the path is complete, and charge moves around the whole loop at once. The same current passes through every part, because there is nowhere else for it to go."},
+    {"id": "n4", "claims": ["c3"], "text": "How big is that current? Ohm's law says current equals voltage divided by resistance. Six volts across twelve ohms gives half an ampere, and the meter settles there."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "target": "bat"},
+    {"cue": "n2", "op": "show", "target": "sw"},
+    {"cue": "n2", "op": "show", "target": "lamp", "at": 1},
+    {"cue": "n2", "op": "show", "target": "res", "at": 2},
+    {"cue": "n2", "op": "draw", "target": "loop", "at": 2.5, "dur": 1.5},
+    {"cue": "n2", "op": "show", "target": "gap", "at": 4.5},
+    {"cue": "n3", "op": "step", "target": "sw", "value": 1},
+    {"cue": "n3", "op": "hide", "target": "gap"},
+    {"cue": "n3", "op": "emit", "target": "flow", "at": 0.5},
+    {"cue": "n3", "op": "show", "target": "ammeter", "at": 1},
+    {"cue": "n4", "op": "show", "target": "law"},
+    {"cue": "n4", "op": "step", "target": "law", "value": 2, "at": 3},
+    {"cue": "n4", "op": "run_clock", "from": 0, "to": 1, "at": 3, "over": 2}
+  ]
+}

@@ -67,6 +67,8 @@ def beat_rows(beats: list[dict] | None, spec: dict | None, slides: list, checks:
             "component": (section or {}).get("component", ""),
             "kind": primary(kinds), "kinds": kinds,
             "scene": scene["scene"], "extras": scene.get("extras", []), "safe_scene": bool(scene.get("safe")),
+            "render_mode": scene.get("render_mode"), "render_reason": scene.get("render_reason"),
+            "component_cues": scene.get("component_cues") if not scene.get("safe") else None,
             "visual": scene.get("visual", ""),
             "quality": scene.get("quality"), "quality_first": scene.get("quality_first"),
             "quality_replanned": scene.get("quality_replanned"), "replanned": bool(scene.get("replanned")),

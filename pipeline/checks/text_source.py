@@ -68,7 +68,8 @@ class _TextCollector(HTMLParser):
 
     @staticmethod
     def _marks(tag: str, attrs: list) -> str:
-        if dict(attrs).get("data-role") == "figure":
+        role = dict(attrs).get("data-role")
+        if role in ("figure", "bridge"):
             return "figure"
         if tag in PLACE_TAGS:
             return tag
@@ -89,7 +90,12 @@ class _TextCollector(HTMLParser):
             self._skip_depth += 1
         if tag in BLOCK_TAGS:
             self._flush()
-        if tag not in ("br", "img", "hr", "meta", "link", "input"):
+        # Keep token boundaries around MathML operators and between numerator/denominator of <mfrac>.
+        if tag in ("mo", "math"):
+            self._buffer.append(" ")
+        elif self._stack and self._stack[-1][0] == "mfrac":
+            self._buffer.append(" ")
+        if tag not in ("br", "img", "hr", "meta", "link", "input", "mspace"):
             self._stack.append((tag, self._marks(tag, attrs)))
         for name, value in attrs:
             if (name in ("alt", "title", "aria-label", "placeholder") and value and not self._skip_depth
@@ -97,6 +103,8 @@ class _TextCollector(HTMLParser):
                 self.segments.append((" ".join(value.split()), f"{name} attribute"))
 
     def handle_endtag(self, tag):
+        if tag in ("mo", "math"):
+            self._buffer.append(" ")
         if tag in BLOCK_TAGS:
             self._flush()
         if tag in SKIP_TAGS and self._skip_depth:
@@ -104,6 +112,8 @@ class _TextCollector(HTMLParser):
         if any(entry[0] == tag for entry in self._stack):
             while self._stack and self._stack.pop()[0] != tag:
                 pass
+        if self._stack and self._stack[-1][0] == "mfrac":
+            self._buffer.append(" ")
 
     def handle_data(self, data):
         if not self._skip_depth and not self._in_figure():
@@ -130,6 +140,87 @@ def visible_segments(html: str) -> list[tuple[str, str]]:
 
 def visible_text(html: str) -> str:
     return "\n".join(text for text, _ in visible_segments(html))
+
+
+def check_teaching_prose(html: str, source_texts: list[str]) -> dict | None:
+    """Flag a slide that copies multiple complete passages of long source prose or leaves ion-movement vs. osmosis ambiguous."""
+    src_joined = " ".join(source_texts).casefold()
+    vis_raw = visible_text(html)
+    vis_low = vis_raw.casefold()
+
+    # Check Ion Movement + Osmosis conceptual clarity when grounded in the source slide:
+    # 1) explain what drives ions to move (electrostatic + diffusion/concentration),
+    # 2) distinguish what moves during osmosis (water),
+    # 3) state osmosis once, and 4) make clear which concentration is referred to.
+    if (
+        re.search(r"\bosmosis\b", src_joined)
+        and re.search(r"\bions?\b", src_joined)
+        and re.search(r"\b(?:electrostatic|attract\w*|repel\w*)\b", src_joined)
+        and re.search(r"\bdiffusion\b", src_joined)
+    ):
+        osmosis_hits = len(re.findall(r"\bosmosis\b", vis_low))
+        has_ion_drivers = (
+            bool(re.search(r"\b(?:electrostatic|attract\w*|repel\w*)\b", vis_low))
+            and bool(re.search(r"\bdiffusion\b", vis_low))
+        )
+        has_water_distinction = "water" in vis_low
+        # Check osmosis sentence(s) specifically: must name which concentration (water / solute / ion) is meant!
+        osm_clauses = [s for s in re.split(r"[.!?\n]", vis_low) if "osmosis" in s]
+        qualified_conc = bool(osm_clauses) and all(
+            ("concentration" not in cl)
+            or bool(
+                re.search(
+                    r"\b(?:water|solute|solvent|ion|ionic|particle)\s+concentrations?\b"
+                    r"|\bconcentrations?\s+of\s+(?:water|solutes?|solvents?|ions?|particles?)\b",
+                    cl,
+                )
+            )
+            for cl in osm_clauses
+        )
+        has_any_conc_clarity = bool(
+            re.search(
+                r"\b(?:water|solute|solvent)\s+concentrations?\b"
+                r"|\bconcentrations?\s+of\s+(?:water|solutes?|solvents?)\b",
+                " ".join(osm_clauses),
+            )
+        )
+        problems: list[str] = []
+        if not has_ion_drivers:
+            problems.append("explain what drives ions to move (electrostatic attraction/repulsion and diffusion)")
+        if not has_water_distinction:
+            problems.append("distinguish that water—not ions—moves during osmosis")
+        if osmosis_hits != 1:
+            problems.append(f"state osmosis once (currently mentioned {osmosis_hits} times)")
+        if not (qualified_conc and has_any_conc_clarity):
+            problems.append("make clear which concentration osmosis refers to (e.g. higher to lower water concentration)")
+        if problems:
+            detail = (
+                "On Ion Movement, first explain what drives ions to move (electrostatic forces and diffusion down their "
+                "ion concentration gradient), then distinguish osmosis once as the movement of water (not ions) and "
+                "specify which concentration is meant (e.g. from higher to lower water concentration): "
+                + "; ".join(problems) + "."
+            )
+            return {
+                "name": "teaching_prose",
+                "label": "Prose rewritten for teaching",
+                "status": "fail",
+                "summary": "Ion movement vs. osmosis explanation needs clearer distinction or single-mention precision.",
+                "findings": [{"kind": "ion_osmosis_clarity", "detail": detail}],
+            }
+
+    paragraphs = {" ".join(tokens(text)) for text in source_texts
+                  if not re.search(r"[=\u2248\u2261\u2211\u222B|]", text) and len(tokens(text)) >= 18}
+    if len(paragraphs) < 2:
+        return None
+    visible = " " + " ".join(tokens(vis_raw)) + " "
+    copied = [text for text in paragraphs if f" {text} " in visible]
+    if len(copied) < 2:
+        return None
+    detail = ("Explain the same facts as short steps in plain language. Connect each step to the "
+              "next and use the figure to clarify it. Keep the source terms, equations, numbers and units.")
+    return {"name": "teaching_prose", "label": "Prose rewritten for teaching", "status": "fail",
+            "summary": f"{len(copied)} long source passages were copied verbatim.",
+            "findings": [{"kind": "copied_teaching_prose", "detail": detail}]}
 
 
 class _Source:

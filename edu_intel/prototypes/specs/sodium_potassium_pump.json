@@ -1,0 +1,179 @@
+{
+ "version": "0.1",
+ "id": "sodium_potassium_pump",
+ "discipline": "biology",
+ "level": "university",
+ "title": "The sodium-potassium pump, one cycle at a time",
+ "objective": "Follow one pump cycle and explain why it moves 3 Na⁺ out and 2 K⁺ in against their gradients",
+ "source": {
+  "kind": "development example (cell biology, not from an uploaded deck; claims need source verification before production use)",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "The Na⁺/K⁺-ATPase binds 3 Na⁺ from the inside of the cell."
+   },
+   {
+    "id": "c2",
+    "text": "ATP hydrolysis phosphorylates the pump, which changes shape and releases the 3 Na⁺ outside."
+   },
+   {
+    "id": "c3",
+    "text": "The pump then binds 2 K⁺ from outside; dephosphorylation returns it to its first shape and releases 2 K⁺ inside."
+   },
+   {
+    "id": "c4",
+    "text": "Each cycle uses one ATP and moves both ions against their concentration gradients."
+   }
+  ]
+ },
+ "approximations": [
+  "four named states stand for a continuous change of shape"
+ ],
+ "elements": [
+  {
+   "id": "cycle",
+   "type": "state_machine",
+   "region": "main",
+   "states": [
+    {
+     "id": "s1",
+     "label": "open inside"
+    },
+    {
+     "id": "s2",
+     "label": "3 Na⁺ bound"
+    },
+    {
+     "id": "s3",
+     "label": "open outside"
+    },
+    {
+     "id": "s4",
+     "label": "2 K⁺ bound"
+    }
+   ],
+   "transitions": [
+    {
+     "from": "s1",
+     "to": "s2",
+     "label": "binds 3 Na⁺"
+    },
+    {
+     "from": "s2",
+     "to": "s3",
+     "label": "ATP → ADP + P"
+    },
+    {
+     "from": "s3",
+     "to": "s4",
+     "label": "releases Na⁺, binds 2 K⁺"
+    },
+    {
+     "from": "s4",
+     "to": "s1",
+     "label": "P released, K⁺ in"
+    }
+   ]
+  },
+  {
+   "id": "tally",
+   "type": "table",
+   "region": "side",
+   "header": [
+    "per cycle",
+    "moved"
+   ],
+   "rows": [
+    [
+     "Na⁺",
+     "3 out"
+    ],
+    [
+     "K⁺",
+     "2 in"
+    ],
+    [
+     "ATP",
+     "1 used"
+    ]
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1"
+   ],
+   "text": "The pump starts open to the inside of the cell, where sodium is scarce. It picks up three sodium ions."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c2"
+   ],
+   "text": "Now the energy step. One ATP is split and its phosphate sticks to the pump. That changes the pump's shape so it faces outward, and it lets go of the three sodium ions, even though sodium is already crowded outside."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c3"
+   ],
+   "text": "Facing out, the pump grabs two potassium ions. Losing the phosphate snaps it back to its first shape, and the potassium is released inside, where potassium is already plentiful."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c4"
+   ],
+   "text": "That is one cycle: three sodium out, two potassium in, one ATP spent. Both ions move uphill, against their gradients, which is exactly why the cell must pay with ATP."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "cycle",
+   "dur": 1
+  },
+  {
+   "cue": "n1",
+   "op": "step",
+   "target": "cycle",
+   "state": "s1"
+  },
+  {
+   "cue": "n1",
+   "op": "step",
+   "target": "cycle",
+   "state": "s2",
+   "at": 4
+  },
+  {
+   "cue": "n2",
+   "op": "step",
+   "target": "cycle",
+   "state": "s3",
+   "at": 5
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "cycle",
+   "state": "s4",
+   "at": 2
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "cycle",
+   "state": "s1",
+   "at": 7
+  },
+  {
+   "cue": "n4",
+   "op": "show",
+   "target": "tally"
+  }
+ ]
+}

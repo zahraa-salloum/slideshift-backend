@@ -41,6 +41,39 @@ SLIDES: list[tuple[str, str, dict]] = [
                             "items": ["What messages look like", "In which order they are sent"]}),
     ("cards", "Cards", {"layout": "cards", "title": "Parts of a web request", "items": [
         "DNS", "TCP", {"text": "HTTP", "sub": ["Request and answer"]}, "Rendering"]}),
+    ("process", "Process (SmartArt)", {"layout": "process", "title": "How HTTPS over TCP works", "items": [
+        {"text": "Resolve DNS", "sub": ["Find the IP"]},
+        {"text": "Connect", "sub": ["Open TCP"]},
+        {"text": "Secure", "sub": ["Set up TLS"]},
+        {"text": "Request", "sub": ["Send GET"]},
+        {"text": "Receive", "sub": ["Read HTML"]},
+        {"text": "Render", "sub": ["Draw the page"]}]}),
+    ("hexagons", "Hexagons (SmartArt)", {"layout": "hexagons", "title": "Core web pillars", "items": [
+        {"text": "Addressing", "sub": ["DNS & IP"]},
+        {"text": "Transport", "sub": ["TCP / QUIC"]},
+        {"text": "Security", "sub": ["TLS encryption"]},
+        {"text": "Caching", "sub": ["CDN & browser"]}]}),
+    ("blocks", "Block list (SmartArt)", {"layout": "blocks", "title": "Layers of the network stack", "items": [
+        {"text": "Application", "sub": ["HTTP, DNS, TLS"]},
+        {"text": "Transport", "sub": ["TCP, UDP"]},
+        {"text": "Network", "sub": ["IP routing"]},
+        {"text": "Link", "sub": ["Wi-Fi & Ethernet"]}]}),
+    ("timeline", "Timeline (SmartArt)", {"layout": "timeline", "title": "Page load milestones", "items": [
+        {"text": "0 ms", "sub": ["URL entered"]},
+        {"text": "20 ms", "sub": ["DNS resolved"]},
+        {"text": "80 ms", "sub": ["TLS ready"]},
+        {"text": "200 ms", "sub": ["First paint"]}]}),
+    ("cycle", "Cycle (SmartArt)", {"layout": "cycle", "title": "How a CDN refreshes its cache", "items": [
+        "Cached copy expires", "Fetch a fresh copy", "Store the new copy", "Serve until expiry"]}),
+    ("hub", "Hub (SmartArt)", {"layout": "hub", "title": "What makes a page load quickly?", "text": "Fast page load",
+                               "items": ["Quick DNS", "Short network path", "Small files"]}),
+    ("pyramid", "Pyramid (SmartArt)", {"layout": "pyramid", "title": "The layers under an HTTP request",
+                                       "items": ["HTTP", "TLS", "TCP", "IP"]}),
+    ("matrix", "Matrix (SmartArt)", {"layout": "matrix", "title": "How size and demand guide loading", "items": [
+        {"text": "Large and popular", "sub": ["Compress and cache"]},
+        {"text": "Large and rare", "sub": ["Load only when needed"]},
+        {"text": "Small and popular", "sub": ["Reuse a cached copy"]},
+        {"text": "Small and rare", "sub": ["Fetch on demand"]}]}),
     ("key_point", "Key point", {"layout": "key_point", "title": "Latency",
                                 "text": "Most of the time goes to waiting, not sending",
                                 "items": ["Each round trip adds delay", "Fewer requests load faster"]}),

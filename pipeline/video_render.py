@@ -22,6 +22,7 @@ import re
 from html import escape
 from pathlib import Path
 
+from . import board_math
 from .checks import equations
 from .checks.narration import MARK, spoken
 from .checks.text_source import tokens
@@ -122,7 +123,20 @@ function SS_wrap(str, w, size, weight) {
   if (line) lines.push(line);
   return lines;
 }
+const SS_SUP = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','-':'⁻','−':'⁻','+':'⁺',
+  'n':'ⁿ','x':'ˣ','y':'ʸ','k':'ᵏ','i':'ⁱ','a':'ᵃ','b':'ᵇ','c':'ᶜ','d':'ᵈ','e':'ᵉ','m':'ᵐ','t':'ᵗ'};
+const SS_SUB = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','a':'ₐ','e':'ₑ','o':'ₒ',
+  'x':'ₓ','h':'ₕ','k':'ₖ','l':'ₗ','m':'ₘ','n':'ₙ','p':'ₚ','s':'ₛ','t':'ₜ','-':'₋','+':'₊'};
+function SS_pretty(str) {
+  // A line of plain text (a heading, a label, a caption) shows "log_2" and "3^x" as log₂ and 3ˣ when every character
+  // has a small form; the rest stays as written (logarithms sheet: "Problem: Solve 3^x = 20" on the title).
+  const small = (body, table) => [...body].every(c => c in table) ? [...body].map(c => table[c]).join('') : null;
+  return String(str)
+    .replace(/(?<=[A-Za-z0-9)])_(\{([^}]*)\}|([A-Za-z0-9])(?![A-Za-z_]))/g, (m, all, braced, one) => small(braced ?? one, SS_SUB) ?? m)
+    .replace(/(?<=[A-Za-z0-9)])\^(\{([^}]*)\}|([-−]?[A-Za-z0-9]+))/g, (m, all, braced, one) => small(braced ?? one, SS_SUP) ?? m);
+}
 function SS_fit(str, w, h, size, weight) {
+  str = SS_pretty(str);
   for (let font = size; font >= 8; font -= 1) {
     const lines = SS_wrap(str, w, font, weight);
     const step = Math.ceil(font * 1.3);
@@ -137,6 +151,7 @@ function LINES(p, str, { x = 120, y = 300, w = 1360, size = 34, fill = COL.chalk
   const height = fit.lines.length * fit.step;
   const top = middle ? y - height / 2 : y - fit.size;
   const g = G(p, { o });
+  g.setAttribute('data-lines', '1');
   fit.lines.forEach((text, i) => T(g, text, { x, y: top + fit.size + i * fit.step, size: fit.size, fill, weight, anchor }));
   g._box = [anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x, top, w, height];
   return g;
@@ -249,7 +264,15 @@ QUIZ_CSS = """
 
 
 # --------------------------------------------------------------- fallback
+PAGE_FOOTER = re.compile(r"^\s*(page\s*)?\d{1,3}\s*(of|/)\s*\d{1,3}\s*$", re.IGNORECASE)
+
+
 def _items(section: dict) -> list[str]:
+    """The section's points, without a page footer the lesson plan copied ("Page 1 of 9", run bjtvideo02)."""
+    return [item for item in _all_items(section) if not PAGE_FOOTER.match(str(item))]
+
+
+def _all_items(section: dict) -> list[str]:
     items = []
     for item in section.get("items") or []:
         if isinstance(item, dict):
@@ -328,9 +351,9 @@ def safe_code(section: dict | None, title: str, figures: list[str]) -> str:
     heading = (section or {}).get("heading") or title
     items = [text for text in (_items(section) if section else []) if _drawn_equation_ok(text)]
     lines = ["const p = panel(0);",
-             f"const t = LINES(p, {js_string(heading)}, {{x: 120, y: 110, w: 1360, h: 112, size: 52, weight: 700, fill: COL.task}});",
+             f"const t = LINES(p, {js_string(heading)}, {{x: 240, y: 118, w: 1240, h: 112, size: 52, weight: 700, fill: COL.task}});",
              "show(t, 0, .3);",
-             "mk('rect', {x: 120, y: 190, width: 96, height: 6, rx: 3, fill: COL.whole}, p);"]
+             "mk('rect', {x: 240, y: 196, width: 96, height: 6, rx: 3, fill: COL.whole}, p);"]
     if items or figures:
         lines.append(f"SS_SAFE(p, {js_json(items)}, {js_json(list(figures))}, D);")
     return "\n".join(lines)
@@ -346,13 +369,14 @@ def questions_of(spec: dict, beats: list[dict]) -> list[dict]:
             continue
         after = max((index for index, beat in enumerate(beats) if beat["section"] <= position), default=len(beats) - 1)
         for number, q in enumerate(section.get("questions") or [], start=1):
-            options = [" ".join(str(o).split())[:200] for o in q.get("options") or []][:6]
+            options = [board_math.plain_text(" ".join(str(o).split()))[:200] for o in q.get("options") or []][:6]
             if len(options) < 2:
                 continue
             answer = int(q.get("answer_index") or 0)
-            found.append({"id": f"q{position}_{number}", "after": after, "question": str(q.get("question", ""))[:300],
+            found.append({"id": f"q{position}_{number}", "after": after,
+                          "question": board_math.plain_text(str(q.get("question", "")))[:300],
                           "options": options, "answer": answer if 0 <= answer < len(options) else 0,
-                          "explanation": str(q.get("explanation") or "")[:400]})
+                          "explanation": board_math.plain_text(str(q.get("explanation") or ""))[:400]})
     return found
 
 
@@ -371,19 +395,132 @@ SS_DATA.beats.forEach((b, i) => {
     catch (e) { SS_FAILED[i] = String(e && e.message || e).slice(0, 300); if (own && spare) spare(m, D); }
   }, b.extra || {}]);
   const q = SS_DATA.questions.filter((x) => x.after === i);
-  if (q.length) BEATS.push(['q' + n, 'Question', () => { const p = panel(0); }, {
+  if (q.length) BEATS.push(['q' + n, 'Question', () => { SS_QUESTION_SCENE(q, SS_DATA.questions); }, {
     dur: 1, lead: false,
     ask: (done) => quiz(BAND, q.map((x) => ({ id: x.id, prompt: x.question,
       build: choice(x.options, x.answer, x.explanation || 'Right.', x.options.map(() => x.explanation ? 'Not quite. ' + x.explanation : 'Not quite.')) })), done),
   }]);
 });
+// The closing scene (Razan, 29 November 2026): the student sees that the video is over, what it covered and what
+// comes next. Drawn by code in the theme colours, no narration.
+BEATS.push(['end', 'The end', () => { SS_END_SCENE(); }, { dur: 5, lead: false }]);
 boot();
+SS_COVER_OUTLINE();
+SS_COVER_ART();
 """
+
+# Templates of the beginning, the question pauses and the end (Razan, 29 November 2026): the same in every video, in
+# the theme's colours, text from the plan only (the section headings, the chapter titles).
+TEMPLATES_JS = r"""
+function SS_QUESTION_SCENE(here, all) {
+  // Behind a question: a question mark in a circle and which question it is, so the pause reads as a question.
+  const p = panel(0), first = all.indexOf(here[0]) + 1;
+  const ring = mk('circle', {cx: 800, cy: 215, r: 112, fill: COL.task}, p);
+  ring.style.opacity = '.12';
+  mk('circle', {cx: 800, cy: 215, r: 84, fill: COL.task}, p);
+  T(p, '?', {x: 800, y: 262, size: 132, weight: 800, fill: COL.board, anchor: 'middle'});
+  T(p, 'Check your understanding', {x: 800, y: 390, size: 40, weight: 700, fill: COL.task, anchor: 'middle'});
+  const which = here.length > 1 ? `Questions ${first} to ${first + here.length - 1} of ${all.length}` : `Question ${first} of ${all.length}`;
+  T(p, which, {x: 800, y: 440, size: 26, weight: 500, fill: COL.dim, anchor: 'middle'});
+}
+function SS_END_SCENE() {
+  // The closing scene: a check mark, the chapter, its sections ticked one by one, and the next chapter.
+  const p = panel(0), outline = SS_DATA.outline || [];
+  const badge = G(p, {o: 0});
+  mk('circle', {cx: 800, cy: 190, r: 86, fill: COL.task}, badge);
+  path(badge, 'M760 192 L790 222 L846 160', {fill: 'none', stroke: COL.board, 'stroke-width': 16,
+       'stroke-linecap': 'round', 'stroke-linejoin': 'round'}, {d: 1});
+  show(badge, .1, .4);
+  const head = LINES(p, `End of Chapter ${CHAPTER.number}`, {x: 800, y: 340, w: 1200, h: 70, size: 52, weight: 700,
+                     anchor: 'middle', middle: true, fill: COL.task});
+  show(head, .4, .35);
+  const name = LINES(p, CHAPTER.title, {x: 800, y: 402, w: 1200, h: 50, size: 32, anchor: 'middle', middle: true, fill: COL.dim});
+  show(name, .55, .35);
+  const shown = outline.slice(0, 5), top = 470, row = 52;
+  shown.forEach((text, k) => {
+    const g = G(p, {o: 0}), y = top + k * row;
+    mk('circle', {cx: 560, cy: y, r: 15, fill: COL.task}, g);
+    path(g, `M552 ${y} L558 ${y + 6} L569 ${y - 6}`, {fill: 'none', stroke: COL.board, 'stroke-width': 4,
+         'stroke-linecap': 'round'}, {d: 1});
+    LINES(g, text, {x: 592, y: y + 11, w: 640, h: 44, size: 28, fill: COL.chalk, o: 1});
+    show(g, .8 + k * .35, .3);
+  });
+  if (SS_DATA.next) {
+    const next = LINES(p, 'Next: ' + SS_DATA.next, {x: 800, y: top + shown.length * row + 40, w: 1200, h: 46, size: 30,
+                       weight: 600, anchor: 'middle', middle: true, fill: COL.task});
+    show(next, .9 + shown.length * .35, .35);
+  }
+}
+function SS_COVER_ART() {
+  // A small opening animation above the title (Razan, 2 December 2026): one node for each part of the video,
+  // joined by a path a dot travels along, lighting each part in turn. Drawn by code in the theme colours, no words.
+  const kicker = document.querySelector('#cover .cover-k');
+  if (!kicker) return;
+  const n = Math.max(3, Math.min(5, (SS_DATA.outline || []).length || 3)), w = 520, h = 120, gap = (w - 80) / (n - 1);
+  const xs = Array.from({length: n}, (_, i) => 40 + i * gap), ys = xs.map((_, i) => (i % 2 ? 78 : 42));
+  const d = xs.map((x, i) => (i ? 'L' : 'M') + x + ' ' + ys[i]).join(' ');
+  const svgNs = 'http://www.w3.org/2000/svg', svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('class', 'ss-cover-art'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('aria-hidden', 'true');
+  const add = (tag, attrs) => { const e = document.createElementNS(svgNs, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.append(e); return e; };
+  add('path', {d, class: 'ss-art-line', pathLength: 100});
+  xs.forEach((x, i) => {
+    add('circle', {cx: x, cy: ys[i], r: 22, class: 'ss-art-node', style: `animation-delay:${(i * 3.2 / n).toFixed(2)}s`});
+    add('text', {x, y: ys[i] + 7, class: 'ss-art-num', 'text-anchor': 'middle'}).textContent = String(i + 1);   // the parts below
+  });
+  const dot = add('circle', {r: 7, class: 'ss-art-dot'});
+  const move = document.createElementNS(svgNs, 'animateMotion');
+  move.setAttribute('dur', '3.2s'); move.setAttribute('repeatCount', 'indefinite'); move.setAttribute('path', d);
+  dot.append(move);
+  kicker.before(svg);
+}
+function SS_COVER_OUTLINE() {
+  // The beginning: what the video covers, under its title, before Play.
+  const outline = (SS_DATA.outline || []).slice(0, 5), go = document.querySelector('#cover .go');
+  if (!outline.length || !go) return;
+  const box = document.createElement('div');
+  box.className = 'ss-outline';
+  const label = document.createElement('p');
+  label.className = 'ss-outline-k';
+  label.textContent = 'In this video';
+  box.append(label);
+  const list = document.createElement('ol');
+  for (const text of outline) {
+    const item = document.createElement('li');
+    item.textContent = text;
+    list.append(item);
+  }
+  box.append(list);
+  go.before(box);
+}
+"""
+TEMPLATES_CSS = (
+    # The cover is opaque: half see-through, the first scene's words showed under the title (2 December 2026).
+    ".cover{background:var(--page)!important}"
+    ".ss-cover-art{width:420px;height:auto;margin:0 0 18px;overflow:visible;animation:rise .7s cubic-bezier(.2,.8,.2,1) backwards}"
+    ".ss-art-line{fill:none;stroke:color-mix(in srgb,var(--task) 45%,transparent);stroke-width:4;stroke-linecap:round;"
+    "stroke-dasharray:100;stroke-dashoffset:100;animation:ss-draw 1.2s ease-out .2s forwards}"
+    ".ss-art-node{fill:var(--board);stroke:var(--task);stroke-width:4;transform-box:fill-box;transform-origin:center;"
+    "animation:ss-pulse 3.2s ease-in-out infinite}"
+    ".ss-art-num{fill:var(--task);font:700 20px/1 var(--ui)}"
+    ".ss-art-dot{fill:var(--quiz)}"
+    "@keyframes ss-draw{to{stroke-dashoffset:0}}"
+    "@keyframes ss-pulse{0%,100%{transform:scale(1)}12%{transform:scale(1.35)}24%{transform:scale(1)}}"
+    "@media (prefers-reduced-motion:reduce){.ss-art-node,.ss-art-line{animation:none;stroke-dashoffset:0}.ss-art-dot{display:none}}"
+    ".ss-outline{margin:-18px 0 40px;text-align:left;animation:rise .7s cubic-bezier(.2,.8,.2,1) .14s backwards}"
+    ".ss-outline-k{margin:0 0 10px;font:600 18px/1.2 var(--ui);letter-spacing:.12em;text-transform:uppercase;"
+    "color:var(--quiz);text-align:center}"
+    ".ss-outline ol{margin:0;padding:0;list-style:none;counter-reset:part;display:flex;flex-wrap:wrap;gap:10px 14px;"
+    "justify-content:center;max-width:1180px}"
+    ".ss-outline li{counter-increment:part;font:500 22px/1.2 var(--ui);color:var(--chalk);background:var(--board);"
+    "border:2px solid color-mix(in srgb,var(--task) 35%,transparent);border-radius:999px;padding:8px 18px}"
+    ".ss-outline li::before{content:counter(part);display:inline-grid;place-items:center;width:28px;height:28px;"
+    "margin-right:10px;border-radius:50%;background:var(--task);color:var(--board);font-weight:700;font-size:16px}"
+)
 
 
 def page(title: str, theme: Theme, beats: list[dict], codes: dict[int, str], fallbacks: dict[int, str],
          figures: dict[str, str], questions: list[dict], font: str = "", capture: bool = False,
-         number: int = 1, illustrated: bool = False) -> str:
+         number: int = 1, illustrated: bool = False, outline: list[str] | None = None, next_title: str = "") -> str:
     """One HTML file that plays the chapter on Papermorph's engine. `beats` hold audio, extension, voice
     (seconds), marks, cues and title; `codes` the checked model code per beat (1 based), `fallbacks` the
     code written by code; `figures` the pictures used, as data URIs. `capture`: no cover, for the checks
@@ -395,16 +532,23 @@ def page(title: str, theme: Theme, beats: list[dict], codes: dict[int, str], fal
                                 "cues": [[c["at"], ("AI added · " if c.get("ai") else "") + c["text"], c["end"]]
                                          for c in beat["cues"]],
                                 "src": _uri(beat["audio"], media)}
-        data_beats.append({"title": beat.get("title") or f"Part {index}"})
+        data = {"title": beat.get("title") or f"Part {index}"}
+        if beat.get("comprehension", 0) > HOLD:
+            data["extra"] = {"minDur": round(beat["voice"] + beat["comprehension"], 3)}
+        data_beats.append(data)
     minutes = max(1, round(sum(b["voice"] for b in beats) / 60))
     chapter = {"number": number, "title": title, "minutes": minutes, "film": not questions}
     scripts = [f"<script>SS_BEAT['f{n}'] = (m, D) => {{\n{code}\n}};</script>" for n, code in sorted(fallbacks.items())]
     # Each beat in its own script tag: a syntax error loses only that beat, which then plays its fallback.
     scripts += [f"<script>SS_BEAT['m{n}'] = (m, D) => {{\n{code}\n}};</script>" for n, code in sorted(codes.items())]
-    css = (ENGINE / "engine.css").read_text(encoding="utf-8") + LIFT_CSS + QUIZ_CSS
+    css = (ENGINE / "engine.css").read_text(encoding="utf-8") + LIFT_CSS + QUIZ_CSS + TEMPLATES_CSS
     illustration_js, chapter_badge = "", ""
     if illustrated:
         from .illustrated_video import HELPERS_JS as illustration_js
+        from .math_scenes import JS as math_js
+        from .vector_scenes import JS as geometry_js
+
+        illustration_js += math_js + geometry_js + (ENGINE / "semantic.js").read_text(encoding="utf-8")
 
         css += ("#chapter-badge{position:absolute;left:64px;top:46px;z-index:1;"
                 "border-radius:24px;background:var(--task);color:var(--board);"
@@ -433,8 +577,8 @@ def page(title: str, theme: Theme, beats: list[dict], codes: dict[int, str], fal
             + ("window.SS_CAPTURE = true;" if capture else "") + "</script>"
             f"<script>{(ENGINE / 'engine.js').read_text(encoding='utf-8')}</script>"
             f"<script>const CHAPTER = {js_json(chapter)}; window.TIMINGS = {js_json(timings)};"
-            f" const SS_FIGURES = {js_json(figures)}; const SS_DATA = {js_json({'beats': data_beats, 'questions': questions})};"
-            f"{HELPERS_JS}{illustration_js}</script>"
+            f" const SS_FIGURES = {js_json(figures)}; const SS_DATA = {js_json({'beats': data_beats, 'questions': questions, 'outline': [str(t)[:80] for t in (outline or [])][:8], 'next': str(next_title or '')[:90]})};"
+            f"{HELPERS_JS}{illustration_js}{TEMPLATES_JS}</script>"
             + "".join(scripts)
             + f"<script>{BOOT_JS}</script>{chapter_badge}{notice}</body></html>")
 

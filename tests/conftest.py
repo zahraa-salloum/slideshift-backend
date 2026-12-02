@@ -173,3 +173,15 @@ async def me_id(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
     response = await client.get("/me", headers=headers)
     value: str = response.json()["id"]
     return value
+
+
+@pytest.fixture(autouse=True)
+def no_paper_search(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """No test searches a paper index or touches the real evidence cache. Tests that need papers pass a fake `get`;
+    each test starts with an empty cache of its own."""
+    from pipeline import claim_evidence
+
+    def refuse(url: str, params: dict) -> dict:
+        raise ConnectionError("A test tried to search a paper index.")
+    monkeypatch.setattr(claim_evidence, "_http_get", refuse)
+    monkeypatch.setattr(claim_evidence, "CACHE_PATH", tmp_path / "evidence_cache.sqlite")

@@ -1,0 +1,40 @@
+{
+  "version": "0.1", "id": "data_pipeline", "discipline": "computer science", "level": "intermediate",
+  "title": "A data pipeline: what happens to each record",
+  "objective": "Trace records through extract, validate, transform and load, and account for every record",
+  "source": {"kind": "development example with illustrative counts (data engineering, not from an uploaded deck)",
+    "claims": [{"id": "c1", "text": "A batch of 1000 records is extracted from a source system."},
+               {"id": "c2", "text": "Validation rejects 37 records with missing or malformed fields; 963 pass."},
+               {"id": "c3", "text": "The valid records are transformed (cleaned and aggregated) and loaded into the warehouse."},
+               {"id": "c4", "text": "Every record is accounted for: 963 loaded + 37 rejected = 1000 extracted."}]},
+  "approximations": ["counts are illustrative; the moving dots stand for batches of records"],
+  "model": {"params": {"N": 1000, "bad": 37}, "clock": {"from": 0, "to": 1}, "vars": {"inp": "N*t", "rej": "bad*t", "out": "(N-bad)*t"}},
+  "elements": [
+    {"id": "flow", "type": "sequence", "region": "top", "items": [
+      {"id": "src", "label": "source system"}, {"id": "ext", "label": "extract"}, {"id": "val", "label": "validate"},
+      {"id": "tr", "label": "transform"}, {"id": "dw", "label": "warehouse"}]},
+    {"id": "recs", "type": "flow", "path": ["flow.src", "flow.ext", "flow.val", "flow.tr", "flow.dw"], "carriers": 8, "size": 11, "speed": 0.07, "role": "muted",
+     "change": [{"from": 0, "to": 0.5, "role": "muted"}, {"from": 0.5, "to": 0.75, "role": "b"}, {"from": 0.75, "to": 1, "role": "a"}]},
+    {"id": "c_in", "type": "quantity", "kind": "counter", "region": "bottom", "var": "inp", "label": "extracted", "integer": true, "role": "muted"},
+    {"id": "c_rej", "type": "quantity", "kind": "counter", "region": "bottom", "var": "rej", "label": "rejected", "integer": true, "role": "c"},
+    {"id": "c_out", "type": "quantity", "kind": "counter", "region": "bottom", "var": "out", "label": "loaded", "integer": true, "role": "a"},
+    {"id": "check", "type": "expression", "region": "bottom", "steps": [{"math": "963 loaded + 37 rejected = 1000 extracted"}]}
+  ],
+  "stack": {"bottom": "row"},
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "Each night a thousand records are pulled from the source system. Raw records are grey: we do not trust them yet."},
+    {"id": "n2", "claims": ["c2"], "text": "Validation checks every field. Thirty seven records have missing or broken values, and they are set aside rather than silently dropped, so someone can fix them. Nine hundred sixty three pass and turn blue."},
+    {"id": "n3", "claims": ["c3"], "text": "The transform step cleans and combines the valid records into the shape the reports need, and the loader writes them into the warehouse."},
+    {"id": "n4", "claims": ["c4"], "text": "Last, the pipeline checks its own books: loaded plus rejected must equal extracted. If the numbers do not add up, records were lost, and the run should be stopped rather than trusted."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "draw", "target": "flow", "dur": 2},
+    {"cue": "n1", "op": "emit", "target": "recs", "at": 2},
+    {"cue": "n1", "op": "show", "targets": ["c_in", "c_rej", "c_out"], "at": 3},
+    {"cue": "n2", "op": "highlight", "target": "flow.val"},
+    {"cue": "n2", "op": "run_clock", "from": 0, "to": 0.6, "over": 10},
+    {"cue": "n3", "op": "highlight", "target": "flow.tr"},
+    {"cue": "n3", "op": "run_clock", "to": 1, "over": 6},
+    {"cue": "n4", "op": "show", "target": "check", "at": 2}
+  ]
+}

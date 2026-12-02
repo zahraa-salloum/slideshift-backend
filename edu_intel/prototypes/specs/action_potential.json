@@ -1,0 +1,40 @@
+{
+  "version": "0.1", "id": "action_potential", "discipline": "biology", "level": "university",
+  "title": "An action potential travels along an axon",
+  "objective": "Link the shape of the voltage spike to the ion channels opening and closing, and see it move along",
+  "source": {"kind": "development example (neurophysiology, not from an uploaded deck; claims need source verification before production use)",
+    "claims": [{"id": "c1", "text": "A neuron rests near −70 mV; if a stimulus brings it to threshold (about −55 mV), voltage-gated Na⁺ channels open."},
+               {"id": "c2", "text": "Na⁺ rushes in and the membrane depolarizes to about +30 mV; then Na⁺ channels inactivate and K⁺ channels open, repolarizing it."},
+               {"id": "c3", "text": "K⁺ channels close slowly, causing a brief hyperpolarization below rest."},
+               {"id": "c4", "text": "Depolarization of one patch triggers the next, so the impulse travels along the axon in one direction."}]},
+  "approximations": ["the voltage curve is a smooth stylised shape with textbook values, not a solution of the Hodgkin-Huxley equations"],
+  "model": {"params": {}, "clock": {"from": 0, "to": 5},
+    "vars": {"V": "-70 + 100*exp(-((t-1.6)^2)/0.06) - 12*exp(-((t-2.6)^2)/0.25) + 15*exp(-((t-1.25)^2)/0.02)"}},
+  "elements": [
+    {"id": "graph", "type": "plot", "region": "top", "weight": 1,
+     "x": {"label": "time", "unit": "ms", "min": 0, "max": 5}, "y": {"label": "V_m", "unit": "mV", "min": -90, "max": 40},
+     "series": [{"expr": "V", "role": "a", "follow_clock": true, "label": "membrane potential"}, {"expr": "-55+0*t", "role": "faint", "label": "threshold"}],
+     "cursor": {"x": "t", "y": "V", "label": "V", "role": "a"},
+     "marks": [{"id": "rest", "x": 0.4, "y": -70, "label": "rest −70 mV", "role": "b"}, {"id": "peak", "x": 1.6, "y": 30, "label": "Na⁺ in: +30 mV", "role": "a"}, {"id": "hyper", "x": 2.65, "y": -81, "label": "K⁺ still leaving", "role": "c"}]},
+    {"id": "axon", "type": "sequence", "region": "bottom", "weight": 0.7, "items": [
+      {"id": "p1", "label": "patch 1"}, {"id": "p2", "label": "patch 2"}, {"id": "p3", "label": "patch 3"}, {"id": "p4", "label": "patch 4"}, {"id": "p5", "label": "axon terminal"}]},
+    {"id": "impulse", "type": "flow", "path": ["axon.p1", "axon.p2", "axon.p3", "axon.p4", "axon.p5"], "carriers": 1, "size": 16, "role": "a", "speed": 0.12}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "At rest the inside of the neuron sits about seventy millivolts below the outside. A stimulus nudges it upward, and once it crosses the threshold, around minus fifty five, something sudden happens."},
+    {"id": "n2", "claims": ["c2"], "text": "Voltage-gated sodium channels open. Sodium floods in, carrying positive charge, and the voltage shoots up past zero to about plus thirty."},
+    {"id": "n3", "claims": ["c2", "c3"], "text": "Almost at once the sodium channels shut and potassium channels open. Potassium flows out, pulling the voltage back down. They close slowly, so for a moment it dips below rest before settling."},
+    {"id": "n4", "claims": ["c4"], "text": "Meanwhile, the charge that entered spreads to the next patch of membrane and pushes it past threshold too. Patch after patch fires, so the spike travels down the axon toward the terminal."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "target": "graph"},
+    {"cue": "n1", "op": "show", "target": "graph.rest", "at": 1},
+    {"cue": "n1", "op": "run_clock", "from": 0, "to": 1.3, "at": 3, "over": 8},
+    {"cue": "n2", "op": "run_clock", "to": 1.8, "over": 6, "at": 1},
+    {"cue": "n2", "op": "show", "target": "graph.peak", "at": 4},
+    {"cue": "n3", "op": "run_clock", "to": 5, "over": 10},
+    {"cue": "n3", "op": "show", "target": "graph.hyper", "at": 7},
+    {"cue": "n4", "op": "draw", "target": "axon", "dur": 1},
+    {"cue": "n4", "op": "emit", "target": "impulse", "at": 2}
+  ]
+}

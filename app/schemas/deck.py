@@ -10,6 +10,8 @@ class DeckSlide(OutModel):
     title: str
     has_text: bool
     figures: int = 0
+    # About how many slides this page becomes in slides mode: 1, or more for a full PDF page.
+    becomes: int = 1
 
 
 class DeckOut(OutModel):

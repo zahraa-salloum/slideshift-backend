@@ -99,3 +99,16 @@ def test_the_templates_never_overlap_and_show_their_labels_in_a_real_browser():
     assert found == {n: [] for n in range(len(media))}
     shown = {o.get("text") for f in probe["frames"] for o in f["objects"]}
     assert {"Static code", "Autonomous systems", "You are here", "Decision making"} <= shown
+
+
+def test_transform_cycle_never_puts_two_labels_at_the_same_late_cue():
+    scene = storyboard.check_scene(C3, _checker())
+    scene["b"]["at"] = "approach"
+    scene["b"]["cycle"] = [{"label": "First", "at": "next"}, {"label": "Second", "at": "next"}]
+    keys = {("icon", obj["icon"]): obj["icon"] for obj in [scene["a"], scene["b"]]}
+    result = storyboard.scene_code(scene, keys, [("approach", 4.6, 4.8), ("next", 4.9, 5)], 5.5, [], {})
+    import json
+    data, _ = json.JSONDecoder().raw_decode(result.split("SS_TRANSFORM(p, ", 1)[1])
+    starts = [data["b"]["at"], *(item["at"] for item in data["b"]["cycle"])]
+    assert all(b - a >= .65 for a, b in zip(starts, starts[1:]))
+    assert starts[0] == 4.6

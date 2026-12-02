@@ -1,0 +1,138 @@
+{
+ "version": "0.1",
+ "id": "s2",
+ "discipline": "other",
+ "level": "university",
+ "title": "Hierarchical Relationship of AI Technologies",
+ "objective": "Learn the hierarchical relationship between AI, ML, DL, and GenAI.",
+ "source": {
+  "kind": "held-out: Introduction to Generative AI",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "Artificial Intelligence (AI) is any program that performs a task traditionally requiring humans."
+   },
+   {
+    "id": "c2",
+    "text": "Machine Learning (ML) is the subset of AI that uses statistical models as the program."
+   },
+   {
+    "id": "c3",
+    "text": "Deep Learning (DL) is the subset of ML that uses neural networks as the statistical model."
+   },
+   {
+    "id": "c4",
+    "text": "Generative AI (GenAI) is the subset of DL algorithms that generate new content based on their training data."
+   }
+  ]
+ },
+ "elements": [
+  {
+   "id": "ai",
+   "type": "container",
+   "label": "Artificial Intelligence (AI)",
+   "layout": {
+    "type": "cluster"
+   },
+   "style": "region"
+  },
+  {
+   "id": "ml",
+   "type": "container",
+   "label": "Machine Learning (ML)",
+   "frame": "ai",
+   "layout": {
+    "type": "cluster"
+   },
+   "style": "region"
+  },
+  {
+   "id": "dl",
+   "type": "container",
+   "label": "Deep Learning (DL)",
+   "frame": "ml",
+   "layout": {
+    "type": "cluster"
+   },
+   "style": "region"
+  },
+  {
+   "id": "genai",
+   "type": "entity",
+   "shape": "box",
+   "frame": "dl"
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "text": "Artificial Intelligence is any program that performs a task traditionally requiring humans, establishing the broad foundation of automated capabilities we see today.",
+   "claims": [
+    "c1"
+   ],
+   "levels": {
+    "beginner": "Artificial Intelligence is just any computer program that can do tasks we normally think only humans can do, like playing a game.",
+    "advanced": "Artificial Intelligence represents the overarching category of computational agents designed to execute tasks historically reliant on human cognition."
+   }
+  },
+  {
+   "id": "n2",
+   "text": "Machine Learning is a specialized subset of Artificial Intelligence that uses statistical models as the program, allowing systems to learn from data rather than hardcoded rules.",
+   "claims": [
+    "c2"
+   ],
+   "levels": {
+    "beginner": "Machine Learning is a part of AI where the computer uses statistics to figure things out by itself from examples.",
+    "advanced": "Machine Learning constitutes a specialized subset of AI utilizing statistical modeling techniques to dynamically adapt program behavior based on observed data."
+   }
+  },
+  {
+   "id": "n3",
+   "text": "Deep Learning is a subset of Machine Learning that uses neural networks as the statistical model, enabling the processing of complex, multi-layered representations of data.",
+   "claims": [
+    "c3"
+   ],
+   "levels": {
+    "beginner": "Deep Learning is a deeper layer of machine learning that builds neural networks modeled loosely on the human brain.",
+    "advanced": "Deep Learning is a hierarchical subset of machine learning employing multi-layered artificial neural networks to model high-level abstractions in data."
+   }
+  },
+  {
+   "id": "n4",
+   "text": "Generative AI is a subset of Deep Learning algorithms that generate new content based on their training data, pushing beyond mere classification to creation.",
+   "claims": [
+    "c4"
+   ],
+   "levels": {
+    "beginner": "Generative AI is a specific branch of deep learning that creates entirely new content, like writing or images, based on what it learned.",
+    "advanced": "Generative AI comprises a specialized subset of deep learning architectures tasked with synthesizing novel artifacts conditioned on an underlying training distribution."
+   }
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "ai",
+   "at": 0.0
+  },
+  {
+   "cue": "n2",
+   "op": "draw",
+   "target": "ml",
+   "at": 0.0
+  },
+  {
+   "cue": "n3",
+   "op": "draw",
+   "target": "dl",
+   "at": 0.0
+  },
+  {
+   "cue": "n4",
+   "op": "draw",
+   "target": "genai",
+   "at": 0.0
+  }
+ ]
+}

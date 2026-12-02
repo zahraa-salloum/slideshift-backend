@@ -1,0 +1,35 @@
+{
+  "version": "0.1", "id": "respiratory_tree", "discipline": "medicine", "level": "beginner",
+  "title": "The airway tree: from trachea to alveoli",
+  "objective": "Name each level of the airway in order, and see why branching ends in millions of tiny air sacs",
+  "source": {"kind": "development fixture: 7. Respiratory System.pdf (slides 3, 4, 9)",
+    "claims": [{"id": "c1", "text": "The trachea divides and forms two primary bronchi (right and left); the bronchi enter the right and left lungs (slide 9)."},
+               {"id": "c2", "text": "Bronchi branch until there are bronchioles, which lead to alveoli (slides 4, 9)."},
+               {"id": "c3", "text": "For diffusion to be effective, gas exchange regions must be moist, thin and have a relatively large surface area (slide 3)."}]},
+  "approximations": ["a branching schematic of the airway's order, not its anatomical shape; real airways branch about 23 times"],
+  "elements": [
+    {"id": "tree", "type": "hierarchy", "region": "main", "reveal": "progressive", "root": {"id": "trachea", "label": "trachea", "children": [
+      {"id": "lb", "label": "left primary bronchus", "children": [{"id": "lb1", "label": "bronchi", "children": [{"id": "lbr", "label": "bronchioles", "children": [{"id": "la", "label": "alveoli", "role": "a"}]}]}]},
+      {"id": "rb", "label": "right primary bronchus", "children": [{"id": "rb1", "label": "bronchi", "children": [{"id": "rbr", "label": "bronchioles", "children": [{"id": "ra", "label": "alveoli", "role": "a"}]}]}]}]}},
+    {"id": "why", "type": "sequence", "region": "side", "orientation": "vertical", "items": [
+      {"id": "moist", "label": "moist", "detail": "gases dissolve before they cross"},
+      {"id": "thin", "label": "thin", "detail": "a short distance to diffuse"},
+      {"id": "large", "label": "large surface area", "detail": "many alveoli, much contact"}]},
+    {"id": "air", "type": "flow", "path": ["tree.trachea", "tree.rb", "tree.rb1", "tree.rbr", "tree.ra"], "carriers": 6, "role": "b", "speed": 0.15}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "Air enters through a single tube, the trachea. Follow it down: the trachea splits into two primary bronchi, one for each lung."},
+    {"id": "n2", "claims": ["c2"], "text": "Each bronchus keeps dividing into smaller bronchi, then into narrow bronchioles, and the bronchioles end in clusters of tiny air sacs called alveoli."},
+    {"id": "n3", "claims": ["c2", "c3"], "text": "Why branch so much? Every split multiplies the number of endings. Millions of alveoli together give a huge surface where air meets blood."},
+    {"id": "n4", "claims": ["c3"], "text": "That surface has to meet three conditions for gases to diffuse well: it is moist, it is thin, and it is large. The alveoli are built to satisfy all three."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "draw", "target": "tree", "dur": 6, "at": 0.5},
+    {"cue": "n2", "op": "emit", "target": "air"},
+    {"cue": "n3", "op": "highlight", "target": "tree.ra"},
+    {"cue": "n4", "op": "draw", "target": "why", "dur": 0.5},
+    {"cue": "n4", "op": "highlight", "target": "why.moist", "at": 3},
+    {"cue": "n4", "op": "highlight", "target": "why.thin", "at": 4.5},
+    {"cue": "n4", "op": "highlight", "target": "why.large", "at": 6}
+  ]
+}

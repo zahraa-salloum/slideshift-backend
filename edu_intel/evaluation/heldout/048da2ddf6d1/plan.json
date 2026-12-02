@@ -1,0 +1,945 @@
+{
+ "understanding": {
+  "subject": "Introduction to Generative AI",
+  "discipline": "Electrical and Computer Engineering",
+  "audience": "university",
+  "sections": [
+   {
+    "number": 1,
+    "title": "Discriminative vs. Generative AI",
+    "sources": [
+     "s1e6",
+     "s1e7",
+     "s1e8",
+     "s1e9",
+     "s1e10",
+     "s2e1",
+     "s2e2"
+    ],
+    "gist": "Defines AI, ML, DL, and GenAI as nested subsets and contrasts discriminative AI with generative AI."
+   },
+   {
+    "number": 2,
+    "title": "Evolution of Generative AI Models and Explicit vs. Implicit Models",
+    "sources": [
+     "s2e3",
+     "s2e4",
+     "s2e5",
+     "s2e6",
+     "s2e7",
+     "s2e8",
+     "s2e9",
+     "s2e10",
+     "s2e11",
+     "s2e12"
+    ],
+    "gist": "Traces the historical milestones of generative models and distinguishes between explicit and implicit generative models."
+   },
+   {
+    "number": 3,
+    "title": "Generative Adversarial Networks (GANs)",
+    "sources": [
+     "s3e1",
+     "s3e2",
+     "s3e3",
+     "s3e4",
+     "s3e5",
+     "s3e6",
+     "s3e7",
+     "s3e8",
+     "s3e9",
+     "s3e10",
+     "s4e2",
+     "s4e3",
+     "s4e4"
+    ],
+    "gist": "Covers GAN components, the minimax game, training pipeline, variants, and limitations."
+   },
+   {
+    "number": 4,
+    "title": "Variational Autoencoders (VAEs)",
+    "sources": [
+     "s4e1",
+     "s4e6",
+     "s4e7",
+     "s4e8",
+     "s5e2",
+     "s5e3",
+     "s5e4",
+     "s5e5",
+     "s5e6",
+     "s5e7"
+    ],
+    "gist": "Explains encoders, autoencoders, and how VAEs use probabilistic latent spaces to generate novel data."
+   },
+   {
+    "number": 5,
+    "title": "Transformer Architecture and Self-Attention",
+    "sources": [
+     "s5e1",
+     "s5e8",
+     "s5e9",
+     "s5e10",
+     "s5e11",
+     "s6e1",
+     "s6e2",
+     "s6e3",
+     "s6e4",
+     "s6e5",
+     "s6e6",
+     "s6e7",
+     "s6e8",
+     "s7e1",
+     "s7e8",
+     "s7e9",
+     "s7e10",
+     "s7e11",
+     "s7e12",
+     "s7e13",
+     "s7e14",
+     "s7e15",
+     "s7e16",
+     "s7e17",
+     "s7e18",
+     "s7m14",
+     "s8e1",
+     "s8e2",
+     "s8e3",
+     "s8e4",
+     "s8e5",
+     "s8e6",
+     "s8e7",
+     "s8e8"
+    ],
+    "gist": "Explains the limitations of RNNs, the introduction of the Transformer, positional encodings, and the self-attention mechanism."
+   },
+   {
+    "number": 6,
+    "title": "Multi-Head Attention, Decoders, and Conclusion",
+    "sources": [
+     "s8e9",
+     "s8e10",
+     "s8e11",
+     "s8e12",
+     "s9e1",
+     "s9e2",
+     "s9e3",
+     "s9e4",
+     "s9e5",
+     "s9e6",
+     "s9e7",
+     "s9e8",
+     "s10e1",
+     "s10e2"
+    ],
+    "gist": "Details multi-head attention, decoder structure, autoregressive generation, and a chapter summary."
+   }
+  ],
+  "claims": [
+   {
+    "id": "c1",
+    "section": 1,
+    "text": "Artificial Intelligence (AI) is any program that performs a task traditionally requiring humans.",
+    "kind": "definition",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c2",
+    "section": 1,
+    "text": "Machine Learning (ML) is the subset of AI that uses statistical models as the program.",
+    "kind": "definition",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c3",
+    "section": 1,
+    "text": "Deep Learning (DL) is the subset of ML that uses neural networks as the statistical model.",
+    "kind": "definition",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c4",
+    "section": 1,
+    "text": "Generative AI (GenAI) is the subset of DL algorithms that generate new content based on their training data.",
+    "kind": "definition",
+    "sources": [
+     "s1e7"
+    ]
+   },
+   {
+    "id": "c5",
+    "section": 1,
+    "text": "Discriminative AI classifies or labels data and predicts an output from an input, learning boundaries between classes.",
+    "kind": "fact",
+    "sources": [
+     "s1e8",
+     "s1e9"
+    ]
+   },
+   {
+    "id": "c6",
+    "section": 1,
+    "text": "Generative AI creates new content by learning data patterns, structure, and the data distribution.",
+    "kind": "fact",
+    "sources": [
+     "s1e9",
+     "s2e2"
+    ]
+   },
+   {
+    "id": "c7",
+    "section": 2,
+    "text": "Explicit models learn the probability distribution and can estimate how likely a sample is.",
+    "kind": "definition",
+    "sources": [
+     "s2e8"
+    ]
+   },
+   {
+    "id": "c8",
+    "section": 2,
+    "text": "Implicit generative models learn how to generate samples and focus on producing realistic data without directly estimating sample likelihood.",
+    "kind": "definition",
+    "sources": [
+     "s2e8",
+     "s2e9"
+    ]
+   },
+   {
+    "id": "c9",
+    "section": 3,
+    "text": "A Generative Adversarial Network (GAN) is an implicit generative model consisting of a Generator and a Discriminator trained in opposition.",
+    "kind": "definition",
+    "sources": [
+     "s3e2"
+    ]
+   },
+   {
+    "id": "c10",
+    "section": 3,
+    "text": "The Generator transforms random noise vectors into outputs that mimic the training distribution.",
+    "kind": "fact",
+    "sources": [
+     "s3e4"
+    ]
+   },
+   {
+    "id": "c11",
+    "section": 3,
+    "text": "The Discriminator evaluates real and generated samples, outputting the probability that an input is real.",
+    "kind": "fact",
+    "sources": [
+     "s3e5"
+    ]
+   },
+   {
+    "id": "c12",
+    "section": 3,
+    "text": "The Generator and Discriminator play a zero-sum, two-player minimax game.",
+    "kind": "fact",
+    "sources": [
+     "s3e8"
+    ]
+   },
+   {
+    "id": "c13",
+    "section": 4,
+    "text": "An encoder maps high-dimensional input data x into a lower-dimensional latent representation z.",
+    "kind": "definition",
+    "sources": [
+     "s4e7"
+    ]
+   },
+   {
+    "id": "c14",
+    "section": 4,
+    "text": "An autoencoder consists of an Encoder and a Decoder that attempts to reconstruct x from z.",
+    "kind": "definition",
+    "sources": [
+     "s4e8"
+    ]
+   },
+   {
+    "id": "c15",
+    "section": 4,
+    "text": "A VAE encoder outputs the parameters of a distribution: mean mu(x) and standard deviation sigma(x), allowing sampling from N(mu, sigma^2 * I).",
+    "kind": "fact",
+    "sources": [
+     "s5e4",
+     "s5e5"
+    ]
+   },
+   {
+    "id": "c16",
+    "section": 5,
+    "text": "Recurrent Neural Networks process language one token at a time, leading to long-range dependency, sequential computation, and information bottleneck problems.",
+    "kind": "fact",
+    "sources": [
+     "s5e9",
+     "s5e10"
+    ]
+   },
+   {
+    "id": "c17",
+    "section": 5,
+    "text": "Attention lets each token directly evaluate the relevance of every other token in the sequence via an attention score.",
+    "kind": "definition",
+    "sources": [
+     "s6e2"
+    ]
+   },
+   {
+    "id": "c18",
+    "section": 5,
+    "text": "Positional encodings use sine and cosine functions of varying frequency to add order information to embeddings.",
+    "kind": "equation",
+    "sources": [
+     "s6e9",
+     "s7m14"
+    ]
+   },
+   {
+    "id": "c19",
+    "section": 5,
+    "text": "Raw attention score is computed as score(m, n) = (q_m dot k_n) / sqrt(d_k).",
+    "kind": "equation",
+    "sources": [
+     "s7e15",
+     "s7m14"
+    ]
+   },
+   {
+    "id": "c20",
+    "section": 5,
+    "text": "Attention weights are computed via softmax: A_(m,n) = exp(score(m,n)) / sum_j exp(score(m,j)).",
+    "kind": "equation",
+    "sources": [
+     "s7e16",
+     "s7m14"
+    ]
+   },
+   {
+    "id": "c21",
+    "section": 6,
+    "text": "Multi-head attention runs several self-attention mechanisms in parallel, concatenates their outputs, and projects them back via a learned output matrix W^O.",
+    "kind": "procedure",
+    "sources": [
+     "s8e10",
+     "s8e11"
+    ]
+   }
+  ],
+  "notation": [
+   {
+    "symbol": "x",
+    "meaning": "input data",
+    "source": "s4e7"
+   },
+   {
+    "symbol": "z",
+    "meaning": "latent representation or random noise vector",
+    "source": "s3e4"
+   },
+   {
+    "symbol": "mu(x)",
+    "meaning": "mean of the latent distribution output by VAE encoder",
+    "source": "s5e4"
+   },
+   {
+    "symbol": "sigma(x)",
+    "meaning": "standard deviation of the latent distribution output by VAE encoder",
+    "source": "s5e4"
+   },
+   {
+    "symbol": "k",
+    "meaning": "token's position in the sequence",
+    "source": "s7e8"
+   },
+   {
+    "symbol": "i",
+    "meaning": "indexes the dimension of the embedding space",
+    "source": "s7e8"
+   },
+   {
+    "symbol": "d",
+    "meaning": "embedding dimension",
+    "source": "s7e8"
+   },
+   {
+    "symbol": "n",
+    "meaning": "user-defined scalar set to 10,000 in AIAYN",
+    "source": "s7e8"
+   },
+   {
+    "symbol": "q_m",
+    "meaning": "Query vector for token m",
+    "source": "s7e12"
+   },
+   {
+    "symbol": "k_n",
+    "meaning": "Key vector for token n",
+    "source": "s7e12"
+   },
+   {
+    "symbol": "v_n",
+    "meaning": "Value vector for token n",
+    "source": "s7e12"
+   },
+   {
+    "symbol": "d_k",
+    "meaning": "dimensionality of the Key vectors",
+    "source": "s7e15"
+   }
+  ],
+  "figures": [
+   {
+    "id": "Figure 1",
+    "shows": "One encoder block and one decoder block with self-attention, cross-attention, and feed-forward networks.",
+    "teaches": "The high-level structural composition of Transformer encoder and decoder blocks."
+   }
+  ],
+  "source_issues": []
+ },
+ "concepts": {
+  "concepts": [
+   {
+    "id": "ai",
+    "name": "Artificial Intelligence",
+    "kind": "entity",
+    "definition": "Artificial Intelligence (AI) is any program that performs a task traditionally requiring humans.",
+    "claims": [
+     "c1"
+    ],
+    "prerequisites": [],
+    "symbols": []
+   },
+   {
+    "id": "ml",
+    "name": "Machine Learning",
+    "kind": "entity",
+    "definition": "Machine Learning (ML) is the subset of AI that uses statistical models as the program.",
+    "claims": [
+     "c2"
+    ],
+    "prerequisites": [
+     "ai"
+    ],
+    "symbols": []
+   },
+   {
+    "id": "dl",
+    "name": "Deep Learning",
+    "kind": "entity",
+    "definition": "Deep Learning (DL) is the subset of ML that uses neural networks as the statistical model.",
+    "claims": [
+     "c3"
+    ],
+    "prerequisites": [
+     "ml"
+    ],
+    "symbols": []
+   },
+   {
+    "id": "genai",
+    "name": "Generative AI",
+    "kind": "entity",
+    "definition": "Generative AI (GenAI) is the subset of DL algorithms that generate new content based on their training data.",
+    "claims": [
+     "c4"
+    ],
+    "prerequisites": [
+     "dl"
+    ],
+    "symbols": []
+   }
+  ],
+  "relations": [
+   {
+    "source": "ml",
+    "type": "is_a",
+    "target": "ai",
+    "claims": [
+     "c2"
+    ]
+   },
+   {
+    "source": "dl",
+    "type": "is_a",
+    "target": "ml",
+    "claims": [
+     "c3"
+    ]
+   },
+   {
+    "source": "genai",
+    "type": "is_a",
+    "target": "dl",
+    "claims": [
+     "c4"
+    ]
+   }
+  ],
+  "misconceptions": []
+ },
+ "objectives": {
+  "objectives": [
+   {
+    "id": "obj1",
+    "statement": "Explain the hierarchical relationship between Artificial Intelligence, Machine Learning, Deep Learning, and Generative AI.",
+    "verb": "explain",
+    "concepts": [
+     "Artificial Intelligence",
+     "Machine Learning",
+     "Deep Learning",
+     "Generative AI"
+    ],
+    "check_question": "Which subset of machine learning uses neural networks as statistical models?"
+   },
+   {
+    "id": "obj2",
+    "statement": "Compare explicit and implicit generative models based on how they handle data likelihood and generation.",
+    "verb": "compare",
+    "concepts": [
+     "explicit models",
+     "implicit generative models"
+    ],
+    "check_question": "What is the primary difference between how explicit models and implicit generative models handle data?"
+   },
+   {
+    "id": "obj3",
+    "statement": "Explain the roles of the Generator and the Discriminator in a Generative Adversarial Network.",
+    "verb": "explain",
+    "concepts": [
+     "Generative Adversarial Network",
+     "Generator",
+     "Discriminator"
+    ],
+    "check_question": "What does the discriminator output when evaluating an input sample?"
+   }
+  ]
+ },
+ "storyboard": {
+  "steps": [
+   {
+    "id": "s1",
+    "move": "hook",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [],
+    "equation": "",
+    "why": "Understand the broad scope and importance of Artificial Intelligence in modern technology."
+   },
+   {
+    "id": "s2",
+    "move": "introduce",
+    "concepts": [
+     "Artificial Intelligence",
+     "Machine Learning",
+     "Deep Learning",
+     "Generative AI"
+    ],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c1",
+     "c2",
+     "c3",
+     "c4"
+    ],
+    "equation": "",
+    "why": "Learn the hierarchical relationship between AI, ML, DL, and GenAI."
+   },
+   {
+    "id": "s3",
+    "move": "check",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [
+     "c3"
+    ],
+    "equation": "",
+    "why": "Verify understanding of deep learning as a subset of machine learning using neural networks."
+   },
+   {
+    "id": "s4",
+    "move": "introduce",
+    "concepts": [
+     "explicit models",
+     "implicit generative models"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c7",
+     "c8"
+    ],
+    "equation": "",
+    "why": "Distinguish between explicit models and implicit generative models based on data likelihood."
+   },
+   {
+    "id": "s5",
+    "move": "compare",
+    "concepts": [
+     "explicit models",
+     "implicit generative models"
+    ],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c7",
+     "c8"
+    ],
+    "equation": "",
+    "why": "Compare how explicit and implicit models handle data distribution and generation."
+   },
+   {
+    "id": "s6",
+    "move": "check",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj2",
+    "claims": [
+     "c7",
+     "c8"
+    ],
+    "equation": "",
+    "why": "Check comprehension of the primary differences in explicit and implicit generative approaches."
+   },
+   {
+    "id": "s7",
+    "move": "introduce",
+    "concepts": [
+     "Generative Adversarial Network",
+     "Generator",
+     "Discriminator"
+    ],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [
+     "c9",
+     "c10",
+     "c11",
+     "c12"
+    ],
+    "equation": "",
+    "why": "Introduce GANs and the distinct roles of the Generator and Discriminator."
+   },
+   {
+    "id": "s8",
+    "move": "demonstrate",
+    "concepts": [
+     "Generator",
+     "Discriminator",
+     "Generative Adversarial Network"
+    ],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [
+     "c10",
+     "c11",
+     "c12"
+    ],
+    "equation": "",
+    "why": "Show how the generator and discriminator interact in a zero-sum minimax game."
+   },
+   {
+    "id": "s9",
+    "move": "check",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj3",
+    "claims": [
+     "c11"
+    ],
+    "equation": "",
+    "why": "Verify the student understands what the discriminator outputs when evaluating input samples."
+   },
+   {
+    "id": "s10",
+    "move": "summarize",
+    "concepts": [],
+    "relations": [],
+    "objective": "obj1",
+    "claims": [],
+    "equation": "",
+    "why": "Review the core concepts from AI hierarchy to generative models and adversarial networks."
+   }
+  ]
+ },
+ "beats": [
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Why this matters",
+    "objective": "Explain the hierarchical relationship between Artificial Intelligence, Machine Learning, Deep Learning, and Generative AI.",
+    "visual_purpose": "annotations: Understand the broad scope and importance of Artificial Intelligence in modern technology.",
+    "transition": "cut",
+    "claim_ids": []
+   },
+   "director": {
+    "move": "hook",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Introduction to Generative AI",
+    "objective": "Explain the hierarchical relationship between Artificial Intelligence, Machine Learning, Deep Learning, and Generative AI.",
+    "visual_purpose": "annotations: Learn the hierarchical relationship between AI, ML, DL, and GenAI.",
+    "transition": "cut",
+    "claim_ids": [
+     "c1",
+     "c2",
+     "c3",
+     "c4"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "Artificial Intelligence",
+     "Machine Learning",
+     "Deep Learning",
+     "Generative AI"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Explain the hierarchical relationship between Artificial Intelligence, Machine Learning, Deep Learning, and Generative AI.",
+    "visual_purpose": "annotations: Verify understanding of deep learning as a subset of machine learning using neural networks.",
+    "transition": "cut",
+    "claim_ids": [
+     "c3"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Introduction to Generative AI",
+    "objective": "Compare explicit and implicit generative models based on how they handle data likelihood and generation.",
+    "visual_purpose": "annotations: Distinguish between explicit models and implicit generative models based on data likelihood.",
+    "transition": "cut",
+    "claim_ids": [
+     "c7",
+     "c8"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "explicit models",
+     "implicit generative models"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Introduction to Generative AI",
+    "objective": "Compare explicit and implicit generative models based on how they handle data likelihood and generation.",
+    "visual_purpose": "comparison: Compare how explicit and implicit models handle data distribution and generation.",
+    "transition": "compare",
+    "claim_ids": [
+     "c7",
+     "c8"
+    ]
+   },
+   "director": {
+    "move": "compare",
+    "representation": "comparison",
+    "primitives": [
+     "comparison",
+     "table"
+    ],
+    "concepts": [
+     "explicit models",
+     "implicit generative models"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Compare explicit and implicit generative models based on how they handle data likelihood and generation.",
+    "visual_purpose": "annotations: Check comprehension of the primary differences in explicit and implicit generative approaches.",
+    "transition": "cut",
+    "claim_ids": [
+     "c7",
+     "c8"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Introduction to Generative AI",
+    "objective": "Explain the roles of the Generator and the Discriminator in a Generative Adversarial Network.",
+    "visual_purpose": "annotations: Introduce GANs and the distinct roles of the Generator and Discriminator.",
+    "transition": "cut",
+    "claim_ids": [
+     "c9",
+     "c10",
+     "c11",
+     "c12"
+    ]
+   },
+   "director": {
+    "move": "introduce",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "Generative Adversarial Network",
+     "Generator",
+     "Discriminator"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Introduction to Generative AI",
+    "objective": "Explain the roles of the Generator and the Discriminator in a Generative Adversarial Network.",
+    "visual_purpose": "annotations: Show how the generator and discriminator interact in a zero-sum minimax game.",
+    "transition": "continue",
+    "claim_ids": [
+     "c10",
+     "c11",
+     "c12"
+    ]
+   },
+   "director": {
+    "move": "demonstrate",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [
+     "Generator",
+     "Discriminator",
+     "Generative Adversarial Network"
+    ],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "Check your understanding",
+    "objective": "Explain the roles of the Generator and the Discriminator in a Generative Adversarial Network.",
+    "visual_purpose": "annotations: Verify the student understands what the discriminator outputs when evaluating input samples.",
+    "transition": "cut",
+    "claim_ids": [
+     "c11"
+    ]
+   },
+   "director": {
+    "move": "check",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  },
+  {
+   "section": 1,
+   "say": "",
+   "explain": "",
+   "scene": {
+    "title": "What to remember",
+    "objective": "Explain the hierarchical relationship between Artificial Intelligence, Machine Learning, Deep Learning, and Generative AI.",
+    "visual_purpose": "annotations: Review the core concepts from AI hierarchy to generative models and adversarial networks.",
+    "transition": "cut",
+    "claim_ids": []
+   },
+   "director": {
+    "move": "summarize",
+    "representation": "annotations",
+    "primitives": [
+     "annotation",
+     "label"
+    ],
+    "concepts": [],
+    "equation": ""
+   }
+  }
+ ]
+}

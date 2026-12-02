@@ -42,3 +42,24 @@ def test_the_real_slide_103_has_no_table():
         pytest.skip("the EENG798S C1 deck is not on this machine")
     with pymupdf.open(pdf) as doc:
         assert ingest._pdf_tables(doc[102]) == []
+
+
+
+def test_overlapping_cells_are_not_a_table(monkeypatch):
+    from types import SimpleNamespace
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=720, height=405)
+    page.insert_text((70, 100), "An RL agent acts in an environment.")
+    # A decorative rectangle covers the smaller boxes the finder also reports as cells.
+    grid = [
+        [(60, 80, 260, 180), (260, 80, 320, 120)],
+        [(110, 120, 220, 155), (260, 120, 320, 155)],
+    ]
+    table = SimpleNamespace(
+        bbox=(60, 80, 320, 180),
+        rows=[SimpleNamespace(cells=row) for row in grid],
+        extract=lambda: [["An RL agent acts", "1"], ["in an environment", "2"]],
+    )
+    monkeypatch.setattr(page, "find_tables", lambda: SimpleNamespace(tables=[table]))
+    assert ingest._pdf_tables(page) == []

@@ -1086,10 +1086,15 @@ def sources(deck_dir: Path, slides: list[SlideIR]) -> dict[str, dict]:
             if not path.exists():
                 continue
             data = base64.b64encode(path.read_bytes()).decode("ascii")
+            mime = "image/svg+xml" if path.suffix.lower() == ".svg" else "image/png"
             # The alt text is the slide title: the text checks read alt text, and anything
             # else would be text that is not on the slide.
-            found[figure.id] = {"src": "data:image/png;base64," + data, "alt": slide.title,
+            found[figure.id] = {"src": f"data:{mime};base64," + data, "alt": slide.title,
                                 "width": figure.width, "height": figure.height}
+            if figure.vision_place:
+                found[figure.id]["vision_place"] = figure.vision_place
+            if figure.vision_kind:
+                found[figure.id]["vision_kind"] = figure.vision_kind
     return found
 
 
@@ -1100,7 +1105,9 @@ def prompt_line(slide: SlideIR) -> str:
     offered = [figure for figure in slide.figures if not figure.cover and not figure.logo and not figure.slot]
     if not offered:
         return ""
-    line = "[figures] " + ", ".join(figure.id for figure in offered)
+    line = "[figures] " + ", ".join(
+        f"{figure.id} ({figure.vision_kind}: {figure.vision_name})" if figure.vision_kind else figure.id
+        for figure in offered)
     scans = [figure.id for figure in offered if figure.scan]
     if scans:
         line += (f" ({', '.join(scans)} {'is' if len(scans) == 1 else 'are'} the scanned slide itself: "

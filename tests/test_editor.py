@@ -127,6 +127,38 @@ async def test_pages_open_only_with_a_page_token_for_that_project(
     assert as_bearer.status_code == 401
 
 
+
+async def test_suggested_look_is_a_protected_read_only_preview(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.schemas.editor import SlideLookSuggestion
+    from app.services import editor_look
+
+    pid = await finished_project(client, auth, session_factory, settings)
+    look = SlideLookSuggestion(
+        template_id="classic", template_name="Classic", font="Inter",
+        colors=["#112D4E", "#9DBAD7", "#172538", "#FFFFFF"], reason="An easier look for figures.",
+    )
+    monkeypatch.setattr(editor_look, "suggest", lambda *args: look)
+    editor = await view(client, auth, pid)
+    assert editor["suggested_look"]["template_id"] == "classic"
+    token = editor["page_token"]
+    original = f"/projects/{pid}/pages/slide-1"
+    recommended = f"/projects/{pid}/pages/look-slide-1"
+    before = await client.get(original, params={"token": token})
+    page = await client.get(recommended, params={"token": token})
+    assert page.status_code == 200
+    assert "Sorting" in page.text
+    assert "sandbox allow-scripts" in page.headers["content-security-policy"]
+    assert (await client.get(recommended, params={"token": "x" * 40})).status_code == 401
+    assert (await client.get(original, params={"token": token})).content == before.content
+    assert (await view(client, auth, pid))["edit_count"] == editor["edit_count"]
+
+
 async def test_page_tokens_do_not_open_other_projects(
     client: httpx.AsyncClient,
     auth: dict[str, str],
@@ -253,6 +285,43 @@ async def test_downloads(
         f"/projects/{pid}/editor/download", params={"kind": "html"}, headers=auth
     )
     assert html.json()["code"] == "edit_rejected"  # slides download as PDF or PowerPoint
+
+
+@pytest.mark.parametrize("mode", ["slides", "pdf_slides"])
+async def test_native_smartart_download_from_slide_editors(
+    mode: str,
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    from io import BytesIO
+
+    from pptx import Presentation
+
+    from app.services.editor_service import run_folder
+    from pipeline import smartart
+    from pipeline.render import render_slide
+    from pipeline.schemas import SlideSpec, Theme
+
+    pid = await finished_project(client, auth, session_factory, settings, mode=mode)
+    async with session_factory() as db:
+        stored = (await db.execute(select(Run).where(Run.project_id == uuid.UUID(pid)))).scalar_one()
+    assert stored.pipeline_run_id
+    spec = SlideSpec(layout="process", title="Sorting", items=[
+        {"text": "Collect values"}, {"text": "Compare neighbors"}, {"text": "Return sorted values"},
+    ])
+    page = run_folder(str(stored.pipeline_run_id)) / "s1_r1.html"
+    page.write_text(render_slide(spec, Theme(), 1, 3, 1.0, 16, {}), encoding="utf-8")
+    response = await client.get(f"/projects/{pid}/editor/download", headers=auth,
+                                params={"kind": "pptx", "profile": "native_powerpoint"})
+    assert response.status_code == 200, response.text
+    output = Presentation(BytesIO(response.content))
+    _, diagram = next(smartart.diagrams(output.slides[0].shapes))
+    assert [n.paragraphs[0] for n in diagram.nodes] == [
+        "Collect values", "Compare neighbors", "Return sorted values",
+    ]
+
 
 
 async def test_the_aub_template_download(

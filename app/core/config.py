@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     image_model: str = "mock-image"
     # Voice of Video mode (pipeline/tts.py): "edge" needs the network on the worker, "windows" a
     # Windows worker, "mock" is silent and offline, like the mock model.
-    video_voice: Literal["mock", "edge", "windows"] = "mock"
+    video_voice: Literal["mock", "edge", "edge_ava", "edge_brian", "windows"] = "mock"
     # Model of the visual director call of Video mode (pipeline/video_director.py). Empty: the
     # pipeline model. A stronger model plans the pictures much better, for under a cent a chapter.
     video_director_model: str = ""

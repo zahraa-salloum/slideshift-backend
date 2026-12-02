@@ -1,0 +1,36 @@
+{
+  "version": "0.1", "id": "vector_construction", "discipline": "mathematics", "level": "university",
+  "title": "Building the position vector r = OP",
+  "objective": "See r = 3a_x + 4a_y + 3a_z as three steps along the axes, and why its length is √34",
+  "source": {"kind": "development fixture: 2- Vector Algebra.pdf (slides 7, 8, 11, 13)",
+    "claims": [{"id": "c1", "text": "The position vector r = OP goes from the origin to the point P (slide 7)."},
+               {"id": "c2", "text": "r = r_x a_x + r_y a_y + r_z a_z, with unit vectors a_x, a_y, a_z (slide 8); for P(3,4,3), r = 3a_x + 4a_y + 3a_z (the run's narration)."},
+               {"id": "c3", "text": "The magnitude is the square root of the sum of the squared components (slide 13)."}]},
+  "approximations": ["oblique projection of 3D axes; lengths along x look shorter on screen than they are"],
+  "elements": [
+    {"id": "fr", "type": "frame", "kind": "3d", "region": "main", "range": [0, 5], "axis_labels": {"x": "x", "y": "y", "z": "z"}},
+    {"id": "r", "type": "vector", "frame": "fr", "to": [3, 4, 3], "components": true, "role": "a", "label": "r", "point_label": "P(3, 4, 3)"},
+    {"id": "legs", "type": "annotation", "kind": "callout", "target": "r", "text": "3 along x, 4 along y, 3 along z", "role": "b"},
+    {"id": "eqs", "type": "expression", "region": "side", "steps": [
+      {"math": "r = r_x a_x + r_y a_y + r_z a_z"}, {"math": "r = 3a_x + 4a_y + 3a_z"},
+      {"math": "|r| = √(3² + 4² + 3²)"}, {"math": "|r| = √34 ≈ 5.83"}, {"math": "a_r = r / |r| = (3a_x + 4a_y + 3a_z) / √34"}]}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "The point P sits at three, four, three. The position vector r is simply the arrow from the origin O to P."},
+    {"id": "n2", "claims": ["c2"], "text": "To build it, walk along the axes: three units in the x direction, then four in y, then three up in z. Each leg is a number times a unit vector, an arrow of length one pointing along that axis.",
+     "levels": {"advanced": "Decompose r over the orthonormal basis: three units along a x, four along a y, three along a z. The coefficients are the projections of r onto each basis vector."}},
+    {"id": "n3", "claims": ["c2"], "text": "Adding the three legs tip to tail lands exactly on P, so r equals three a x plus four a y plus three a z."},
+    {"id": "n4", "claims": ["c3"], "text": "How long is r? The legs meet at right angles, so Pythagoras applies twice: square each component, add, and take the root. Nine plus sixteen plus nine is thirty four, so the length is root thirty four, about five point eight three."},
+    {"id": "n5", "claims": ["c3"], "text": "Dividing r by its length keeps its direction but shrinks it to length one: that is the unit vector along r."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "target": "fr"},
+    {"cue": "n1", "op": "show", "target": "eqs", "at": 1},
+    {"cue": "n2", "op": "draw", "target": "r", "dur": 9, "at": 1},
+    {"cue": "n2", "op": "show", "target": "legs", "at": 6},
+    {"cue": "n3", "op": "step", "target": "eqs", "value": 2},
+    {"cue": "n4", "op": "step", "target": "eqs", "value": 3},
+    {"cue": "n4", "op": "step", "target": "eqs", "value": 4, "at": 7},
+    {"cue": "n5", "op": "step", "target": "eqs", "value": 5}
+  ]
+}

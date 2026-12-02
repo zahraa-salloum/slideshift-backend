@@ -385,7 +385,7 @@ class OverlapBrowser(FakeBrowser):
     def probe_page(self, html, script, argument):
         probe = super().probe_page(html, script, argument)
         # Beat 1 opens the chapter: its own scene is the title alone, its safe scene adds the rule below it.
-        safe = re.search(r"SS_BEAT\['f1'\] = \(m, D\) => \{[^<]*mk\('rect', \{x: 120, y: 190", html)
+        safe = re.search(r"SS_BEAT\['f1'\] = \(m, D\) => \{[^<]*mk\('rect', \{x: 240, y: 196", html)
         if self.stubborn or not safe:
             box = {"kind": "text", "textual": True, "text": "", "box": [100, 300, 400, 100], "colors": []}
             for frame in probe["frames"]:
@@ -448,17 +448,22 @@ def test_an_unreachable_voice_is_replaced_by_the_offline_voice_for_the_whole_cha
     assert voice["status"] == "warn" and "windows voice instead" in voice["summary"]
 
 
-def test_with_no_offline_voice_the_chapter_says_why_it_failed(tmp_path, monkeypatch):
+def test_with_no_voice_at_all_the_chapter_is_made_silent_and_marked_for_review(tmp_path, monkeypatch):
+    # Row R104: Edge was unreachable for hours and every chapter failed at its last step, losing the paid work.
     _edge_unreachable(monkeypatch, None)
     record = _chapter_with(FakeBrowser(), tmp_path, monkeypatch)
-    assert record["status"] == "fail" and "Edge voice could not be reached" in record["note"]
+    assert record["status"] == "review" and record["has_player"]
+    assert "Edge voice could not be reached" in record["voice_missing"] and "silent" in record["note"]
+    voice = {check["name"]: check for check in record["checks"]}["voice"]
+    assert voice["status"] == "warn" and "make the voice again" in voice["summary"]
 
 
-def test_the_offline_voice_exists_only_on_windows(monkeypatch):
+def test_a_voice_that_can_not_be_reached_falls_back_to_another_natural_voice_never_the_robot(monkeypatch):
+    # The Windows voice made a probability video unusable when Edge sent no audio (run d1cb809b6390).
     monkeypatch.setattr(tts.os, "name", "nt")
-    assert tts.fallback_voice("edge") == "windows" and tts.fallback_voice("windows") is None
-    monkeypatch.setattr(tts.os, "name", "posix")
-    assert tts.fallback_voice("edge") is None
+    assert tts.fallback_voice("edge_ava") == "edge_emma" and tts.fallback_voice("edge_emma") == "edge_ava"
+    assert tts.fallback_voice("edge") == "edge_emma"            # the older Andrew choice is spoken by Ava
+    assert tts.fallback_voice("windows") is None
 
 
 def test_the_chapter_fails_only_when_the_safe_scene_fails_too(tmp_path, monkeypatch):
@@ -841,3 +846,74 @@ def test_every_video_setting_explains_itself():
                 "video_explanations", "narration_strictness", "video_mp4"):
         knob = knob_defs.KNOB_INDEX[key]
         assert knob["group"] == "Video" and knob["help"] and knob["expect"]
+
+
+def test_an_unexpected_chapter_error_keeps_the_stage_and_does_not_block_the_next(tmp_path, monkeypatch):
+    original = video.make_chapter
+
+    def broken_first(*args, **kwargs):
+        if kwargs["number"] == 1:
+            args[9]("animation")
+            raise TypeError("synthetic build failure")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(video, "make_chapter", broken_first)
+    run = video_run(tmp_path, monkeypatch, browser=FakeBrowser())
+    first, second = run["video"]["chapters"]
+    assert first["state"] == "fail"
+    assert first["failure"]["stage"] == "animation"
+    assert first["failure"]["type"] == "TypeError"
+    assert first["failure"]["location"]["function"] == "broken_first"
+    assert second["has_player"]
+
+
+def test_measure_distinguishes_intentional_rendering_and_model_failures(tmp_path, monkeypatch):
+    illustrated = video_run(tmp_path, monkeypatch, browser=FakeBrowser(), video_animation="illustrated")
+    rows = illustrated["video"]["chapters"][0]["measure"]
+    assert {row["render_mode"] for row in rows} == {"procedural"}
+    assert all(row["render_reason"] for row in rows)
+    model = video_run(tmp_path / "model", monkeypatch, browser=FakeBrowser(), code=lambda context: {"beats": {}})
+    rows = model["video"]["chapters"][0]["measure"]
+    assert {row["render_mode"] for row in rows} == {"fallback"}
+    assert all("No code" in row["render_reason"] for row in rows)
+
+
+def test_comprehension_hold_changes_player_ends_without_changing_the_audio_clock():
+    from pipeline.checks import LayoutChecker
+    from pipeline.checks.animation import PROBE_JS
+
+    spec = {"title": "Vector", "sections": [{"heading": "Vector", "text": "Vector"}]}
+    short = {"audio": tts.silent_wav(4), "extension": "wav", "voice": 4,
+             "marks": {}, "cues": [{"at": .5, "end": 1.5, "text": "Vector"}]}
+    beats = [{**short, "comprehension": 2.5}, short]
+    code = video_render.safe_code(spec["sections"][0], "Vector", [])
+    html = video_render.page("Vector", THEME, beats, {}, {1: code, 2: code}, {}, [], capture=True)
+    with LayoutChecker() as browser:
+        if not browser.available:
+            pytest.skip("needs a browser")
+        probe = browser.probe_page(html, PROBE_JS, [2])
+        timing = browser.probe_page(html, "() => [TIMINGS.b1.dur, TIMINGS.b2.dur, TIMINGS.b1.cues]", None)
+    assert probe["ends"] == pytest.approx([6.5, 4.6])
+    assert timing == [4, 4, [[.5, "Vector", 1.5]]]
+    assert all(frame["t"] < probe["ends"][frame["beat"]] for frame in probe["frames"])
+
+
+def test_the_run_still_saves_its_terminal_state_when_the_summary_raises(monkeypatch):
+    def broken_summary(*args):
+        raise TypeError("synthetic failure")
+
+    saved = []
+    monkeypatch.setattr(pipeline, "summarise", broken_summary)
+    monkeypatch.setattr(pipeline, "_save", lambda run: saved.append(dict(run)))
+    run = {"id": "known", "status": "running", "progress": {}, "summary": {}}
+    pipeline._finish(run, {}, 0, "done", "")
+    assert saved[0]["status"] == "error"
+    assert saved[0]["failure"]["stage"] == "run summary"
+    assert saved[0]["failure"]["location"]["function"] == "broken_summary"
+
+
+def test_only_natural_voices_are_offered_and_older_choices_map_to_them():
+    """Andrew and Brian sounded robotic (Razan, 1 December 2026): the wizard offers Ava and Emma."""
+    assert {tts.EDGE_VOICES[v] for v in ("edge", "edge_ava", "edge_emma", "edge_brian")} == {
+        "en-US-AvaMultilingualNeural", "en-US-EmmaMultilingualNeural"}
+    assert knob_defs.validate({"video_voice": "edge_emma"})["video_voice"] == "edge_emma"

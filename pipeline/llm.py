@@ -51,12 +51,18 @@ class LLMResult:
     first_token: float | None = None
     generation: float | None = None
     usage_estimated: bool = False     # the provider sent no token counts, so they were estimated
+    # Lifecycle (VIDEO_QUALITY_PLAN phase 1): which model answered, which prompt version asked, and an id that
+    # ties the saved attempt to this request. prompt_version is a hash of the system prompt.
+    model: str = ""
+    prompt_version: str = ""
+    request_id: str = ""
     # With tools (call_with_tools): the assistant message as sent, the tool calls in it, and after
     # the loop, one record per tool call (tools.Toolbox.run) and the number of model requests.
     message: dict | None = None
     tool_calls: list[dict] = field(default_factory=list)
     tool_log: list[dict] = field(default_factory=list)
     rounds: int = 1
+    finish_reason: str | None = None
 
 
 def _extra(knobs: dict) -> dict:
@@ -95,7 +101,25 @@ def call_llm(provider: dict, model: str, system: str, user_text: str, images: li
     if result.first_token is not None:
         result.first_token = round(result.first_token, 3)
         result.generation = round(result.generation or 0.0, 3)
+    stamp(result, model, system)
     return result
+
+
+def stamp(result: LLMResult, model: str, system: str) -> LLMResult:
+    """Record the model, the prompt version and a request id on a result (phase 1 lifecycle)."""
+    import hashlib
+    import uuid
+    result.model = result.model or model
+    result.prompt_version = result.prompt_version or hashlib.sha1(system.encode("utf-8")).hexdigest()[:10]
+    result.request_id = result.request_id or uuid.uuid4().hex[:12]
+    return result
+
+
+def lifecycle(result) -> dict:
+    """The lifecycle fields of a result, for a saved attempt. Results without them give empty values."""
+    return {"model": getattr(result, "model", ""), "prompt_version": getattr(result, "prompt_version", ""),
+            "request_id": getattr(result, "request_id", ""), "retries": getattr(result, "retries", 0),
+            "truncated": getattr(result, "truncated", False)}
 
 
 # ------------------------------------------------------------- with tools
@@ -212,6 +236,9 @@ def _openai_params(provider: dict, knobs: dict) -> dict:
     if knobs.get("json_mode") and knobs.get("output_mode") == "template" and knobs.get("slides_per_call") == 1:
         params["response_format"] = {"type": "json_object"}
     params.update({k: v for k, v in _extra(knobs).items() if k not in unsupported})
+    if schema := knobs.get("video_response_schema"):
+        params["response_format"] = {"type": "json_schema", "json_schema": {
+            "name": knobs["video_schema_name"], "schema": schema}}
     return params
 
 
@@ -389,6 +416,7 @@ def _openai_request(url: str, body: dict, headers: dict, mode: str,
         input_tokens=int(usage.get("prompt_tokens") or 0),
         output_tokens=int(usage.get("completion_tokens") or 0),
         truncated=finish == "length",
+        finish_reason=finish if isinstance(finish, str) else None,
         first_token=first,
         generation=(ended - started - first) if first is not None else None,
     )
@@ -412,6 +440,7 @@ def _parse_openai(response: httpx.Response) -> LLMResult:
         input_tokens=int(usage.get("prompt_tokens") or 0),
         output_tokens=int(usage.get("completion_tokens") or 0),
         truncated=choice.get("finish_reason") == "length",
+        finish_reason=choice["finish_reason"] if isinstance(choice.get("finish_reason"), str) else None,
         # Kept as sent, so the next request of a tool loop returns it unchanged (Gemini adds a
         # thought signature to its tool calls and wants it back).
         message=choice["message"] if calls else None,
@@ -479,6 +508,7 @@ def _call_anthropic(provider: dict, model: str, system: str, user_text: str, ima
         input_tokens=message.usage.input_tokens,
         output_tokens=message.usage.output_tokens,
         truncated=message.stop_reason == "max_tokens",
+        finish_reason=message.stop_reason,
         sent={**params, **extra},
         first_token=first,
         generation=(ended - request_started - first) if first is not None else None,

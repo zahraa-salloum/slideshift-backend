@@ -1,0 +1,311 @@
+{
+ "approved": {
+  "c1": {
+   "section": 1,
+   "id": "c1",
+   "statement": "State the problem asking for the new value of Theta_22^(1) and Theta_21^(2) at the same epoch in a feedforward neural network.",
+   "kind": "fact",
+   "sources": [
+    "p1e4"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c2": {
+   "section": 1,
+   "id": "c2",
+   "statement": "State the given assumptions: the actual output is 0.03, the activation function used in each layer is sigmoid, and the learning rate is 0.01.",
+   "kind": "fact",
+   "sources": [
+    "p1e5",
+    "p1e6"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c1_2": {
+   "section": 2,
+   "id": "c1_2",
+   "statement": "Compute Z_1^(2) = (Theta_11^(1) * a_1^(1)) + (Theta_12^(1) * a_2^(1)) + a_0^(1) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48.",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.5 * 0.1) + (0.1 * 0.3) + 0.4",
+    "result": "0.48"
+   },
+   "table": null
+  },
+  "c2_2": {
+   "section": 2,
+   "id": "c2_2",
+   "statement": "Compute Z_2^(2) = (Theta_21^(1) * a_1^(1)) + (Theta_22^(1) * a_2^(1)) + a_1^(1) = (0.62 * 0.1) + (0.2 * 0.3) - 0.1 = 0.022.",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(0.62 * 0.1) + (0.2 * 0.3) - 0.1",
+    "result": "0.022"
+   },
+   "table": null
+  },
+  "c4": {
+   "section": 2,
+   "id": "c4",
+   "statement": "Compute activation a_1^(2) = 1 / (1 + e^(-0.48)) = 0.6177.",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-0.48))",
+    "result": "0.6177"
+   },
+   "table": null
+  },
+  "c6": {
+   "section": 2,
+   "id": "c6",
+   "statement": "Compute activation a_2^(2) = 1 / (1 + e^(-0.022)) = 0.505.",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-0.022))",
+    "result": "0.505"
+   },
+   "table": null
+  },
+  "c7": {
+   "section": 2,
+   "id": "c7",
+   "statement": "Compute Z_1^(3) = (Theta_11^(2) * a_1^(2)) + (Theta_12^(2) * a_2^(2)) + a_0^(2) = (-0.2 * 0.6177) + (0.3 * 0.505) + (1.83 + 0) = 1.85796.",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": {
+    "expression": "(-0.2 * 0.6177) + (0.3 * 0.505) + 1.83",
+    "result": "1.85796"
+   },
+   "table": null
+  },
+  "c8": {
+   "section": 2,
+   "id": "c8",
+   "statement": "Compute output activation a_1^(3) = 1 / (1 + e^(-1.85796)) = 0.865.",
+   "kind": "calculation",
+   "sources": [
+    "p2e1",
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "1 / (1 + exp(-1.85796))",
+    "result": "0.865"
+   },
+   "table": null
+  },
+  "c1_3": {
+   "section": 3,
+   "id": "c1_3",
+   "statement": "Compute network error Error = (1/2) * (a_1^(3) - y)^2 = (1/2) * (0.865 - 0.03)^2 = 0.4175.",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "(1/2) * (0.865 - 0.03)^2",
+    "result": "0.3486125"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.4175",
+    "correct": "0.3486125",
+    "expression": "(1/2) * (0.865 - 0.03)^2",
+    "reason": "The worksheet omits the square on the error term in the numerical substitution, computing 0.5 * (0.865 - 0.03) instead of 0.5 * (0.865 - 0.03)^2."
+   }
+  },
+  "c3_2": {
+   "section": 3,
+   "id": "c3_2",
+   "statement": "Compute (partial J / partial a_1^(3)) = 0.865 - 0.03 = 0.835.",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "0.865 - 0.03",
+    "result": "0.835"
+   },
+   "table": null
+  },
+  "c5_2": {
+   "section": 3,
+   "id": "c5_2",
+   "statement": "Compute (partial a_1^(3) / partial Z_1^(3)) = 0.865 * (1 - 0.865) = 0.116775.",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": {
+    "expression": "0.865 * (1 - 0.865)",
+    "result": "0.116775"
+   },
+   "table": null
+  },
+  "c7_2": {
+   "section": 3,
+   "id": "c7_2",
+   "statement": "Compute (partial Z_1^(3) / partial a_2^(2)) = 0.3.",
+   "kind": "calculation",
+   "sources": [
+    "p3e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c1_4": {
+   "section": 4,
+   "id": "c1_4",
+   "statement": "Compute derivative (partial a_2^(2) / partial Z_2^(2)) = (0.505) * (1 - 0.505) = 0.25.",
+   "kind": "calculation",
+   "sources": [
+    "p3e1",
+    "p4e1"
+   ],
+   "calculation": {
+    "expression": "0.505 * (1 - 0.505)",
+    "result": "0.25"
+   },
+   "table": null
+  },
+  "c2_4": {
+   "section": 4,
+   "id": "c2_4",
+   "statement": "Compute derivative (partial Z_2^(2) / partial Theta_22^(1)) = a_2^(1) = 0.3.",
+   "kind": "calculation",
+   "sources": [
+    "p4e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c5_3": {
+   "section": 4,
+   "id": "c5_3",
+   "statement": "State the next problem for backward propagation to find the new value of Theta_21^(2) at the same epoch.",
+   "kind": "fact",
+   "sources": [
+    "p4e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "evidence": {
+    "status": "warn",
+    "note": "Related papers found, none clearly states this claim.",
+    "references": [
+     {
+      "source": "arXiv",
+      "title": "Propagation of chaos in infinite horizon and numerical stability for stochastic McKean-Vlasov equations",
+      "year": 2023,
+      "doi": "",
+      "url": "http://arxiv.org/abs/2312.12699v2",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     },
+     {
+      "source": "Crossref",
+      "title": "A Unified Cellular Circuit Model: Fuzzy State Representation, Backward Trajectories, and Categorical State Propagation",
+      "year": 2026,
+      "doi": "10.2139/ssrn.6553178",
+      "url": "https://doi.org/10.2139/ssrn.6553178",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     }
+    ],
+    "failed_indexes": [
+     "OpenAlex",
+     "Europe PMC"
+    ],
+    "query": "State next problem backward propagation find new value Theta_21 at"
+   }
+  },
+  "c6_3": {
+   "section": 4,
+   "id": "c6_3",
+   "statement": "State the reused partial derivative (partial J / partial a_1^(3)) = 0.835.",
+   "kind": "calculation",
+   "sources": [
+    "p4e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c1_5": {
+   "section": 5,
+   "id": "c1_5",
+   "statement": "State the partial derivative (partial a_1^(3) / partial z_1^(3)) = 0.116775.",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c2_5": {
+   "section": 5,
+   "id": "c2_5",
+   "statement": "Compute partial derivative (partial z_1^(3) / partial Theta_21^(2)) = a_2^(2) = 0.505.",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c3_4": {
+   "section": 5,
+   "id": "c3_4",
+   "statement": "Compute gradient (partial J / partial Theta_21^(2)) = 0.835 * 0.116775 * 0.505 = 0.049241.",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": {
+    "expression": "0.835 * 0.116775 * 0.505",
+    "result": "0.049241"
+   },
+   "table": null
+  },
+  "c4_4": {
+   "section": 5,
+   "id": "c4_4",
+   "statement": "Update parameter Theta_13^(2) = Theta_13^(2) - alpha * (partial J / partial Theta_13^(2)) = 0.3 - 0.01 * (0.049241) = 0.30049.",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": {
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "result": "0.29950759"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.30049",
+    "correct": "0.29950759",
+    "expression": "0.3 - (0.01 * 0.049241)",
+    "reason": "Gradient descent update has a sign error (adding instead of subtracting alpha * gradient) and uses an incorrect parameter subscript. The correct recomputed update is 0.3 - 0.01 * 0.049241 = 0.29950759."
+   }
+  }
+ }
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlideShift composition prototype</title>
+<style>
+  body { margin: 0; background: #0d151c; color: #dfe7ee; font: 15px/1.4 "Segoe UI", sans-serif; }
+  #host { max-width: 1600px; margin: 0 auto; }
+  #host svg { display: block; }
+  .bar { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: #16222c; }
+  .bar .scrub { flex: 1; }
+  .bar button, .bar select { font: inherit; padding: 4px 12px; }
+  nav { max-width: 1600px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 14px; flex-wrap: wrap; }
+  nav a { color: #8fc7ff; }
+  body.shot nav, body.shot .bar { display: none; }
+</style>
+</head>
+<body>
+<nav><a href="index.html">All prototypes</a><span id="meta"></span></nav>
+<div id="host"></div>
+<script src="specs_bundle.js"></script>
+<script src="runtime/compose.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const spec = window.SPECS[q.get('spec') || Object.keys(window.SPECS)[0]];
+  if (q.has('shot')) document.body.classList.add('shot');
+  document.getElementById('meta').textContent = `${spec.discipline} · ${spec.id} · level ${spec.level}`;
+  document.title = spec.title;
+  SlideShiftCompose.mount(document.getElementById('host'), spec, { theme: q.get('theme') || 'board', level: q.get('level') || spec.level });
+</script>
+</body>
+</html>

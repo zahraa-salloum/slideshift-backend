@@ -86,9 +86,11 @@ def state(course_id: uuid.UUID) -> CourseLogo | None:
     if not path.exists():
         return None
     try:
-        return CourseLogo.model_validate_json(path.read_text(encoding="utf-8"))
+        logo = CourseLogo.model_validate_json(path.read_text(encoding="utf-8"))
     except ValueError:
         return None
+    # The cover logo is a separate file (save_cover), found by "Match a previous deck".
+    return logo.model_copy(update={"has_cover": (_folder(course_id) / "cover.png").exists()})
 
 
 def _write_state(course_id: uuid.UUID, values: dict[str, Any]) -> CourseLogo:
@@ -151,15 +153,58 @@ def picture(course_id: uuid.UUID) -> bytes | None:
     return path.read_bytes() if path.exists() else None
 
 
+def save_cover(course_id: uuid.UUID, data: bytes) -> None:
+    """Save an optional alternate logo for dark cover slides (e.g. white seal on a dark cover)."""
+    png = redraw_logo(data)
+    folder = _folder(course_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "cover.png").write_bytes(png)
+
+
+def remove_cover(course_id: uuid.UUID) -> None:
+    """Drop the cover logo: the cover then shows the main logo. The version goes up so the page reloads."""
+    (_folder(course_id) / "cover.png").unlink(missing_ok=True)
+    current = state(course_id)
+    if current is not None:
+        _write_state(course_id, {**current.model_dump(exclude={"has_cover"}), "version": current.version + 1})
+
+
+def cover_picture(course_id: uuid.UUID) -> bytes | None:
+    path = _folder(course_id) / "cover.png"
+    return path.read_bytes() if path.exists() else None
+
+
+def save_pptx_template(course_id: uuid.UUID, data: bytes) -> Path:
+    """Persist an uploaded PowerPoint (.pptx) reference deck as this course's master template."""
+    folder = _folder(course_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "template.pptx"
+    path.write_bytes(data)
+    return path
+
+
+def clear_pptx_template(course_id: uuid.UUID) -> None:
+    (_folder(course_id) / "template.pptx").unlink(missing_ok=True)
+
+
+def pptx_template_path(course_id: uuid.UUID) -> Path | None:
+    path = _folder(course_id) / "template.pptx"
+    return path if path.is_file() else None
+
+
 def remove(course_id: uuid.UUID) -> None:
     shutil.rmtree(_folder(course_id), ignore_errors=True)
 
 
 def knobs(course_id: uuid.UUID, place: str) -> dict[str, str]:
-    """The run's logo knobs: the logo shown now and where it goes. Empty without a logo."""
+    """The run's logo knobs: the logo shown now (plus optional cover logo) and where it goes."""
     from pipeline import logo as logo_tools
 
     png = picture(course_id)
     if png is None:
         return {}
-    return {"logo": logo_tools.data_uri(png), "logo_place": place}
+    out = {"logo": logo_tools.data_uri(png), "logo_place": place}
+    c_png = cover_picture(course_id)
+    if c_png is not None:
+        out["cover_logo"] = logo_tools.data_uri(c_png)
+    return out

@@ -136,7 +136,12 @@ async def test_a_new_run_keeps_the_logo_and_its_place(
         await client.patch(f"/courses/{course['id']}", json={"defaults": defaults}, headers=auth)
     ).status_code == 200
     deck = (await upload(client, auth, make_pdf(["A", "B"]))).json()
-    created = await client.post("/projects", json=wizard_body(course["id"], deck["id"]), headers=auth)
+    branding = {"output": {"institutional_branding": True}}
+    created = await client.post(
+        "/projects",
+        json=wizard_body(course["id"], deck["id"], generation_config=branding),
+        headers=auth,
+    )
     assert created.status_code == 201, created.text
     async with session_factory() as db:
         run = await db.get(Run, uuid.UUID(created.json()["run_id"]))
@@ -150,8 +155,49 @@ async def test_a_new_run_keeps_the_logo_and_its_place(
 
     # A course with no logo adds nothing.
     plain = await create_course(client, auth, code="CMPS 201")
-    other = await client.post("/projects", json=wizard_body(plain["id"], deck["id"]), headers=auth)
+    other = await client.post(
+        "/projects",
+        json=wizard_body(plain["id"], deck["id"], generation_config=branding),
+        headers=auth,
+    )
+    assert other.status_code == 201, other.text
     async with session_factory() as db:
         run = await db.get(Run, uuid.UUID(other.json()["run_id"]))
         assert run is not None
         assert "logo" not in run.request["knobs"]
+
+
+async def test_the_cover_logo_can_be_seen_and_removed(
+    client: httpx.AsyncClient, auth: dict[str, str]
+) -> None:
+    """"Match a previous deck" may keep a second logo for dark covers. The course page shows it and can
+    remove it, so the cover goes back to the main logo."""
+    from app.services import course_logo
+
+    course = await create_course(client, auth)
+    first = (await put_logo(client, auth, course["id"], emblem())).json()["logo"]
+    assert first["has_cover"] is False
+    assert (await client.get(f"/courses/{course['id']}/logo/cover", headers=auth)).status_code == 404
+
+    course_logo.save_cover(uuid.UUID(course["id"]), emblem(300))
+    shown = await client.get(f"/courses/{course['id']}", headers=auth)
+    assert shown.json()["logo"]["has_cover"] is True
+    picture = await client.get(f"/courses/{course['id']}/logo/cover", headers=auth)
+    assert picture.headers["content-type"] == "image/png"
+
+    gone = await client.delete(f"/courses/{course['id']}/logo/cover", headers=auth)
+    assert gone.json()["logo"]["has_cover"] is False
+    assert gone.json()["logo"]["version"] > first["version"]
+    assert (await client.get(f"/courses/{course['id']}/logo", headers=auth)).status_code == 200
+
+
+def test_words_for_the_voice_reach_the_video_run() -> None:
+    from app.schemas.wizard import ProjectCreate
+    from app.services.run_settings import build_knobs
+    from tests.test_wizard import wizard_body
+
+    ids = (str(uuid.uuid4()), str(uuid.uuid4()))
+    on = build_knobs(ProjectCreate.model_validate(wizard_body(*ids, mode="video")))
+    off = build_knobs(ProjectCreate.model_validate(
+        wizard_body(*ids, mode="video", video_ai={"spoken_words": False})))
+    assert on["video_spoken_words"] is True and off["video_spoken_words"] is False

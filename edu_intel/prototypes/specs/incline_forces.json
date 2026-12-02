@@ -1,0 +1,300 @@
+{
+ "version": "0.1",
+ "id": "incline_forces",
+ "discipline": "engineering",
+ "level": "university",
+ "title": "Forces on a block resting on a slope",
+ "objective": "Resolve the weight along and across the slope, and see which forces balance which",
+ "source": {
+  "kind": "development example (statics fundamentals, not from an uploaded deck)",
+  "claims": [
+   {
+    "id": "c1",
+    "text": "A 2 kg block rests on a 30° slope; g = 9.8 m/s², so its weight is 19.6 N."
+   },
+   {
+    "id": "c2",
+    "text": "Along the slope the weight component is mg sin 30° = 9.8 N; across it, mg cos 30° = 16.97 N."
+   },
+   {
+    "id": "c3",
+    "text": "At rest, the normal force balances the perpendicular component and static friction balances the parallel component."
+   }
+  ]
+ },
+ "approximations": [
+  "arrow lengths are drawn to scale: 1 unit = 5 N"
+ ],
+ "elements": [
+  {
+   "id": "fr",
+   "type": "frame",
+   "kind": "2d",
+   "region": "main",
+   "axes": false,
+   "range_x": [
+    -0.5,
+    5.2
+   ],
+   "range_y": [
+    -2.4,
+    5.0
+   ]
+  },
+  {
+   "id": "ground",
+   "type": "segment",
+   "frame": "fr",
+   "from": [
+    0,
+    0
+   ],
+   "to": [
+    5,
+    0
+   ],
+   "role": "muted"
+  },
+  {
+   "id": "slope",
+   "type": "segment",
+   "frame": "fr",
+   "from": [
+    0,
+    0
+   ],
+   "to": [
+    5,
+    2.887
+   ],
+   "role": "muted",
+   "label": "30°"
+  },
+  {
+   "id": "block",
+   "type": "polygon",
+   "frame": "fr",
+   "points": [
+    [
+     2.11,
+     1.218
+    ],
+    [
+     2.89,
+     1.668
+    ],
+    [
+     2.44,
+     2.448
+    ],
+    [
+     1.66,
+     1.998
+    ]
+   ],
+   "role": "b"
+  },
+  {
+   "id": "W",
+   "type": "vector",
+   "frame": "fr",
+   "from": [
+    2.275,
+    1.833
+   ],
+   "to": [
+    2.275,
+    -2.087
+   ],
+   "role": "a",
+   "label": "W = 19.6 N"
+  },
+  {
+   "id": "Wpar",
+   "type": "vector",
+   "frame": "fr",
+   "from": [
+    2.275,
+    1.833
+   ],
+   "to": [
+    0.578,
+    0.853
+   ],
+   "role": "c",
+   "label": "9.8 N"
+  },
+  {
+   "id": "Wperp",
+   "type": "vector",
+   "frame": "fr",
+   "from": [
+    2.275,
+    1.833
+   ],
+   "to": [
+    3.9725,
+    -1.107
+   ],
+   "role": "c",
+   "label": "16.97 N"
+  },
+  {
+   "id": "N",
+   "type": "vector",
+   "frame": "fr",
+   "from": [
+    2.275,
+    1.833
+   ],
+   "to": [
+    0.5775,
+    4.773
+   ],
+   "role": "d",
+   "label": "N"
+  },
+  {
+   "id": "f",
+   "type": "vector",
+   "frame": "fr",
+   "from": [
+    2.275,
+    1.833
+   ],
+   "to": [
+    3.972,
+    2.813
+   ],
+   "role": "d",
+   "label": "f"
+  },
+  {
+   "id": "eqs",
+   "type": "expression",
+   "region": "side",
+   "steps": [
+    {
+     "math": "W = mg = 2 × 9.8 = 19.6 N"
+    },
+    {
+     "math": "W_∥ = mg sin 30° = 9.8 N"
+    },
+    {
+     "math": "W_⊥ = mg cos 30° = 16.97 N"
+    },
+    {
+     "math": "N = W_⊥ = 16.97 N"
+    },
+    {
+     "math": "f = W_∥ = 9.8 N"
+    }
+   ]
+  }
+ ],
+ "narration": [
+  {
+   "id": "n1",
+   "claims": [
+    "c1"
+   ],
+   "text": "A two kilogram block sits still on a thirty degree slope. Gravity pulls it straight down with a weight of nineteen point six newtons."
+  },
+  {
+   "id": "n2",
+   "claims": [
+    "c2"
+   ],
+   "text": "Straight down is awkward on a slope, so we split the weight into two parts: one along the slope, trying to slide the block down, and one into the slope, pressing it against the surface."
+  },
+  {
+   "id": "n3",
+   "claims": [
+    "c2"
+   ],
+   "text": "The part along the slope is m g sine thirty, nine point eight newtons. The part into the slope is m g cosine thirty, about seventeen newtons. Together they add back to the full weight."
+  },
+  {
+   "id": "n4",
+   "claims": [
+    "c3"
+   ],
+   "text": "Why does the block not move? The surface pushes back with a normal force equal to the part pressing in, and friction pushes up the slope exactly as hard as the part pulling down. Every force has a partner, so the net force is zero."
+  }
+ ],
+ "timeline": [
+  {
+   "cue": "n1",
+   "op": "show",
+   "targets": [
+    "fr",
+    "ground",
+    "slope",
+    "block"
+   ]
+  },
+  {
+   "cue": "n1",
+   "op": "draw",
+   "target": "W",
+   "at": 2
+  },
+  {
+   "cue": "n1",
+   "op": "show",
+   "target": "eqs",
+   "at": 2.5
+  },
+  {
+   "cue": "n2",
+   "op": "draw",
+   "target": "Wpar",
+   "at": 3
+  },
+  {
+   "cue": "n2",
+   "op": "draw",
+   "target": "Wperp",
+   "at": 5
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "eqs",
+   "value": 2
+  },
+  {
+   "cue": "n3",
+   "op": "step",
+   "target": "eqs",
+   "value": 3,
+   "at": 4
+  },
+  {
+   "cue": "n4",
+   "op": "draw",
+   "target": "N",
+   "at": 1
+  },
+  {
+   "cue": "n4",
+   "op": "step",
+   "target": "eqs",
+   "value": 4,
+   "at": 1
+  },
+  {
+   "cue": "n4",
+   "op": "draw",
+   "target": "f",
+   "at": 4
+  },
+  {
+   "cue": "n4",
+   "op": "step",
+   "target": "eqs",
+   "value": 5,
+   "at": 4
+  }
+ ]
+}

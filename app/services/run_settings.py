@@ -10,9 +10,9 @@ from typing import Any
 
 from app.core.config import Settings
 from app.models import Deck, ProjectMode
-from app.schemas.course import CREATIVE_LAYOUTS, DEFAULT_LAYOUTS, PictureSettings
+from app.schemas.course import PictureSettings
 from app.schemas.wizard import ProjectCreate
-from pipeline import templates
+from pipeline import split, templates
 
 # Fixed for every product run. The values are the winners of the lab's settings sweep on
 # ch01 with Gemini 3.5 Flash Lite (slideshift-lab data/sweeps/ch01/report.md, 2026-10-29):
@@ -46,6 +46,8 @@ FIXED_KNOBS: dict[str, Any] = {
 # cut off twice and the part's slides were lost (run 18f44f9f4c28, slides 1 to 20). Gemini
 # 3.5 Flash Lite allows 65536, and only the tokens written are paid for.
 LESSON_MAX_TOKENS = 16384
+# PDF to slides: a PDF page with more words than this becomes several slides (pipeline/split.py).
+SPLIT_WORDS = split.DEFAULT_LIMIT
 
 UNVERIFIED = {"keep_original": "fallback", "show_with_warning": "show"}
 
@@ -75,7 +77,7 @@ def footer_text(data: ProjectCreate, course_code: str) -> str:
     (the course code and the project title). Empty means the slide number alone, on the right."""
     footer = (
         data.slides_ai.footer
-        if data.mode is ProjectMode.SLIDES
+        if data.mode.slides_settings
         else data.creative_ai.footer
         if data.mode is ProjectMode.CREATIVE
         else "number"
@@ -91,13 +93,6 @@ def creative_slide_target(selected: int) -> int:
     lecturer no longer chooses it: the wizard's "How many slides" choice was removed on 17 November
     2026, and the count is always this target."""
     return max(3, min(200, round(selected * 0.8)))
-
-
-def creative_layouts(layouts: list[str]) -> list[str]:
-    """The layouts of a creative run. A course saved before cards and key point existed holds the
-    old default list, which the lecturer never chose against them, so it gets the new default (row 251).
-    Any list the lecturer changed is kept as it is."""
-    return list(CREATIVE_LAYOUTS) if list(layouts) == list(DEFAULT_LAYOUTS) else list(layouts)
 
 
 def creative_knobs(
@@ -126,7 +121,7 @@ def creative_knobs(
         "figure_mode": "keep",
         # A new, designed deck: layouts vary from slide to slide (row 251).
         "enhancement": "varied",
-        "components": [*creative_layouts(ai.layouts), "figure"],
+        "components": [*ai.layouts, "figure"],
         "footer_text": footer_text(data, ""),
         "slide_template": data.look.slides_look,
         "slide_template_css": templates.slide_css(data.look.slides_look),
@@ -145,27 +140,65 @@ def build_knobs(
     image_model: str = "",
     course_code: str = "",
     logo: dict[str, Any] | None = None,
+    style_guide: str = "",
 ) -> dict[str, Any]:
     """`logo` is the course logo's knobs (course_logo.knobs): the logo and its place on slides."""
     # The font of the look, for every mode: it was saved but never sent, so pages kept the system
     # font (rows 156 and 226).
-    knobs = dict(FIXED_KNOBS) | (logo or {}) | {"font": data.look.font}
+    # Institutional branding is never auto-inserted into external documents unless explicitly enabled.
+    gen_cfg = data.generation_config
+    course_display = logo or {}
+    if gen_cfg.output.institutional_branding:
+        branding_knobs = course_display
+    else:
+        # The course's closing slide is separate from institutional branding.
+        branding_knobs = {"thank_you": course_display["thank_you"]} if "thank_you" in course_display else {}
+    _aud_map = {
+        "auto": "university",
+        "school": "school",
+        "undergraduate": "university",
+        "graduate": "postgraduate",
+        "general": "professional",
+    }
+    _det_map = {"auto": "balanced", "concise": "concise", "balanced": "balanced", "comprehensive": "comprehensive"}
+    knobs = (
+        dict(FIXED_KNOBS)
+        | branding_knobs
+        | {
+            "font": data.look.font,
+            "generation_config": gen_cfg.model_dump(),
+            "audience_level": _aud_map.get(gen_cfg.presentation.audience_level, "university"),
+            "detail_level": _det_map.get(gen_cfg.presentation.detail_level, "balanced"),
+        }
+    )
     if data.mode is ProjectMode.CREATIVE:
         return (
             knobs
             | creative_knobs(data, settings, image_model)
             | {"footer_text": footer_text(data, course_code)}
         )
-    ai = data.slides_ai if data.mode is ProjectMode.SLIDES else data.lesson_ai
-    if settings is not None:
+    ai = data.slides_ai if data.mode.slides_settings else data.lesson_ai
+    if data.mode is ProjectMode.LESSON:
+        knobs["picture_mode"] = "keep"
+    elif settings is not None:
         knobs |= picture_knobs(ai.pictures, settings, image_model or settings.image_model)
-    if data.mode is ProjectMode.SLIDES:
+    if data.mode.slides_settings:
         ai = data.slides_ai
+        is_faithful = data.mode is ProjectMode.PDF_SLIDES and ai.change_level == "faithful"
         knobs |= {
+            # PDF to slides: a page too full for one slide becomes several (pipeline/split.py).
+            "split_dense_words": SPLIT_WORDS if data.mode is ProjectMode.PDF_SLIDES else 0,
+            "opening_header": course_code if data.mode is ProjectMode.PDF_SLIDES else "",
+            "find_missing_figures": data.mode is ProjectMode.PDF_SLIDES,
+            # PDF to slides sees full deck outline + adjacent previous/next slides unless strict faithful mode.
+            "deck_context": "full" if (data.mode is ProjectMode.PDF_SLIDES and not is_faithful) else FIXED_KNOBS["deck_context"],
             "output_mode": "template",
-            # Always light: "How much may change" is no longer offered, and a draft or course default
-            # saved with faithful or rich is light too. Runs made before keep theirs.
-            "enhancement": "light",
+            # Faithful mode keeps exact wording/structure in the lecturer's template; otherwise PDF to slides
+            # enhances textbook notes into concise SmartArt presentations and PPTX slides use diagrams mode.
+            "enhancement": (
+                "faithful" if is_faithful
+                else ("pdf_enhance" if data.mode is ProjectMode.PDF_SLIDES else "diagrams")
+            ),
             # Figures are always allowed: kept pictures need a place on the slide.
             "components": [*ai.layouts, "figure"],
             "figure_mode": ai.figure_mode,
@@ -178,6 +211,7 @@ def build_knobs(
         lesson = data.lesson_ai
         knobs |= {
             "output_mode": "lesson",
+            "academic_lesson": data.mode is ProjectMode.LESSON,
             "max_tokens": LESSON_MAX_TOKENS,
             # The AI always regroups the slides: keeping one screen per slide is no longer offered, and a
             # draft or course default saved with it regroups too. Runs made before keep theirs.
@@ -187,7 +221,7 @@ def build_knobs(
             "lesson_components": list(lesson.components),
             # AI written explanations are no longer offered, and one saved on stays off.
             "ai_explanations": False,
-            "figure_mode": lesson.figure_mode,
+            "figure_mode": "keep" if data.mode is ProjectMode.LESSON else lesson.figure_mode,
             "diagram_kinds": list(lesson.diagram_kinds),
             "unverified_diagrams": UNVERIFIED[lesson.unverified],
             "show_original": lesson.show_original_button,
@@ -196,6 +230,8 @@ def build_knobs(
         }
         if data.mode is ProjectMode.VIDEO:
             knobs |= video_knobs(data, settings)
+    if style_guide:
+        knobs["style_guide"] = style_guide
     return knobs
 
 
@@ -207,18 +243,28 @@ def video_knobs(data: ProjectCreate, settings: Settings | None) -> dict[str, Any
         components.append("quiz")  # the questions that pause the video come from each chapter's quiz
     return {
         "video": True,
+        "find_missing_figures": True,
+        # The voice explains like a teacher, numbers and names from the book, each beat approved (R71).
+        "narration_style": "teacher",
         "lesson_components": components,
-        "video_voice": "edge"
-        if ai.voice == "edge" or settings is None or (ai.animation == "illustrated" and settings.video_voice != "mock")
-        else settings.video_voice,
+        # Never the Windows voice: "worker" (an older project's choice) is Ava, the most natural one. A test
+        # setup keeps its silent mock voice.
+        "video_voice": ai.voice
+        if ai.voice != "worker"
+        else "mock"
+        if settings is not None and settings.video_voice == "mock"
+        else "edge_ava",
         "video_minutes": ai.minutes,
         "video_explanations": ai.explanations,
         "video_questions": ai.questions,
         "video_animation": ai.animation,
+        "video_comprehension": ai.comprehension_seconds,
         "video_online_art": ai.animation == "illustrated" and ai.online_art,
         "video_visuals": ai.visuals,
         "video_ai_images": ai.ai_images,
         "video_ai_image_limit": ai.ai_image_limit,
+        "video_spoken_words": ai.spoken_words,
+        "video_evidence": ai.evidence,
         "video_director": True,
         "video_director_model": settings.video_director_model if settings is not None else "",
         "video_mp4": ai.mp4 if ai.mp4 is not None else ai.animation != "illustrated",
@@ -235,14 +281,18 @@ def build_request(
     image_model: str = "",
     course_code: str = "",
     logo: dict[str, Any] | None = None,
+    style_guide: str = "",
 ) -> dict[str, Any]:
     """The pipeline RunRequest, stored with the run so the worker needs nothing else."""
+    knobs = build_knobs(data, settings, image_model, course_code, logo, style_guide=style_guide)
+    if style_guide:
+        knobs["style_guide"] = style_guide
     return {
         "deck_id": deck.storage_id,
         "slides": list(data.slides),
         "provider": settings.pipeline_provider,
         "model": model,
         "theme": theme_from_colors(list(data.look.colors)),
-        "knobs": build_knobs(data, settings, image_model, course_code, logo),
+        "knobs": knobs,
         "label": data.title[:80],
     }

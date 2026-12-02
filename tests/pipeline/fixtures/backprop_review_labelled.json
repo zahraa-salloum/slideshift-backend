@@ -1,0 +1,295 @@
+{
+ "approved": {
+  "c1_1": {
+   "section": 1,
+   "id": "c1_1",
+   "statement": "The actual output is 0.03, the activation function used in each layer is sigmoid, and the learning rate is 0.01.",
+   "kind": "fact",
+   "sources": [
+    "p1e5"
+   ],
+   "calculation": null,
+   "table": null,
+   "evidence": {
+    "status": "warn",
+    "note": "Related papers found, none clearly states this claim.",
+    "references": [
+     {
+      "source": "arXiv",
+      "title": "Active Local Learning",
+      "year": 2020,
+      "doi": "",
+      "url": "http://arxiv.org/abs/2008.13374v2",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     },
+     {
+      "source": "arXiv",
+      "title": "Using think-aloud interviews to characterize model-based reasoning in electronics for a laboratory course assessment",
+      "year": 2019,
+      "doi": "",
+      "url": "http://arxiv.org/abs/1901.02423v1",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     },
+     {
+      "source": "arXiv",
+      "title": "Solarcast-ML: Per Node GraphCast Extension for Solar Energy Production",
+      "year": 2024,
+      "doi": "",
+      "url": "http://arxiv.org/abs/2406.13559v1",
+      "stance": "related",
+      "quote": "",
+      "has_abstract": true
+     }
+    ],
+    "failed_indexes": [
+     "OpenAlex",
+     "Semantic Scholar"
+    ],
+    "query": "actual output activation function used layer sigmoid learning rate"
+   }
+  },
+  "c1_2": {
+   "section": 1,
+   "id": "c1_2",
+   "statement": "The problem asks for the new value of Theta_22^(1) and the new value of Theta_21^(2) at the same epoch.",
+   "kind": "fact",
+   "sources": [
+    "p1e4"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c3_1": {
+   "section": 3,
+   "id": "c3_1",
+   "statement": "Z_1^(2) = (Θ_11^(1) * a_1^(1)) + (Θ_12^(1) * a_2^(1)) + a_0^(1) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c3_2": {
+   "section": 3,
+   "id": "c3_2",
+   "statement": "Z_2^(2) = (Θ_21^(1) * a_1^(1)) + (Θ_22^(1) * a_2^(1)) + a_1^(1) = (0.62 * 0.1) + (0.2 * 0.3) - 0.1 = 0.022",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c3_3": {
+   "section": 3,
+   "id": "c3_3",
+   "statement": "a_1^(2) = σ(Z_1^(2)) = 1 / (1 + e^(-0.48)) = 0.6177",
+   "kind": "calculation",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c3_5": {
+   "section": 3,
+   "id": "c3_5",
+   "statement": "Z_1^(3) = (Θ_11^(2) * a_1^(2)) + (Θ_12^(2) * a_2^(2)) + a_0^(2) = (-0.2 * 0.6177) + (0.3 * 0.505) + (1.83 + 0) = 1.85796",
+   "kind": "relationship",
+   "sources": [
+    "p2e1"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c3_6": {
+   "section": 3,
+   "id": "c3_6",
+   "statement": "a_1^(3) = σ(Z_1^(3)) = 1 / (1 + e^(-1.85796)) = 0.865",
+   "kind": "calculation",
+   "sources": [
+    "p2e1",
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c3_7": {
+   "section": 3,
+   "id": "c3_7",
+   "statement": "Error = (1/2) * (a_1^(3) - y)^2 = (1/2) * (0.865 - 0.03) = 0.4175",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": {
+    "expression": "(1/2) * (0.865 - 0.03)^2",
+    "result": "0.3486125"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.4175",
+    "correct": "0.3486125",
+    "expression": "(1/2) * (0.865 - 0.03)^2",
+    "reason": "The worksheet computes Error without squaring the difference term, yielding 0.4175 instead of the correct squared error 0.3486125."
+   }
+  },
+  "c2_1": {
+   "section": 2,
+   "id": "c2_1",
+   "statement": " (∂J / ∂a_1^(3)) = a_1^(3) - y = 0.865 - 0.03 = 0.835",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c2_2": {
+   "section": 2,
+   "id": "c2_2",
+   "statement": "(∂a_1^(3) / ∂Z_1^(3)) = σ(Z_1^(3)) * (1 - σ(Z_1^(3))) = 0.865 * (1 - 0.865) = 0.116775",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c2_3": {
+   "section": 2,
+   "id": "c2_3",
+   "statement": "(∂Z_1^(3) / ∂a_2^(2)) = Θ_12^(2) = 0.3",
+   "kind": "calculation",
+   "sources": [
+    "p3e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c2_4": {
+   "section": 2,
+   "id": "c2_4",
+   "statement": "(∂a_2^(2) / ∂Z_2^(2)) = σ(Z_2^(2)) * (1 - σ(Z_2^(2))) = (0.505) * (1 - 0.505) = 0.25",
+   "kind": "calculation",
+   "sources": [
+    "p3e2",
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c2_5": {
+   "section": 2,
+   "id": "c2_5",
+   "statement": "(∂Z_2^(2) / ∂θ_22^(1)) = a_2^(1) = 0.3",
+   "kind": "calculation",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c2_7": {
+   "section": 2,
+   "id": "c2_7",
+   "statement": "θ_22^(1) = θ_22^(1) - α (∂J / ∂θ_22^(1)) = 0.2 - (0.01 * 0.00219) = 0.199978",
+   "kind": "calculation",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c4_1": {
+   "section": 4,
+   "id": "c4_1",
+   "statement": "(∂J / ∂a_1^(3)) = 0.835",
+   "kind": "relationship",
+   "sources": [
+    "p4e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c4_2": {
+   "section": 4,
+   "id": "c4_2",
+   "statement": "(∂a_1^(3) / ∂z_1^(3)) = 0.116775",
+   "kind": "relationship",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null
+  },
+  "c4_3": {
+   "section": 4,
+   "id": "c4_3",
+   "statement": "(∂z_1^(3) / ∂θ_21^(2)) = a_2^(2) = 0.505",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c4_4": {
+   "section": 4,
+   "id": "c4_4",
+   "statement": "(∂J / ∂θ_21^(2)) = (∂J / ∂a_1^(2)) * (∂a_1^(2) / ∂z_1^(2)) * (∂z_1^(2) / ∂θ_21^(2)) = 0.835 * 0.116775 * 0.505 = 0.049241",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": null,
+   "table": null,
+   "printed_only": true
+  },
+  "c4_5": {
+   "section": 4,
+   "id": "c4_5",
+   "statement": "Θ_13^(2) = Θ_13^(2) - α (∂J / ∂Θ_13^(2)) = 0.3 - 0.01(0.049241) = 0.30049",
+   "kind": "calculation",
+   "sources": [
+    "p5e2"
+   ],
+   "calculation": {
+    "expression": "0.3 - 0.01 * 0.049241",
+    "result": "0.29950759"
+   },
+   "table": null,
+   "correction": {
+    "printed": "0.30049",
+    "correct": "0.29950759",
+    "expression": "0.3 - 0.01 * 0.049241",
+    "reason": "Gradient descent subtraction should decrease the weight to 0.299508, but the worksheet incorrectly adds or computes 0.30049."
+   }
+  },
+  "c6_1": {
+   "section": 6,
+   "id": "c6_1",
+   "statement": "Calculations must be shown step by step to solve for the updated weights in the neural network.",
+   "kind": "fact",
+   "sources": [
+    "p1e6"
+   ],
+   "calculation": null,
+   "table": null
+  }
+ }
+}

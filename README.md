@@ -104,7 +104,11 @@ How a run flows:
 4. At the end it records the cost against the lecturer's month, and sets the project to Ready, Needs review or Failed.
 5. A run whose worker stopped reporting is marked failed by the next worker. A lecturer can stop a run at any time.
 
+In PDF to Slides, the worker checks selected pages with uncropped drawings before it splits the text. It sends at most nine page images to the configured vision model in groups of three and reuses cached detections. The worker crops figures from a copy of the PDF, matches short printed captions to their images, and removes plain backgrounds on light slide themes when the figure can be kept intact. Formula regions with broken text extraction stay as source crops. The original upload remains available in the editor.
+
 ## The editor
+
+For slide decks with pale source figure margins on a dark canvas, the editor can suggest a lighter template and show a side by side comparison of the same slide. It uses local image and contrast checks and leaves the saved deck intact.
 
 `/projects/{id}/editor` returns the finished result: slides (Slides mode) or screens (Interactive lecture), each with its layout or component, source slides and checks. Edits go through the lab's own edit code (`pipeline/edits.py`, `patches.py`, `export.py`), so the page is always rebuilt from the plan and checked again:
 
@@ -124,6 +128,44 @@ How a run flows:
 
 Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-scripts`, no same origin, a CSP that blocks every network request). The iframe can not send the bearer token, so page and slide image URLs carry a short lived page token that only opens pages of that one project.
 
+## Video Studio
+
+Open a finished Video project and choose the Studio tab. Select a scene to see which claims it uses and where the supporting text appears in the uploaded deck. Lecturer decisions and source support are recorded separately. If the chapter contains saved claim evidence, you can preview revised narration, rebuild from surviving claims or replace the visuals with the available source material. Selecting a preview leaves the active player intact. Accepting it switches the player and captions to that revision. Scene locks protect accepted work and earlier versions can be restored.
+
+Draft player and review report downloads are available for playable chapters. User reviewed and evidence checked exports use the server's current claim and technical checks. The latter describes a check against the uploaded material. It provides no independent validation. Revised scenes currently export as HTML and captions.
+
+The Studio stores review data and immutable player versions inside the chapter's run directory. Keep this directory on persistent storage shared by API instances, with SQLite locking support. Back up the chapter directory to preserve revision history.
+
+Preview, Video Studio and Verification Center each have their own workspace. Studio selects chapter scenes and edits embedded source illustrations with renderer presets for size, position, title color, reveal and reading hold. A proposal renders a new player and retains the unaffected audio and cues. Verification Center links to the relevant scene and can recheck the exact cited excerpt from an older chapter. Rechecking source evidence changes the review record. Restoring the content is an explicit scene proposal.
+
+Rutherford particle paths are an optional Studio visualization. The editor offers it when an active claim cites a description of alpha particle scattering through gold foil. The built-in renderer computes schematic trajectories and uses the existing theme, audio and caption timings. Preview and acceptance follow the normal revision flow.
+
+## Native SmartArt in Slides and PDF to Slides
+
+In the slide editor, choose **Download**, then **PowerPoint with SmartArt (.pptx)**. This exports supported
+processes of up to six steps, block lists, timelines, matrices, hub diagrams, pyramids, hexagon
+clusters, and cycles without a center label as native SmartArt. Hub diagrams preserve the relationship
+between the central idea and its branches.
+The slide template preview shows all eight diagram layouts in the template and palette you choose.
+PowerPoint can edit or rearrange the nodes. A matching original PowerPoint diagram is reused when its layout and
+node text match the current slide. The native download uses the editor's slide design and theme colors. The
+regular PowerPoint download follows the project's export profile and course template settings.
+
+The exporter fills trusted PowerPoint templates with text from the reviewed slide and validates the
+diagram relationships before returning the file. Source diagrams with external links are skipped.
+Diagrams with timed builds, equations, or content that needs more room use the regular slide objects.
+
+### Inspect or copy SmartArt from a PowerPoint file
+
+PowerPoint imports read the SmartArt data model, including text and the parent order it uses. To inspect diagrams or copy a selected native frame into a separate editable deck, use the backend command below.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pipeline.smartart input.pptx --slide 2
+.\.venv\Scripts\python.exe -m pipeline.smartart input.pptx --slide 2 --diagram 1 --copy extracted.pptx
+~~~
+
+The copy resolves the data, layout, quick style, colors and cached drawing. It keeps their editability. It uses the destination slide master and preserves the native layout and style definitions. The output path must be new.
+
 ## Security
 
 * **Passwords** are hashed with Argon2id and upgraded automatically when the parameters change. Login spends the same time on unknown emails, and the error never says which part was wrong.
@@ -138,6 +180,7 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 * **Rate limits** on log in, sign up and password reset.
 * **Headers.** Strict CSP, nosniff, no framing, no referrer, HSTS over HTTPS, trusted hosts and a CORS allow list of one origin.
 * **Errors** follow RFC 9457 problem details with a stable `code`. Server errors never leak internals. Validation errors never echo submitted values.
+* **Video Studio.** A source recheck sends the selected claim, its cited entries and section heading to Gemini. A visual prompt sends the request, current scene, renderer capabilities and checked excerpts. A narration prompt sends the request and the selected scene's surviving checked statements to the configured Gemini model. A narration preview sends the selected narration to the chapter's saved voice provider when it uses an online voice. Evidence review and source visual previews use saved content locally. Review decisions and versions follow the run's ownership and retention. A preview never runs code supplied by the user or by the model.
 * **Secrets** come from the environment only. Production refuses to start with a weak JWT secret, a plain HTTP frontend origin or the console mailer.
 * **Logs** are JSON with a request id on every line. They never contain passwords, tokens, query strings or slide content.
 
@@ -159,3 +202,20 @@ Generated pages are shown in the browser in a sandboxed iframe (`sandbox allow-s
 * **Prompt changes in the worker:** edits and prompt changes run inside the API process. Moving prompt changes to the worker would keep long model calls off the API.
 * **Removing AI text:** lecturers can edit text (`pipeline/text_edits.py`) and approve or revoke AI text, but there is no action that removes an AI text outright.
 * **Real runs:** Gemini text and image runs have been made in the product (FAILURE_MATRIX rows 140 to 163). New failures found in them get a row and a test first.
+
+## Verify a saved chapter
+
+The QA command checks scene registrations, embedded audio and caption timing, illustrated assets,
+player controls and sampled frames. It reads the saved run and source deck locally. Add `--sheet` for
+a frame sheet covering the opening, construction and end of every scene.
+
+```powershell
+uv run python -m pipeline.video_qa data/runs/6208d258b316 --chapter 1 --out qa/vector --sheet
+```
+
+Use `--player` and `--measure` together to check a revised player against the same source deck. The report
+distinguishes procedural scenes, custom model code and actual fallbacks. Older exports are classified only
+where the saved settings and registrations establish a decision.
+
+The video setting `comprehension_seconds` defaults to 2.5 seconds for complex Illustrated math scenes.
+The voice and captions keep their own clock while the completed construction remains on screen.

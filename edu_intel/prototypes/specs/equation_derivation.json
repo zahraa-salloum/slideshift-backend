@@ -1,0 +1,39 @@
+{
+  "version": "0.1", "id": "equation_derivation", "discipline": "mathematics", "level": "university",
+  "title": "Finding k so that f(x, y) is a density",
+  "objective": "Follow why the total probability must be 1, and how that single condition fixes k = 3/2",
+  "source": {"kind": "development fixture: extra -proba.pdf, Exercise 2 (slides 10 to 16)",
+    "claims": [{"id": "c1", "text": "Let f(x, y) = k(x² + y²) for 0 ≤ x ≤ 1, 0 ≤ y ≤ 1 (slide 10)."},
+               {"id": "c2", "text": "∫₀¹∫₀¹ k(x² + y²) dx dy = 1 (slide 14)."},
+               {"id": "c3", "text": "k ∫₀¹ (1/3 + y²) dy = k (1/3 + 1/3) = 1, so (2/3)k = 1 and k = 3/2 (slides 15, 16)."}]},
+  "elements": [
+    {"id": "eqs", "type": "expression", "region": "main", "size": 36, "steps": [
+      {"math": "f(x, y) = k(x² + y²),  0 ≤ x ≤ 1, 0 ≤ y ≤ 1", "note": "the density"},
+      {"math": "∫₀¹ ∫₀¹ k(x² + y²) dx dy = 1", "note": "total probability"},
+      {"math": "k ∫₀¹ [x³/3 + y²x]₀¹ dy", "note": "inner integral in x"},
+      {"math": "k ∫₀¹ (1/3 + y²) dy", "note": "y is a constant inside"},
+      {"math": "k [y/3 + y³/3]₀¹ = k (1/3 + 1/3)", "note": "outer integral in y"},
+      {"math": "(2/3) k = 1   ⟹   k = 3/2", "note": "solve", "role": "a"}]},
+    {"id": "why", "type": "comparison", "region": "side",
+     "left": {"title": "Why = 1?", "items": ["the square holds every outcome", "probabilities of all outcomes add to 1"]},
+     "right": {"title": "Why order?", "items": ["integrate x first, y stays fixed", "then integrate the result in y"]}}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "We are given a formula for f, but it contains an unknown constant k. Not every k makes f a valid density, and our job is to find the one that does."},
+    {"id": "n2", "claims": ["c2"], "text": "The key fact: x and y must land somewhere in the unit square, so the probability over the whole square is one. In symbols, the double integral of f over the square equals one.",
+     "levels": {"beginner": "The key fact: the outcome has to land somewhere in the square, and something certain has probability one. So when we add up f over the whole square, we must get exactly one."}},
+    {"id": "n3", "claims": ["c3"], "text": "Work from the inside out. In the inner integral, y is held fixed, so x squared integrates to x cubed over three, and y squared just multiplies x. Evaluating from zero to one leaves one third plus y squared."},
+    {"id": "n4", "claims": ["c3"], "text": "Now integrate that in y. One third gives y over three, y squared gives y cubed over three, and from zero to one both are one third."},
+    {"id": "n5", "claims": ["c3"], "text": "So two thirds of k must equal one, and k is three halves. Any other value would make the total probability bigger or smaller than one."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "target": "eqs"},
+    {"cue": "n2", "op": "step", "target": "eqs", "value": 2, "at": 3},
+    {"cue": "n2", "op": "show", "target": "why", "at": 1},
+    {"cue": "n3", "op": "step", "target": "eqs", "value": 3, "at": 1},
+    {"cue": "n3", "op": "step", "target": "eqs", "value": 4, "at": 8},
+    {"cue": "n4", "op": "step", "target": "eqs", "value": 5, "at": 1},
+    {"cue": "n5", "op": "step", "target": "eqs", "value": 6},
+    {"cue": "n5", "op": "highlight", "target": "eqs.6"}
+  ]
+}

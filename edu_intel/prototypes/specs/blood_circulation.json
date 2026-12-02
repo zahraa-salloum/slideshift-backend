@@ -1,0 +1,38 @@
+{
+  "version": "0.1", "id": "blood_circulation", "discipline": "medicine", "level": "beginner",
+  "title": "Double circulation: lungs, heart, body",
+  "objective": "Trace one drop of blood through both loops and say where it gains and loses oxygen",
+  "source": {"kind": "development example (general physiology, not from an uploaded deck; claims need source verification before production use)",
+    "claims": [{"id": "c1", "text": "The right side of the heart pumps oxygen-poor blood to the lungs through the pulmonary circulation."},
+               {"id": "c2", "text": "In the lungs blood picks up oxygen and returns to the left side of the heart."},
+               {"id": "c3", "text": "The left side pumps oxygen-rich blood to the body, where tissues take up oxygen, and the blood returns to the right side."}]},
+  "approximations": ["the four stops are drawn as one loop for clarity; the real heart pumps both loops at the same time"],
+  "elements": [
+    {"id": "loop", "type": "container", "region": "main", "layout": {"type": "loop"}, "members": ["right", "lungs", "left", "body"]},
+    {"id": "right", "type": "entity", "shape": "box", "label": "right heart", "role": "b"},
+    {"id": "lungs", "type": "entity", "shape": "box", "label": "lungs", "role": "d"},
+    {"id": "left", "type": "entity", "shape": "box", "label": "left heart", "role": "c"},
+    {"id": "body", "type": "entity", "shape": "box", "label": "body tissues", "role": "muted"},
+    {"id": "blood", "type": "flow", "along": "loop", "carriers": 14, "speed": 0.06, "role": "b",
+     "change": [{"from": 0.0, "to": 0.25, "role": "b"}, {"from": 0.25, "to": 0.75, "role": "c"}, {"from": 0.75, "to": 1.0, "role": "b"}]},
+    {"id": "key", "type": "comparison", "region": "side",
+     "left": {"title": "oxygen-poor", "role": "b", "items": ["body → right heart", "right heart → lungs"]},
+     "right": {"title": "oxygen-rich", "role": "c", "items": ["lungs → left heart", "left heart → body"]}}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "Follow one drop of blood that has just come back from the body. It has given away much of its oxygen, so we colour it blue. It enters the right side of the heart."},
+    {"id": "n2", "claims": ["c1", "c2"], "text": "The right heart pumps it to the lungs. There it passes the alveoli, picks up oxygen, and turns red, oxygen rich."},
+    {"id": "n3", "claims": ["c2", "c3"], "text": "It returns to the left side of the heart, which pumps hard enough to send it all around the body."},
+    {"id": "n4", "claims": ["c3"], "text": "In the body's tissues, cells take the oxygen they need, and the blood comes back oxygen poor to the right heart. Two loops, one heart: that is double circulation."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "draw", "target": "loop", "dur": 2},
+    {"cue": "n1", "op": "show", "targets": ["right", "lungs", "left", "body"], "at": 1},
+    {"cue": "n1", "op": "highlight", "target": "right", "at": 6},
+    {"cue": "n2", "op": "emit", "target": "blood"},
+    {"cue": "n2", "op": "highlight", "target": "lungs", "at": 3},
+    {"cue": "n3", "op": "highlight", "target": "left", "at": 1},
+    {"cue": "n3", "op": "show", "target": "key", "at": 2},
+    {"cue": "n4", "op": "highlight", "target": "body", "at": 1}
+  ]
+}

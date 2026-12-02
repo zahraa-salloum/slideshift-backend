@@ -177,6 +177,9 @@ class WizardService:
             source = deck_service.decks_dir() / deck.storage_id / "source.pdf"
             if source.exists() and await anyio.to_thread.run_sync(deck_service.page_document, source):
                 raise AppError(deck_service.PAGES_MESSAGE, code="not_slides")
+        if data.mode is ProjectMode.PDF_SLIDES and deck.kind is not DeckKind.PDF:
+            # A PowerPoint slide was made as one slide: it is never split. Slides mode is for it.
+            raise AppError("PDF to slides needs a PDF. Use Slides for a PowerPoint.", code="pdf_slides_needs_pdf")
         await UsageService(self.db, self.settings).ensure_within_limit(self.user)
         return course, deck
 
@@ -213,7 +216,14 @@ class WizardService:
             status=RunStatus.QUEUED,
             model=model,
             request=build_request(
-                data, deck, self.settings, model, image_model, course.code, self._logo(course)
+                data,
+                deck,
+                self.settings,
+                model,
+                image_model,
+                course.code,
+                self._logo(course),
+                style_guide=str((course.defaults or {}).get("style_guide") or ""),
             ),
             progress={"done": 0, "total": len(data.slides), "message": "Waiting to start"},
             summary={},
@@ -226,7 +236,7 @@ class WizardService:
             # Only the choices of this project's mode: saving from a slides project once reset
             # the lecture's slide structure, and a lecture the slides' change level (row 217).
             look = {"font": data.look.font}
-            if data.mode is ProjectMode.SLIDES:
+            if data.mode.slides_settings:
                 own = {
                     "slides_look": data.look.slides_look,
                     "slides_change_level": data.slides_ai.change_level,

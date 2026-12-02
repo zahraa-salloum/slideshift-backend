@@ -1,0 +1,1111 @@
+[
+ {
+  "deck": "39d6e94480de",
+  "title": "BMEN 610 Lecture 3, Origin of Biopotential",
+  "slides": [
+   1,
+   15
+  ],
+  "entries": 32,
+  "understanding": {
+   "sections": 4,
+   "claims": 5,
+   "source_issues": [],
+   "notation": 0
+  },
+  "plan": {
+   "steps": 7,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "check",
+    "introduce",
+    "compare",
+    "summarize"
+   ],
+   "representations": [
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "quantitative",
+    "comparison",
+    "objects"
+   ],
+   "errors": [],
+   "warnings": []
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "objects",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'n1' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Added element n1 to resolve the dangling reference issue in the timeline."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   },
+   {
+    "step": "s5",
+    "move": "introduce",
+    "family": "quantitative",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'tissues' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Added element e1 with id 'tissues' to resolve the dangling reference validator error."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 1548,
+    "output_tokens": 845,
+    "seconds": 3.3
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 570,
+    "output_tokens": 231,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 673,
+    "output_tokens": 218,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 990,
+    "output_tokens": 435,
+    "seconds": 2.0
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 1780,
+    "output_tokens": 280,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 524,
+    "output_tokens": 173,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 415,
+    "output_tokens": 93,
+    "seconds": 1.0
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 502,
+    "output_tokens": 267,
+    "seconds": 1.6
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 1801,
+    "output_tokens": 259,
+    "seconds": 1.5
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 545,
+    "output_tokens": 157,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 431,
+    "output_tokens": 31,
+    "seconds": 0.8
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 525,
+    "output_tokens": 456,
+    "seconds": 1.9
+   }
+  ]
+ },
+ {
+  "deck": "6c08b47deb80",
+  "title": "BJT small signal model",
+  "slides": [
+   1,
+   11
+  ],
+  "entries": 27,
+  "understanding": {
+   "sections": 3,
+   "claims": 5,
+   "source_issues": [],
+   "notation": 5
+  },
+  "plan": {
+   "steps": 8,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "compare",
+    "check",
+    "worked_example",
+    "worked_example",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "quantitative",
+    "quantitative",
+    "comparison",
+    "quantitative",
+    "mathematics",
+    "mathematics",
+    "quantitative"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'r_pi'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj1",
+     "reason": "Objective 'obj1' needs unknown concept 'r_e'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'r_pi'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'r_e'.",
+     "fix": "Declare the concept."
+    }
+   ],
+   "warnings": [
+    {
+     "severity": "warn",
+     "code": "objective_not_checked",
+     "where": "obj2",
+     "reason": "Objective 'Apply the given equations to relate r_pi to beta and g_m.' is taught but never checked.",
+     "fix": "Add a 'check' step for it."
+    },
+    {
+     "severity": "warn",
+     "code": "objective_not_checked",
+     "where": "obj3",
+     "reason": "Objective 'Apply the given equations to relate r_e to thermal voltage and emitter current.' is taught but never checked.",
+     "fix": "Add a 'check' step for it."
+    }
+   ]
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "quantitative",
+    "error": "Expecting property name enclosed in double quotes: line 39 column 7 (char 813)"
+   },
+   {
+    "step": "s4",
+    "move": "compare",
+    "family": "comparison",
+    "first_try": {
+     "errors": 2,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'c_r_pi' does not exist. Fix: Point to an existing element id.",
+     "[error] dangling_reference at timeline[1].targets[0]: target 'c_r_e' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Added elements c_r_pi and c_r_e to resolve dangling timeline references."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 1892,
+    "output_tokens": 1018,
+    "seconds": 3.6
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 681,
+    "output_tokens": 208,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 756,
+    "output_tokens": 269,
+    "seconds": 1.5
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 954,
+    "output_tokens": 699,
+    "seconds": 2.7
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2043,
+    "output_tokens": 262,
+    "seconds": 1.5
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 787,
+    "output_tokens": 183,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 431,
+    "output_tokens": 180,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 576,
+    "output_tokens": 480,
+    "seconds": 1.9
+   }
+  ]
+ },
+ {
+  "deck": "048da2ddf6d1",
+  "title": "Introduction to Generative AI",
+  "slides": [
+   1,
+   10
+  ],
+  "entries": 96,
+  "understanding": {
+   "sections": 7,
+   "claims": 23,
+   "source_issues": [],
+   "notation": 13
+  },
+  "plan": {
+   "steps": 14,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "introduce",
+    "introduce",
+    "check",
+    "introduce",
+    "introduce",
+    "compare",
+    "check",
+    "introduce",
+    "demonstrate",
+    "check",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "objects",
+    "annotations",
+    "annotations",
+    "comparison",
+    "annotations",
+    "annotations",
+    "annotations",
+    "annotations",
+    "objects"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'Discriminative AI'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj2",
+     "reason": "Objective 'obj2' needs unknown concept 'Generative AI'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Generator'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "obj3",
+     "reason": "Objective 'obj3' needs unknown concept 'Discriminator'.",
+     "fix": "Declare the concept."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[6] (s7)",
+     "reason": "Unknown concept 'Discriminative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[7] (s8)",
+     "reason": "Unknown concept 'Generative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[8] (s9)",
+     "reason": "Unknown concept 'Discriminative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[8] (s9)",
+     "reason": "Unknown concept 'Generative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[9] (s10)",
+     "reason": "Unknown concept 'Discriminative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[9] (s10)",
+     "reason": "Unknown concept 'Generative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[10] (s11)",
+     "reason": "Unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[10] (s11)",
+     "reason": "Unknown concept 'Generator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[10] (s11)",
+     "reason": "Unknown concept 'Discriminator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[11] (s12)",
+     "reason": "Unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[11] (s12)",
+     "reason": "Unknown concept 'Generator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[11] (s12)",
+     "reason": "Unknown concept 'Discriminator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[12] (s13)",
+     "reason": "Unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[12] (s13)",
+     "reason": "Unknown concept 'Generator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[12] (s13)",
+     "reason": "Unknown concept 'Discriminator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[13] (s14)",
+     "reason": "Unknown concept 'Discriminative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[13] (s14)",
+     "reason": "Unknown concept 'Generative AI'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[13] (s14)",
+     "reason": "Unknown concept 'Generative Adversarial Network'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[13] (s14)",
+     "reason": "Unknown concept 'Generator'.",
+     "fix": "Declare it."
+    },
+    {
+     "severity": "error",
+     "code": "unknown_concept",
+     "where": "steps[13] (s14)",
+     "reason": "Unknown concept 'Discriminator'.",
+     "fix": "Declare it."
+    }
+   ],
+   "warnings": [
+    {
+     "severity": "warn",
+     "code": "no_knowledge_check",
+     "where": "steps[4] (s5)",
+     "reason": "4 new concepts have been introduced without a knowledge check.",
+     "fix": "Insert a short 'check' step so the student can confirm understanding before more is added."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c12",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c13",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c14",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c15",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c16",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c17",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c18",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c19",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c20",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c21",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c22",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c23",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c7",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c8",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    }
+   ]
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "objects",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] missing_target at timeline[0]: 'emit' has no target. Fix: Name the element it acts on."
+    ],
+    "changes": [
+     "Added target e1 to timeline emit operation to fix missing_target validator error."
+    ],
+    "final": {
+     "errors": 1,
+     "warnings": 2
+    },
+    "final_issues": [
+     "[error] unknown_primitive at elements[0]: 'text' is not a registered primitive. Fix: Compose it from ['annotation', 'array', 'comparison', 'connector', 'container', 'entity', 'expression', 'flow', 'frame', 'hierarchy', 'label', 'network', 'particles', 'plot', 'point', 'polygon', 'quantity', 'segment', 'sequence', 'state_machine', 'table', 'trajectory', 'vector']; ask for a new primitive only if no composition explains it."
+    ]
+   },
+   {
+    "step": "s7",
+    "move": "introduce",
+    "family": "annotations",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'e1' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Added element 'e1' to fix the dangling reference error in the timeline."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 5445,
+    "output_tokens": 3378,
+    "seconds": 11.7
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 1970,
+    "output_tokens": 425,
+    "seconds": 2.5
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 2115,
+    "output_tokens": 292,
+    "seconds": 1.6
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 2150,
+    "output_tokens": 1131,
+    "seconds": 4.0
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2137,
+    "output_tokens": 232,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 881,
+    "output_tokens": 153,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 401,
+    "output_tokens": 44,
+    "seconds": 0.8
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 445,
+    "output_tokens": 227,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2106,
+    "output_tokens": 544,
+    "seconds": 2.3
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 850,
+    "output_tokens": 125,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 373,
+    "output_tokens": 63,
+    "seconds": 0.9
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 450,
+    "output_tokens": 333,
+    "seconds": 1.8
+   }
+  ]
+ },
+ {
+  "deck": "1b2780f3520e",
+  "title": "ECG-based classification paper",
+  "slides": [
+   1,
+   9
+  ],
+  "entries": 47,
+  "understanding": {
+   "sections": 3,
+   "claims": 7,
+   "source_issues": [
+    {
+     "where": "Section 5 text vs feature matrix calculations",
+     "problem": "Text mentions performing wavelet scattering on 324 epochs to get a feature matrix of 3240 x 211, which presents an arithmetic inconsistency regarding the number of epochs versus total samples.",
+     "evidence": "After performing wavelet scattering on all 324 epochs and labeling them, we utilized this to get the final feature matrix of 3240 x 211."
+    }
+   ],
+   "notation": 3
+  },
+  "plan": {
+   "steps": 9,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "check",
+    "derive",
+    "derive",
+    "check",
+    "introduce",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "objects",
+    "objects",
+    "objects",
+    "mathematics",
+    "mathematics",
+    "quantitative",
+    "structure",
+    "annotations"
+   ],
+   "errors": [
+    {
+     "severity": "error",
+     "code": "used_before_introduced",
+     "where": "steps[4] (s5)",
+     "reason": "'0th-Order Wavelet Scattering Coefficients' is used in a 'derive' step before it is introduced.",
+     "fix": "Add an 'introduce' step for it earlier."
+    },
+    {
+     "severity": "error",
+     "code": "symbol_before_meaning",
+     "where": "steps[4] (s5)",
+     "reason": "The equation uses ['g'] before the concepts that give them meaning are introduced.",
+     "fix": "Introduce what each symbol stands for before writing the equation."
+    },
+    {
+     "severity": "error",
+     "code": "used_before_introduced",
+     "where": "steps[5] (s6)",
+     "reason": "'1st-Order Wavelet Scattering Coefficients' is used in a 'derive' step before it is introduced.",
+     "fix": "Add an 'introduce' step for it earlier."
+    },
+    {
+     "severity": "error",
+     "code": "symbol_before_meaning",
+     "where": "steps[5] (s6)",
+     "reason": "The equation uses ['g'] before the concepts that give them meaning are introduced.",
+     "fix": "Introduce what each symbol stands for before writing the equation."
+    }
+   ],
+   "warnings": [
+    {
+     "severity": "warn",
+     "code": "misconception_ignored",
+     "where": "misc_epoch_arithmetic",
+     "reason": "The misconception 'Performing wavelet scattering on 324 epochs yields a feature matrix of 3240 x 211.' is listed but never addressed.",
+     "fix": "Add an 'address_misconception' step after its concept is taught."
+    },
+    {
+     "severity": "warn",
+     "code": "claim_unused",
+     "where": "c6",
+     "reason": "An approved claim is not used by any step.",
+     "fix": "Use it, or say why it is left out (out of scope, repeated)."
+    }
+   ]
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "s2",
+    "move": "introduce",
+    "family": "objects",
+    "first_try": {
+     "errors": 2,
+     "warnings": 1
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'dataset' does not exist. Fix: Point to an existing element id.",
+     "[error] dangling_reference at timeline[1].targets[0]: target 'heartbeats' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Added elements 'dataset' and 'heartbeats' to resolve dangling reference errors in the timeline."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   },
+   {
+    "step": "s5",
+    "move": "derive",
+    "family": "mathematics",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'signal' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Added the missing element with id 'signal' to resolve the dangling reference error in the timeline."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 6319,
+    "output_tokens": 1410,
+    "seconds": 4.8
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 971,
+    "output_tokens": 751,
+    "seconds": 3.1
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 1355,
+    "output_tokens": 298,
+    "seconds": 1.9
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 1720,
+    "output_tokens": 777,
+    "seconds": 2.9
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 2008,
+    "output_tokens": 649,
+    "seconds": 2.6
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 752,
+    "output_tokens": 396,
+    "seconds": 1.8
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 626,
+    "output_tokens": 93,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 869,
+    "output_tokens": 590,
+    "seconds": 2.4
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 1909,
+    "output_tokens": 137,
+    "seconds": 1.2
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 653,
+    "output_tokens": 137,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 385,
+    "output_tokens": 62,
+    "seconds": 1.1
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 461,
+    "output_tokens": 330,
+    "seconds": 1.6
+   }
+  ]
+ },
+ {
+  "deck": "348d62b547ed",
+  "title": "Diodes and applications (PPTX)",
+  "slides": [
+   1,
+   12
+  ],
+  "entries": 35,
+  "understanding": {
+   "sections": 4,
+   "claims": 5,
+   "source_issues": [],
+   "notation": 0
+  },
+  "plan": {
+   "steps": 9,
+   "moves": [
+    "hook",
+    "introduce",
+    "introduce",
+    "introduce",
+    "check",
+    "introduce",
+    "check",
+    "introduce",
+    "summarize"
+   ],
+   "representations": [
+    "annotations",
+    "objects",
+    "structure",
+    "structure",
+    "structure",
+    "objects",
+    "objects",
+    "objects",
+    "structure"
+   ],
+   "errors": [],
+   "warnings": []
+  },
+  "beats_compatible": true,
+  "scenes": [
+   {
+    "step": "step2",
+    "move": "introduce",
+    "family": "objects",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'diode1' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Added element 'diode1' to fix the dangling reference in the timeline."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   },
+   {
+    "step": "step3",
+    "move": "introduce",
+    "family": "structure",
+    "first_try": {
+     "errors": 1,
+     "warnings": 0
+    },
+    "first_issues": [
+     "[error] dangling_reference at timeline[0].targets[0]: target 'd1' does not exist. Fix: Point to an existing element id."
+    ],
+    "changes": [
+     "Removed the invalid timeline entry targeting a non-existent element d1 to fix the dangling reference error."
+    ],
+    "error": "string indices must be integers, not 'str'"
+   }
+  ],
+  "calls": [
+   {
+    "prompt": "understand",
+    "input_tokens": 1365,
+    "output_tokens": 996,
+    "seconds": 3.2
+   },
+   {
+    "prompt": "concepts",
+    "input_tokens": 514,
+    "output_tokens": 588,
+    "seconds": 2.2
+   },
+   {
+    "prompt": "objectives",
+    "input_tokens": 785,
+    "output_tokens": 242,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "storyboard",
+    "input_tokens": 1159,
+    "output_tokens": 647,
+    "seconds": 2.5
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 1773,
+    "output_tokens": 262,
+    "seconds": 1.3
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 517,
+    "output_tokens": 159,
+    "seconds": 1.4
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 433,
+    "output_tokens": 32,
+    "seconds": 0.9
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 498,
+    "output_tokens": 357,
+    "seconds": 1.6
+   },
+   {
+    "prompt": "visualize",
+    "input_tokens": 1784,
+    "output_tokens": 419,
+    "seconds": 1.9
+   },
+   {
+    "prompt": "narration",
+    "input_tokens": 528,
+    "output_tokens": 194,
+    "seconds": 1.5
+   },
+   {
+    "prompt": "synchronize",
+    "input_tokens": 436,
+    "output_tokens": 31,
+    "seconds": 0.8
+   },
+   {
+    "prompt": "improve",
+    "input_tokens": 501,
+    "output_tokens": 355,
+    "seconds": 1.9
+   }
+  ]
+ }
+]

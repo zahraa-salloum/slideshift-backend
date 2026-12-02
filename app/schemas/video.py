@@ -4,6 +4,7 @@ import uuid
 from typing import Literal
 
 from app.schemas.common import OutModel
+from pipeline.video_scene_edit import VisualEdit
 
 
 class DetectedChapter(OutModel):
@@ -11,6 +12,8 @@ class DetectedChapter(OutModel):
     title: str
     first: int
     last: int
+    minutes: float = 0          # estimated from the chapter's words; at most MAX_MINUTES unless one page is longer
+    split: bool = False         # a longer chapter split into parts so each video can teach it well
 
 
 class ChaptersOut(OutModel):
@@ -19,6 +22,8 @@ class ChaptersOut(OutModel):
 
     chapters: list[DetectedChapter]
     found_by: Literal["bookmarks", "titles", "blocks"]
+    max_minutes: int = 10       # the longest video (pipeline.chapters.MAX_MINUTES)
+    max_videos: int = 30        # more chapters than this and the document is too long for one project
 
 
 class VideoCheck(OutModel):
@@ -38,11 +43,21 @@ class VideoAiText(OutModel):
     approved: bool
 
 
+class VideoScene(OutModel):
+    title: str
+    objective: str
+    visual_purpose: str
+    transition: Literal["cut", "continue", "compare"]
+    claim_ids: list[str]
+
+
 class VideoBeat(OutModel):
     section: int
     say: str
     explain: str
     seconds: float | None = None
+    scene: VideoScene | None = None
+    visual_edit: VisualEdit | None = None
 
 
 class VideoChapterOut(OutModel):

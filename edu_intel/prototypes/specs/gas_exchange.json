@@ -1,0 +1,35 @@
+{
+  "version": "0.1", "id": "gas_exchange", "discipline": "medicine", "level": "university",
+  "title": "External respiration: gas exchange across the alveolar wall",
+  "objective": "Explain why oxygen moves into the blood and carbon dioxide moves out, without any pump",
+  "source": {"kind": "development fixture: 7. Respiratory System.pdf (slides 3, 14)",
+    "claims": [{"id": "c1", "text": "External respiration is the exchange of gases between the air in the alveoli and the blood in the pulmonary capillaries (slide 14)."},
+               {"id": "c2", "text": "In alveoli O2 is high and CO2 is low; in pulmonary capillaries O2 is low and CO2 is high (slide 14)."},
+               {"id": "c3", "text": "So exchange occurs by simple diffusion (slide 14), which is effective across a moist, thin surface (slide 3)."}]},
+  "approximations": ["particle counts show high and low amounts only; the source gives no partial pressures, so none are shown", "net movement drawn as particles crossing; real diffusion also moves molecules both ways"],
+  "model": {"params": {"k": 0.9}, "clock": {"from": 0, "to": 4}, "vars": {"crossed": "0.45*(1-exp(-k*t))"}},
+  "elements": [
+    {"id": "alv", "type": "container", "region": "main", "weight": 1, "label": "alveolus (air)", "style": "region", "role": "b"},
+    {"id": "wall", "type": "container", "region": "main", "weight": 0.18, "label": "thin, moist wall", "style": "membrane", "role": "muted"},
+    {"id": "cap", "type": "container", "region": "main", "weight": 1, "label": "pulmonary capillary (blood)", "style": "region", "role": "c"},
+    {"id": "o2", "type": "particles", "from": "alv", "to": "cap", "count": 26, "role": "b", "cross": "crossed", "size": 8},
+    {"id": "co2", "type": "particles", "from": "cap", "to": "alv", "count": 18, "role": "a", "cross": "crossed", "size": 8},
+    {"id": "legend", "type": "comparison", "region": "side",
+     "left": {"title": "O₂", "role": "b", "items": ["high in the alveolus", "low in the blood", "moves into the blood"]},
+     "right": {"title": "CO₂", "role": "a", "items": ["high in the blood", "low in the alveolus", "moves into the air"]}}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "On one side is air inside an alveolus. On the other is blood flowing through a pulmonary capillary. Between them is a wall only a cell or two thick."},
+    {"id": "n2", "claims": ["c2"], "text": "The air just breathed in is rich in oxygen and poor in carbon dioxide. The blood arriving from the body is the opposite: low in oxygen, high in carbon dioxide."},
+    {"id": "n3", "claims": ["c3"], "text": "Molecules move at random. Where there are many, more of them happen to cross than come back, so the net movement runs from high to low. Oxygen drifts into the blood while carbon dioxide drifts out into the air."},
+    {"id": "n4", "claims": ["c3"], "text": "No pump is needed: this is simple diffusion. It works because the wall is thin and moist, so the distance is short and the gases can dissolve and cross quickly."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "show", "targets": ["alv", "wall", "cap"]},
+    {"cue": "n2", "op": "show", "target": "o2"},
+    {"cue": "n2", "op": "show", "target": "co2", "at": 3},
+    {"cue": "n2", "op": "show", "target": "legend", "at": 4},
+    {"cue": "n3", "op": "run_clock", "from": 0, "to": 4, "at": 2, "over": 10},
+    {"cue": "n4", "op": "highlight", "target": "wall", "at": 3}
+  ]
+}

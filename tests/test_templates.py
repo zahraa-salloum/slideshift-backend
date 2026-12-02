@@ -41,12 +41,28 @@ async def test_an_example_shows_every_layout_in_the_chosen_colours(
         "table",
         "callout",
         "cards",
+        "process",
+        "hexagons",
+        "blocks",
+        "timeline",
+        "cycle",
+        "hub",
+        "pyramid",
+        "matrix",
         "key_point",
         "figure",
         "code",  # a code panel, row 271
         "quiz",
     ]
-    assert "--primary:#8B1A3A" in pages[1]["html"]
+    by_key = {page["key"]: page for page in pages}
+    for key in ("process", "hexagons", "blocks", "timeline", "cycle", "hub", "pyramid", "matrix"):
+        assert by_key[key]["label"].endswith("(SmartArt)")
+        assert "--primary:#8B1A3A" in by_key[key]["html"]
+    assert 'class="dia cycle"' in by_key["cycle"]["html"]
+    assert 'class="dia hub"' in by_key["hub"]["html"]
+    assert 'class="pyramid"' in by_key["pyramid"]["html"]
+    assert 'class="matrix"' in by_key["matrix"]["html"]
+    assert by_key["process"]["html"].count('class="pt"') == 6
     lesson = await client.get("/templates/lesson/studio/example?layout=slides", headers=auth)
     assert lesson.status_code == 200
     assert 'class="slides"' in lesson.json()["pages"][0]["html"]

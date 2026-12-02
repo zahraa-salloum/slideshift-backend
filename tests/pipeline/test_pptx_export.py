@@ -62,6 +62,34 @@ def test_steps_are_numbered_by_powerpoint(browser):
     assert all(n is not None and n.get("type") == "arabicPlain" for n in numbers)
 
 
+def test_equation_in_a_numbered_step_does_not_cover_its_explanation(browser):
+    from zipfile import ZipFile
+
+    from lxml import etree
+
+    html = _page({"layout": "steps", "title": "Attention scores", "items": [
+        "Raw attention score: for tokens m, n, score(m, n) = (q_m · k_n)/(√d_k), "
+        "where d_k is the dimension of the key vectors.",
+        "Normalize the score with softmax.",
+    ]})
+    native = pptx_export.build([html], browser, profile="native_powerpoint")
+    slide = Presentation(io.BytesIO(native)).slides[0]
+    introduction = next(shape for shape in slide.shapes
+                        if shape.has_text_frame and "Raw attention score:" in shape.text)
+    explanation = next(shape for shape in slide.shapes
+                       if shape.has_text_frame and "dimension of the key vectors" in shape.text)
+    assert introduction != explanation
+    assert introduction.top < explanation.top
+    bullet = introduction.text_frame.paragraphs[0]._p.pPr.find(qn("a:buAutoNum"))
+    assert bullet is not None and bullet.get("startAt", "1") == "1"
+    with ZipFile(io.BytesIO(native)) as package:
+        xml = etree.fromstring(package.read("ppt/slides/slide1.xml"))
+    equations = xml.xpath("//*[local-name()='oMath']/ancestor::*[local-name()='sp'][1]")
+    assert equations
+    off = equations[0].find(f".//{qn('a:off')}")
+    assert introduction.top < int(off.get("y")) < explanation.top
+
+
 def test_a_quiz_numbers_its_options_with_letters(browser):
     slide = _deck(browser, [_page({"layout": "quiz", "title": "Check yourself", "question": "Which layer routes?",
                                    "options": ["Link", "Network"], "answer_index": 1,

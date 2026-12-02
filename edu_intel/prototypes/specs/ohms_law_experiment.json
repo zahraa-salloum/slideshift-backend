@@ -1,0 +1,37 @@
+{
+  "version": "0.1", "id": "ohms_law_experiment", "discipline": "engineering", "level": "university",
+  "title": "Current and voltage: measuring a resistor",
+  "objective": "Read a resistance from the slope of measured I against V, and see why the points scatter",
+  "source": {"kind": "development example with illustrative measurements (not from an uploaded deck)",
+    "claims": [{"id": "c1", "text": "For an ohmic resistor, current is proportional to voltage: I = V / R."},
+               {"id": "c2", "text": "Measurements (V in volts, I in mA): (1, 9.8), (2, 20.4), (3, 29.6), (4, 40.5), (5, 49.7), (6, 60.3)."},
+               {"id": "c3", "text": "The slope of I against V is 1/R; a slope of 10 mA/V gives R = 100 Ω."}]},
+  "approximations": ["measurements are illustrative values with small random error, made for this prototype"],
+  "elements": [
+    {"id": "steps", "type": "sequence", "region": "top", "weight": 0.5, "reveal": "progressive", "items": [
+      {"id": "set", "label": "Set the voltage"}, {"id": "read", "label": "Read the current"},
+      {"id": "plot", "label": "Plot I against V"}, {"id": "fit", "label": "Fit a line"}]},
+    {"id": "data", "type": "table", "region": "left", "weight": 1, "reveal": "progressive",
+     "header": ["V (V)", "I (mA)"], "rows": [[1, 9.8], [2, 20.4], [3, 29.6], [4, 40.5], [5, 49.7], [6, 60.3]]},
+    {"id": "graph", "type": "plot", "region": "right",
+     "x": {"label": "V", "unit": "V", "min": 0, "max": 7}, "y": {"label": "I", "unit": "mA", "min": 0, "max": 70},
+     "series": [{"points": [[1, 9.8], [2, 20.4], [3, 29.6], [4, 40.5], [5, 49.7], [6, 60.3]], "fit": "linear", "role": "a", "slope_unit": "mA/V"}]},
+    {"id": "result", "type": "annotation", "kind": "callout", "target": "graph", "text": "slope ≈ 10 mA/V, so R = 1/slope ≈ 100 Ω", "side": "bottom"}
+  ],
+  "narration": [
+    {"id": "n1", "claims": ["c1"], "text": "The question is simple: if we double the voltage across this resistor, does the current double too? The plan has four steps."},
+    {"id": "n2", "claims": ["c2"], "text": "We set the supply to one volt and read about ten milliamps, then step up one volt at a time. Each reading goes into the table."},
+    {"id": "n3", "claims": ["c2"], "text": "Plotted, the points line up, but not perfectly. Every real reading carries a little error, so we never draw a line through two chosen points."},
+    {"id": "n4", "claims": ["c3"], "text": "Instead we fit the straight line that is closest to all of them. Its slope is about ten milliamps per volt. Since current is voltage over R, that slope is one over R, so the resistance is about a hundred ohms."}
+  ],
+  "timeline": [
+    {"cue": "n1", "op": "draw", "target": "steps", "dur": 3},
+    {"cue": "n2", "op": "highlight", "target": "steps.read"},
+    {"cue": "n2", "op": "draw", "target": "data", "at": 0.5, "dur": 6},
+    {"cue": "n3", "op": "highlight", "target": "steps.plot"},
+    {"cue": "n3", "op": "draw", "target": "graph", "dur": 4},
+    {"cue": "n4", "op": "highlight", "target": "steps.fit"},
+    {"cue": "n4", "op": "step", "target": "graph", "value": 1, "at": 1},
+    {"cue": "n4", "op": "show", "target": "result", "at": 5}
+  ]
+}

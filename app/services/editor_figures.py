@@ -56,13 +56,13 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
 
     The second value is what the figure files endpoint draws from.
     """
-    from pipeline import edits
+    from pipeline import config, diagrams, edits
 
-    deck, slides, _, sources = edits._context(state)
+    deck, slides, _, sources = edits._context(state, include_drafts=True)
     actions = _actions(state)
     numbers = [a for a in actions if a.get("action") in ("figure_data", "figure_check")]
     try:
-        with_numbers, _ = edits.figure_choices(sources, numbers)
+        with_numbers, _ = edits.figure_choices(sources, numbers, include_drafts=True)
     except edits.EditError:
         with_numbers = sources
     images: dict[str, list[dict[str, Any]]] = {}
@@ -115,7 +115,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
             if too_tall and not (choice and choice["choice"] == "image"):
                 on_page = "original"
             elif choice is None:
-                on_page = "diagram" if has_diagram else "original"
+                on_page = "diagram" if has_diagram and not record.get("draft") else "original"
             elif choice["choice"] == "image":
                 on_page = f"image:{choice.get('image')}"
             elif choice["choice"] == "generated":
@@ -134,7 +134,9 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
             ]
             if has_diagram:
                 versions.append(
-                    FigureVersion(key="diagram", label="Diagram", on_page=on_page == "diagram")
+                    FigureVersion(key="diagram",
+                                  label="Redraw preview" if record.get("draft") else "Diagram",
+                                  on_page=on_page == "diagram")
                 )
             every_made = images.get(figure.id, [])
             # Cut from the slide (row 347) are the lecturer's own pictures, not AI pictures. An
@@ -150,13 +152,15 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 key = f"image:{made['image']}"
                 label = "Cut" if len(cuts) == 1 else f"Cut {index}"
                 versions.append(FigureVersion(key=key, label=label, on_page=on_page == key, cut=True))
-            for index, made in enumerate(moving, start=1):
+            plain = [m for m in moving if not m.get("explain")]
+            for index, made in enumerate(plain, start=1):
                 key = f"image:{made['image']}"
-                label = "Animated" if len(moving) == 1 else f"Animated {index}"
+                label = "Animated" if len(plain) == 1 else f"Animated {index}"
                 versions.append(FigureVersion(key=key, label=label, on_page=on_page == key, animated=True))
             # An animation of the lecturer's own picture is theirs; of an AI picture it stays AI.
             cut_on_page = any(on_page == f"image:{m['image']}" for m in cuts) or any(
                 on_page == f"image:{m['image']}" and not str(m.get("source") or "").startswith("image:")
+                and not m.get("explain")
                 for m in moving
             )
             if not figure.slot:
@@ -208,6 +212,7 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                 FigureOut(
                     id=figure.id,
                     slide=slide.number,
+                    source_slide=diagrams.original_page(state, config.DECKS_DIR / deck.id, slide.number)[1],
                     kind=str(record.get("kind") or "picture")
                     if has_diagram
                     else sorted_as.get(figure.id, "picture"),
@@ -218,6 +223,12 @@ def figure_state(state: dict[str, Any]) -> tuple[list[FigureOut], dict[str, Any]
                     and not edits.NEW_PLACE.match(figure.id),
                     # Animate: any picture of the figure that is a picture (not the diagram, not none).
                     can_animate=not figure.slot or bool(made_images),
+                    can_redraw=figure.vision_kind in diagrams.REDRAW_KINDS and not has_diagram,
+                    redraw_note=(
+                        "Check the labels, values and equations against the original before using this redraw."
+                        if record.get("draft") else
+                        str((state.get("figure_drafts") or {}).get(figure.id, {}).get("reason") or "")
+                    ),
                     chart=chart,
                     prompt=_prompt(state, figure.id, made_images),
                     too_tall=too_tall,
