@@ -13,6 +13,8 @@ another size, and may be a cut out of a bigger picture.
 from __future__ import annotations
 
 import base64
+import functools
+import io
 import struct
 
 PLACES = ("cover_footer", "cover_top_right", "top_right", "cover", "footer", "none")
@@ -48,6 +50,28 @@ def png_of(uri: str) -> bytes | None:
     return png if png.startswith(b"\x89PNG\r\n\x1a\n") else None
 
 
+VISIBLE_ALPHA = 60          # a pixel fainter than this is padding, not logo
+
+
+@functools.lru_cache(maxsize=16)
+def trimmed(png: bytes) -> bytes:
+    """The logo cut to what can be seen. An extracted cover logo kept near transparent padding round
+    the seal (600 by 406 with the seal 500 by 166 in it), so the cover drew it at a third of its size."""
+    try:
+        from PIL import Image
+        picture = Image.open(io.BytesIO(png))
+        if picture.mode != "RGBA":
+            return png
+        box = picture.getchannel("A").point(lambda v: 255 if v > VISIBLE_ALPHA else 0).getbbox()
+        if not box or box == (0, 0, *picture.size):
+            return png
+        out = io.BytesIO()
+        picture.crop(box).save(out, "PNG")
+        return out.getvalue()
+    except Exception:              # a logo that can not be read is drawn as it was given
+        return png
+
+
 def size(png: bytes) -> tuple[int, int]:
     """Width and height from the PNG header."""
     width, height = struct.unpack(">II", png[16:24])
@@ -68,6 +92,8 @@ def slide_parts(uri: str, place: str, cover: bool, cover_uri: str = "") -> tuple
     (e.g. a white university seal on a burgundy cover while `uri` is the coloured seal on white slides)."""
     png = png_of(uri)
     c_png = png_of(cover_uri) if cover_uri else None
+    png = trimmed(png) if png else png
+    c_png = trimmed(c_png) if c_png else c_png
     if (png is None and c_png is None) or place not in PLACES or place == "none":
         return "", "", FOOT_LEFT
     on_cover = cover and place in ("cover_footer", "cover_top_right", "cover")

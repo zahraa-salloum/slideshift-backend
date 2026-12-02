@@ -121,3 +121,21 @@ def test_the_footer_text_is_centred_on_the_footer_logo():
         middles = browser._page.evaluate("""() => ['img.foot-logo', 'div.foot-course', 'div.pageno'].map(s => {
             const r = document.querySelector(s).getBoundingClientRect(); return (r.top + r.bottom) / 2; })""")
     assert max(middles) - min(middles) <= 1, middles
+
+
+def test_a_padded_cover_logo_is_drawn_at_its_visible_size():
+    """The BMEN 610 cover logo was 600 by 406 with near transparent padding round a 500 by 166 seal, so
+    the cover drew the seal at a third of its room. The padding is cut before the logo is placed."""
+    import io as _io
+    from PIL import Image
+    from pipeline import logo as logo_tools
+
+    canvas = Image.new("RGBA", (600, 406), (255, 255, 255, 20))       # faint padding
+    canvas.paste(Image.new("RGBA", (500, 166), (255, 255, 255, 255)), (50, 120))
+    out = _io.BytesIO()
+    canvas.save(out, "PNG")
+    uri = logo_tools.data_uri(out.getvalue())
+    assert logo_tools.size(logo_tools.trimmed(out.getvalue())) == (500, 166)
+    cover_html, _, _ = logo_tools.slide_parts(uri, "cover_top_right", True)
+    drawn = logo_tools.png_of(cover_html.split('src="')[1].split('"')[0])
+    assert logo_tools.size(drawn) == (500, 166)
