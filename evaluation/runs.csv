@@ -1,0 +1,28 @@
+deck,mode,repeat,run_id,rating
+D1,slides,1,5b05ed7b8cc3,Small edits
+D1,slides,2,52e548be6a58,Small edits
+D1,slides,3,affa9c6b1414,Small edits
+D1,lesson,1,dc1f456403b6,Small edits
+D1,lesson,2,ffc1e32779b3,Small edits
+D1,lesson,3,3904e39ff665,Small edits
+D2,slides,1,c08945ede2cb,Small edits
+D2,slides,2,37a02222c478,Small edits
+D2,slides,3,d4b952c23ac8,Small edits
+D2,lesson,1,da9569073d40,Small edits
+D2,lesson,2,f1f4a48c5ca1,Small edits
+D2,lesson,3,e0d77971306c,Small edits
+D3,slides,1,635466c6b1aa,Small edits
+D3,slides,2,79c0a7b3a9a6,Small edits
+D3,slides,3,75c992f061d9,Small edits
+D3,lesson,1,a6aaac205286,Small edits
+D3,lesson,2,bbeffeb49e76,Small edits
+D3,lesson,3,3c666f49f002,Small edits
+D1,baseline,1,b421ffb5800a,
+D1,baseline,2,a54763cea589,
+D1,baseline,3,ba036d181d30,
+D2,baseline,1,238ce678e6c0,
+D2,baseline,2,81a1a6438bec,
+D2,baseline,3,a4b22105ed4f,
+D3,baseline,1,c7356ce670f1,
+D3,baseline,2,8583b6239354,
+D3,baseline,3,2d212bab7d3b,
