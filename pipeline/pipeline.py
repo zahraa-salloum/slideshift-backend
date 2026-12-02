@@ -1955,7 +1955,9 @@ def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: The
                                                               if number != (run.get("opening_slide") or {}).get("number")]
                                              if teaching else None,
                                              pedagogy=run.get("pedagogical_plan") if teaching else None,
-                                             visual_limit=remaining_visuals)
+                                             visual_limit=remaining_visuals,
+                                             # "More visuals" (visual_rich): every content slide gets one.
+                                             cover_all=visualization.get("visual_density") == "visual_rich")
     with _LOCK:
         run["deck_id"] = updated.id
         run["visual_progress"] = report

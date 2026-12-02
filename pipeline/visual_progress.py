@@ -713,6 +713,28 @@ def title_phrase(title: str) -> str:
     return " ".join(words[:6]) if len(words) >= 2 else ""
 
 
+LIFE_SCIENCES = {"biology_medicine", "medicine_biology", "biology", "anatomy", "physiology", "medicine"}
+FILL_LABELS = 5
+
+
+def slide_labels(slide: SlideIR) -> list[str]:
+    """The slide's own key terms as picture labels: short phrases (one to four words) from its text, the term
+    before a colon first ("Sarcolemma: the cell membrane" gives "Sarcolemma"). The title when too few are found."""
+    found: list[str] = []
+    for line in slide.source_texts(False):
+        head = line.split(":", 1)[0] if ":" in line else line
+        for part in re.split(r"[,;•·/()]| - | and ", head):
+            words = re.findall(r"[A-Za-z][A-Za-z'-]*", part)
+            phrase = " ".join(words)
+            if 1 <= len(words) <= 4 and len(phrase) >= 4 and phrase.lower() not in {f.lower() for f in found}:
+                found.append(phrase)
+            if len(found) >= FILL_LABELS:
+                return found
+    if len(found) < 2 and slide.title:
+        found.insert(0, " ".join(re.findall(r"[A-Za-z][A-Za-z'-]*", slide.title)[:4]))
+    return [label for label in found if label][:FILL_LABELS]
+
+
 def infographic_problem(png: bytes, labels: list[str], source_lines: list[str]) -> str:
     """Why a generated infographic can not be used, or "" when its words are the slide's."""
     from . import ocr
@@ -993,9 +1015,13 @@ def enrich(
     teaching_slides: list[int] | None = None,
     pedagogy: dict | None = None,
     visual_limit: int | None = None,
+    cover_all: bool = False,
 ) -> tuple[Deck, dict]:
     """Plan and generate progressive explanatory visuals for figure-less slides using whole-deck memory.
-    PDF teaching runs publish a derived deck so settings and assets stay isolated across runs."""
+    PDF teaching runs publish a derived deck so settings and assets stay isolated across runs.
+
+    A slide whose planned visual is refused gets a second way (the fill pass at the end); with `cover_all`
+    (visual density "visual_rich") every content slide without a figure does."""
     report = {
         "planned": 0,
         "annotated": 0,
@@ -1109,13 +1135,18 @@ def enrich(
             except LLMError as error:
                 report["error"] = str(error)[:300]
     report["planned"] = len(plan)
-    if not plan:
+    fill_on = teaching and bool(image_provider and image_model) and (
+        allowed_categories is None or {"educational_illustrations", "progressive_explanations"} & allowed_categories)
+    if not plan and not (cover_all and fill_on):
         return deck, report
 
     source_folder = folder = config.DECKS_DIR / deck.id
     output = deck.model_copy(deep=True) if teaching else deck
     slide_by_num = {s.number: s for s in output.slides}
     ai_images_used = 0
+    # Covering every slide needs room for one picture and one retry on most of them (Muscular System: 15 of 32
+    # slides had none at visual_rich, run e5ac3fed788d, 2 December 2026).
+    image_cap = min(60, max(MAX_AI_IMAGES, 2 * len(report["considered_slides"]))) if cover_all else MAX_AI_IMAGES
     changed = False
 
     def publish_folder() -> Path:
@@ -1254,7 +1285,7 @@ def enrich(
                 report["rejected"].append({"slide": slide.number, "reason": "category_excluded"})
                 continue
 
-        if (used_mode == "edit_image" and image_provider and image_model and ai_images_used < MAX_AI_IMAGES
+        if (used_mode == "edit_image" and image_provider and image_model and ai_images_used < image_cap
                 and (not teaching or ref_png is not None)):
             try:
                 prompt = (
@@ -1286,7 +1317,7 @@ def enrich(
                                        "detail": entry["search"]})
             continue
         elif used_mode == "infographic":
-            if not (image_provider and image_model) or ai_images_used >= MAX_AI_IMAGES:
+            if not (image_provider and image_model) or ai_images_used >= image_cap:
                 report["rejected"].append({"slide": slide.number, "reason": "infographic_unavailable"})
                 continue
             try:
@@ -1301,7 +1332,7 @@ def enrich(
                                                       if abs(near.number - slide.number) <= SECTION_REACH
                                                       for line in (near.title or "", *near.source_texts(False)))]
                 problem = infographic_problem(generated.png, entry["labels"], allowed_lines)
-                if problem and ai_images_used < MAX_AI_IMAGES:
+                if problem and ai_images_used < image_cap:
                     # Misspellings ("Langage", "contetent") refused 6 of 12 in run d5de9282c5d7: one more try, told.
                     again = image_gen.generate(image_provider, image_model, infographic_prompt(entry, slide.title or "", theme)
                                                + f" The last picture wrote words it must not ({problem}); write only "
@@ -1321,7 +1352,7 @@ def enrich(
                 report["rejected"].append({"slide": slide.number, "reason": "infographic_failed",
                                            "detail": str(error)[:160]})
                 continue
-        elif used_mode == "illustrate" and image_provider and image_model and ai_images_used < MAX_AI_IMAGES:
+        elif used_mode == "illustrate" and image_provider and image_model and ai_images_used < image_cap:
             try:
                 prompt = image_gen.plain_background(
                     image_gen.creative_prompt(slide.title, entry["image_prompt"], "flat", "", theme.colors()),
@@ -1370,6 +1401,76 @@ def enrich(
         report["slides"].append({"slide": slide.number, "figure": fig_id, "mode": used_mode,
                                  "source_figure": entry["source_figure"], "summary": entry["change_summary"],
                                  **({"credit": entry["credit"]} if entry.get("credit") else {})})
+        changed = True
+
+    # Fill pass: a slide whose planned visual was refused, and with cover_all every content slide, still without
+    # a figure. First a known figure named by the slide's title (free, credited, two slide terms in it), then one
+    # picture labelled only with the slide's own terms, checked like every infographic. Anatomy slides need real
+    # pictures: Muscular and Lymphatic System left 15 slides each bare (2 December 2026).
+    refused = {row["slide"] for row in report["rejected"]}
+    wanted = (set(report["considered_slides"]) if cover_all else set()) | refused
+    subject = str((pedagogy or {}).get("subject") or "").lower()
+    report["filled"] = 0
+    for number in sorted(wanted) if fill_on else []:
+        slide = slide_by_num.get(number)
+        if slide is None or slide.figures or is_worked_example(slide) or not slide.source_texts(False):
+            continue
+        if visual_limit is not None and len(report["slides"]) >= visual_limit:
+            break
+        lines = [slide.title or "", *slide.source_texts(False)]
+        labels = slide_labels(slide)
+        png = None
+        credit = ""
+        phrase = title_phrase(slide.title or "")
+        if phrase and (found := sourced_figure(phrase, labels, lines, 2)):
+            png, width, height, credit = found["png"], found["width"], found["height"], found["credit"]
+            report.setdefault("sourced", 0)
+            report["sourced"] += 1
+        elif len(labels) >= 2 and ai_images_used < image_cap:
+            kind = ("a clear, labelled biological or anatomical illustration of the structure or process"
+                    if subject in LIFE_SCIENCES else "a clear teaching diagram of how these parts relate")
+            entry = {"labels": labels, "image_prompt": f"Show {kind}."}
+            allowed_lines = [slide.title or "", *(line for near in output.slides
+                                                  if abs(near.number - slide.number) <= SECTION_REACH
+                                                  for line in (near.title or "", *near.source_texts(False)))]
+            problem = "not tried"
+            for attempt in range(2):
+                if ai_images_used >= image_cap:
+                    break
+                prompt = infographic_prompt(entry, slide.title or "", theme) + (
+                    f" The last picture wrote words it must not ({problem}); write only the listed labels, letter "
+                    "for letter." if attempt else "")
+                try:
+                    generated = image_gen.generate(image_provider, image_model, prompt, None)
+                except (LLMError, OSError) as error:
+                    problem = f"image model failed: {str(error)[:80]}"
+                    break
+                ai_images_used += 1
+                report["cost"] = round(report["cost"] + (generated.cost or 0.0), 6)
+                problem = infographic_problem(generated.png, labels, allowed_lines)
+                if not problem:
+                    png, width, height = generated.png, generated.width, generated.height
+                    report.setdefault("infographics", 0)
+                    report["infographics"] += 1
+                    break
+            if png is None:
+                report["rejected"].append({"slide": number, "reason": "fill_failed", "detail": problem})
+                continue
+        else:
+            report["rejected"].append({"slide": number, "reason": "fill_failed",
+                                       "detail": "too few terms on the slide" if len(labels) < 2 else "image budget used"})
+            continue
+        fig_id = f"s{slide.number}p1"
+        file_name = f"figure_{fig_id}.png"
+        (publish_folder() / file_name).write_bytes(png)
+        slide.figures.append(Figure(
+            id=fig_id, file=file_name, width=width, height=height, drawn=True, vision_kind="illustration",
+            vision_name=credit or f"Visual for {slide.title}", vision_place="below",
+            vision_caption=credit or "AI image",
+        ))
+        report["slides"].append({"slide": slide.number, "figure": fig_id, "mode": "infographic", "source_figure": "",
+                                 "summary": credit, "fill": True, **({"credit": credit} if credit else {})})
+        report["filled"] += 1
         changed = True
 
     if changed:
