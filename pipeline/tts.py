@@ -6,6 +6,11 @@
            machine. The synthesizer reports word starts on its audio clock.
   mock     silent audio with evenly spaced words. For tests.
 
+Edge is a free service with no guarantee. When AZURE_SPEECH_KEY and AZURE_SPEECH_REGION are set, a
+beat Edge can not speak is spoken by Azure Speech with the same neural voice (Ava or Emma), so the
+chapter sounds the same; Azure's REST voice gives no word timings, so they are estimated. After
+Edge fails, it is skipped for EDGE_PAUSE seconds so a chapter does not wait on every beat.
+
 A finished clip is cached by voice and text (data/tts), as Papermorph does, so a chapter made
 again only speaks the beats that changed. The text spoken is narration that passed the checks
 (checks/narration.py). It reaches PowerShell through a file, never the command line.
@@ -35,6 +40,9 @@ EDGE_VOICES = {"edge": "en-US-AvaMultilingualNeural", "edge_ava": "en-US-AvaMult
 RETRY_WAITS = (2, 5, 10, None)     # seconds between tries of an Edge voice; None: the last try
 MOCK_SECONDS_PER_WORD = 0.38       # about 160 words a minute, a calm lecture pace
 MOCK_RATE = 8000
+EDGE_PAUSE = 300.0                 # seconds Edge is skipped after it failed and Azure took over
+AZURE_FORMAT = "riff-24khz-16bit-mono-pcm"
+_edge_down_until = 0.0
 WORD = re.compile(r"\S+")
 
 
@@ -189,6 +197,56 @@ def _edge(text: str, voice: str) -> Speech:
     return Speech(audio, "mp3", round(duration, 3), words or spread(text, duration), estimated_timing=not words)
 
 
+def azure_configured() -> bool:
+    return bool(os.environ.get("AZURE_SPEECH_KEY", "").strip()
+                and os.environ.get("AZURE_SPEECH_REGION", "").strip())
+
+
+def _azure(text: str, voice: str) -> Speech:
+    """Azure Speech's REST voice, the backup of Edge: the same neural voices. The narration text is
+    sent to Microsoft Azure. The key is sent in a header and never logged."""
+    import httpx
+    from xml.sax.saxutils import escape
+
+    region = os.environ["AZURE_SPEECH_REGION"].strip()
+    ssml = (f"<speak version='1.0' xml:lang='en-US'><voice name='{escape(voice)}'>"
+            f"{escape(text)}</voice></speak>")
+    try:
+        reply = httpx.post(f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1",
+                           content=ssml.encode("utf-8"), timeout=60,
+                           headers={"Ocp-Apim-Subscription-Key": os.environ["AZURE_SPEECH_KEY"].strip(),
+                                    "Content-Type": "application/ssml+xml",
+                                    "X-Microsoft-OutputFormat": AZURE_FORMAT,
+                                    "User-Agent": "slideshift-video"})
+    except httpx.HTTPError as error:
+        raise VoiceError(f"The Azure voice could not be reached ({type(error).__name__}).") from error
+    if reply.status_code != 200 or not reply.content:
+        raise VoiceError(f"The Azure voice refused the request (HTTP {reply.status_code}).")
+    try:
+        duration = wav_seconds(reply.content)
+    except (wave.Error, EOFError) as error:
+        raise VoiceError("The Azure voice sent audio that could not be read.") from error
+    return Speech(reply.content, "wav", round(duration, 3), spread(text, duration), estimated_timing=True)
+
+
+def _edge_or_backup(text: str, voice: str) -> Speech:
+    """Edge, tried again after short waits; then Azure with the same voice, when it is set up."""
+    global _edge_down_until
+    backup = azure_configured()
+    if not (backup and time.monotonic() < _edge_down_until):
+        for wait in RETRY_WAITS:                          # a short network drop or a busy Edge server (row R41)
+            try:
+                return _edge(text, EDGE_VOICES[voice])
+            except VoiceError:
+                if wait is None or backup and wait >= RETRY_WAITS[1]:
+                    if not backup:
+                        raise
+                    break
+                time.sleep(wait)
+        _edge_down_until = time.monotonic() + EDGE_PAUSE
+    return _azure(text, EDGE_VOICES[voice])
+
+
 def _cache_paths(text: str, voice: str):
     profile = EDGE_VOICES.get(voice, voice)
     key = hashlib.sha1(f"word-timing-v3\n{profile}\n{text}".encode("utf-8")).hexdigest()
@@ -227,15 +285,7 @@ def speak(text: str, voice: str) -> Speech:
     if voice == "windows":
         speech = _windows(text)
     else:
-        speech = None
-        for wait in RETRY_WAITS:                          # a short network drop or a busy Edge server (row R41)
-            try:
-                speech = _edge(text, EDGE_VOICES[voice])
-                break
-            except VoiceError:
-                if wait is None:
-                    raise
-                time.sleep(wait)
+        speech = _edge_or_backup(text, voice)
     try:
         folder.mkdir(parents=True, exist_ok=True)
         name = index.stem + "." + speech.extension
