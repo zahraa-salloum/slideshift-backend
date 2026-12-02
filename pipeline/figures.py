@@ -1095,6 +1095,8 @@ def sources(deck_dir: Path, slides: list[SlideIR]) -> dict[str, dict]:
                 found[figure.id]["vision_place"] = figure.vision_place
             if figure.vision_kind:
                 found[figure.id]["vision_kind"] = figure.vision_kind
+            if figure.drawn:                  # a drawn illustration is sized to be read (render.picture_place)
+                found[figure.id]["drawn"] = True
     return found
 
 

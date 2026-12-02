@@ -236,6 +236,7 @@ FIGURE_GAP = 24
 
 LINE_CHARS = 95             # about the characters of one line of text across the slide
 MIN_BELOW = 220             # less room than this under the text, and wide figures go beside it
+MIN_GRAPHIC_BELOW = 400     # a generated teaching graphic needs this much height under the text to be readable
 MAX_SIDE_FIGURES = 3        # the most figures stacked in the column beside the text
 SHORT_TEXT_LINES = 2        # text of at most this many lines leaves two or more figures the room under it
 
@@ -315,6 +316,13 @@ def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str
     if chosen:
         return chosen
     if spec.source_figure_focus and len(shown) == 1 and not shown[0].get("size"):
+        return "right" if number % 2 else "left"
+    if len(shown) == 1 and shown[0].get("drawn") and shown[0].get("vision_kind") == "illustration":
+        # A generated teaching graphic under a table or a list had 150 to 220 px left and showed as a sliver
+        # (C2 run 99923d492549, slides 15, 24 and 33; Razan, 2 December 2026): under the text only with room
+        # for it to be read, otherwise beside the text at the column's full width.
+        if _room_left(spec) >= MIN_GRAPHIC_BELOW and spec.layout not in smart.DIAGRAMS:
+            return "below"
         return "right" if number % 2 else "left"
     if len(shown) == 1:
         hint = shown[0].get("vision_place")

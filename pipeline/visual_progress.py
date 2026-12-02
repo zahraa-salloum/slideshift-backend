@@ -35,7 +35,7 @@ from .schemas import Deck, Figure, SlideIR, Theme
 from .split import is_worked_example
 
 MAX_SLIDES = 24
-MAX_AI_IMAGES = 16           # the reference lecture decks carry a teaching graphic on nearly every slide
+MAX_AI_IMAGES = 30           # the reference lecture decks carry a teaching graphic on nearly every slide
 MAX_CALLOUTS = 6
 _TEACHING_MECHANISM_CUES = re.compile(
     r"\b(?:then|followed by|feeds? into|receives?|sends?|produces?|returns?|routes?|branches?|combines?|"

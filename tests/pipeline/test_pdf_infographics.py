@@ -30,3 +30,15 @@ def test_the_planner_may_ask_for_an_infographic_with_labels():
                          '"infographic", "image_prompt": "x", "labels": ["one"]}]}', {2, 3}, set())
     assert [(p["slide"], p["labels"]) for p in plan] == [(2, ["Input Text", "Output"])]
     assert "infographic" in vp.TEACHING_VISUAL_SYSTEM
+
+
+def test_a_generated_graphic_goes_beside_the_text_when_too_little_room_is_left_under_it():
+    """C2 run 99923d492549: infographics under a table showed as slivers (Razan's screenshot, 2 December 2026)."""
+    from pipeline import render
+    from pipeline.schemas import SlideSpec
+    graphic = {"src": "x", "width": 1400, "height": 760, "drawn": True, "vision_kind": "illustration",
+               "vision_place": "below"}
+    crowded = SlideSpec(title="Benchmarks", layout="bullets", text="\n".join(["A line of text"] * 9), figures=["g"])
+    assert render.picture_place(crowded, {"g": graphic}, 3) in ("left", "right")
+    short = SlideSpec(title="Pipeline", layout="bullets", text="One line", figures=["g"])
+    assert render.picture_place(short, {"g": graphic}, 3) == "below"
