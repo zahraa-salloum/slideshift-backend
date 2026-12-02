@@ -18,7 +18,7 @@ import re
 import unicodedata
 from html.parser import HTMLParser
 
-from .closeness import closeness, describe, is_page_number, number_set, numbers
+from .closeness import closeness, describe, is_page_number, number_set, numbers, plain
 
 BLOCK_TAGS = {
     "p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "tr", "section", "article",
@@ -46,7 +46,7 @@ def on_page(token: str, page: set[str]) -> bool:
 
 
 def tokens(text: str) -> list[str]:
-    text = unicodedata.normalize("NFKC", text).lower()
+    text = plain(text).lower()
     return _TOKEN.findall(text)
 
 
@@ -359,7 +359,7 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
     page_flat = flat(" ".join(text for text, _ in segments))
     for text, place in segments:
         output_set.update(tokens(text))
-        output_set.update(a + b for a, b in _COMPOUND.findall(unicodedata.normalize("NFKC", text).lower()))
+        output_set.update(a + b for a, b in _COMPOUND.findall(plain(text).lower()))
         problem = source.problem(text, place)
         if problem and len(flat(text)) >= 6 and flat(text) in source_flat:
             problem = None              # the same characters as the source, spaced differently

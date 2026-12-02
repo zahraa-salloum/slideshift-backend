@@ -20,9 +20,22 @@ _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 PAGE_NUMBER = re.compile(r"^\s*\d{1,3}(?:\s*/\s*\d{1,3})?\s*$")
 
 
+_BRACED = re.compile(r"(?<=[^\W_])[\^_]\{([^{}]{1,40})\}")
+# A power or index of up to 3 letters or digits: "2^32", "C_i", "x_max", never "snake_case".
+_RAISED = re.compile(r"(?<=[^\W_])[\^_](?=[^\W_]{1,3}(?![^\W_]))")
+
+
+def plain(text: str) -> str:
+    """`text` in NFKC, with a power or index typed with ^ or _ joined to what it is on, as a superscript
+    is (row 178: "10³" is "103"): "2^32" is "232", "C_i" is "Ci", "8^{th}" is "8th". A page reads its
+    MathML 2 to the 32 as "232", so the slide's "2^32" was lost and 232 was made up (row 437)."""
+    text = _RAISED.sub("", _BRACED.sub(r"\1", text))
+    return unicodedata.normalize("NFKC", text)
+
+
 def numbers(text: str) -> list[str]:
     """Every number in `text`, whole. Thousands commas are dropped, so "1,500" and "1500" match."""
-    text = unicodedata.normalize("NFKC", text)
+    text = plain(text)
     return [match.group(0).replace(",", "") for match in _NUMBER.finditer(text)]
 
 
