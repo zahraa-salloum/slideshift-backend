@@ -2285,6 +2285,11 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
         extra_directives.append("Include a brief formative Knowledge Check question on the final summary slide.")
     if extra_directives:
         guidance = (guidance + "\n" if guidance else "") + "\n".join(extra_directives)
+    if plan.get("archetype") == "project_presentation":
+        # A defense or a report keeps the authors' words: the lecture guidance asked for teaching steps, and the
+        # teaching prose check then failed four slides that kept the authors' sentences (run 2165cfcb578b).
+        guidance = "This document presents the authors' own project or study, already as a presentation. Keep its order, its wording, its numbers and its figures. One clear message per slide; do not rewrite it as a lecture, add teaching steps, or explain what the authors did not write."
+        knobs["_presentation"] = True
     with _LOCK:
         run["pedagogical_plan"] = plan
         if guidance:
@@ -2510,7 +2515,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                         run["progress"]["message"] = (f"Generating {label}"
                                                       + (f", repeat {repeat}" if knobs["repeats"] > 1 else ""))
                     batch_knobs = dict(knobs)
-                    if _academic_pdf_slides(knobs):
+                    if _academic_pdf_slides(knobs) and not knobs.get("_presentation"):
                         batch_knobs["_teaching_focus"] = lesson_focus(run.get("pedagogical_plan"), batch) or (
                             "Assume the learner is new to this topic. Introduce the terms needed for this slide, "
                             "then explain how the result follows from the inputs using the source."

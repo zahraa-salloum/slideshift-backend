@@ -61,7 +61,8 @@ def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs:
         results[-1]["error_type"] = "browser"      # a browser was wanted but did not measure the page
     if pdf_enhanced and knobs.get("output_mode") == "template":
         results[-1]["figure_sizes"] = data.get("figures", []) if data else []
-        teaching = check_teaching_prose(html, source_texts)
+        # A presentation of the authors' own project keeps their sentences (subject_classifier.is_presentation).
+        teaching = None if knobs.get("_presentation") else check_teaching_prose(html, source_texts)
         if teaching:
             results.append(teaching)
     if timings is not None:

@@ -107,3 +107,19 @@ def test_results_become_a_chart_of_the_slide_s_own_numbers():
     svg, width, height = vp.chart_svg(chart, Theme(primary="#840032", accent="#0b6e85", text="#1f2937",
                                                    background="#ffffff"))
     assert "99%" in svg and "16%" in svg and "Raw HTML baseline" in svg and "#840032" in svg
+
+
+def test_a_presentation_keeps_the_authors_sentences_without_a_teaching_prose_failure(monkeypatch):
+    """Run 2165cfcb578b: four defense slides failed "teaching prose" for keeping the authors' sentences."""
+    import pipeline.checks as checks
+    monkeypatch.setattr(checks, "check_teaching_prose",
+                        lambda html, texts: {"name": "teaching_prose", "status": "fail", "findings": []})
+    html = "<html><body><h1>Results</h1><p>The lecturer rated every run usable.</p></body></html>"
+    colors = {"primary": "#000000", "accent": "#111111", "text": "#000000", "background": "#ffffff"}
+    from pipeline import knobs as knob_list
+    knobs = {**knob_list.defaults(), "enhancement": "pdf_enhance", "output_mode": "template"}
+    lecture, _ = checks.run_checks(html, ["The lecturer rated every run usable."], colors, knobs, None)
+    defense, _ = checks.run_checks(html, ["The lecturer rated every run usable."], colors,
+                                   {**knobs, "_presentation": True}, None)
+    assert "teaching_prose" in {r["name"] for r in lecture}
+    assert "teaching_prose" not in {r["name"] for r in defense}
