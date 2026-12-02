@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import uuid
 from pathlib import Path
@@ -38,6 +39,9 @@ from app.models import (
     User,
 )
 from tests.conftest import add_project, bearer, create_course, me_id, signup
+
+# Set to a path to write the audit table there (docs/SECURITY_AUDIT.md).
+REPORT = "SECURITY_AUDIT_REPORT"
 
 # Public by design: the service's health, signing in and up, password reset, and the colour
 # helpers the sign-up wizard uses before an account exists. Anything else needs a signed in
@@ -265,6 +269,39 @@ async def test_every_route_refuses_strangers_and_other_lecturers(
     assert result["before"] == result["after"], (
         "a refused request changed the owner's rows or files"
     )
+    if path := os.environ.get(REPORT):
+        write_report(Path(path), table, result["before"] == result["after"])
+
+
+def write_report(path: Path, table: list[dict[str, Any]], unchanged: bool) -> None:
+    """The audit as a Markdown table: per route, what a stranger and the other lecturer got."""
+    owned = [r for r in table if r["other"] is not None]
+    lines = [
+        "# Security audit: every API route",
+        "",
+        "Written by `tests/test_security_audit.py` (set "
+        "SECURITY_AUDIT_REPORT=docs/SECURITY_AUDIT.md and run it). Two lecturers sign up; the "
+        "owner has a course, a deck, a video project and a finished run with files. Every route "
+        "the app serves is called by an anonymous caller and, on routes naming the owner's "
+        "work or an admin route, by the other lecturer.",
+        "",
+        f"- Routes audited: {len(table)}; public by design: {sum(r['public'] for r in table)}.",
+        f"- Anonymous caller refused on every other route: "
+        f"{all(r['public'] or r['anonymous'] in REFUSED for r in table)}.",
+        f"- Owner-scoped or admin routes tried by the other lecturer: {len(owned)}; all refused: "
+        f"{all(r['other'] in REFUSED for r in owned)}.",
+        f"- Owner's database rows and stored files unchanged afterwards: {unchanged}.",
+        "",
+        "| Method | Route | Public | Anonymous | Other lecturer |",
+        "| --- | --- | --- | ---: | ---: |",
+    ]
+    for r in table:
+        other = "" if r["other"] is None else r["other"]
+        lines.append(
+            f"| {r['method']} | `{r['path']}` | {'yes' if r['public'] else ''} | "
+            f"{r['anonymous']} | {other} |"
+        )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 async def test_the_owner_can_still_do_their_own_work_after_the_audit(
