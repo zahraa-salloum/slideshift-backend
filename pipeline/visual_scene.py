@@ -269,7 +269,7 @@ def repair(beats: list[dict], failing: dict[int, list[str]], content: dict | Non
     for start in range(0, len(todo), BATCH):
         batch = todo[start:start + BATCH]
         note = (why or "\n\nYour last visuals for these beats broke the rules; draw them again without these problems:\n") + \
-               "\n".join(f"beat {n}: {'; '.join(failing[n][:4])}" for n in batch)
+               "\n".join(f"beat {n}: {'; '.join(failing[n][:4] + [p for p in failing[n][4:] if p.startswith('the numbers you may write')])}" for n in batch)
         got, tried = _plan_batch(beats, batch, content, page_texts, lambda sy, us, op: ask(sy + note, us, op), page_figures)
         found.update(got)
         attempts += tried

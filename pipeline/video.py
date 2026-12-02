@@ -2070,11 +2070,16 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                                   + [beat.get("say", "") for beat in beats])
         failing = {}
         for n in wanted:                       # a bad part is dropped, not the drawing; what still fails is replanned once
+            pruned = []
             if visuals_planned.get(n):
-                visuals_planned[n], _ = visual_scene.prune(visuals_planned[n], chapter_source, known)
+                visuals_planned[n], pruned = visual_scene.prune(visuals_planned[n], chapter_source, known)
             problems = visual_scene.validate(visuals_planned[n], chapter_source, known) if visuals_planned.get(n) else ["no plan"]
             if problems:
-                failing[n] = problems
+                # The replan hears why the parts were dropped: told only "no parts", it drew the same numbers again
+                # (BMEN 610 run 3400af8e6033, the concentration tables).
+                failing[n] = pruned[:4] + problems
+                if any("number" in p for p in failing[n]):
+                    failing[n].append("the numbers you may write are only: " + ", ".join(sorted(known)[:60]))
         if failing:
             again, repair_attempts = visual_scene.repair(beats, failing, content, page_texts, ask, page_figures)
             attempts = attempts + repair_attempts

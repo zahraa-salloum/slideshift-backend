@@ -335,6 +335,10 @@ function SS_SEMANTIC(panelGroup, scene, D) {
               try { const b = c.getBBox(); if (b.width > 0) items.push({p, b, fixed: true}); } catch (e) { /* not laid out */ } });
             return;
           }
+          if (p.kind === 'image') {                            // a picture is an obstacle labels move off
+            try { const b = groups[p.id].getBBox(); if (b.width > 0) items.push({p, b, fixed: true}); } catch (e) { /* not laid out */ }
+            return;
+          }
           if (['particle', 'cluster', 'notation'].includes(p.kind)) {
             try { const b = groups[p.id].getBBox(); if (b.width > 0) items.push({p, b}); } catch (e) { /* not laid out */ }
             return;
