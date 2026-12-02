@@ -76,3 +76,13 @@ def test_more_visuals_covers_every_content_slide(monkeypatch, tmp_path):
     report, _ = _run(monkeypatch, tmp_path, '{"schema_version": 1, "visuals": []}', cover_all=True)
     assert {row["slide"] for row in report["slides"]} == {1, 2}
     assert report["filled"] == 2 and report["cost"] > 0
+
+
+def test_fully_illustrated_anatomy_gets_a_picture_not_a_chain_of_boxes(monkeypatch, tmp_path):
+    """The Contraction Cycle got a drawn chain of boxes, dropped as too small beside its own process layout."""
+    plan = ('{"schema_version": 1, "visuals": [{"slide": 2, "mode": "mechanism", "version": 1, "nodes": '
+            '[{"id": "a", "label": "Latent period", "evidence": "L1"}, {"id": "b", "label": "Contraction phase", '
+            '"evidence": "L2"}], "links": [{"from": "a", "to": "b", "label": "then", "evidence": "L2"}]}]}')
+    report, _ = _run(monkeypatch, tmp_path, plan, cover_all=True)
+    assert {"slide": 2, "reason": "picture_preferred"} in report["rejected"]
+    assert any(row["slide"] == 2 and row["mode"] == "infographic" for row in report["slides"])

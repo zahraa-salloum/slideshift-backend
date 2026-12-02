@@ -1159,11 +1159,20 @@ def enrich(
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
+    subject = str((pedagogy or {}).get("subject") or "").lower()
+    pictures_first = cover_all and subject in LIFE_SCIENCES and fill_on
     for entry in plan:
         if visual_limit is not None and len(report["slides"]) >= visual_limit:
             break
         slide = slide_by_num.get(entry["slide"])
         if slide is None or slide.figures:
+            continue
+        if pictures_first and entry["mode"] in ("mechanism", "source_sequence", "source_transformation",
+                                                "formula_structure", "comparison"):
+            # Anatomy and physiology teach with pictures: a chain of boxes repeats the slide's own process layout
+            # and was dropped as too small beside it ("The Contraction Cycle", run 4d0773e0af33). The fill pass
+            # below gives the slide a known figure or a labelled illustration instead.
+            report["rejected"].append({"slide": slide.number, "reason": "picture_preferred"})
             continue
         # Search first (Razan, 2 December 2026): a slide about a known model or figure takes the published one,
         # free and credited, before anything is drawn or generated. The GAN slide got a drawn chain that was
@@ -1409,7 +1418,6 @@ def enrich(
     # pictures: Muscular and Lymphatic System left 15 slides each bare (2 December 2026).
     refused = {row["slide"] for row in report["rejected"]}
     wanted = (set(report["considered_slides"]) if cover_all else set()) | refused
-    subject = str((pedagogy or {}).get("subject") or "").lower()
     report["filled"] = 0
     for number in sorted(wanted) if fill_on else []:
         slide = slide_by_num.get(number)
