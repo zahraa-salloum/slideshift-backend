@@ -196,3 +196,49 @@ def figure_items(results: list[dict], deck: Any, page_by_slide: dict[int, int], 
                 "limitations": [],
             })
     return rows
+
+
+_REFERENCE_WORD = re.compile(r"[A-Za-z][A-Za-z-]{4,}")
+_COMMON = {"about", "after", "before", "between", "during", "their", "there", "these", "those", "which", "while",
+           "where", "other", "using", "based", "study", "system", "systems", "model", "models", "analysis",
+           "results", "method", "methods", "approach", "first", "second", "every", "under", "through", "within",
+           "without", "into", "from", "with", "this", "that", "have", "been", "being", "more", "most", "some",
+           "such", "than", "then", "they", "them", "also", "only", "each", "many", "much", "very", "will", "would",
+           "could", "should", "slide", "slides", "figure", "table", "example", "examples", "process", "review",
+           "three", "seven", "eight", "input", "inputs", "output", "outputs"}
+MIN_SHARED_WORDS = 2
+
+
+def _words(text: str) -> set[str]:
+    return {w.lower().rstrip("s") for w in _REFERENCE_WORD.findall(text or "") if w.lower() not in _COMMON}
+
+
+def _about(title: str, claim: set[str]) -> bool:
+    """Two distinctive words shared, and at least half of the title's: "Calculation of the vacancy formation
+    energy in aluminium" shares "calculation" and "energy" with a kinetic energy slide and is still not about it."""
+    words = _words(title)
+    shared = words & claim
+    return len(shared) >= MIN_SHARED_WORDS and len(shared) * 2 >= len(words)
+
+
+def keep_relevant_references(items: list[dict], deck: Any) -> int:
+    """Drop a reference that is not about the claim: kept only when an evidence check judged it (a stance), or
+    when its title is about the claim and its slide (_about). A search by isolated
+    keywords gave "Harry - yer a wizard" for a slide about the wizard, and "Atomic Structure and Symbolism" for
+    the sodium potassium pump (defense run 2b51a1ea0fdd, 3 December 2026). Returns how many were dropped."""
+    titles = {slide.number: slide.title or "" for slide in getattr(deck, "slides", []) or []}
+    dropped = 0
+    for item in items:
+        references = item.get("references") or []
+        if not references:
+            continue
+        claim = _words(f"{item.get('current_generated') or ''} {item.get('original_source') or ''} "
+                       f"{titles.get(int(item.get('slide') or 0), '')}")
+        # "related" is not a verdict: a judged abstract either supports or contradicts the claim.
+        kept = [ref for ref in references
+                if ref.get("stance") in ("supports", "contradicts") or _about(ref.get("title") or "", claim)]
+        dropped += len(references) - len(kept)
+        item["references"] = kept
+        if not kept and item.get("verification_status") == "ai_explanation":
+            item["reason"] = item.get("reason", "").replace(" No outside source confirmed it either.", "")
+    return dropped

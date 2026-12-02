@@ -69,6 +69,9 @@ Ask = Callable[[str, str, dict], LLMResult]
 # Fits(title, line texts, figure ids) -> whether that slide fits at a readable size, measured in the browser.
 Fits = Callable[[str, list[str], list[str]], bool]
 DEFAULT_LIMIT = 150      # the PDF to slides mode splits pages with more words than this (run_settings)
+# A project or report presentation (subject_classifier.is_presentation) is already a deck: a page is split only
+# past this many words. At 150 the 14 page defense PDF became 35 slides with "(cont.)" titles (3 December 2026).
+PRESENTATION_LIMIT = 280
 MAX_HALVING = 3          # split only overflowing parts, with a hard depth limit per input slide
 WHOLE_PDF_MAX_PAGES = 10 # review the whole PDF at once up to this many pages for a cohesive deck outline
 
@@ -689,6 +692,9 @@ def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | Non
 
     if is_pdf(deck):
         strip_boilerplate(deck, numbers)
+    if (pedagogy or {}).get("archetype") == "project_presentation":
+        limit = max(limit, PRESENTATION_LIMIT)
+        pedagogy = None                        # its story is the authors': no teaching steps are added
     selected = [slide for slide in deck.slides if slide.number in numbers]
     plans: dict[int, list[dict]] = {}
     pages: list[dict] = []

@@ -2179,6 +2179,21 @@ def _opening_slide(run: dict, deck: Deck) -> Deck:
     selected = [slide for slide in deck.slides if slide.number in chosen]
     if not selected:
         return deck
+    from . import identity
+
+    first = selected[0]
+    if identity.is_cover(first):
+        # The document opens with its own cover (title, course, authors, university): a second, generic cover
+        # before it repeated the introduction with the project's course (defense PDF, 3 December 2026).
+        named = identity.course_code(first)
+        header = str(run["knobs"].get("opening_header") or "")
+        footer = str(run["knobs"].get("footer_text") or "")
+        if named and header and header not in named and footer.startswith(header):
+            # The footer names the course the document names, not the one the project was filed under.
+            with _LOCK:
+                run["knobs"]["footer_text"] = (named + footer[len(header):])[:120]
+                run["knobs"]["opening_header"] = named
+        return deck
     title = " ".join((run.get("label") or Path(deck.name).stem or "Lecture").split())[:120]
     header = (run["knobs"].get("opening_header") or
               (run.get("subject_profile") or {}).get("subject_label") or "Lecture")[:120]
@@ -2676,6 +2691,11 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
             phase = "academic verification"
             from . import academic_verify
             eff_acad = ((run.get("generation_config") or {}).get("effective_config") or {}).get("academic") or {}
+            if ((run.get("pedagogical_plan") or {}).get("archetype") == "project_presentation"
+                    or (run.get("subject_profile") or {}).get("archetype") == "project_presentation"):
+                # The project's own records are the evidence for its results: a search by keywords gave the
+                # defense deck "Harry - yer a wizard" and rice technology (3 December 2026).
+                eff_acad = {**eff_acad, "external_evidence_retrieval": False}
             def _acad_progress(msg: str) -> None:
                 with _LOCK:
                     run["progress"]["message"] = msg
@@ -2704,6 +2724,8 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 page_to_slides=(run.get("split") or {}).get("became"),
                 document_ir=run.get("document_ir"),
             )
+            from . import academic_sources
+            academic_sources.keep_relevant_references(acad_report.get("items") or [], deck)
             academic_verify.save_verification(run_folder, acad_report)
             with _LOCK:
                 run["academic_verification_summary"] = acad_report["summary"]

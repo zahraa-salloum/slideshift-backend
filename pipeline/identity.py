@@ -1,0 +1,39 @@
+"""Who a document says it is: whether its first page is a cover, and the course code it names.
+
+A PDF that opens with its own cover (a title, the course, the authors, the university, the term) needs no
+second, generic cover before it, and its footer names the course the document names. The SlideShift defense
+PDF (EECE 503P/798S) was given a generic cover and footer with the course the project was filed under
+(BMEN 610), and its own cover followed as slide 2 (3 December 2026).
+"""
+from __future__ import annotations
+
+import re
+
+from .schemas import SlideIR
+
+COURSE_CODE = re.compile(r"\b([A-Z]{2,5})\s?(\d{3}[A-Z]?)(?:\s*/\s*(\d{3}[A-Z]?))?\b")
+_UNIVERSITY = re.compile(r"\b(?:university|universit[eé]|college|institute|school of|faculty of|department of)\b", re.I)
+_TERM = re.compile(r"\b(?:fall|spring|summer|winter|autumn|semester|term)\b[^\n]{0,12}\b(?:19|20)\d\d\b", re.I)
+_PEOPLE = re.compile(r"\b(?:dr\.|prof\.|professor|instructor|lecturer|presented by|by)\s+[A-Z]", re.I)
+_AND_NAMES = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)? and [A-Z][a-z]+ [A-Z][a-z]+")
+COVER_CUES = 2
+COVER_WORDS = 220            # a cover is short: past this it is a content page that happens to name the course
+
+
+def course_code(slide: SlideIR) -> str:
+    """The first course code the page names, as written ("EECE 503P / 798S"), or ""."""
+    text = " ".join([slide.title or "", *slide.source_texts(False)])
+    match = COURSE_CODE.search(text)
+    return " ".join(match.group(0).split()) if match else ""
+
+
+def is_cover(slide: SlideIR) -> bool:
+    """The page is the document's own cover: short, with at least two of a course code, a university, a term
+    with its year, and named people."""
+    lines = [slide.title or "", *slide.source_texts(False)]
+    text = "\n".join(lines)
+    if len(text.split()) > COVER_WORDS:
+        return False
+    cues = sum(bool(pattern.search(text)) for pattern in (COURSE_CODE, _UNIVERSITY, _TERM))
+    cues += bool(_PEOPLE.search(text) or _AND_NAMES.search(text))
+    return cues >= COVER_CUES

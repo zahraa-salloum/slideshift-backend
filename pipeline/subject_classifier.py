@@ -16,12 +16,12 @@ SUBJECTS: dict[str, dict[str, Any]] = {
     "mathematics_statistics": {
         "label": "Mathematics & Statistics",
         "keywords": (
-            r"\b(?:probability|distribution|random variable|marginal|conditional|density|pdf|cdf|pmf|"
+            r"\b(?:probability|distribution|random variable|marginal|conditional|density|cdf|pmf|"
             r"integral|derivative|theorem|proof|matrix|eigenvalue|variance|expectation|combinatorics|"
             r"piecewise|normalization|independent|dependent|binomial|poisson|gaussian|normal|"
             r"vector|vectors|scalar|dot product|cross product|unit vector|unit vectors|position vector|"
             r"cartesian|cylindrical|spherical|magnitude|amplitude|differential|gradient|divergence|curl|"
-            r"coordinate|coordinates|algebra|origin to point|vector field|power|powers|exponent|indices|"
+            r"coordinate|coordinates|algebra|origin to point|vector field|exponent|indices|"
             r"square root|cube root|radical|a_x|a_y|a_z|vec[A-Z])\b",
             r"[∫∑∏≤≥≠≈∞∂∇]",
             r"\b(?:P\(|f\(x|g\(x|h\(y|F\(x|C_\d)",
@@ -85,7 +85,8 @@ SUBJECTS: dict[str, dict[str, Any]] = {
         "keywords": (
             r"\b(?:algorithm|complexity|big-o|tree|graph|hash|recursion|dynamic programming|"
             r"database|sql|protocol|tcp|http|kernel|thread|mutex|compiler|neural network|"
-            r"gradient|backpropagation|classification|regression|api|architecture|cache)\b",
+            r"gradient|backpropagation|classification|regression|api|architecture|cache|agentic|pipeline|"
+            r"workflow|backend|frontend|repository|deployment|software|codebase|llm|language model|prompt)\b",
         ),
         "visual_priorities": [
             "architecture/system block diagrams and data-structure state visuals",
@@ -194,14 +195,38 @@ AUDIENCE_LEVELS = ("school", "university", "postgraduate", "professional")
 DETAIL_LEVELS = ("concise", "balanced", "comprehensive")
 
 
+# A deck that presents a project, a thesis, a report or a defense: its claims are the authors' own results, it
+# is already a presentation, and it is not a lecture to be taught. The SlideShift defense PDF was read as a
+# mathematics lab protocol ("pdf" counted as maths 21 times, one "procedure" made it a lab), split into 36 slides
+# from 14 pages, and its results were given unrelated outside references (3 December 2026).
+_PRESENTATION_CUES = (
+    r"\bdefen[cs]e\b", r"\bdemo(?:nstration)?\b", r"\bevaluation\b", r"\bbaseline\b", r"\blimitations?\b",
+    r"\bthreats?\b", r"\brubric\b", r"\brepository\b", r"\bour (?:system|project|approach|method|results?)\b",
+    r"\bwe (?:built|propose|present|implemented|designed|evaluated|measured)\b", r"\bfuture work\b",
+    r"\bholdout\b", r"\bfailure (?:analysis|matrix|cases?)\b", r"\bproject\b", r"\bteam(?:mate)?s?\b",
+    r"\bfindings\b", r"\babstract\b", r"\backnowledg", r"\bthesis\b", r"\bcapstone\b",
+)
+PRESENTATION_MIN_CUES = 5
+
+
+def is_presentation(blob: str) -> bool:
+    """The document presents the authors' own project or study: enough different cues, not one repeated."""
+    return sum(1 for cue in _PRESENTATION_CUES if re.search(cue, blob, re.IGNORECASE)) >= PRESENTATION_MIN_CUES
+
+
 def _detect_archetype(blob: str) -> str:
     """Identify the document's pedagogical archetype from structural signals."""
+    if is_presentation(blob):
+        return "project_presentation"
     exercise_hits = len(re.findall(r"\b(?:exercise|problem|question)\s+\d+", blob, re.IGNORECASE))
     subpart_hits = len(re.findall(r"(?:^|\n)\s*(?:[a-e]\)|\d+\))\s+", blob))
     solution_hits = len(re.findall(r"\b(?:solution|determine|calculate|find\s+the|compute|prove)\b", blob, re.IGNORECASE))
     if exercise_hits >= 2 or (exercise_hits >= 1 and subpart_hits >= 3 and solution_hits >= 3):
         return "worked_exercises"
-    if re.search(r"\b(?:procedure|apparatus|materials|lab\s+\d+|experiment)\b", blob, re.IGNORECASE):
+    # Two different lab words: one "procedure" in a project defense made it a lab protocol.
+    lab = {m.lower() for m in re.findall(r"\b(?:procedure|apparatus|materials|lab\s+\d+|experiment)\b", blob,
+                                         re.IGNORECASE)}
+    if len(lab) >= 2:
         return "lab_protocol"
     if exercise_hits >= 1 and solution_hits >= 2:
         return "mixed_lecture_and_examples"
@@ -210,6 +235,8 @@ def _detect_archetype(blob: str) -> str:
 
 def recommend_mode(subject: str, archetype: str) -> str:
     """Recommend the best educational mode when the user picks 'smart_auto'."""
+    if archetype == "project_presentation":
+        return "faithful_conversion"          # already a presentation: keep its story and its order
     if archetype == "worked_exercises":
         return "problem_solving_workshop"
     if archetype == "lab_protocol":
