@@ -540,6 +540,14 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
                 from . import equation_registry
                 spec, lock_violations = equation_registry.enforce_locked_equations(spec, knobs["_equation_registry"])
             if _academic_pdf_slides(knobs):
+                if spec.layout in smart.DIAGRAMS and len(spec.items) >= 3 and "bullets" in knobs["components"]:
+                    names = {" ".join(item.text.casefold().split()) for item in spec.items}
+                    if len(names) >= 3 and any(
+                        figure.id in spec.figures and figure.drawn and figure.vision_kind != "edu_visual"
+                        and names.issubset({" ".join(label.casefold().split()) for label in figure.labels})
+                        for figure in slide.figures
+                    ):
+                        spec.layout = "bullets"
                 family = {"timeline": "timeline", "process": "scientific_mechanism"}.get(spec.layout)
                 box_like_kinds = {
                     "timeline",

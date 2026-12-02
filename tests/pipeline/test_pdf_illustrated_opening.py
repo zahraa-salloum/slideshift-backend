@@ -116,3 +116,18 @@ def test_public_reference_leads_cover_language_models_and_agents():
     for topic, expected in examples.items():
         references = academic_verify._public_model_references(topic, "")
         assert expected in {entry["url"] for entry in references}
+
+
+def test_matching_original_diagram_replaces_duplicate_native_arrows():
+    slide = SlideIR(number=1, title="Feedback in a lesson", elements=[
+        SlideElement(id="e", kind="text", text="Follow this order: Think → Act → Observe.")], figures=[
+        Figure(id="s1f1", file="source.png", width=500, height=500, drawn=True,
+               labels=["Think", "Act", "Observe"]),
+    ])
+    spec = SlideSpec(layout="process", title=slide.title, items=[
+        {"text": "Think", "sub": ["Choose the next step."]}, "Act", "Observe"], figures=["s1f1"])
+    outcome = evaluate(spec.model_dump_json(), slide, 1, Theme(), {**defaults(), "enhancement": "pdf_enhance"},
+                       None, False)
+    assert outcome["spec"]["layout"] == "bullets"
+    assert outcome["spec"]["figures"] == ["s1f1"]
+    assert "Choose the next step." in outcome["html"]
