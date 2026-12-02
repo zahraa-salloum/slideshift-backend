@@ -201,7 +201,9 @@ def max_visuals_for_density(density: VisualDensity, slide_count: int, subject: s
     if density == "visual_rich":
         return n * 2
     # adaptive: visual-heavy STEM/bio gets generous room, text-heavy gets balanced.
-    if subject in ("biology_medicine", "physics_engineering", "probability_statistics", "chemistry"):
+    # The planner names biology "medicine_biology" (subject_classifier): both spellings get the generous budget.
+    if subject in ("biology_medicine", "medicine_biology", "physics_engineering", "engineering_circuits",
+                   "probability_statistics", "chemistry"):
         return max(2, n)
     return max(1, math.ceil(n * 0.6))
 
