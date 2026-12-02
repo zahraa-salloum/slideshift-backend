@@ -1097,6 +1097,11 @@ def sources(deck_dir: Path, slides: list[SlideIR]) -> dict[str, dict]:
                 found[figure.id]["vision_kind"] = figure.vision_kind
             if figure.drawn:                  # a drawn illustration is sized to be read (render.picture_place)
                 found[figure.id]["drawn"] = True
+            # A figure taken from a free source shows its credit; a generated one says it is AI made (visual_progress).
+            if figure.vision_caption.startswith("Image: "):
+                found[figure.id]["credit"] = figure.vision_caption
+            elif figure.vision_caption == AI_IMAGE_LABEL:
+                found[figure.id]["ai_image"] = True
     return found
 
 
@@ -1186,6 +1191,9 @@ def figure_html(ids: list[str], known: dict[str, dict]) -> str:
             # A new picture from an image model (edits.py) says so on the page, since nothing checked it.
             label = (f'<figcaption class="ai-image" data-role="ui">{AI_IMAGE_LABEL}</figcaption>'
                      if figure.get("ai_image") else "")
+            if figure.get("credit"):          # a free licence asks for its credit next to the picture
+                label = f'<figcaption class="ai-image credit" data-role="ui">{escape(figure["credit"])}</figcaption>'
+
             # Small and medium are the lecturer's sizes (figure_size, row 248); large is the default.
             size = f' data-size="{figure["size"]}"' if figure.get("size") in ("small", "medium") else ""
             parts.append(f'<figure class="fig" data-figure="{escape(figure_id)}"{size}>'

@@ -53,10 +53,34 @@ def test_a_known_figure_is_taken_from_its_source_before_one_is_drawn(monkeypatch
                          '"labels": ["Encoder", "Decoder"], "search": "transformer model architecture"}]}', {2}, set())
     assert plan[0]["search"] == "transformer model architecture"
     uri = "data:image/png;base64," + base64.b64encode(_png(["Encoder", "Decoder"])).decode()
-    monkeypatch.setattr(commons_images, "lookup", lambda q: {"uri": uri, "credit": "Image: A, CC BY-SA, Wikimedia Commons",
-                                                             "source": "https://x", "license": "CC BY-SA 4.0"})
+    monkeypatch.setattr(commons_images, "lookup_many", lambda q: [{"uri": uri, "credit": "Image: A, CC BY-SA, Wikimedia Commons",
+                                                             "source": "https://x", "license": "CC BY-SA 4.0"}])
     found = vp.sourced_figure("transformer model architecture", ["Encoder", "Decoder"], ["The encoder feeds the decoder"])
     assert found and "CC BY-SA" in found["credit"]
     other = "data:image/png;base64," + base64.b64encode(_png(["Banana", "Rocket"])).decode()
-    monkeypatch.setattr(commons_images, "lookup", lambda q: {"uri": other, "credit": "c", "source": "", "license": ""})
+    monkeypatch.setattr(commons_images, "lookup_many", lambda q: [{"uri": other, "credit": "c", "source": "", "license": ""}])
     assert vp.sourced_figure("transformer model architecture", ["Encoder"], ["The encoder"]) is None
+
+
+def test_a_slide_title_becomes_a_search_phrase_and_a_credit_shows_on_the_slide():
+    from pipeline import figures
+    assert vp.title_phrase("Generative Adversarial Networks: Overview (cont.)") == "Generative Adversarial Networks"
+    assert vp.title_phrase("Intro") == ""
+    html = figures.figure_html(["f"], {"f": {"src": "x", "alt": "a", "width": 10, "height": 10,
+                                             "credit": "Image: A, CC BY-SA, Wikimedia Commons"}})
+    assert 'data-role="ui">Image: A, CC BY-SA, Wikimedia Commons</figcaption>' in html
+
+
+def test_a_source_picture_with_no_slide_words_is_refused(monkeypatch):
+    """A GAN search returned a photo of a face such a network made: no words, so not the figure."""
+    import base64
+    import io as _io
+
+    from PIL import Image as _Image
+
+    from pipeline import commons_images
+    blank = _io.BytesIO()
+    _Image.new("RGB", (600, 400), "white").save(blank, "PNG")
+    uri = "data:image/png;base64," + base64.b64encode(blank.getvalue()).decode()
+    monkeypatch.setattr(commons_images, "lookup_many", lambda q: [{"uri": uri, "credit": "c", "source": "", "license": ""}])
+    assert vp.sourced_figure("generative adversarial networks", ["Generator"], ["The generator"]) is None

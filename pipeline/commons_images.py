@@ -91,3 +91,31 @@ def lookup(phrase: str) -> dict | None:
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
         return None
     return None
+
+
+def lookup_many(phrase: str, limit: int = CANDIDATES) -> list[dict]:
+    """Up to `limit` free, credited images for the phrase, best match first, for a caller that checks each one (a
+    known figure must show the slide's terms; the first match for a GAN was a face such a network made). Never
+    raises; a found list is kept in the shared cache like lookup's."""
+    query = claim_evidence.query_for(phrase, words=6)
+    if len(query.split()) < 1:
+        return []
+    key = claim_evidence._key("commons-many-v1", query.lower(), str(limit))
+    if (hit := claim_evidence.cache_get("commons", key)) is not None:
+        return hit or []
+    out = []
+    try:
+        with httpx.Client(timeout=6, headers=HEADERS, follow_redirects=False, trust_env=False) as client:
+            for candidate in _candidates(client, query)[:limit]:
+                try:
+                    uri = checked_image(_download(client, candidate["thumb"]))
+                except (httpx.HTTPError, ValueError):
+                    continue
+                if uri:
+                    out.append({"uri": uri, **{k: candidate[k] for k in ("title", "source", "license", "artist")},
+                                "credit": credit_line(candidate["artist"], candidate["license"])})
+    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        return out
+    if out:
+        claim_evidence.cache_put("commons", key, out, DAYS)
+    return out
