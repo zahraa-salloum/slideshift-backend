@@ -55,15 +55,20 @@ def test_the_document_s_own_cover_and_course_are_found():
 
 
 def test_a_presentation_page_is_split_only_when_far_too_full(monkeypatch):
-    seen = {}
+    planned = []
 
-    def fake_dense(deck, number, limit):
-        seen[number] = limit
-        return False
+    def fake_plan(deck, slide, limit, ask, fits, teaching_focus=""):
+        planned.append(slide.number)
+        return [], {"page": slide.number, "calls": 0, "input_tokens": 0, "output_tokens": 0, "status": "x",
+                    "findings": [], "error": "", "cut_to_fit": 0}
 
-    monkeypatch.setattr(split, "is_dense", fake_dense)
-    split.split(DEFENSE, [1, 2, 3, 4], 150, lambda *a: None, None, pedagogy={"archetype": "project_presentation"})
-    assert set(seen.values()) == {split.PRESENTATION_LIMIT}
+    monkeypatch.setattr(split, "plan_page", fake_plan)
+    monkeypatch.setattr(split, "slide_shaped", lambda deck, number: False)
+    heavy = _slide(1, "Results", ["word " * 25] * 10)          # 250 words
+    light = _slide(2, "Purpose", ["word " * 25] * 8)           # 200 words
+    deck = Deck(id="h", name="defense.pdf", kind="pdf", slides=[heavy, light])
+    split.split(deck, [1, 2], 150, lambda *a: None, None, pedagogy={"archetype": "project_presentation"})
+    assert planned == [1]
 
 
 def test_an_unrelated_reference_is_dropped_and_a_judged_one_kept():
@@ -75,3 +80,30 @@ def test_an_unrelated_reference_is_dropped_and_a_judged_one_kept():
                   {"title": "Some paper", "stance": "supports"}]}]
     assert academic_sources.keep_relevant_references(items, deck) == 2
     assert [ref["title"] for ref in items[0]["references"]] == ["Some paper"]
+
+
+def test_a_presentation_page_with_many_short_lines_is_not_split(monkeypatch):
+    """The lecture rules (more than 14 lines, or lines that do not fit as plain bullets) split 13 of 14 pages."""
+    lines = [f"Row {k}: short cell" for k in range(20)]
+    deck = Deck(id="t", name="defense.pdf", kind="pdf", slides=[_slide(1, "Results", lines)])
+    monkeypatch.setattr(split, "slide_shaped", lambda deck, number: False)
+    new, record = split.split(deck, [1], 150, lambda *a: None, lambda *a: False,
+                              pedagogy={"archetype": "project_presentation"})
+    assert new is None and record == {}
+
+
+def test_results_become_a_chart_of_the_slide_s_own_numbers():
+    """Results shown only as tables (presentation feedback): a chart, drawn by code, of numbers on the slide."""
+    from pipeline import visual_progress as vp
+    from pipeline.schemas import Theme
+    lines = ["Measure PDF to Slides Raw HTML baseline", "Output slides passing every check 112 of 113 (99%) 14 of 86 (16%)"]
+    plan = vp.parse_plan('{"schema_version": 1, "visuals": [{"slide": 9, "mode": "chart", "title": "Passing", '
+                         '"unit": "%", "categories": ["PDF to Slides", "Raw HTML baseline"], '
+                         '"series": [{"name": "Passing", "values": [99, 16]}]}]}', {9}, set())
+    chart = plan[0]["chart"]
+    assert vp.chart_problem(chart, lines) == ""
+    invented = {**chart, "series": [{"name": "Passing", "values": [99, 20]}]}
+    assert "20" in vp.chart_problem(invented, lines)
+    svg, width, height = vp.chart_svg(chart, Theme(primary="#840032", accent="#0b6e85", text="#1f2937",
+                                                   background="#ffffff"))
+    assert "99%" in svg and "16%" in svg and "Raw HTML baseline" in svg and "#840032" in svg

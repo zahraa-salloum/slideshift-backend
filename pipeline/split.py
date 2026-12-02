@@ -70,8 +70,9 @@ Ask = Callable[[str, str, dict], LLMResult]
 Fits = Callable[[str, list[str], list[str]], bool]
 DEFAULT_LIMIT = 150      # the PDF to slides mode splits pages with more words than this (run_settings)
 # A project or report presentation (subject_classifier.is_presentation) is already a deck: a page is split only
-# past this many words. At 150 the 14 page defense PDF became 35 slides with "(cont.)" titles (3 December 2026).
-PRESENTATION_LIMIT = 280
+# past this many words. At 150 the 14 page defense PDF became 35 slides with "(cont.)" titles; at 240 its five
+# heaviest pages (246 to 271 words) split and the rest stay whole, about 19 slides (3 December 2026).
+PRESENTATION_LIMIT = 240
 MAX_HALVING = 3          # split only overflowing parts, with a hard depth limit per input slide
 WHOLE_PDF_MAX_PAGES = 10 # review the whole PDF at once up to this many pages for a cohesive deck outline
 
@@ -692,9 +693,20 @@ def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | Non
 
     if is_pdf(deck):
         strip_boilerplate(deck, numbers)
-    if (pedagogy or {}).get("archetype") == "project_presentation":
+    presentation = (pedagogy or {}).get("archetype") == "project_presentation"
+    if presentation:
         limit = max(limit, PRESENTATION_LIMIT)
         pedagogy = None                        # its story is the authors': no teaching steps are added
+
+    def dense(number: int) -> bool:
+        """A presentation page splits on its words only: its many short lines and its figures are a slide's.
+        With the lecture rules (more than 14 lines, two figures, lines that do not fit as plain bullets) 13 of
+        the defense PDF's 14 pages were still split, 29 slides (run 270a061f1d17, 3 December 2026)."""
+        if presentation:
+            return limit > 0 and is_pdf(deck) and not slide_shaped(deck, number) and sum(
+                words(line["text"]) for line in page_lines(deck, number)) > limit
+        return is_dense(deck, number, limit)
+
     selected = [slide for slide in deck.slides if slide.number in numbers]
     plans: dict[int, list[dict]] = {}
     pages: list[dict] = []
@@ -707,9 +719,9 @@ def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | Non
             pages.append({"page": slide.number, "calls": 0, "input_tokens": 0, "output_tokens": 0,
                           "status": "worked exercise from the source", "findings": [], "error": "", "cut_to_fit": 0})
     remaining = [slide for slide in selected if slide.number not in plans]
-    dense = [slide for slide in remaining if is_dense(deck, slide.number, limit)]
+    dense_pages = [slide for slide in remaining if dense(slide.number)]
     whole_plans = {}
-    if len(dense) >= 2 and is_pdf(deck) and len(remaining) <= WHOLE_PDF_MAX_PAGES and not any(slide_shaped(deck, s.number) for s in remaining):
+    if len(dense_pages) >= 2 and is_pdf(deck) and len(remaining) <= WHOLE_PDF_MAX_PAGES and not any(slide_shaped(deck, s.number) for s in remaining):
         whole_plans, whole_records = plan_deck(
             deck, [slide.number for slide in remaining], limit, ask, fits,
             teaching_focus=lesson_focus(pedagogy, remaining),
@@ -719,12 +731,12 @@ def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | Non
             pages.extend(whole_records)
     if not whole_plans:
         for slide in remaining:
-            if is_dense(deck, slide.number, limit):
+            if dense(slide.number):
                 plans[slide.number], record = plan_page(
                     deck, slide, limit, ask, fits, teaching_focus=lesson_focus(pedagogy, [slide]),
                 )
                 pages.append(record)
-            elif fits is not None and is_pdf(deck) and not slide_shaped(deck, slide.number):
+            elif fits is not None and is_pdf(deck) and not slide_shaped(deck, slide.number) and not presentation:
                 lines = page_lines(deck, slide.number)
                 whole = [{"title": slide.title, "lines": [line["id"] for line in lines],
                           "figures": list(creative._owned_figures(deck, [slide.number])), "picture": ""}]

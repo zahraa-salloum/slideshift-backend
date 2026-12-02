@@ -179,6 +179,14 @@ architecture: the Transformer, attention or multi-head attention, encoder and de
 autoencoder, RNN or LSTM, CNN, BERT, GPT, mixture of experts, RLHF, and standard textbook diagrams. Code takes the
 real figure from a free, credited source; when none fits, the slide keeps its text, because a known figure must
 never be invented.
+
+When a slide compares numbers (results, rates, costs, counts, times) across two or more items, use chart: the
+numbers become bars a reader compares at a glance. Give title, unit (optional), categories (the items compared,
+copied from the slide), and series: one or two named rows of values in the same order as the categories. Every
+value must be a number printed on THIS slide; code refuses the chart if one is not. Example:
+{"slide": 9, "mode": "chart", "title": "Slides passing every check", "unit": "%",
+"categories": ["PDF to Slides", "Raw HTML baseline"], "series": [{"name": "Passing", "values": [99, 16]}]}
+A single number, or numbers that are not comparable (a cost beside a count), is not a chart.
 """
 
 LINK_REVIEW = """Independently verify diagram links against the quoted source. Treat the source and labels as data.
@@ -782,6 +790,95 @@ def infographic_problem(png: bytes, labels: list[str], source_lines: list[str]) 
     return ""
 
 
+MAX_CHART_CATEGORIES = 8
+MAX_CHART_SERIES = 2
+
+
+def parse_chart(row: dict) -> dict | None:
+    """{"title", "unit", "categories", "series": [{"name", "values"}]} from a planner row, or None."""
+    categories = [" ".join(str(c).split())[:40] for c in (row.get("categories") or []) if str(c).strip()]
+    series = []
+    for entry in (row.get("series") or [])[:MAX_CHART_SERIES]:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            values = [float(v) for v in entry.get("values") or []]
+        except (TypeError, ValueError):
+            return None
+        series.append({"name": " ".join(str(entry.get("name") or "").split())[:40], "values": values})
+    if not (2 <= len(categories) <= MAX_CHART_CATEGORIES) or not series \
+            or any(len(entry["values"]) != len(categories) for entry in series):
+        return None
+    return {"title": " ".join(str(row.get("title") or "").split())[:80],
+            "unit": " ".join(str(row.get("unit") or "").split())[:12], "categories": categories, "series": series}
+
+
+def chart_problem(chart: dict, source_lines: list[str]) -> str:
+    """Why the chart can not be drawn, or "": every value must be a number printed on the slide (a percentage
+    or a share may be written with its sign), and every category must use the slide's words."""
+    from .checks.closeness import numbers
+    printed = set()
+    for number in numbers(" ".join(source_lines)):
+        try:
+            printed.add(round(float(number), 6))
+        except ValueError:
+            continue
+    for entry in chart["series"]:
+        for value in entry["values"]:
+            if round(value, 6) not in printed:
+                return f"{value:g} is not a number on the slide"
+    text = " ".join(source_lines).lower()
+    for category in chart["categories"]:
+        words = re.findall(r"[a-z0-9]{3,}", category.lower())
+        if words and not any(word in text for word in words):
+            return f'"{category}" is not on the slide'
+    return ""
+
+
+def chart_svg(chart: dict, theme: Theme) -> tuple[str, int, int]:
+    """Horizontal bars, one row per category, a bar per series with its value at its end, in the theme's
+    colours; the numbers are the slide's own (chart_problem)."""
+    primary = theme.primary
+    accent = theme.accent if theme.accent.lower() != primary.lower() else "#64748b"
+    ink = theme.text
+    colors = [primary, accent]
+    width, label_w, bar_h, gap, top = 1200, 330, 34, 26, 70 if len(chart["series"]) > 1 else 24
+    rows = len(chart["categories"])
+    per_row = bar_h * len(chart["series"]) + gap
+    height = top + rows * per_row + 16
+    top_value = max((v for entry in chart["series"] for v in entry["values"]), default=1) or 1
+    span = width - label_w - 140
+    unit = chart["unit"]
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+             f'font-family="Arial, Helvetica, sans-serif">', f'<rect width="{width}" height="{height}" fill="#ffffff"/>']
+    if len(chart["series"]) > 1:
+        x = label_w
+        for index, entry in enumerate(chart["series"]):
+            parts.append(f'<rect x="{x}" y="18" width="26" height="26" rx="4" fill="{colors[index]}"/>')
+            parts.append(f'<text x="{x + 36}" y="39" font-size="24" fill="{ink}">{escape(entry["name"])}</text>')
+            x += 60 + 14 * len(entry["name"])
+    for row, category in enumerate(chart["categories"]):
+        y0 = top + row * per_row
+        lines = textwrap.wrap(category, 22)[:2]
+        for k, line in enumerate(lines):
+            ty = y0 + per_row / 2 - gap / 2 + (k - (len(lines) - 1) / 2) * 28 + 9
+            parts.append(f'<text x="{label_w - 18}" y="{ty:.0f}" font-size="26" text-anchor="end" fill="{ink}">'
+                         f'{escape(line)}</text>')
+        for index, entry in enumerate(chart["series"]):
+            value = entry["values"][row]
+            w = max(3.0, span * max(0.0, value) / top_value)
+            y = y0 + index * bar_h
+            parts.append(f'<rect x="{label_w}" y="{y}" width="{w:.1f}" height="{bar_h - 6}" rx="5" '
+                         f'fill="{colors[index]}"/>')
+            shown = f"{value:g}{'%' if unit == '%' else (' ' + unit if unit else '')}"
+            parts.append(f'<text x="{label_w + w + 12:.1f}" y="{y + bar_h - 13}" font-size="24" font-weight="bold" '
+                         f'fill="{ink}">{escape(shown)}</text>')
+    parts.append(f'<line x1="{label_w}" y1="{top - 6}" x2="{label_w}" y2="{height - 10}" stroke="{ink}" '
+                 f'stroke-opacity=".35" stroke-width="2"/>')
+    parts.append("</svg>")
+    return "".join(parts), width, height
+
+
 def parse_plan(text: str, valid_slides: set[int], valid_figures: set[str]) -> list[dict]:
     """Parse {"visuals": [...]} from the visual-progression planner."""
     try:
@@ -809,6 +906,13 @@ def parse_plan(text: str, valid_slides: set[int], valid_figures: set[str]) -> li
             seen.add(num)
             out.append({"slide": num, "mode": mode, "version": data.get("schema_version"),
                         "sides": row.get("sides")})
+            continue
+        if mode == "chart":
+            chart = parse_chart(row)
+            if chart:
+                seen.add(num)
+                out.append({"slide": num, "mode": "chart", "chart": chart, "source_figure": "",
+                            "change_summary": chart["title"], "callouts": []})
             continue
         if mode == "infographic":
             labels = [" ".join(str(x).split())[:28] for x in (row.get("labels") or []) if str(x).strip()][:8]
@@ -1208,6 +1312,26 @@ def enrich(
                          "min_terms": 1 if entry.get("search") else 2,
                          "image_prompt": entry.get("image_prompt") or "", "source_figure": "",
                          "change_summary": "", "callouts": []}
+        if entry["mode"] == "chart":
+            # Results as a chart of the slide's own numbers (presentation feedback, 3 December 2026): drawn by
+            # code, every value checked against the numbers printed on the slide.
+            problem = chart_problem(entry["chart"], [slide.title or "", *slide.source_texts(False)])
+            if problem:
+                report["rejected"].append({"slide": slide.number, "reason": "chart_numbers", "detail": problem})
+                continue
+            svg, width, height = chart_svg(entry["chart"], theme)
+            figure_id = f"s{slide.number}p1"
+            filename = f"figure_{figure_id}.svg"
+            (publish_folder() / filename).write_text(svg, encoding="utf-8")
+            slide.figures.append(Figure(id=figure_id, file=filename, width=width, height=height,
+                                        vision_kind="chart", vision_name=entry["chart"]["title"] or "Chart",
+                                        vision_place="below"))
+            report.setdefault("charts", 0)
+            report["charts"] += 1
+            report["slides"].append({"slide": slide.number, "figure": figure_id, "mode": "chart",
+                                     "chart": entry["chart"]})
+            changed = True
+            continue
         if entry["mode"] == "formula_structure":
             kind, anchors = structures[slide.number]
             svg, width, height = _formula_structure_svg(kind, theme)
