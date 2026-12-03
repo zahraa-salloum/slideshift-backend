@@ -170,6 +170,7 @@ async def test_a_video_project_is_made_chapter_by_chapter(
     )
     assert player.status_code == 200
     assert "media-src data:" in player.headers["content-security-policy"]
+    assert 'id="ss-video-opening"' in player.text
     captions = await client.get(
         f"/projects/{project.id}/video/chapters/{chapter['number']}/file.srt?token={token}"
     )

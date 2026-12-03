@@ -20,6 +20,7 @@ from app.schemas.video import ChaptersOut, DetectedChapter, VideoOut
 from app.services import video_service, video_studio
 from app.services.usage_service import UsageService
 from app.services.video_service import VideoService
+from pipeline.video_opening import enhance_player
 from pipeline.video_scene_edit import VisualEdit
 
 router = APIRouter(tags=["video"])
@@ -161,7 +162,8 @@ def _studio_file(
         if not 1 <= scene <= len(chapter.get("beats", [])):
             raise NotFoundError("Scene not found.")
         return preview_scene(path.read_text(encoding="utf-8"), scene).encode("utf-8"), media
-    return path.read_bytes(), media
+    data = path.read_bytes()
+    return (enhance_player(data, chapter.get("title") or "") if kind == "html" else data), media
 
 
 class StudioProposal(BaseModel):
