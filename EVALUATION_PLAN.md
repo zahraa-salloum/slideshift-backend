@@ -198,8 +198,36 @@ colours, the footer or a broken page.
 ### What follows
 
 * The two check faults and the reader fault are fixed after the evaluation, each with a row in
-  `FAILURE_MATRIX.md` and a test made from these slides, then the same saved pages are checked
-  again to measure the change.
+  `FAILURE_MATRIX.md` (rows 441 to 443) and a test made from these slides, then the same saved pages
+  are checked again to measure the change.
+
+### The same pages, checked again
+
+`scripts/recheck_saved_pages.py` runs today's text checks on the pages the 9 Slides runs saved,
+against each slide's source as today's reader reads it. No model is called and no page is made
+again. 3 December 2026:
+
+| Checks | Text checks failed (258 slides) | Recovered | Newly failing |
+|---|---|---|---|
+| As in the evaluation | 25 | | |
+| With rows 441 to 443 | 28 | 6 (D1 slides 30, 32) | 9 (D1 slides 34, 38, 48) |
+| With row 457 as well | 25 | 6 (D1 slides 30, 32) | 6 (D1 slides 34, 38) |
+
+Each slide named failed or recovered in all 3 repeats. What the newly failing slides were, read
+from the model's saved reply:
+
+* **Slide 48 was a check fault, fixed (row 457).** The page wrote "10 ⁵mod 19 = 3" with the power
+  still raised; the space made the check read 10 and 5 for the source's 10 to the 5. It passes again.
+* **Slide 38 is a wrong page, now caught.** The model wrote "j=01" for the deck's "j=0,1", so
+  students would read "j = 01". The old comma rule read both as 01 and passed it.
+* **Slide 34 is a wrong page, now caught.** The model split one formula over two bullets ("m =
+  (3x_1", then "² + a)/(2y_1)"), copying the source lines as the old reader split them.
+
+So the fixes recover 6 slide runs that were right and catch 6 that were wrong: the slide pass rate
+on these saved pages stays the same, and the checks are more often right. Two gains can not show
+here, because they change what the model sees or how a page is drawn: "mod" drawn as one word
+(row 442; slides 31, 35 and 36 still read "mod5" on their old pages) and the power joined to its
+base before the model writes the slide (row 443). Only new runs on D1 measure them.
 * Model mistakes stay failures the lecturer reviews: the checks find them; they do not fix the
   model.
 

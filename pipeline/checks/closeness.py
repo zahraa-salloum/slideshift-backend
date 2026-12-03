@@ -18,6 +18,10 @@ import unicodedata
 # A thousands comma is followed by exactly three digits: "1,500" is 1500, but the pair "(20,20)" is 20 and 20.
 # It was read as 2020, so a page that spaced it "( 20 , 20 )" lost 2020 and made up 20 (evaluation D1, row 439).
 _NUMBER = re.compile(r"\d+(?:\.\d+|,\d{3}(?!\d))*")
+# A raised power after a space still belongs to the number before it: "10 ⁵mod 19" is 10 to
+# the 5, as "10⁵ mod 19" is. A page that kept the space the PDF had between the two lines lost
+# 105 and made up 10 and 5 (evaluation D1 slide 48, recheck of the saved pages, row 457).
+_SPACED_POWER = re.compile(r"(?<=\d)[ \t\u00a0]+(?=[\u2070\u00b9\u00b2\u00b3\u2074-\u2079])")
 # A segment that is only a page number, such as "3" or "3 / 12". It is never compared.
 PAGE_NUMBER = re.compile(r"^\s*\d{1,3}(?:\s*/\s*\d{1,3})?\s*$")
 
@@ -37,7 +41,7 @@ def plain(text: str) -> str:
 
 def numbers(text: str) -> list[str]:
     """Every number in `text`, whole. Thousands commas are dropped, so "1,500" and "1500" match."""
-    text = plain(text)
+    text = plain(_SPACED_POWER.sub("", text))
     return [match.group(0).replace(",", "") for match in _NUMBER.finditer(text)]
 
 
