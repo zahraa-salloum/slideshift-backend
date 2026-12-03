@@ -17,7 +17,7 @@ jobs:
     name: Lint, types, tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -49,7 +49,7 @@ jobs:
     env:
       SLIDESHIFT_DATABASE_URL: postgresql+asyncpg://slideshift:slideshift@localhost:5432/slideshift
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: uv run alembic upgrade head
@@ -60,7 +60,7 @@ jobs:
     name: Docker image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build --target api -t slideshift-backend:ci .
       - run: docker build --target worker -t slideshift-worker:ci .
       - name: Scan image
