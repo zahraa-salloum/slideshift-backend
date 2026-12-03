@@ -221,7 +221,7 @@ lecture). Total: **$20.58** (PDF to Slides $13.86, of which $10.61 pictures; vid
 | Mode, December runs | Runs | Units | Passed | Needs review | Failed | Cost |
 |---|---|---|---|---|---|---|
 | PDF to Slides | 35 | 654 slides | 35.0% | 60.4% | 4.6% | $0.045 per passed slide, 82% of it pictures |
-| Educational video | 48 | 94 chapters | 6.4% | 75.5% | 18.1% | $0.025 per minute of video (109 minutes) |
+| Educational video | 48 | 94 chapters | 21.3% | 60.6% | 18.1% | $0.025 per minute of video (109 minutes) |
 
 ### What these runs show
 
@@ -241,9 +241,11 @@ lecture). Total: **$20.58** (PDF to Slides $13.86, of which $10.61 pictures; vid
    flagged as potential errors and 3 as outdated, and 443 left unverified. A project presentation
    gets no outside search (its own records are the evidence), and "source only" makes no outside
    checks at all.
-5. **A video chapter almost always needs review.** 6 of 94 December chapters passed every check.
-   The stage check (a scene's drawing measured against its narration) failed most often (11
-   chapters). The lecturer reviews every chapter before it is shared.
+5. **Most video chapters wait for the lecturer, by design.** Of 94 December chapters, 20 passed,
+   57 wait because an AI written explanation needs the lecturer's approval (the app's rule), and 17
+   failed: the animation or the script failed its checks, the source review stopped the chapter,
+   or, on 1 December only, a code error (fixed that day). The critic scored the drawn scenes 2.2 to
+   2.5 of 5 and many beats left most of the screen empty: the scenes are the weak part.
 
 ### Presentation decks (3 December 2026)
 

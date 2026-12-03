@@ -64,22 +64,44 @@ def pdf_slides(run: dict) -> dict:
 
 def video(run: dict) -> dict:
     """One video run: its chapters, how each ended, and what it spent (model, pictures, voice)."""
+    from app.services.video_service import _state
+
     chapters = (run.get("video") or {}).get("chapters") or []
     checks = Counter()
+    reasons = Counter()
     for chapter in chapters:
         for check in chapter.get("checks") or []:
             if check.get("status") == "fail":
                 checks[check.get("name")] += 1
+        if _state(chapter) == "fail":
+            reasons[_fail_reason(chapter)] += 1
+    # The state the app shows (video_service._state): a chapter waits for review while an AI explanation is not
+    # approved, and its other warnings are information. The stored "state" also turned on every warning.
+    states = [_state(c) for c in chapters]
     return {
         "id": run["id"], "period": _period(run), "chapters": len(chapters),
-        "pass": sum(c.get("state") == "pass" for c in chapters),
-        "review": sum(c.get("state") == "review" for c in chapters),
-        "fail": sum(c.get("state") == "fail" for c in chapters),
+        "pass": states.count("pass"), "review": states.count("review"), "fail": states.count("fail"),
+        "waiting": sum(1 for c in chapters for t in c.get("ai_texts") or [] if not t.get("approved")),
+        "reasons": reasons,
         "mp4": sum(bool(c.get("has_mp4")) for c in chapters),
         "minutes": sum(float(c.get("minutes") or 0) for c in chapters),
         **_split_cost(run, "extra"),
         "seconds": sum(float(c.get("seconds") or 0) for c in chapters), "failed_checks": checks,
     }
+
+
+def _fail_reason(chapter: dict) -> str:
+    failure = chapter.get("failure")
+    if isinstance(failure, dict) and failure.get("type"):
+        return f"Code error ({failure['type']} in {(failure.get('location') or {}).get('file', '?')})"
+    note = str(chapter.get("note") or "")
+    if "animation failed" in note:
+        return "The animation failed its checks"
+    if "script still failed" in note:
+        return "The script failed its checks, no video made"
+    if "Source review stopped" in note:
+        return "The source review stopped the chapter"
+    return "Other"
 
 
 def academic(folder: Path) -> Counter:
@@ -155,8 +177,11 @@ def main() -> None:
             pdf_rows.append(pdf_slides(run))
             reviews += academic(path.parent)
     failed_checks = Counter()
+    reasons = Counter()
     for row in video_rows:
         failed_checks += row["failed_checks"]
+        reasons += row["reasons"]
+    waiting = sum(r["waiting"] for r in video_rows if r["period"].startswith("December"))
     spent_pdf = sum(r["model"] + r["pictures"] for r in pdf_rows)
     spent_video = sum(r["model"] + r["extra"] for r in video_rows)
     lines = [
@@ -192,6 +217,14 @@ def main() -> None:
         "## Educational video",
         "",
         *video_table(video_rows),
+        "",
+        "A chapter's state is the one the app shows: it needs review while an AI written explanation waits for "
+        f"the lecturer's approval ({waiting} explanations were waiting in December's chapters); its other "
+        "warnings are information. Why chapters failed, in every run:",
+        "",
+        "| Reason | Chapters |",
+        "|---|---|",
+        *[f"| {name} | {count} |" for name, count in reasons.most_common()],
         "",
         "Checks that failed most often on a chapter:",
         "",
