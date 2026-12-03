@@ -12,6 +12,41 @@ from .text_source import check_footer, check_teaching_prose, check_text, visible
 __all__ = ["run_checks", "LayoutChecker", "diagram_trouble", "has_overflow", "visible_text"]
 
 
+def _moved_to_notes(text_checks: list[dict], html: str, source_texts: list[str]) -> None:
+    """A presentation shows its main points; a source block left off the slide is in its speaker notes word for
+    word (text_source.off_page, export.deck_notes, the same share of words). Such a block, and every number in
+    it, is moved, not lost, so it passes; a number missing from a block still on the slide warns (Razan,
+    3 December 2026). Without the numbers rule 11 of 14 defense slides warned for numbers in their notes (run
+    4e621026d633)."""
+    from .closeness import numbers
+    from .text_source import off_page
+
+    lost = next((check for check in text_checks if check["name"] == "lost_text"), None)
+    if not lost or lost["status"] == "pass":
+        return
+    gone = off_page(html, source_texts)
+    in_notes = {number for block in gone for number in numbers(block)}
+    moved = [f for f in lost["findings"] if f.get("kind") == "lost_text"]
+    kept = [f for f in lost["findings"] if f.get("kind") != "lost_text"
+            and not (f.get("kind") == "lost_number" and _finding_number(f) in in_notes)]
+    if not moved and len(kept) == len(lost["findings"]):
+        return
+    lost["findings"] = kept
+    lost["moved_to_notes"] = len(moved)
+    note = f"{len(moved)} source block(s) moved to the speaker notes, word for word."
+    if kept:
+        lost["summary"] = f"{len(kept)} number(s) missing or changed. {note}"
+    else:
+        lost["status"] = "pass"
+        lost["summary"] = note
+
+
+def _finding_number(finding: dict) -> str:
+    """The number of a lost_number finding ("The number 112 from the source is missing or changed.")."""
+    words = str(finding.get("detail") or "").split()
+    return words[2] if len(words) > 2 and words[:2] == ["The", "number"] else ""
+
+
 def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs: dict,
                browser: LayoutChecker | None, outline: list[dict] | None = None,
                timings: dict | None = None, tables: int = 0,
@@ -41,6 +76,8 @@ def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs:
     pdf_enhanced = knobs.get("enhancement") == "pdf_enhance"
     strictness = min(float(knobs["text_match"]), 0.45) if pdf_enhanced else knobs["text_match"]
     text_checks = check_text(html, source_texts, strictness, ui_words + [footer], allowed_texts, blank)
+    if knobs.get("_presentation") and knobs.get("speaker_notes", True):
+        _moved_to_notes(text_checks, html, source_texts)
     if pdf_enhanced:
         # In PDF enhancement mode, concise distillation is intentional: keep fabricated numbers as hard
         # failures, while turning prose-rephrasing/condensation differences into soft warnings.

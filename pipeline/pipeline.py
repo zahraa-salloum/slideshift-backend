@@ -2324,6 +2324,11 @@ def _attach_edu_visuals(run: dict, deck: Deck, theme: Theme, provider: dict | No
     academic_pdf = _academic_pdf_slides(knobs)
     if creative_on(knobs) or knobs.get("enhancement") == "faithful" or not (split_on(knobs) or academic_pdf):
         return deck
+    if knobs.get("_presentation"):
+        # Lecture teaching diagrams chosen by subject words: the defense slide on the video mode mentions a biology
+        # example and was given a drawing of the lungs (run 4e621026d633, slide 5). A presentation gets its visuals
+        # from visual_progress (presentation=True).
+        return deck
     effective = (run.get("generation_config") or {}).get("effective_config") or {}
     eff_vis = effective.get("visualization") or {}
     use_scientific_plan = academic_pdf and eff_vis.get("visual_mode", "smart_auto") in ("smart_auto", "custom")

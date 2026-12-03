@@ -186,7 +186,8 @@ copied from the slide), and series: one or two named rows of values in the same 
 value must be a number printed on THIS slide; code refuses the chart if one is not. Example:
 {"slide": 9, "mode": "chart", "title": "Slides passing every check", "unit": "%",
 "categories": ["PDF to Slides", "Raw HTML baseline"], "series": [{"name": "Passing", "values": [99, 16]}]}
-A single number, or numbers that are not comparable (a cost beside a count), is not a chart. When the items
+A single number, numbers that are all the same, or numbers that are not comparable (a cost beside a count),
+is not a chart: chart the row whose values differ most. When the items
 have different totals ("112 of 113" beside "14 of 86"), chart the percentages the slide prints, never the counts.
 """
 
@@ -883,6 +884,9 @@ def chart_problem(chart: dict, source_lines: list[str]) -> str:
         for value in entry["values"]:
             if round(value, 6) not in printed:
                 return f"{value:g} is not a number on the slide"
+    if len({value for entry in chart["series"] for value in entry["values"]}) < 2:
+        # Bars of one length compare nothing: "Runs finished, 5 and 5" (run 4e621026d633, slide 9).
+        return "every value is the same: nothing to compare"
     text = " ".join(source_lines).lower()
     for category in chart["categories"]:
         words = re.findall(r"[a-z0-9]{3,}", category.lower())

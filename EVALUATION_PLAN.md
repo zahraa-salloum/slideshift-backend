@@ -227,15 +227,15 @@ lecture). Total: **$20.58** (PDF to Slides $13.86, of which $10.61 pictures; vid
 
 1. **PDF to Slides rarely fails, and most slides wait for review.** From November to December the
    failed share fell from 16.3% to 4.6%. A PDF page is condensed on purpose, so lost and changed
-   text is a warning in this mode, never a failure; these warnings (273 lost text, 248 added text
+   text is a warning in this mode, never a failure; these warnings (253 lost text, 233 added text
    in December) are why 60% of slides need review.
 2. **Pictures are most of the cost.** "Fully illustrated" spends $6.66 on pictures for $1.01 of
    text over 20 runs. Of 384 generated pictures, the checks refused 107 (words not on the slide,
    the title written in the picture, a known figure drawn wrongly) and the slide kept its text.
-3. **The colour failures are one template's.** All 65 December colour failures are slides in the
-   BMEN 610 course template, whose own stylesheet uses greys and pink tints outside the four theme
-   colours (55 of them in two runs). The model can not write colours in this mode. The template is
-   to be fixed or its neutrals allowed.
+3. **No slide failed on colours.** In December no PDF to Slides slide failed the colour check: code
+   writes every colour from the theme. The 65 colour failures on this machine that month are all raw
+   HTML runs, where the model writes the page and chose its own greys and tints, as in the baseline
+   above.
 4. **The academic review checks what it can and says what it can not.** Of 983 items, 402 were
    supported by the source, 72 figures were checked, 13 were supported by outside references, 17
    flagged as potential errors and 3 as outdated, and 443 left unverified. A project presentation

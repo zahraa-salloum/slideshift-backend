@@ -132,3 +132,42 @@ def test_a_title_written_over_two_lines_in_the_picture_is_refused(monkeypatch):
     problem = vp.infographic_problem(b"", ["Worked example", "Editor", "Preview"],
                                      ["Interactive Lecture", "Worked example", "Editor", "Preview"])
     assert problem == "the picture writes the slide title"
+
+
+def test_a_block_left_off_a_presentation_slide_is_moved_to_the_notes_not_lost():
+    from pipeline.checks import _moved_to_notes
+    from pipeline.checks.text_source import check_text
+    page = "<h1>Interactive Lecture</h1><ul><li>Selected material becomes responsive lesson screens</li></ul>"
+    checks = check_text(page, WORKFLOW.source_texts(False), 0.45, [])
+    _moved_to_notes(checks, page, WORKFLOW.source_texts(False))
+    lost = next(c for c in checks if c["name"] == "lost_text")
+    assert lost["status"] == "pass" and lost["moved_to_notes"] == 2 and "speaker notes" in lost["summary"]
+
+    shown = ["Selected material becomes responsive lesson screens in 25 minutes"]
+    numbers = check_text(page, shown, 0.45, [])
+    _moved_to_notes(numbers, page, shown)
+    assert next(c for c in numbers if c["name"] == "lost_text")["status"] == "fail"   # dropped from a shown line
+
+    left_off = [*WORKFLOW.source_texts(False), "Rendering took 658 and 408 seconds"]
+    moved = check_text(page, left_off, 0.45, [])
+    _moved_to_notes(moved, page, left_off)
+    assert next(c for c in moved if c["name"] == "lost_text")["status"] == "pass"     # in the notes with its block
+
+
+def test_with_speaker_notes_off_text_left_off_the_slide_is_still_lost(monkeypatch):
+    from pipeline import checks as checks_module
+    called = []
+    monkeypatch.setattr(checks_module, "_moved_to_notes", lambda c: called.append(c))
+    knobs = {"ui_text": "", "text_match": 0.45, "color_tolerance": 6, "allow_neutrals": True, "enhancement": "pdf_enhance",
+             "_presentation": True, "speaker_notes": False, "output_mode": "template", "min_font_px": 14}
+    checks_module.run_checks("<h1>x</h1>", ["Selected material"], {"primary": "#8B0D32", "accent": "#8B0D32",
+                             "text": "#222222", "background": "#FFFFFF"}, knobs, None)
+    assert not called
+
+
+
+def test_a_chart_of_equal_bars_is_refused():
+    chart = {"title": "Runs finished", "unit": "runs", "categories": ["PDF to Slides", "Raw HTML baseline"],
+             "series": [{"name": "Finished", "values": [5.0, 5.0]}]}
+    assert vp.chart_problem(chart, ["Runs finished 5 of 5 5 of 5", "PDF to Slides", "Raw HTML baseline"]) \
+        == "every value is the same: nothing to compare"
