@@ -6,14 +6,14 @@
 #   worker  the run worker: also needs a headless browser for the layout check and
 #           LibreOffice to turn PowerPoint decks into slide images
 
-FROM python:3.11-slim AS build
+FROM python:3.15-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.10.12 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-FROM python:3.11-slim AS base
+FROM python:3.15-slim AS base
 ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # Refresh the runtime library and remove build tools shipped by the base image.
 # The app and worker use only the locked virtual environment copied from build.
