@@ -255,6 +255,11 @@ MEASURE_JS = r"""
       // slides 96, 114 and 119, row 319).
       const accent = a.el.closest('mover, munder, munderover');
       if (accent && accent === b.el.closest('mover, munder, munderover')) continue;
+      // Chromium's text ranges can extend past the fraction bar even though the glyphs fit.
+      // Keep checking the fraction against its surroundings and items within each operand.
+      const fraction = a.el.closest('mfrac');
+      if (fraction && fraction === b.el.closest('mfrac')
+          && fraction.firstElementChild.contains(a.el) !== fraction.firstElementChild.contains(b.el)) continue;
       const w =Math.min(a.r, b.r) - Math.max(a.l, b.l);
       const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
       if (w <= 1 || h <= 1) continue;
