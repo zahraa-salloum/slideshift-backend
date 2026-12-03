@@ -97,14 +97,15 @@ def slide_parts(uri: str, place: str, cover: bool, cover_uri: str = "") -> tuple
     if (png is None and c_png is None) or place not in PLACES or place == "none":
         return "", "", FOOT_LEFT
     on_cover = cover and place in ("cover_footer", "cover_top_right", "cover")
-    in_header = (not cover) and place in ("cover_top_right", "top_right")
+    in_header = place == "top_right" or (not cover and place == "cover_top_right")
     in_footer = place == "footer" or (place == "cover_footer" and not cover)
     cover_src = data_uri(c_png or png) if on_cover and (c_png or png) else ""
     cover_html = f'<img class="cover-logo" src="{cover_src}" alt="">' if cover_src else ""
-    if in_header and png is not None:
-        w, h = size(png)
+    header_png = (c_png or png) if cover else png
+    if in_header and header_png is not None:
+        w, h = size(header_png)
         width = max(1, min(HEAD_MAX_WIDTH, round(HEAD_HEIGHT * w / max(1, h))))
-        head_html = f'<img class="head-logo" src="{data_uri(png)}" alt="" style="width:{width}px">'
+        head_html = f'<img class="head-logo" src="{data_uri(header_png)}" alt="" style="width:{width}px">'
         return cover_html, head_html, FOOT_LEFT
     if not in_footer or png is None:
         return cover_html, "", FOOT_LEFT

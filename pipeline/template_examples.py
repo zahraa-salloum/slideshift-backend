@@ -121,14 +121,16 @@ def _code() -> dict:
             "diagram": render(spec, "ex2", None, False)}
 
 
-def example_slides(template: str, theme: Theme, css: str | None = None, font_name: str = "") -> list[dict]:
+def example_slides(template: str, theme: Theme, css: str | None = None, font_name: str = "",
+                   branding: dict[str, str] | None = None) -> list[dict]:
     """Every slide layout with the example content: [{"layout", "label", "html"}]. `css` is a
     template layer to try (an admin's draft) in place of the template's own."""
     figures = {"ex1": _chart(theme), "ex2": _code()}
     total = len(SLIDES)
     return [{"layout": layout, "label": label,
              "html": render_slide(SlideSpec.model_validate(spec), theme, number, total, figures=figures,
-                                  footer=COURSE, template=template, template_css=css, font_name=font_name)}
+                                  footer=COURSE, template=template, template_css=css, font_name=font_name,
+                                  **(branding or {}))}
             for number, (layout, label, spec) in enumerate(SLIDES, start=1)]
 
 

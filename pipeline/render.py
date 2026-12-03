@@ -14,7 +14,7 @@ from .diagram_render import SLIDE_PRINT, page_assets
 from .figures import figure_html, on_fixed_slides
 from .fonts import font_css
 from .logo import slide_parts as logo_parts
-from . import board_math, smart
+from . import board_math, icons, smart
 from .schemas import Item, SlideSpec, Theme
 from .templates import NO_FIGURE_FRAME, closed, slide_css
 
@@ -89,6 +89,8 @@ ol.own>li::before{content:none}
 .cover{height:%(h)dpx;background:var(--primary);color:var(--background);
   display:flex;flex-direction:column;justify-content:center;padding:0 96px}
 .cover h1{color:var(--background);font-size:2.4em}
+.cover .subtitle{white-space:pre-line}
+.cover .title-icon{display:block;width:42px;height:42px;flex:none;margin:0 0 14px;color:inherit}
 .cover-header{font-size:.72em;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:18px}
 .cover .rule{margin:22px 0}
 /* A title slide after the first is a section divider (row 289): not a second cover. No big logo, the
@@ -135,7 +137,7 @@ ol.own>li::before{content:none}
 .cover-logo{display:block;align-self:flex-start;width:auto;height:auto;max-width:360px;max-height:150px;margin-bottom:28px;position:relative;z-index:1}
 .foot-logo{position:absolute;left:28px;bottom:8px;height:26px;object-fit:contain;object-position:left center}
 .head-logo{position:absolute;top:22px;right:32px;height:58px;max-width:240px;object-fit:contain;object-position:right center;z-index:2}
-body:has(>.head-logo) .content h1{padding-right:260px}
+body:has(>.head-logo) .content h1{box-sizing:border-box;max-width:calc(100%% - 248px)}
 body:has(>.head-logo) .content .bridge{max-width:calc(100%% - 260px)}
 .math-eq{display:inline-flex;align-items:center;vertical-align:middle;margin:0 0.08em;max-width:100%%;line-height:1.35;overflow:visible}
 .math-eq math{font-family:"Cambria Math","STIX Two Math","Latin Modern Math","Segoe UI Symbol",serif;font-size:1.02em}
@@ -373,7 +375,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
         subtitle = f'<div class="subtitle">{board_math.inline_html(spec.subtitle)}</div>' if spec.subtitle else ""
         kind = "cover" if (is_cover(spec, number) if cover is None else cover) else "cover section"
         header = f'<div class="cover-header">{escape(spec.text)}</div>' if kind == "cover" and spec.text else ""
-        return (f'<div class="{kind}">{cover_logo}{header}<h1>{board_math.inline_html(spec.title)}</h1>'
+        icon = icons.inline_svg(icons.pick("", spec.title), "title-icon")
+        return (f'<div class="{kind}">{cover_logo}{header}{icon}<h1>{board_math.inline_html(spec.title)}</h1>'
                 f'<div class="rule"></div>{subtitle}</div>'), ""
     if spec.layout == "explained":
         # Explain with an animation: the figure sits inside the explanation, with its circles over it.
@@ -672,6 +675,9 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
             css += explain_drawing.CSS
     # The closing Thank you is drawn as a cover too (export.thank_you_page).
     cover = is_cover(spec, number) if as_cover is None else as_cover and spec.layout == "title"
+    # Keep the full title rail for long headings. The footer is outside slide content.
+    if not cover and logo_place in ("top_right", "cover_top_right") and len(spec.title.strip()) > 64:
+        logo_place = "footer"
     cover_logo_html, foot_logo, foot_left = logo_parts(logo, logo_place, cover, cover_logo)
     inner, script = _body(spec, figures or {}, cover_logo_html, number, cover)
     if spec.layout in smart.DIAGRAMS:

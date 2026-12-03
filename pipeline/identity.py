@@ -19,6 +19,7 @@ _PEOPLE = re.compile(r"\b(?i:dr\.|prof\.|professor|instructor|lecturer|presented
 _AND_NAMES = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)? and [A-Z][a-z]+ [A-Z][a-z]+")
 COVER_CUES = 2
 COVER_WORDS = 220            # a cover is short: past this it is a content page that happens to name the course
+_BOUNDARY = re.compile(r"^(?:chapter|part|section|module|unit|topic|t\s+o\s+p\s+i\s+c)\s+(?:\d[\d.]*|[ivxlcdm]+)(?=$|[\s:.\-–—])", re.I)
 
 
 def course_code(slide: SlideIR) -> str:
@@ -37,7 +38,26 @@ def is_cover(slide: SlideIR) -> bool:
         return False
     cues = sum(bool(pattern.search(text)) for pattern in (COURSE_CODE, _UNIVERSITY, _TERM))
     cues += bool(_PEOPLE.search(text) or _AND_NAMES.search(text))
-    return cues >= COVER_CUES
+    return cues >= COVER_CUES or (
+        len(text.split()) <= 48 and bool(_PEOPLE.search(text))
+        and any(_BOUNDARY.fullmatch(line.strip()) for line in lines[1:])
+    )
+
+
+def is_divider(slide: SlideIR) -> bool:
+    """A short section label, with at most one tagline and no worked material."""
+    if not _BOUNDARY.match(slide.title.strip()) or slide.worked_stage:
+        return False
+    if any(element.kind == "table" for element in slide.elements):
+        return False
+    title = " ".join(slide.title.split())
+    lines = [" ".join(line.split()) for line in slide.source_texts(False)]
+    subtitles = [line for line in lines if line and line != title]
+    return len(title.split()) <= 14 and len(subtitles) <= 1 and all(len(line.split()) <= 16 for line in subtitles)
+
+
+def is_title_page(slide: SlideIR) -> bool:
+    return is_divider(slide) or (slide.number == 1 and is_cover(slide))
 
 
 COVER_LINE_WORDS = 14        # a tagline or an identity line is short; a sentence past this is content
@@ -51,6 +71,9 @@ def cover_parts(slide: SlideIR) -> dict:
     lines = [" ".join(line.split()) for line in slide.source_texts(False) if line.strip()]
     title = " ".join((slide.title or (lines[0] if lines else "")).split())
     rest = [line for line in lines if line != title]
+    topic = next((line for line in rest[:2] if _BOUNDARY.fullmatch(line)), "")
+    if topic and sum(len(line.split()) for line in rest) <= 48:
+        return {"title": title[:120], "header": topic, "subtitle": "\n".join(line for line in rest if line != topic)}
     header = next((line for line in rest[:2] if line.isupper() and len(line.split()) <= 5), "")
     tagline, identity = "", []
     for line in rest:

@@ -12,8 +12,10 @@ from app.api.deps import CurrentUser, DbDep
 from app.core.errors import NotFoundError
 from app.models import Course, TemplateFavorite
 from app.schemas.common import HexColor
-from app.schemas.course import DEFAULT_COURSE_COLORS, Font
+from app.schemas.course import DEFAULT_COURSE_COLORS, CourseDefaults, Font, SlidesLogo
 from app.schemas.template import ExamplePage, TemplateExampleOut, TemplateKind, TemplateOut
+from app.services import course_logo
+from app.services.course_service import CourseService
 
 router = APIRouter(prefix="/templates", tags=["templates"])
 
@@ -125,6 +127,8 @@ async def template_example(
     db: DbDep,
     colors: Annotated[list[HexColor] | None, Query(max_length=4)] = None,
     font: Font | None = None,
+    course_id: uuid.UUID | None = None,
+    logo_place: SlidesLogo | None = None,
 ) -> TemplateExampleOut:
     """Example pages in this template: every slide layout, or a lecture with every component.
     `colors` are main, second, text and background, as in the wizard; SlideShift's by default.
@@ -139,8 +143,13 @@ async def template_example(
     )
     theme = Theme(primary=main, accent=second, text=text, background=background)
     if kind == "slides":
+        branding = None
+        if course_id is not None:
+            course = await CourseService(db, user.id).get_model(course_id)
+            defaults = CourseDefaults.model_validate(course.defaults)
+            branding = course_logo.knobs(course.id, logo_place or defaults.slides_logo)
         made = await anyio.to_thread.run_sync(
-            template_examples.example_slides, template_id, theme, None, font or ""
+            template_examples.example_slides, template_id, theme, None, font or "", branding
         )
         pages = [ExamplePage(key=p["layout"], label=p["label"], html=p["html"]) for p in made]
     else:

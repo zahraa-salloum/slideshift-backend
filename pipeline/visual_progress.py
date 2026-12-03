@@ -1229,8 +1229,11 @@ def enrich(
         "error": "",
     }
     teaching = teaching_slides is not None
-    reference_numbers = set(teaching_slides) if teaching_slides is not None else None
     from . import identity
+    covers = {slide.number for slide in deck.slides if identity.is_title_page(slide)}
+    if teaching_slides is not None:
+        teaching_slides = [number for number in teaching_slides if number not in covers]
+    reference_numbers = set(teaching_slides) if teaching_slides is not None else None
     removed_figures: dict[int, list[str]] = {}
     presentation = presentation and teaching and bool(image_provider and image_model) and (
         allowed_categories is None or bool({"educational_illustrations", "progressive_explanations"} & allowed_categories))
@@ -1241,14 +1244,13 @@ def enrich(
         cover_all = True
         deck = deck.model_copy(deep=True)
         for slide in deck.slides:
-            if slide.number not in reference_numbers or identity.is_cover(slide):
+            if slide.number not in reference_numbers:
                 continue
             gone = [f for f in slide.figures if not (f.cover or f.scan or f.slot or f.vision_kind == "edu_visual")]
             if gone:
                 removed_figures[slide.number] = [f.id for f in gone]
                 slide.figures = [f for f in slide.figures if f not in gone]
         report["removed_source_figures"] = {str(k): v for k, v in removed_figures.items()}
-    covers = {slide.number for slide in deck.slides if presentation and identity.is_cover(slide)}
     picture_place = "hero" if presentation else "below"
     # With images, a plan of 24 slides each with an infographic ran past the reply limit and lost the whole first
     # chunk (C2 run d5de9282c5d7, slides 2 to 25): 12 slides a call.
@@ -1282,6 +1284,7 @@ def enrich(
         return deck, report
     for chunk in chunks:
         user, refs, missing_slides = _deck_summary(deck, chunk, pedagogy, reference_numbers)
+        missing_slides -= covers
         report["considered_slides"].extend(sorted(missing_slides))
         missing_slides -= structures.keys()
         missing_slides -= sequences.keys()
@@ -1296,7 +1299,7 @@ def enrich(
                          "a visual. Use chart when the slide compares numbers; otherwise an infographic of its "
                          "architecture, workflow, components, results or comparison, with at most five short labels "
                          "copied from the slide. Do not use search: the project is the authors' own, no published "
-                         "figure shows it. Skip only the cover."
+                         "figure shows it. Covers and section dividers are already excluded."
                          if presentation else
                          "\nRaster illustration is available. Like the lecturer's reference decks, give most eligible "
                          "slides a teaching graphic: an infographic for an architecture, pipeline, hub of related "

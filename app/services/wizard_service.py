@@ -199,11 +199,11 @@ class WizardService:
         return course, deck
 
     @staticmethod
-    def _logo(course: Course) -> dict[str, Any]:
+    def _logo(course: Course, place: str | None = None) -> dict[str, Any]:
         """The course logo as it is now, kept with the run, and where it goes on slides, and
         whether the course ends its decks and lectures with a Thank you (row 222)."""
         defaults = CourseDefaults.model_validate(course.defaults)
-        return course_logo.knobs(course.id, defaults.slides_logo) | {
+        return course_logo.knobs(course.id, place or defaults.slides_logo) | {
             "thank_you": defaults.thank_you_slide
         }
 
@@ -237,7 +237,12 @@ class WizardService:
                 model,
                 image_model,
                 course.code,
-                self._logo(course),
+                self._logo(
+                    course,
+                    data.look.logo_place
+                    if data.mode.slides_settings or data.mode is ProjectMode.CREATIVE
+                    else None,
+                ),
                 style_guide=str((course.defaults or {}).get("style_guide") or ""),
             ),
             progress={"done": 0, "total": len(data.slides), "message": "Waiting to start"},
@@ -286,6 +291,10 @@ class WizardService:
                     "lesson_show_original": lesson.show_original_button,
                     "lesson_pictures": lesson.pictures,
                 }
+            if data.look.logo_place and (
+                data.mode.slides_settings or data.mode is ProjectMode.CREATIVE
+            ):
+                own["slides_logo"] = data.look.logo_place
             defaults = defaults.model_copy(update=look | own)
             course.defaults = defaults.model_dump()
             course.colors = list(data.look.colors)

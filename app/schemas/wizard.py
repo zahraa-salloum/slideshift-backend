@@ -27,6 +27,7 @@ from app.schemas.course import (
     PictureSettings,
     SlideLayout,
     SlidesFooter,
+    SlidesLogo,
     SlidesLook,
     Unverified,
 )
@@ -44,6 +45,7 @@ class LookSettings(ApiModel):
     # main, second, text, background
     colors: list[HexColor] = Field(min_length=4, max_length=4)
     font: Font = "Inter"
+    logo_place: SlidesLogo | None = None
 
 
 class SlidesAiSettings(ApiModel):

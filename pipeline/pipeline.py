@@ -2203,14 +2203,11 @@ def _opening_slide(run: dict, deck: Deck) -> Deck:
             with _LOCK:
                 run["knobs"]["footer_text"] = (named + footer[len(header):])[:120]
                 run["knobs"]["opening_header"] = named
-        if run["knobs"].get("_presentation"):
-            # The model laid the defense cover out as 15 bullets: code draws it as the cover, in its own words,
-            # and the rest of the page goes to the speaker notes (Razan, 3 December 2026).
-            parts = identity.cover_parts(first)
-            with _LOCK:
-                run["opening_slide"] = {"number": first.number, "title": parts["title"],
-                                        "header": parts["header"] or named or header, "subtitle": parts["subtitle"],
-                                        "own_cover": True}
+        parts = identity.cover_parts(first)
+        with _LOCK:
+            run["opening_slide"] = {"number": first.number, "title": parts["title"],
+                                    "header": parts["header"] or named or header, "subtitle": parts["subtitle"],
+                                    "own_cover": True}
         return deck
     title = " ".join((run.get("label") or Path(deck.name).stem or "Lecture").split())[:120]
     header = (run["knobs"].get("opening_header") or
@@ -2405,6 +2402,7 @@ def _is_non_educational_stopper(slide: SlideIR) -> bool:
 
 
 def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
+    from . import identity
     from .pedagogical_planner import lesson_focus
 
     knobs = run["knobs"]
@@ -2485,7 +2483,18 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         return
     size = knobs["slides_per_call"]
     opening = run.get("opening_slide")
-    author_slides = [slide for slide in slides if not opening or slide.number != opening["number"]]
+    title_pages = {}
+    if opening_enabled:
+        for slide in slides:
+            if opening and slide.number == opening["number"]:
+                title_pages[slide.number] = SlideSpec(layout="title", title=opening["title"],
+                                                     text=opening["header"], subtitle=opening.get("subtitle", ""))
+            elif identity.is_divider(slide) and all(figure.logo or figure.cover for figure in slide.figures):
+                title = " ".join(slide.title.split())
+                subtitle = next((" ".join(line.split()) for line in slide.source_texts(False)
+                                 if " ".join(line.split()) != title), "")
+                title_pages[slide.number] = SlideSpec(layout="title", title=title, subtitle=subtitle)
+    author_slides = [slide for slide in slides if slide.number not in title_pages]
     batches = [author_slides[i:i + size] for i in range(0, len(author_slides), size)]
     consecutive_errors = 0
     figures = figure_tools.sources(config.DECKS_DIR / deck.id, slides)
@@ -2511,20 +2520,20 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     process(run, deck, provider, theme, slides, repeat, browser, figures)
                     _save(run)
                     continue
-                if opening:
-                    cover = SlideSpec(layout="title", title=opening["title"], text=opening["header"],
-                                      subtitle=opening.get("subtitle", ""))
-                    _, total = footer_numbers(run["slides"], closing=bool(knobs.get("thank_you")))
-                    html = render_slide(cover, theme, 1, total, 1.0, knobs["min_font_px"],
+                for slide in slides:
+                    spec = title_pages.get(slide.number)
+                    if spec is None:
+                        continue
+                    numbered, total = footer_numbers(run["slides"], closing=bool(knobs.get("thank_you")))
+                    as_cover = bool(opening and slide.number == opening["number"])
+                    html = render_slide(spec, theme, numbered[slide.number], total, 1.0, knobs["min_font_px"],
                                         footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                                         template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""),
-                                        # Without the logo and its place the cover had none: its place defaulted
-                                        # to "none" (Muscular System run 7f3d963173a9, 2 December 2026).
                                         logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                                        cover_logo=knobs.get("cover_logo", ""))
-                    _, screenshot = run_checks(html, slides[0].source_texts(False), theme.colors(), knobs, browser, None)
-                    _store_result(run, slides[0], repeat, {
-                        "spec": cover.model_dump(),
+                                        cover_logo=knobs.get("cover_logo", ""), as_cover=as_cover)
+                    _, screenshot = run_checks(html, slide.source_texts(False), theme.colors(), knobs, browser, None)
+                    _store_result(run, slide, repeat, {
+                        "spec": spec.model_dump(),
                         "raw": "",
                         "html": html,
                         "screenshot": screenshot,

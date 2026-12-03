@@ -564,7 +564,7 @@ def attach_educational_visuals(
     """Universal semantic visualization stage: attaches grounded SVG diagrams across Probability,
     Vector Algebra/Engineering, Biology/Medicine, Chemistry, and general processes, while honoring
     GenerationConfig.visualization (smart_auto | custom | source_only | none + allowed_categories + density)."""
-    from . import academic_diagrams, generation_config, scientific_visual_intelligence as visual_intelligence
+    from . import academic_diagrams, generation_config, identity, scientific_visual_intelligence as visual_intelligence
 
     deck_dir = config.DECKS_DIR / deck.id
     vc = vis_config or {}
@@ -587,8 +587,9 @@ def attach_educational_visuals(
     preserved_count = 0
     stripped_rules = 0
 
-    sel_set = set(selected_slides) if selected_slides else None
-    target_slides = [s for s in updated.slides if sel_set is None or s.number in sel_set]
+    sel_set = set(selected_slides) if selected_slides is not None else None
+    target_slides = [s for s in updated.slides
+                     if (sel_set is None or s.number in sel_set) and not identity.is_title_page(s)]
     max_allowed = generation_config.max_visuals_for_density(vis_density, len(target_slides), subject)
 
     def _permitted(semantic_type: str) -> bool:
