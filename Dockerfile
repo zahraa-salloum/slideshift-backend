@@ -15,6 +15,12 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 FROM python:3.11-slim AS base
 ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# Refresh the runtime library and remove build tools shipped by the base image.
+# The app and worker use only the locked virtual environment copied from build.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && /usr/local/bin/python -m pip uninstall -y setuptools wheel
 RUN groupadd --system app && useradd --system --gid app --create-home app
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
