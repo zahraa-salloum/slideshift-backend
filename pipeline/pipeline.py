@@ -643,9 +643,15 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             figure_id = spec.figures[0]
             asset = (figures or {}).get(figure_id, {})
             before = next((box for box in geometry if box["id"] == figure_id), None)
-            if (before and not any(asset.get(key) for key in ("place", "size", "diagram")) and spec.layout != "figure"
-                    and before["width"] < min(420, asset["width"] * 0.8)
-                    and before["height"] < min(200, asset["height"] * 0.8)):
+            if before and not any(asset.get(key) for key in ("place", "size", "diagram")) and spec.layout != "figure":
+                wide = asset["width"] >= asset["height"]
+                min_width = min(440 if wide else 420, asset["width"] * 0.8)
+                needs_room = before["width"] < min_width and (
+                    wide or before["height"] < min(200, asset["height"] * 0.8)
+                )
+            else:
+                needs_room = False
+            if needs_room:
                 spec.source_figure_focus = True
                 primary_failures = render_failures.copy()
                 scales = fit_scales(knobs["min_font_px"]) if knobs["auto_fit"] else [1.0]

@@ -26,6 +26,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from multiprocessing import get_context
 from pathlib import Path
 
 import pymupdf
@@ -210,7 +211,9 @@ def read_left(pdf_path: Path, slides: list[SlideIR], progress: Callable[[int, in
     if not jobs_left:
         return []
     grew = []
-    with ProcessPoolExecutor(min(WORKERS, len(jobs_left)), initializer=_start_worker) as pool:
+    # Start a fresh interpreter because the parent may already have native OCR threads.
+    with ProcessPoolExecutor(min(WORKERS, len(jobs_left)), initializer=_start_worker,
+                             mp_context=get_context("spawn")) as pool:
         jobs = {pool.submit(_read_one, (str(pdf_path), slide.model_dump_json())): slide for slide in jobs_left}
         for done, job in enumerate(as_completed(jobs), start=1):
             if cancelled():

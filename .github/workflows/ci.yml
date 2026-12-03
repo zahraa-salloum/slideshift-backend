@@ -27,7 +27,9 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy app
-      - run: uv run pytest --cov --cov-report=xml
+      - name: Test with coverage
+        timeout-minutes: 20
+        run: uv run pytest -v -o faulthandler_timeout=90 --cov --cov-report=xml
       - name: Dependency audit
         run: uv run pip-audit --strict --progress-spinner off
 
@@ -57,13 +59,12 @@ jobs:
   image:
     name: Docker image
     runs-on: ubuntu-latest
-    needs: quality
     steps:
       - uses: actions/checkout@v4
       - run: docker build --target api -t slideshift-backend:ci .
       - run: docker build --target worker -t slideshift-worker:ci .
       - name: Scan image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: slideshift-backend:ci
           severity: CRITICAL,HIGH

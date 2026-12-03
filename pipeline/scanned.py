@@ -26,6 +26,7 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import pymupdf
@@ -197,7 +198,9 @@ def read(pdf_path: Path, deck_dir: Path, slides: list[SlideIR],
     if not todo:
         return []
     found: dict[int, list[Line]] = {}
-    with ProcessPoolExecutor(WORKERS, initializer=_start_worker) as pool:
+    # Do not inherit native OCR threads or locks from the parent.
+    with ProcessPoolExecutor(min(WORKERS, len(todo)), initializer=_start_worker,
+                             mp_context=get_context("spawn")) as pool:
         jobs = {pool.submit(_read_page, (str(pdf_path), slide.number - 1)): slide for slide in todo}
         for done, job in enumerate(_as_completed(jobs), start=1):
             if cancelled():
