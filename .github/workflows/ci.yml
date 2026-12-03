@@ -27,7 +27,9 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy app
-      - run: uv run pytest --cov --cov-report=xml
+      - name: Test with coverage
+        timeout-minutes: 20
+        run: uv run pytest -v -o faulthandler_timeout=90 --cov --cov-report=xml
       - name: Dependency audit
         run: uv run pip-audit --strict --progress-spinner off
 
