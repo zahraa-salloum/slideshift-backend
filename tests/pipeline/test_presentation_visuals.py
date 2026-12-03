@@ -171,3 +171,16 @@ def test_a_chart_of_equal_bars_is_refused():
              "series": [{"name": "Finished", "values": [5.0, 5.0]}]}
     assert vp.chart_problem(chart, ["Runs finished 5 of 5 5 of 5", "PDF to Slides", "Raw HTML baseline"]) \
         == "every value is the same: nothing to compare"
+
+
+def test_a_chapter_of_short_bullets_is_split_so_every_item_can_be_explained():
+    """145 December sections were narrated at 12.6 words an item: a page of short bullets counted only its words."""
+    from pipeline import chapters
+    bullets = [f"Point {k} about the topic" for k in range(10)]               # 10 items, 5 words each
+    deck = Deck(id="c", name="book.pdf", kind="pdf", slides=[_slide(n, f"Page {n}", bullets) for n in range(1, 7)])
+    assert chapters.page_words(deck)[1] == 10 * chapters.ITEM_WORDS
+    parts = chapters.fit([{"number": 1, "title": "Atoms", "first": 1, "last": 6}], deck, minutes=6)
+    assert len(parts) == 2 and all(part["split"] for part in parts)            # 1320 words of narration, 900 a video
+    prose = Deck(id="p", name="book.pdf", kind="pdf",
+                 slides=[_slide(n, f"Page {n}", [" ".join(["word"] * 60)]) for n in range(1, 7)])
+    assert len(chapters.fit([{"number": 1, "title": "Atoms", "first": 1, "last": 6}], prose, minutes=6)) == 1

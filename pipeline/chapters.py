@@ -111,15 +111,23 @@ def _pdf_of(deck: Deck) -> Path | None:
 MAX_MINUTES = 10
 WORDS_PER_MINUTE = 150      # source words a minute of narrated video teaches well (a voice says about 150 a minute)
 MAX_VIDEOS = 30             # more parts than this and the document is too long for one project
+# A listed item is explained in about this many spoken words (video.PACE_WORDS, the pace check). Counted by its own
+# few words, a page of short bullets put more items in a chapter than its minutes could explain: 145 December
+# sections were narrated at a median of 12.6 words an item and flagged as rushed (Razan, 3 December 2026).
+ITEM_WORDS = 22
+ITEM_MAX_WORDS = 20         # a line this short or shorter is a listed item, not a paragraph
 
 
 def page_words(deck: Deck) -> dict[int, int]:
-    """The words on each page: title, text and speaker notes."""
+    """The narration each page needs, in words: its own words (title, text and speaker notes), or ITEM_WORDS for
+    every short line it lists, whichever is more."""
     words = {}
     for slide in deck.slides:
-        text = " ".join([slide.title or "", *(str(getattr(e, "text", "") or "") for e in slide.elements),
-                         slide.notes or ""])
-        words[slide.number] = len(text.split())
+        texts = [str(getattr(e, "text", "") or "") for e in slide.elements if getattr(e, "kind", "") != "title"]
+        text = " ".join([slide.title or "", *texts, slide.notes or ""])
+        items = sum(1 for block in texts for line in block.splitlines()
+                    if 0 < len(line.split()) <= ITEM_MAX_WORDS)
+        words[slide.number] = max(len(text.split()), ITEM_WORDS * items)
     return words
 
 
