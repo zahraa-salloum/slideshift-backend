@@ -33,7 +33,7 @@ SlideShift comprises **three distinct products**, each with its own pipeline, UX
 
 1. **Human Product Owner**: Defines product vision, priorities, and final sign-off.
 2. **ChatGPT (Chief Architect, Product Quality Reviewer & Coordinator)**: Reviews architectural coherence, evaluates real end-user output quality, coordinates cross-agent handoffs, and enforces acceptance gates.
-3. **Gemini (Academic & Scientific Visual Intelligence Lead)** — see [GEMINI.md](./GEMINI.md):
+3. **Gemini (Academic & Scientific Visual Intelligence Lead)**:
    - Multimodal understanding of original PDF pages.
    - Mathematical equation reconstruction and symbolic semantics.
    - Scientific error detection and academic source verification.
@@ -42,7 +42,7 @@ SlideShift comprises **three distinct products**, each with its own pipeline, UX
    - *Boundary*: Does **not** independently redesign Angular frontend components, rewrite `pptx_export.py`, or perform general repo maintenance.
 4. **Codex (Principal Software, Integration, Export & QA Engineer)**:
    - Software architecture, backend/frontend implementation, pipeline integration, PowerPoint/OOXML export (`pptx_export.py`), database/API wiring, regression prevention, and production QA.
-5. **Claude (Educational Video & Creative Experience Lead)** — see [CLAUDE.md](./CLAUDE.md):
+5. **Claude (Educational Video & Creative Experience Lead)**:
    - Independent end-to-end ownership of Educational Video Generation, scene choreography, narration alignment, and creative visual storytelling.
 
 ---
@@ -64,7 +64,7 @@ See [docs/QUALITY_CONTRACT.md](./docs/QUALITY_CONTRACT.md) and [docs/REGRESSION_
 ## 5. Mandatory Execution Workflow
 
 ### Before Implementation
-1. Read `AGENTS.md`, role file (`GEMINI.md` / `CLAUDE.md`), `docs/PRODUCT_VISION.md`, `docs/QUALITY_CONTRACT.md`, and `docs/TASK_BOARD.md`.
+1. Read `AGENTS.md`, any locally available role notes, `docs/PRODUCT_VISION.md`, `docs/QUALITY_CONTRACT.md`, and `docs/TASK_BOARD.md`.
 2. Confirm assigned scope and affected shared interfaces.
 3. Inspect current code and establish the quantitative/visual baseline.
 4. Define measurable acceptance criteria before editing code.

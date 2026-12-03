@@ -16,3 +16,8 @@ htmlcov/
 data/
 .idea/
 .vscode/
+
+# Private agent notes
+/CLAUDE.md
+/GEMINI.md
+/CODEX*.md

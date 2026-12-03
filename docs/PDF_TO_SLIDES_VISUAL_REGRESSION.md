@@ -53,7 +53,7 @@ The release gate remains open. This controlled comparison verifies the illustrat
 
 ## Files and evidence
 
-Code changes for this investigation are in `pipeline/pipeline.py`, `pipeline/visual_progress.py`, `pipeline/edu_visuals.py`, `pipeline/split.py`, and `tests/pipeline/test_visual_handoff.py`. `FAILURE_MATRIX.md` records the observed failures. `AGENTS.md`, `GEMINI.md`, `CLAUDE.md` and the governance pages in `docs` define ownership and the required acceptance process. The live response traces, matching before and after image, and PowerPoint files are under `D:/SlideShift-Video-QA/academic-verification/pdf-visual-live-f0948755`. The paired offline Electric Potential results are under `D:/SlideShift-Video-QA/pdf-to-slides/illustration-final`.
+Code changes for this investigation are in `pipeline/pipeline.py`, `pipeline/visual_progress.py`, `pipeline/edu_visuals.py`, `pipeline/split.py`, and `tests/pipeline/test_visual_handoff.py`. `FAILURE_MATRIX.md` records the observed failures. `AGENTS.md` and the governance pages in `docs` define ownership and the required acceptance process. The live response traces, matching before and after image, and PowerPoint files are under `D:/SlideShift-Video-QA/academic-verification/pdf-visual-live-f0948755`. The paired offline Electric Potential results are under `D:/SlideShift-Video-QA/pdf-to-slides/illustration-final`.
 
 
 ## Biopotential teaching repair
