@@ -45,3 +45,7 @@ A chapter whose subject profile is medicine or biology turns off the costly visu
 ## 2026-12-03, opening for interactive videos
 
 The API adds the opening when it serves a saved interactive player or an HTML download. It reuses an embedded picture actually placed in the first scene. An atom recognized by the existing illustration selector gets a decorative moving atom if the scene has no suitable picture. Keep playback, keyboard access, and reduced motion. No generation job is needed.
+
+## 2026-12-03, sharp and relevant opening artwork
+
+Check the decoded image dimensions before using an opening scene image as cover art. When the chapter has no usable image, use a related vector selected from the existing illustration vocabulary or keep the title alone. The desktop Video page gives the interactive player its actual viewport so the player applies just one scaling transform.

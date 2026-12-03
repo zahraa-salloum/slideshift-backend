@@ -2,8 +2,20 @@
 
 from pathlib import Path
 
+from . import icons
+
 _ASSETS = Path(__file__).with_name("video_assets")
 _STYLE_ID = b'id="ss-video-opening"'
+_MOTIF_ICONS = {
+    "agent": "robot",
+    "book": "book",
+    "branch": "git-branch",
+    "chart": "chart-bar",
+    "code": "code",
+    "dial": "gauge",
+    "layers": "layers-intersect",
+    "target": "target",
+}
 _OPENING_CONTENT = (
     b">" + (_ASSETS / "opening.css").read_bytes()
     + b"</style><script>" + (_ASSETS / "opening.js").read_bytes() + b"</script>"
@@ -19,5 +31,12 @@ def enhance_player(html: bytes, title: str = "") -> bytes:
         return html
     from .illustrated_video import choose_icon
 
-    artwork = b' data-art="atom"' if title and choose_icon(title) == "atom" else b""
+    motif = choose_icon(title)
+    artwork = b""
+    if motif == "atom":
+        artwork = b' data-art="atom"'
+    elif title:
+        name = _MOTIF_ICONS.get(motif) or icons.pick("", title)
+        if image := icons.data_uri(name, "#176578"):
+            artwork = f' data-art-src="{image}"'.encode("ascii")
     return body + b"<style " + _STYLE_ID + artwork + _OPENING_CONTENT + closing_tag + tail

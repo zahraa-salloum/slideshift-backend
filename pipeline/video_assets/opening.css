@@ -95,6 +95,16 @@
 }
 
 .ss-opening-figure img { width: 100%; height: 100%; object-fit: contain; }
+.ss-opening-motif {
+  border-radius: 50%;
+  background: radial-gradient(circle, #f9feff 5%, #c5e7eb80 49%, transparent 72%);
+}
+.ss-opening-motif img {
+  width: 52%;
+  height: 52%;
+  object-fit: contain;
+  filter: drop-shadow(0 16px 22px #07546336);
+}
 .ss-opening-orbit {
   position: absolute;
   width: 87%;

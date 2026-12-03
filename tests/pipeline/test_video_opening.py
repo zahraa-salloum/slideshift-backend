@@ -36,24 +36,25 @@ def edge():
 
 
 @pytest.mark.parametrize(
-    ("title", "with_figure", "art"),
+    ("title", "figure_size", "art"),
     [
-        ("Atoms and isotopes", False, ".ss-opening-atom"),
-        ("How to read a circuit", True, ".ss-opening-figure img"),
-        ("The limits of a function", False, None),
+        ("Atoms and isotopes", None, ".ss-opening-atom"),
+        ("How to read a circuit", (960, 640), ".ss-opening-figure img"),
+        ("Algorithms and software", (96, 64), ".ss-opening-motif img"),
+        ("Xqz", None, None),
     ],
 )
-def test_real_player_cover_art_motion_and_play(title, with_figure, art, tmp_path, edge):
+def test_real_player_cover_art_motion_and_play(title, figure_size, art, tmp_path, edge):
     clip = {
         "audio": tts.silent_wav(2), "extension": "wav", "voice": 2,
         "title": title, "marks": {}, "cues": [],
     }
     figures = {}
-    if with_figure:
+    if figure_size:
         output = BytesIO()
-        Image.new("RGB", (600, 400), "#117480").save(output, format="PNG")
+        Image.new("RGB", figure_size, "#117480").save(output, format="PNG")
         figures["figure"] = "data:image/png;base64," + base64.b64encode(output.getvalue()).decode()
-    scene = 'FIGURE(panel(0), "figure", {o: 1});' if with_figure else "panel(0);"
+    scene = 'FIGURE(panel(0), "figure", {o: 1});' if figure_size else "panel(0);"
     rendered = video_render.page(title, Theme(), [clip], {}, {1: scene}, figures, [], illustrated=True)
     player = tmp_path / "video.html"
     player.write_bytes(enhance_player(rendered.encode(), title))
@@ -70,6 +71,11 @@ def test_real_player_cover_art_motion_and_play(title, with_figure, art, tmp_path
             expect(cover.locator(art)).to_be_visible()
         else:
             expect(cover.locator(".ss-opening-art")).to_have_count(0)
+        if art == ".ss-opening-figure img":
+            assert cover.locator(art).evaluate("(image) => image.naturalWidth") == 960
+        if art == ".ss-opening-motif img":
+            assert cover.locator(art).get_attribute("src").startswith("data:image/svg+xml;base64,")
+            expect(cover.locator(".ss-opening-figure")).to_have_count(0)
         if art == ".ss-opening-atom":
             electron = cover.locator(".ss-opening-orbit i").first
             expect(electron).to_have_css("animation-name", "ss-opening-orbit")
