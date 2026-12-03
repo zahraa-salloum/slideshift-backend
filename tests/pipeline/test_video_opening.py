@@ -64,6 +64,8 @@ def test_real_player_cover_art_motion_and_play(title, with_figure, art, tmp_path
         cover = page.get_by_role("button", name=f"Play: {title}")
         expect(cover).to_be_visible()
         expect(page.locator("#bar")).to_be_visible()
+        expect(page.locator("#bPlay")).to_have_css("background-color", "rgb(32, 81, 92)")
+        expect(page.locator("#bPlay .i-play")).to_have_css("fill", "rgb(255, 255, 255)")
         if art:
             expect(cover.locator(art)).to_be_visible()
         else:

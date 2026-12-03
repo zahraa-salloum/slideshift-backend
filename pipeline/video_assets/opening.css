@@ -73,7 +73,11 @@
 #cover.ss-opening-cover:not([hidden]) + #bar {
   --dim: #e0f3f4;
   --chalk: #fff;
+  --panel: #20515c;
+  --edge: #648b94;
   --rule: #91b9bf;
+  --track: #8faeb4;
+  --track-ask: #64a6ad;
   color: #fff;
   background: linear-gradient(100deg, #183c46, #205661);
 }
