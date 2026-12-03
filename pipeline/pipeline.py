@@ -523,7 +523,11 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
                 spec.figures.extend(figure_id for figure_id in recovered if figure_id not in spec.figures)
             # A title-only or figure-only layout discards spec.items! Never allow them to eat a problem
             # statement or substantive body content (> 2 source lines or >= 25 body words).
-            if spec.layout in ("title", "figure"):
+            # A presentation's picture slide is kept: its words are in the speaker notes. Turned back into the
+            # page's lines as bullets, the threats slide of the defense showed 15 broken bullets beside its picture
+            # (run fb4d7f708f86, 3 December 2026).
+            picture_slide = knobs.get("_presentation") and spec.layout == "figure" and spec.figures
+            if spec.layout in ("title", "figure") and not picture_slide:
                 src_lines = [t for t in slide.source_texts(False) if t.strip() and t.strip().casefold() != (spec.title or "").strip().casefold()]
                 src_words = sum(len(re.findall(r"\w+", t)) for t in src_lines)
                 text_words = len(re.findall(r"\w+", spec.text or ""))
@@ -597,6 +601,9 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             suppressed_figs |= _suppress_duplicate_figures(
                 spec, slide, preserve_source_drawings=knobs.get("enhancement") == "pdf_enhance",
             )
+            if knobs.get("_presentation"):
+                from .visual_progress import picture_only
+                spec = picture_only(spec, slide)
             html = render_template(spec)
     else:
         html, found = parse_raw_html(chunk)
@@ -1949,6 +1956,8 @@ def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: The
             (run.get("pedagogical_plan") or {}).get("subject", "general"),
         )
         remaining_visuals = max_visuals - int((run.get("edu_visuals") or {}).get("attached") or 0)
+        if knobs.get("_presentation"):
+            remaining_visuals = None          # a presentation: a visual on every content slide
     updated, report = visual_progress.enrich(deck, theme, ask, image_provider, image_model,
                                              allowed_categories=allowed_categories,
                                              teaching_slides=[number for number in run["slides"]
@@ -1957,7 +1966,8 @@ def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: The
                                              pedagogy=run.get("pedagogical_plan") if teaching else None,
                                              visual_limit=remaining_visuals,
                                              # "More visuals" (visual_rich): every content slide gets one.
-                                             cover_all=visualization.get("visual_density") == "visual_rich")
+                                             cover_all=visualization.get("visual_density") == "visual_rich",
+                                             presentation=bool(knobs.get("_presentation")))
     with _LOCK:
         run["deck_id"] = updated.id
         run["visual_progress"] = report
@@ -2193,6 +2203,14 @@ def _opening_slide(run: dict, deck: Deck) -> Deck:
             with _LOCK:
                 run["knobs"]["footer_text"] = (named + footer[len(header):])[:120]
                 run["knobs"]["opening_header"] = named
+        if run["knobs"].get("_presentation"):
+            # The model laid the defense cover out as 15 bullets: code draws it as the cover, in its own words,
+            # and the rest of the page goes to the speaker notes (Razan, 3 December 2026).
+            parts = identity.cover_parts(first)
+            with _LOCK:
+                run["opening_slide"] = {"number": first.number, "title": parts["title"],
+                                        "header": parts["header"] or named or header, "subtitle": parts["subtitle"],
+                                        "own_cover": True}
         return deck
     title = " ".join((run.get("label") or Path(deck.name).stem or "Lecture").split())[:120]
     header = (run["knobs"].get("opening_header") or
@@ -2288,7 +2306,7 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
     if plan.get("archetype") == "project_presentation":
         # A defense or a report keeps the authors' words: the lecture guidance asked for teaching steps, and the
         # teaching prose check then failed four slides that kept the authors' sentences (run 2165cfcb578b).
-        guidance = "This document presents the authors' own project or study, already as a presentation. Keep its order, its wording, its numbers and its figures. One clear message per slide; do not rewrite it as a lecture, add teaching steps, or explain what the authors did not write."
+        guidance = "This document presents the authors' own project or study, already as a presentation. Keep its order, its wording, its numbers and its figures. One clear message per slide; do not rewrite it as a lecture, add teaching steps, or explain what the authors did not write. It is shown to an audience, so the visual carries the slide: show the slide's main message and at most four short points of about ten words, in the authors' words, and leave out the rest (code moves it to the speaker notes, word for word; never mention the notes on the slide). Keep a table only when it is the slide's result and has at most five rows."
         knobs["_presentation"] = True
     with _LOCK:
         run["pedagogical_plan"] = plan
@@ -2489,7 +2507,8 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     _save(run)
                     continue
                 if opening:
-                    cover = SlideSpec(layout="title", title=opening["title"], text=opening["header"])
+                    cover = SlideSpec(layout="title", title=opening["title"], text=opening["header"],
+                                      subtitle=opening.get("subtitle", ""))
                     _, total = footer_numbers(run["slides"], closing=bool(knobs.get("thank_you")))
                     html = render_slide(cover, theme, 1, total, 1.0, knobs["min_font_px"],
                                         footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),

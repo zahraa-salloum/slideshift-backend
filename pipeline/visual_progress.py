@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import config, images as image_gen, replies
 from .llm import LLMError, LLMResult
-from .schemas import Deck, Figure, SlideIR, Theme
+from .schemas import Deck, Figure, SlideIR, SlideSpec, Theme
 from .split import is_worked_example
 
 MAX_SLIDES = 24
@@ -788,7 +788,62 @@ def infographic_problem(png: bytes, labels: list[str], source_lines: list[str]) 
         line_words = [w.lower() for w in re.findall(r"[A-Za-z]{3,}", line)]
         if len(title) >= 2 and len(line_words) >= 2 and sum(w in title for w in line_words) >= .6 * len(title)                 and not set(line_words) <= label_words:
             return "the picture writes the slide title"
+    # The title broken over two lines ("Interactive" above "Lecture", run 9b9b90d3bc25): the whole title in a row
+    # in the picture's words, when it is not one of the labels.
+    stream = [w.lower() for line in lines for w in re.findall(r"[A-Za-z]{3,}", line)]
+    if len(title) >= 2 and not set(title) <= label_words and any(
+            stream[k:k + len(title)] == title for k in range(len(stream) - len(title) + 1)):
+        return "the picture writes the slide title"
     return ""
+
+
+_WORD = re.compile(r"[a-z]{4,}")
+_PLAIN = {"that", "this", "with", "from", "have", "each", "they", "their", "into", "when", "what", "which", "will",
+          "than", "then", "were", "been", "also", "only", "more", "most", "such", "some", "every", "after", "before"}
+PICTURE_TELLS_SHARE = 0.7       # the picture shows this share of the slide's words: the words are left off
+
+
+def read_words(png: bytes) -> list[str]:
+    """The words a picture shows (OCR), lower case, for picture_only. Empty when OCR is not available."""
+    from . import ocr
+    try:
+        lines = ocr.read_bytes(png)
+    except Exception:                  # noqa: BLE001 - no OCR: the slide keeps its words
+        return []
+    return sorted({word for line in lines for word in _WORD.findall(line.lower())})
+
+
+def _spec_words(spec: SlideSpec) -> list[str]:
+    data = spec.model_dump(exclude={"title", "layout", "figures", "worked_stage", "builds", "answer_index"})
+    texts: list[str] = []
+
+    def walk(value: object) -> None:
+        if isinstance(value, str):
+            texts.append(value)
+        elif isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+    walk(data)
+    return [word for text in texts for word in _WORD.findall(text.lower()) if word not in _PLAIN]
+
+
+def picture_only(spec: SlideSpec, slide: SlideIR) -> SlideSpec:
+    """A presentation slide whose one visual already shows the words the slide would show keeps only its title
+    and the picture, full width; the words go to the speaker notes (export.deck_notes). Code decides it from
+    the words read in the picture, never the model (Razan, 3 December 2026)."""
+    figures = [f for f in slide.figures if f.id in spec.figures]
+    if len(figures) != 1 or not figures[0].picture_words or spec.layout in ("title", "quiz", "figure"):
+        return spec
+    words = _spec_words(spec)
+    if len(words) < 3:
+        return spec
+    seen = set(figures[0].picture_words)
+    if sum(word in seen for word in words) < PICTURE_TELLS_SHARE * len(words):
+        return spec
+    return SlideSpec(layout="figure", title=spec.title, figures=list(spec.figures), emptied=True)
 
 
 MAX_CHART_CATEGORIES = 8
@@ -1142,6 +1197,7 @@ def enrich(
     pedagogy: dict | None = None,
     visual_limit: int | None = None,
     cover_all: bool = False,
+    presentation: bool = False,
 ) -> tuple[Deck, dict]:
     """Plan and generate progressive explanatory visuals for figure-less slides using whole-deck memory.
     PDF teaching runs publish a derived deck so settings and assets stay isolated across runs.
@@ -1170,6 +1226,26 @@ def enrich(
     }
     teaching = teaching_slides is not None
     reference_numbers = set(teaching_slides) if teaching_slides is not None else None
+    from . import identity
+    removed_figures: dict[int, list[str]] = {}
+    presentation = presentation and teaching and bool(image_provider and image_model) and (
+        allowed_categories is None or bool({"educational_illustrations", "progressive_explanations"} & allowed_categories))
+    if presentation:
+        # A presentation is shown, not read: like the lecturer's C0 to C2 decks, every content slide gets a big
+        # visual. The PDF's own pictures (small flow charts and screenshots drawn for print) are replaced by new
+        # ones (Razan, 3 December 2026); the cover, a scanned page and our own code drawn visuals stay.
+        cover_all = True
+        deck = deck.model_copy(deep=True)
+        for slide in deck.slides:
+            if slide.number not in reference_numbers or identity.is_cover(slide):
+                continue
+            gone = [f for f in slide.figures if not (f.cover or f.scan or f.slot or f.vision_kind == "edu_visual")]
+            if gone:
+                removed_figures[slide.number] = [f.id for f in gone]
+                slide.figures = [f for f in slide.figures if f not in gone]
+        report["removed_source_figures"] = {str(k): v for k, v in removed_figures.items()}
+    covers = {slide.number for slide in deck.slides if presentation and identity.is_cover(slide)}
+    picture_place = "hero" if presentation else "below"
     # With images, a plan of 24 slides each with an infographic ran past the reply limit and lost the whole first
     # chunk (C2 run d5de9282c5d7, slides 2 to 25): 12 slides a call.
     size = 12 if image_provider and image_model else MAX_SLIDES
@@ -1212,7 +1288,13 @@ def enrich(
         try:
             if teaching:
                 user += "\n\nEligible slide numbers: " + ", ".join(str(n) for n in sorted(missing_slides))
-                user += ("\nRaster illustration is available. Like the lecturer's reference decks, give most eligible "
+                user += ("\nThis is the authors' own presentation, shown to an audience: give EVERY eligible slide "
+                         "a visual. Use chart when the slide compares numbers; otherwise an infographic of its "
+                         "architecture, workflow, components, results or comparison, with at most five short labels "
+                         "copied from the slide. Do not use search: the project is the authors' own, no published "
+                         "figure shows it. Skip only the cover."
+                         if presentation else
+                         "\nRaster illustration is available. Like the lecturer's reference decks, give most eligible "
                          "slides a teaching graphic: an infographic for an architecture, pipeline, hub of related "
                          "ideas, process or comparison, and a mechanism for an exact two to four step relation. "
                          "Skip only slides that are a title, a list of unrelated facts, or a formula."
@@ -1263,7 +1345,7 @@ def enrich(
     report["planned"] = len(plan)
     fill_on = teaching and bool(image_provider and image_model) and (
         allowed_categories is None or {"educational_illustrations", "progressive_explanations"} & allowed_categories)
-    if not plan and not (cover_all and fill_on):
+    if not plan and not (cover_all and fill_on) and not removed_figures:
         return deck, report
 
     source_folder = folder = config.DECKS_DIR / deck.id
@@ -1273,7 +1355,7 @@ def enrich(
     # Covering every slide needs room for one picture and one retry on most of them (Muscular System: 15 of 32
     # slides had none at visual_rich, run e5ac3fed788d, 2 December 2026).
     image_cap = min(60, max(MAX_AI_IMAGES, 2 * len(report["considered_slides"]))) if cover_all else MAX_AI_IMAGES
-    changed = False
+    changed = bool(removed_figures)      # the deck without the PDF's pictures is saved even if no new one is made
 
     def publish_folder() -> Path:
         nonlocal folder
@@ -1291,8 +1373,10 @@ def enrich(
         if visual_limit is not None and len(report["slides"]) >= visual_limit:
             break
         slide = slide_by_num.get(entry["slide"])
-        if slide is None or slide.figures:
+        if slide is None or slide.figures or slide.number in covers:
             continue
+        if presentation and entry["mode"] == "infographic" and entry.get("search"):
+            entry = {**entry, "search": ""}      # the authors' own project: no published figure shows it
         if pictures_first and entry["mode"] in ("mechanism", "source_sequence", "source_transformation",
                                                 "formula_structure", "comparison"):
             # Anatomy and physiology teach with pictures: a chain of boxes repeats the slide's own process layout
@@ -1326,7 +1410,7 @@ def enrich(
             (publish_folder() / filename).write_text(svg, encoding="utf-8")
             slide.figures.append(Figure(id=figure_id, file=filename, width=width, height=height,
                                         vision_kind="chart", vision_name=entry["chart"]["title"] or "Chart",
-                                        vision_place="below"))
+                                        vision_place=picture_place))
             report.setdefault("charts", 0)
             report["charts"] += 1
             report["slides"].append({"slide": slide.number, "figure": figure_id, "mode": "chart",
@@ -1545,11 +1629,13 @@ def enrich(
             file=file_name,
             width=width,
             height=height,
+            picture_words=read_words(png) if presentation else [],
             drawn=True,
             vision_kind="illustration" if used_mode in ("illustrate", "infographic")
                         else (ref_fig.vision_kind if ref_fig and ref_fig.vision_kind else "circuit"),
             vision_name=entry["change_summary"] or f"Visual for {slide.title}",
-            vision_place="below" if used_mode == "infographic" else "right",   # a teaching graphic gets the width
+            vision_place=(picture_place if used_mode in ("infographic", "illustrate") and presentation
+                          else "below" if used_mode == "infographic" else "right"),   # a teaching graphic gets the width
             vision_caption=(entry["credit"] if entry.get("credit")
                             else "AI image" if used_mode == "infographic" else ""),   # figures.AI_IMAGE_LABEL
         ))
@@ -1567,7 +1653,8 @@ def enrich(
     report["filled"] = 0
     for number in sorted(wanted) if fill_on else []:
         slide = slide_by_num.get(number)
-        if slide is None or slide.figures or is_worked_example(slide) or not slide.source_texts(False):
+        if (slide is None or slide.figures or number in covers or is_worked_example(slide)
+                or not slide.source_texts(False)):
             continue
         if visual_limit is not None and len(report["slides"]) >= visual_limit:
             break
@@ -1576,12 +1663,14 @@ def enrich(
         png = None
         credit = ""
         phrase = title_phrase(slide.title or "")
-        if phrase and (found := sourced_figure(phrase, labels, lines, 2)):
+        if phrase and not presentation and (found := sourced_figure(phrase, labels, lines, 2)):
             png, width, height, credit = found["png"], found["width"], found["height"], found["credit"]
             report.setdefault("sourced", 0)
             report["sourced"] += 1
         elif len(labels) >= 2 and ai_images_used < image_cap:
-            kind = ("a clear, labelled biological or anatomical illustration of the structure or process"
+            kind = ("a clear, modern presentation graphic (icons, cards and arrows) of how these parts relate"
+                    if presentation else
+                    "a clear, labelled biological or anatomical illustration of the structure or process"
                     if subject in LIFE_SCIENCES else "a clear teaching diagram of how these parts relate")
             entry = {"labels": labels, "image_prompt": f"Show {kind}."}
             allowed_lines = [slide.title or "", *(line for near in output.slides
@@ -1619,7 +1708,8 @@ def enrich(
         (publish_folder() / file_name).write_bytes(png)
         slide.figures.append(Figure(
             id=fig_id, file=file_name, width=width, height=height, drawn=True, vision_kind="illustration",
-            vision_name=credit or f"Visual for {slide.title}", vision_place="below",
+            picture_words=read_words(png) if presentation else [],
+            vision_name=credit or f"Visual for {slide.title}", vision_place=picture_place,
             vision_caption=credit or "AI image",
         ))
         report["slides"].append({"slide": slide.number, "figure": fig_id, "mode": "infographic", "source_figure": "",
@@ -1628,5 +1718,6 @@ def enrich(
         changed = True
 
     if changed:
+        publish_folder()
         (folder / "deck.json").write_text(output.model_dump_json(), encoding="utf-8")
     return (output if changed else deck), report

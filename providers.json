@@ -212,6 +212,7 @@
       "type": "openai",
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "api_key_env": "GEMINI_API_KEY",
+      "free_key_envs": ["Gemini_API_1", "Gemini_API_2"],
       "max_tokens_param": "max_tokens",
       "unsupported_params": [
         "seed"

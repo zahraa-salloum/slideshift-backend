@@ -268,7 +268,9 @@ def template_items(state: dict[str, Any], titles: dict[int, str]) -> list[Editor
     items: list[EditorItem] = []
     shown = 0
     folder = _run_folder(state)
-    opening_number = (state.get("opening_slide") or {}).get("number")
+    opening = state.get("opening_slide") or {}
+    # A generic cover has no source page; the document's own cover (own_cover) is its page 1.
+    opening_number = None if opening.get("own_cover") else opening.get("number")
     for entry in entries:
         deleted = bool(entry.get("deleted"))
         if not deleted:

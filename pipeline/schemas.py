@@ -86,6 +86,9 @@ class Figure(BaseModel):
     # its own (its file does not exist), so it is on the page only once an AI picture is chosen for it.
     # Code places it, so it is not offered to the model and the figures check does not ask for it.
     slot: bool = False
+    # The words read (OCR) in a generated presentation visual, lower case: when they hold the words the slide
+    # would show, the slide shows only its title and the picture (visual_progress.picture_only).
+    picture_words: list[str] = Field(default_factory=list)
 
 
 class SlideIR(BaseModel):

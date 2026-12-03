@@ -14,7 +14,8 @@ from .schemas import SlideIR
 COURSE_CODE = re.compile(r"\b([A-Z]{2,5})\s?(\d{3}[A-Z]?)(?:\s*/\s*(\d{3}[A-Z]?))?\b")
 _UNIVERSITY = re.compile(r"\b(?:university|universit[eé]|college|institute|school of|faculty of|department of)\b", re.I)
 _TERM = re.compile(r"\b(?:fall|spring|summer|winter|autumn|semester|term)\b[^\n]{0,12}\b(?:19|20)\d\d\b", re.I)
-_PEOPLE = re.compile(r"\b(?:dr\.|prof\.|professor|instructor|lecturer|presented by|by)\s+[A-Z]", re.I)
+# Only the role word ignores case: with re.I on the whole pattern, "lecturer can" counted as a person.
+_PEOPLE = re.compile(r"\b(?i:dr\.|prof\.|professor|instructor|lecturer|presented by|by)\s+[A-Z]")
 _AND_NAMES = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)? and [A-Z][a-z]+ [A-Z][a-z]+")
 COVER_CUES = 2
 COVER_WORDS = 220            # a cover is short: past this it is a content page that happens to name the course
@@ -37,3 +38,39 @@ def is_cover(slide: SlideIR) -> bool:
     cues = sum(bool(pattern.search(text)) for pattern in (COURSE_CODE, _UNIVERSITY, _TERM))
     cues += bool(_PEOPLE.search(text) or _AND_NAMES.search(text))
     return cues >= COVER_CUES
+
+
+COVER_LINE_WORDS = 14        # a tagline or an identity line is short; a sentence past this is content
+
+
+def cover_parts(slide: SlideIR) -> dict:
+    """{"title", "header", "subtitle"} of the document's own cover, in its own words: the short capitals line
+    above or under the title as the header ("FINAL PROJECT DEFENSE"), the tagline before the identity lines,
+    then the people, the course, the university and the term. Shown as a list, the defense cover read as 15
+    bullets (Razan, 3 December 2026); the rest of the page goes to the speaker notes (export.deck_notes)."""
+    lines = [" ".join(line.split()) for line in slide.source_texts(False) if line.strip()]
+    title = " ".join((slide.title or (lines[0] if lines else "")).split())
+    rest = [line for line in lines if line != title]
+    header = next((line for line in rest[:2] if line.isupper() and len(line.split()) <= 5), "")
+    tagline, identity = "", []
+    for line in rest:
+        if line == header:
+            continue
+        # A university line is short ("American University of Beirut"): the tagline "An agentic workspace for
+        # transforming university teaching material" is not one.
+        cue = len(line.split()) <= COVER_LINE_WORDS and (
+            any(p.search(line) for p in (COURSE_CODE, _TERM, _PEOPLE, _AND_NAMES))
+            or (len(line.split()) <= 6 and bool(_UNIVERSITY.search(line))))
+        if cue:
+            identity.append(line)
+        elif identity:
+            break                              # the cover's block ended: what follows is the page's content
+        elif len(line.split()) > COVER_LINE_WORDS:
+            continue
+        elif not identity and not tagline and len(line.split()) >= 4:
+            tagline = line
+    rows = [tagline] if tagline else []
+    if identity:
+        rows.append(identity[0])
+        rows.extend(" · ".join(identity[k:k + 2]) for k in range(1, len(identity), 2))
+    return {"title": title[:120], "header": header[:120], "subtitle": "\n".join(rows)}

@@ -162,12 +162,28 @@ def deck_notes(run: dict, repeat: int) -> list[str]:
     ex_re = re.compile(r"\b(exercise\s+\d+|problem\s+\d+)\b", re.IGNORECASE)
     attached_finding_ids: set[str] = set()
 
+    moved_by_slide: dict[int, list[str]] = {}
+    if run.get("knobs", {}).get("_presentation") and run.get("deck_id"):
+        # A presentation shows its main points; what the slide leaves out is in its notes, word for word.
+        from .checks.text_source import off_page
+        try:
+            source = {slide.number: slide for slide in pipeline.load_deck(run["deck_id"]).slides}
+        except (OSError, ValueError, KeyError):
+            source = {}
+        for number, path in _active_slide_files(run, repeat):
+            if number in source:
+                moved_by_slide[number] = off_page(path.read_text(encoding="utf-8"),
+                                                  source[number].source_texts(False))
+
     notes: list[str] = []
     for entry in entries:
         snum = entry["slide"]
         spec = entry.get("spec") or {}
         title = str(spec.get("title") or f"Slide {snum}").strip()
         lines: list[str] = [f"Slide {snum}: {title}"]
+        if moved := moved_by_slide.get(snum):
+            lines.append("From the original slide")
+            lines.extend(moved)
         if related := by_slide_refs.get(snum):
             lines.append("Public references")
             lines.extend(f"{name}\n{url}" for url, name in list(related.items())[:4])

@@ -106,6 +106,10 @@ ol.own>li::before{content:none}
 .source-figure-focus .col h2{border-top-width:3px;margin-bottom:8px;padding-top:6px}
 .source-figure-focus .col li{margin-bottom:0.33em}
 .source-figure-focus .caption.under{margin-top:12px}
+/* A presentation's visual carries the slide (visual_progress, presentation): it takes three fifths of it. */
+.withfig.hero{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:32px;min-height:500px}
+.withfig.hero.left{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.withfig.hero .side .fig img{max-height:520px;width:100%%;height:auto}
 .withfig:has(.side .fig[data-size="medium"]){grid-template-columns:2fr 1fr}
 .withfig:has(.side .fig[data-size="small"]){grid-template-columns:3fr 1fr}
 .withfig.left:has(.side .fig[data-size="medium"]){grid-template-columns:1fr 2fr}
@@ -308,6 +312,9 @@ def picture_place(spec: SlideSpec, figures: dict[str, dict], number: int) -> str
     on the right on odd slides and the left on even ones, so pictures do not sit in the same place
     slide after slide (row 248)."""
     shown = [figures[figure_id] for figure_id in spec.figures if figure_id in figures]
+    if len(shown) == 1 and shown[0].get("vision_place") == "hero" and not shown[0].get("place"):
+        # Beside the text; alone under the title (visual_progress.picture_only) it takes the slide's width.
+        return "below" if spec.layout == "figure" else "right" if number % 2 else "left"
     if spec.layout == "figure":
         if len(shown) == 1 and shown[0].get("vision_place") and len(spec.text.splitlines()) > 3:
             return "right" if number % 2 else "left"
@@ -390,6 +397,8 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
             where += " source-figure-focus"
         if spec.layout in smart.DIAGRAMS:
             where += " diagram-content"
+        if len(shown) == 1 and shown[0].get("vision_place") == "hero" and not shown[0].get("size"):
+            where += " hero"
         content = (f'<div class="{where}"><div>{content}</div><div class="{side}">{sizes}{pictures}</div></div>')
     return f'<div class="strip"></div><div class="content{_untitled(spec)}">{_heading(spec)}{content}</div>', script
 

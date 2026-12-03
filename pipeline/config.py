@@ -56,6 +56,9 @@ def load_providers() -> list[dict]:
                 provider[key] = _PLACEHOLDER.sub(substitute, provider[key]).rstrip("/")
         key_env = provider.get("api_key_env")
         provider["api_key"] = os.environ.get(key_env, "").strip() if key_env else ""
+        # Free tier keys tried first for pictures (images._gemini); the paid key when their quota is used.
+        provider["free_keys"] = [value for name in provider.get("free_key_envs") or []
+                                 if (value := os.environ.get(name, "").strip())]
         if key_env and not provider["api_key"]:
             missing.append(key_env)
         provider["missing"] = list(dict.fromkeys(missing))      # each name once

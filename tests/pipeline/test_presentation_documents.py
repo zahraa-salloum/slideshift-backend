@@ -54,7 +54,7 @@ def test_the_document_s_own_cover_and_course_are_found():
     assert not identity.is_cover(BODY[0])
 
 
-def test_a_presentation_page_is_split_only_when_far_too_full(monkeypatch):
+def test_a_presentation_page_is_never_split(monkeypatch):
     planned = []
 
     def fake_plan(deck, slide, limit, ask, fits, teaching_focus=""):
@@ -67,8 +67,9 @@ def test_a_presentation_page_is_split_only_when_far_too_full(monkeypatch):
     heavy = _slide(1, "Results", ["word " * 25] * 10)          # 250 words
     light = _slide(2, "Purpose", ["word " * 25] * 8)           # 200 words
     deck = Deck(id="h", name="defense.pdf", kind="pdf", slides=[heavy, light])
-    split.split(deck, [1, 2], 150, lambda *a: None, None, pedagogy={"archetype": "project_presentation"})
-    assert planned == [1]
+    new, record = split.split(deck, [1, 2], 150, lambda *a: None, None, pedagogy={"archetype": "project_presentation"})
+    # One slide per page: what does not fit beside the visual goes to the speaker notes (run a35f8619016d).
+    assert planned == [] and new is None and record == {}
 
 
 def test_an_unrelated_reference_is_dropped_and_a_judged_one_kept():

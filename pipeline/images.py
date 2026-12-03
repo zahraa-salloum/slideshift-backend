@@ -214,8 +214,31 @@ def _reply_picture(response: httpx.Response) -> bytes:
     return found
 
 
+# Free tier keys whose quota ran out in this process: not tried again until the app restarts.
+_SPENT_KEYS: set[str] = set()
+
+
 def _gemini(provider: dict, model: str, prompt: str, png: bytes | None) -> bytes:
-    headers = {"x-goog-api-key": provider["api_key"], "Content-Type": "application/json"}
+    """The free tier keys first (providers.json free_key_envs), each until its quota is used, then the paid key.
+    Sets provider["_free"] when a free key drew the picture, so its cost is 0 (Razan, 3 December 2026)."""
+    for key in [k for k in provider.get("free_keys") or [] if k not in _SPENT_KEYS]:
+        try:
+            picture = _gemini_call(key, model, prompt, png)
+        except LLMError as error:
+            # A used quota is 429; a free key without this model answers 403 or names its quota or billing.
+            if error.error_type not in ("rate_limit", "auth") and not any(
+                    word in str(error).lower() for word in ("quota", "billing", "free tier")):
+                raise
+            _SPENT_KEYS.add(key)
+            continue
+        provider["_free"] = True
+        return picture
+    provider["_free"] = False
+    return _gemini_call(provider["api_key"], model, prompt, png)
+
+
+def _gemini_call(key: str, model: str, prompt: str, png: bytes | None) -> bytes:
+    headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
     picture = base64.b64encode(png).decode("ascii") if png else None
     body = {"model": model,
             "input": [{"type": "text", "text": prompt}]
@@ -290,7 +313,8 @@ def generate(provider: dict, model: str, prompt: str, png: bytes | None) -> Imag
     started = time.perf_counter()
     reply = _mock(prompt, png) if api == "mock" else CALLS[api](provider, model, prompt, png)
     clean, width, height = clean_picture(reply)
+    free = bool(provider.pop("_free", False))
     return ImageResult(png=clean, width=width, height=height, latency=round(time.perf_counter() - started, 3),
-                       cost=model_entry(provider, model).get("price_per_image"),
+                       cost=0.0 if free else model_entry(provider, model).get("price_per_image"),
                        sent={"provider": provider["id"], "model": model, "prompt": prompt,
                              "reference_picture": png is not None})

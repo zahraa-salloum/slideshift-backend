@@ -433,3 +433,18 @@ def check_footer(html: str, source_texts: list[str], strictness: float, ui_words
         summary = "The slide number on the right, as the course set"
     return {"name": "footer_text", "label": "Footer as set", "status": "fail" if findings else "pass",
             "summary": summary, "findings": findings[:25]}
+
+
+def off_page(html: str, source_texts: list[str], share: float = 0.45) -> list[str]:
+    """The source blocks the page does not show: fewer than `share` of their words are on it. A presentation
+    keeps only its main points on the slide, and these go to the speaker notes word for word (export.deck_notes),
+    so nothing the authors wrote is lost (Razan, 3 December 2026)."""
+    shown: set[str] = set()
+    for text, _ in visible_segments(html):
+        shown.update(tokens(text))
+    moved = []
+    for text in source_texts:
+        words = tokens(text)
+        if words and sum(on_page(word, shown) for word in words) / len(words) < share:
+            moved.append(" ".join(text.split()))
+    return moved
