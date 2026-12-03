@@ -15,7 +15,7 @@ from pipeline.schemas import Deck, Figure, SlideElement, SlideIR, SlideSpec, The
 def _png(words: list[str]) -> bytes:
     image = Image.new("RGB", (1200, 80 + 70 * len(words)), "white")
     draw = ImageDraw.Draw(image)
-    font = ImageFont.truetype("arial.ttf", 40)
+    font = ImageFont.load_default(size=40)
     for k, word in enumerate(words):
         draw.text((40, 40 + k * 70), word, fill="black", font=font)
     out = io.BytesIO()
