@@ -23,6 +23,9 @@ from app.services.pipeline_runner import slide_states
 from pipeline import config
 
 OUT = ROOT / "evaluation" / "COSTS.md"
+# PDF to Slides and video, with the cost of pictures and voice, are in PDF_SLIDES_AND_VIDEO.md (pdf_video_report.py).
+COMPANION = ("PDF to Slides and video runs, kept apart and with the cost of pictures and voice, are in "
+             "`evaluation/PDF_SLIDES_AND_VIDEO.md` (`scripts/pdf_video_report.py`).")
 SHEET = ROOT / "evaluation" / "runs.csv"
 MODES = {"template": "Slides", "lesson": "Interactive lecture", "raw_html": "Raw HTML baseline"}
 SIZES = [(1, 15, "1 to 15 slides"), (16, 35, "16 to 35 slides"), (36, 10_000, "36 slides or more")]
@@ -119,6 +122,8 @@ def main() -> None:
         "",
         f"Total spent: **${total:.2f}**. Runs that did not finish: {len(unfinished)} "
         f"(${sum(n['cost'] for n in unfinished):.2f} spent on them).",
+        "",
+        COMPANION,
         "",
         "## By mode",
         "",

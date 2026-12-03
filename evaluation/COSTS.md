@@ -4,6 +4,8 @@ Written by `scripts/cost_report.py` from every real model run on the development
 
 Total spent: **$8.11**. Runs that did not finish: 1 ($0.00 spent on them).
 
+PDF to Slides and video runs, kept apart and with the cost of pictures and voice, are in `evaluation/PDF_SLIDES_AND_VIDEO.md` (`scripts/pdf_video_report.py`).
+
 ## By mode
 
 | Mode | Runs | Slides | Total cost ($) | Cost per slide ($), mean of runs | Cost per passed slide ($) | Seconds per slide | Slides passed |

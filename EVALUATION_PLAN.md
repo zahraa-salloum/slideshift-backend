@@ -203,6 +203,67 @@ colours, the footer or a broken page.
 * Model mistakes stay failures the lecturer reviews: the checks find them; they do not fix the
   model.
 
+## PDF to Slides and the educational video
+
+The held-out evaluation above covers Slides and Interactive lecture. The two other modes, PDF to
+Slides (a PDF lecture or a presentation made into slides with pictures, charts and an academic
+review) and the educational video (chapters with narration, captions and drawn scenes), were not
+run on held-out decks: with our budget we report the real runs made while building them instead.
+They are **development evidence**, changed and tuned on as they were made, not held-out results.
+
+The numbers are in `evaluation/PDF_SLIDES_AND_VIDEO.md`, written by `scripts/pdf_video_report.py`
+from every finished real run of the two modes (94 PDF to Slides runs and 93 video runs, 14 November
+to 3 December 2026, all with `models/gemini-3.5-flash-lite`, pictures with the Gemini image model).
+Unlike `evaluation/COSTS.md`, it counts the money spent on pictures and voice, and it keeps the two
+modes apart (`cost_report.py` counts a PDF to Slides run as Slides and a video as Interactive
+lecture). Total: **$20.58** (PDF to Slides $13.86, of which $10.61 pictures; video $6.72).
+
+| Mode, December runs | Runs | Units | Passed | Needs review | Failed | Cost |
+|---|---|---|---|---|---|---|
+| PDF to Slides | 35 | 654 slides | 35.0% | 60.4% | 4.6% | $0.045 per passed slide, 82% of it pictures |
+| Educational video | 48 | 94 chapters | 6.4% | 75.5% | 18.1% | $0.025 per minute of video (109 minutes) |
+
+### What these runs show
+
+1. **PDF to Slides rarely fails, and most slides wait for review.** From November to December the
+   failed share fell from 16.3% to 4.6%. A PDF page is condensed on purpose, so lost and changed
+   text is a warning in this mode, never a failure; these warnings (273 lost text, 248 added text
+   in December) are why 60% of slides need review.
+2. **Pictures are most of the cost.** "Fully illustrated" spends $6.66 on pictures for $1.01 of
+   text over 20 runs. Of 384 generated pictures, the checks refused 107 (words not on the slide,
+   the title written in the picture, a known figure drawn wrongly) and the slide kept its text.
+3. **The colour failures are one template's.** All 65 December colour failures are slides in the
+   BMEN 610 course template, whose own stylesheet uses greys and pink tints outside the four theme
+   colours (55 of them in two runs). The model can not write colours in this mode. The template is
+   to be fixed or its neutrals allowed.
+4. **The academic review checks what it can and says what it can not.** Of 983 items, 402 were
+   supported by the source, 72 figures were checked, 13 were supported by outside references, 17
+   flagged as potential errors and 3 as outdated, and 443 left unverified. A project presentation
+   gets no outside search (its own records are the evidence), and "source only" makes no outside
+   checks at all.
+5. **A video chapter almost always needs review.** 6 of 94 December chapters passed every check.
+   The stage check (a scene's drawing measured against its narration) failed most often (11
+   chapters). The lecturer reviews every chapter before it is shared.
+
+### Presentation decks (3 December 2026)
+
+A project or study already written as a presentation (the SlideShift defense PDF, 14 pages) is
+treated as a presentation: one slide per page, the authors' own words, a chart drawn by code from
+the numbers printed on the slide, the document's own cover, and a new visual on every content slide
+on three fifths of the slide. Text left off a slide goes to its speaker notes word for word. On 4
+pages: 4 slides, none failed (3 need review for text moved to the notes), $0.17 of pictures (run fb4d7f708f86). Before these
+changes the same PDF gave 36 slides (the original output), then 29, 22 and 21 (runs 270a061f1d17,
+2165cfcb578b, 1a26e525339a). Rows 444 to 448 of `FAILURE_MATRIX.md`.
+
+### Limitations of these runs
+
+* Development runs on decks we tuned on (BMEN 610, the C0 to C2 LLM decks, the anatomy decks, the
+  defense PDF), not held-out decks, and with settings that changed between runs.
+* No lecturer rating was recorded per run, so there is no acceptance rate for these two modes.
+* Video minutes were not recorded before December, so cost per minute is for December only.
+* A held-out run of these two modes (3 decks, 3 repeats each) would cost about $3 to $5 with
+  pictures, more than the budget left.
+
 ## Limitations
 
 * **Three decks, all from engineering and computing courses** at one university. D1 is from the
