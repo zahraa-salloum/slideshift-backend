@@ -2,7 +2,7 @@ from io import BytesIO
 
 from PIL import Image
 
-from pipeline import identity, logo, render, visual_progress
+from pipeline import edu_visuals, identity, logo, render, scientific_visual_intelligence, visual_progress
 from pipeline.schemas import Deck, SlideElement, SlideIR, SlideSpec, Theme
 
 
@@ -45,6 +45,23 @@ def test_visual_planner_does_not_request_images_for_covers_or_dividers():
                                         teaching_slides=[1, 2], cover_all=True)
     assert report["considered_slides"] == []
     assert report["slides"] == []
+
+
+def test_scientific_visual_stage_skips_an_all_title_selection(monkeypatch, tmp_path):
+    deck = Deck(id="a01234567890", name="Lecture.pdf", kind="pdf", slides=[
+        page(1, "Computing", "TOPIC 5", "Prepared by: Dr. Example"),
+        page(2, "Part I — Lists", "Working with ordered collections"),
+    ])
+    (tmp_path / deck.id).mkdir()
+    monkeypatch.setattr(edu_visuals.config, "DECKS_DIR", tmp_path)
+
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("The scientific planner received an all-title selection")
+
+    monkeypatch.setattr(scientific_visual_intelligence, "plan_deck_visual_intelligence", unexpected_call)
+    _, report = edu_visuals.attach_educational_visuals(deck, Theme(), selected_slides=[1, 2],
+                                                      source_verified_visuals=True)
+    assert report["attached"] == 0
 
 
 def test_logo_stays_in_the_header_for_short_titles_and_moves_for_long_titles():

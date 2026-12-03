@@ -606,7 +606,7 @@ def attach_educational_visuals(
     decisions: list[dict[str, Any]] = []
     scientific_candidates: set[int] = set()
     plan_summary = None
-    if source_verified_visuals and vis_mode in ("smart_auto", "custom"):
+    if target_slides and source_verified_visuals and vis_mode in ("smart_auto", "custom"):
         plan = visual_intelligence.plan_deck_visual_intelligence(
             updated, selected_slides=[slide.number for slide in target_slides],
             detected_discipline=subject, ask=visual_ask, source_grounded=True,
@@ -614,7 +614,9 @@ def attach_educational_visuals(
         plan_summary = plan.model_dump()
         by_number = {slide.number: slide for slide in target_slides}
         for spec in plan.slides:
-            slide = by_number[spec.slide]
+            slide = by_number.get(spec.slide)
+            if slide is None:
+                continue
             if spec.visual_decision != "generate_scientific_diagram":
                 if spec.pedagogical_stage == "derivation" or spec.restraint_reason.startswith("Slide contains a native"):
                     scientific_candidates.add(spec.slide)
