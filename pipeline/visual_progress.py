@@ -896,9 +896,64 @@ def chart_problem(chart: dict, source_lines: list[str]) -> str:
     return ""
 
 
+COLUMN_CATEGORIES = 6      # up to this many categories are drawn as columns
+
+
 def chart_svg(chart: dict, theme: Theme) -> tuple[str, int, int]:
-    """Horizontal bars, one row per category, a bar per series with its value at its end, in the theme's
-    colours; the numbers are the slide's own (chart_problem)."""
+    """The slide's numbers (chart_problem) as a bar chart in the theme's colours: columns for a few categories,
+    horizontal bars for more. Two categories drawn as bars made a picture of 1200 by 124 that the slide showed
+    as a thin strip nobody could read (run cf9b9e48c3f7, slides 8 and 12)."""
+    if len(chart["categories"]) <= COLUMN_CATEGORIES:
+        return _column_svg(chart, theme)
+    return _bar_svg(chart, theme)
+
+
+def _column_svg(chart: dict, theme: Theme) -> tuple[str, int, int]:
+    """Vertical columns, a group per category and a column per series with its value on top, the category
+    under its group."""
+    primary = theme.primary
+    accent = theme.accent if theme.accent.lower() != primary.lower() else "#64748b"
+    ink = theme.text
+    colors = [primary, accent]
+    series, categories, unit = chart["series"], chart["categories"], chart["unit"]
+    width, height = 1200, 680
+    top = 96 if len(series) > 1 else 56
+    base = height - 100                                   # the axis line; category labels sit under it
+    left, right = 60, width - 60
+    top_value = max((v for entry in series for v in entry["values"]), default=1) or 1
+    slot = (right - left) / len(categories)
+    col_w = min(170.0, slot * 0.7 / len(series))
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+             f'font-family="Arial, Helvetica, sans-serif">', f'<rect width="{width}" height="{height}" fill="#ffffff"/>']
+    if len(series) > 1:
+        x = left
+        for index, entry in enumerate(series):
+            parts.append(f'<rect x="{x}" y="18" width="26" height="26" rx="4" fill="{colors[index]}"/>')
+            parts.append(f'<text x="{x + 36}" y="39" font-size="24" fill="{ink}">{escape(entry["name"])}</text>')
+            x += 60 + 14 * len(entry["name"])
+    for row, category in enumerate(categories):
+        center = left + slot * (row + 0.5)
+        group_w = col_w * len(series)
+        for index, entry in enumerate(series):
+            value = entry["values"][row]
+            h = max(3.0, (base - top) * max(0.0, value) / top_value)
+            x = center - group_w / 2 + index * col_w
+            parts.append(f'<rect x="{x + 4:.1f}" y="{base - h:.1f}" width="{col_w - 8:.1f}" height="{h:.1f}" rx="5" '
+                         f'fill="{colors[index]}"/>')
+            shown = f"{value:g}{'%' if unit == '%' else (' ' + unit if unit else '')}"
+            parts.append(f'<text x="{x + col_w / 2:.1f}" y="{base - h - 12:.1f}" font-size="28" font-weight="bold" '
+                         f'text-anchor="middle" fill="{ink}">{escape(shown)}</text>')
+        for k, line in enumerate(textwrap.wrap(category, max(10, int(slot / 15)))[:2]):
+            parts.append(f'<text x="{center:.1f}" y="{base + 40 + 32 * k}" font-size="26" text-anchor="middle" '
+                         f'fill="{ink}">{escape(line)}</text>')
+    parts.append(f'<line x1="{left}" y1="{base}" x2="{right}" y2="{base}" stroke="{ink}" stroke-opacity=".35" '
+                 f'stroke-width="2"/>')
+    parts.append("</svg>")
+    return "".join(parts), width, height
+
+
+def _bar_svg(chart: dict, theme: Theme) -> tuple[str, int, int]:
+    """Horizontal bars, one row per category, a bar per series with its value at its end."""
     primary = theme.primary
     accent = theme.accent if theme.accent.lower() != primary.lower() else "#64748b"
     ink = theme.text

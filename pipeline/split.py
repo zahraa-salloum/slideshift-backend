@@ -351,9 +351,25 @@ def cut(lines: list[dict], figures: list[str], page_title: str, limit: int) -> l
 
 
 
-def halves(row: dict, text: dict[str, str]) -> list[dict]:
+def overflow(rows: list[dict], lines: list[dict], limit: int) -> int:
+    """How far a plan is from fitting: the words over `limit` summed over its slides."""
+    text = {line["id"]: line["text"] for line in lines}
+    return sum(max(0, sum(words(text.get(i, "")) for i in row["lines"]) - limit) for row in rows)
+
+
+def _half_title(title: str, first: str, second: str, page_titles: dict[str, str] | None) -> str:
+    """The second half's title: its own page's title when it starts on another page than the first half, else
+    "... (cont.)"."""
+    page = second.split(".", 1)[0]
+    if page_titles and page != first.split(".", 1)[0] and _usable_title(page_titles.get(page, "")):
+        return page_titles[page]
+    return f"{title} (cont.)"
+
+
+def halves(row: dict, text: dict[str, str], page_titles: dict[str, str] | None = None) -> list[dict]:
     """A slide cut in two at the line nearest half its words (a sub-bullet stays with its bullet's side);
-    the figure stays on the first half, the second half is titled "... (cont.)"."""
+    the figure stays on the first half. The second half is titled "... (cont.)", or by its own page's title
+    (`page_titles`, by page number) when the cut falls between two pages; a cut at a page break is preferred."""
     ids = row["lines"]
     total = sum(words(text[i]) for i in ids)
     best, best_distance, run_ = None, float("inf"), 0
@@ -362,16 +378,20 @@ def halves(row: dict, text: dict[str, str]) -> list[dict]:
         if _introduces_formula(text[ids[k - 1]], text[ids[k]]):
             continue
         distance = abs(run_ - total / 2)
+        if page_titles and ids[k - 1].split(".", 1)[0] != ids[k].split(".", 1)[0]:
+            distance /= 2          # a page break is a natural place to cut
         if distance < best_distance:
             best = k
             best_distance = distance
     if best is None:
         return [row]
     title = row["title"].removesuffix(" (cont.)")
-    return [{**row, "lines": ids[:best]}, {"title": f"{title} (cont.)", "lines": ids[best:], "figures": [], "picture": ""}]
+    second = _half_title(title, ids[0], ids[best], page_titles)
+    return [{**row, "lines": ids[:best]}, {"title": second, "lines": ids[best:], "figures": [], "picture": ""}]
 
 
-def fit(rows: list[dict], lines: list[dict], fits: Fits | None, limit: int) -> tuple[list[dict], int]:
+def fit(rows: list[dict], lines: list[dict], fits: Fits | None, limit: int,
+        page_titles: dict[str, str] | None = None) -> tuple[list[dict], int]:
     """(the slides, how many were cut). A slide over `limit` words, or one that does not fit at a readable size
     when `fits` measures it, is cut in two by code, again until it fits (at most MAX_HALVING times)."""
     text = {line["id"]: line["text"] for line in lines}
@@ -387,7 +407,7 @@ def fit(rows: list[dict], lines: list[dict], fits: Fits | None, limit: int) -> t
         if len(row["lines"]) < 2 or depth >= MAX_HALVING or ok(row):
             out.append(row)
             return
-        parts = halves(row, text)
+        parts = halves(row, text, page_titles)
         if len(parts) == 1:
             out.append(row)
             return
@@ -473,7 +493,8 @@ def plan_page(deck: Deck, slide: SlideIR, limit: int, ask: Ask, fits: Fits | Non
             continue
         rows, findings = check(planned, lines, slide.title, round(target * 1.3), figures)
         record["findings"].append(findings[:10])
-        best = rows
+        if not best or overflow(rows, lines, round(target * 1.3)) <= overflow(best, lines, round(target * 1.3)):
+            best = rows
         if not findings:
             record["status"] = "first time" if attempt == 0 else "repaired"
             break
@@ -552,13 +573,17 @@ def plan_deck(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits |
             continue
         rows, findings = check(planned, all_lines, deck.name, round(target * 1.3), all_figures)
         record["findings"].append(findings[:10])
-        best = rows
+        # The repair is kept only when it is not worse: a repair put the whole 6 page PDF on one slide of 884 words,
+        # which code then cut into halves all titled "Academic Review Statistics (cont.)" (run cf9b9e48c3f7).
+        if not best or overflow(rows, all_lines, round(target * 1.3)) <= overflow(best, all_lines, round(target * 1.3)):
+            best = rows
         if not findings:
             record["status"] = "whole pdf first time" if attempt == 0 else "whole pdf repaired"
             break
     if not best:
         return None, []
-    best, record["cut_to_fit"] = fit(best, all_lines, fits, round(target * 1.3))
+    titles = {str(slide.number): slide.title for slide in selected}
+    best, record["cut_to_fit"] = fit(best, all_lines, fits, round(target * 1.3), titles)
     # Map each planned slide back to its primary source PDF page so original-page previews match accurately.
     by_page: dict[int, list[dict]] = {s.number: [] for s in selected}
     for row in best:

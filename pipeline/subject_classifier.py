@@ -205,13 +205,28 @@ _PRESENTATION_CUES = (
     r"\bwe (?:built|propose|present|implemented|designed|evaluated|measured)\b", r"\bfuture work\b",
     r"\bholdout\b", r"\bfailure (?:analysis|matrix|cases?)\b", r"\bproject\b", r"\bteam(?:mate)?s?\b",
     r"\bfindings\b", r"\babstract\b", r"\backnowledg", r"\bthesis\b", r"\bcapstone\b",
+    r"\bmy (?:part|project|work|system|contribution|results?)\b",
+    r"\bI (?:found|built|fixed|made|designed|implemented|proposed?|evaluated|measured)\b",
 )
+# The authors speaking of their own work. A short report in the first person ("My part of SlideShift", "Failures
+# I found and fixed") hit 2 cues of 5 and was split from 6 pages into 14 slides, 7 of them titled "Academic Review
+# Statistics (cont.)" (run cf9b9e48c3f7, 4 December 2026).
+_FIRST_PERSON = re.compile(r"\b(?:our|my)\s+\w+|\bwe\s+(?:built|propose|present|implemented|designed|evaluated|"
+                           r"measured|found|fixed|made)\b|\bI\s+(?:found|built|fixed|made|designed|implemented)\b")
 PRESENTATION_MIN_CUES = 5
+SHORT_DOCUMENT_WORDS = 1500        # a short document needs fewer cues: it has fewer words to show them in
+SHORT_DOCUMENT_MIN_CUES = 3
 
 
 def is_presentation(blob: str) -> bool:
-    """The document presents the authors' own project or study: enough different cues, not one repeated."""
-    return sum(1 for cue in _PRESENTATION_CUES if re.search(cue, blob, re.IGNORECASE)) >= PRESENTATION_MIN_CUES
+    """The document presents the authors' own project or study: enough different cues, not one repeated. A short
+    document (under SHORT_DOCUMENT_WORDS) needs only SHORT_DOCUMENT_MIN_CUES when its authors speak of their own
+    work in the first person."""
+    cues = sum(1 for cue in _PRESENTATION_CUES if re.search(cue, blob, re.IGNORECASE))
+    if cues >= PRESENTATION_MIN_CUES:
+        return True
+    return (cues >= SHORT_DOCUMENT_MIN_CUES and len(blob.split()) < SHORT_DOCUMENT_WORDS
+            and bool(_FIRST_PERSON.search(blob)))
 
 
 def _detect_archetype(blob: str) -> str:
