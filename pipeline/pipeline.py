@@ -1590,7 +1590,7 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                                         video_figures,
                                         browser, ask, stage, number=chapter["number"],
                                         deck_dir=config.DECKS_DIR / deck.id,
-                                        use_source_plan=provider.get("id") == "gemini"
+                                        use_source_plan=provider.get("id") in config.VIDEO_STRUCTURED_PROVIDERS
                                         and knobs.get("video_animation") == "illustrated",
                                         next_title=next((c["title"] for c in chapters
                                                          if c["number"] == chapter["number"] + 1), ""),

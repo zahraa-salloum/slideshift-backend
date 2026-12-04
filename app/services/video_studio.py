@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.errors import AppError, ConflictError, NotFoundError
-from pipeline import pipeline, replies, video_plan, video_revision
+from pipeline import config, pipeline, replies, video_plan, video_revision
 
 ORIGINAL = "original"
 
@@ -181,10 +181,10 @@ class Studio:
         return result
 
     def recheck(self, run: dict[str, Any], key: str) -> tuple[int, int]:
-        from pipeline import config, llm
+        from pipeline import llm
 
-        if run.get("provider") != "gemini":
-            raise AppError("Source rechecks need a chapter generated with Gemini.")
+        if run.get("provider") not in config.VIDEO_STRUCTURED_PROVIDERS:
+            raise AppError("Source rechecks need a chapter generated with a supported live model.")
         _, _, chapter = self.current()
         claim = next((c for c in self.evidence(run, chapter) if c["id"] == key), None)
         if not claim or not claim["section"] or not claim["refs"]:
@@ -269,7 +269,7 @@ class Studio:
             "claims": claims,
             "scene_options": video_revision.edit_options(run, chapter, folder),
             "can_revise": bool(chapter.get("has_player") and claims),
-            "can_prompt": run.get("provider") == "gemini",
+            "can_prompt": run.get("provider") in config.VIDEO_STRUCTURED_PROVIDERS,
             "locked": locked,
             "exports": self.policies(chapter, claims),
         }

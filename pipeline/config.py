@@ -18,6 +18,7 @@ PROVIDERS_FILE = ROOT / "providers.json"
 SLIDE_WIDTH = 1280
 SLIDE_HEIGHT = 720
 MAX_UPLOAD_BYTES = 80 * 1024 * 1024
+VIDEO_STRUCTURED_PROVIDERS = frozenset({"gemini", "azure_openai"})
 # A safety cap on what is read at upload (row 280): cost and time follow the slides chosen for a
 # project, not the deck. 150 came from the lab and refused EECE 490 C3 (157 pages).
 MAX_SLIDES = 300

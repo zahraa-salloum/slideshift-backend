@@ -206,6 +206,23 @@
       ]
     },
     {
+      "id": "azure_openai",
+      "label": "Azure OpenAI",
+      "type": "openai",
+      "base_url": "{AZURE_OPENAI_BASE_URL}",
+      "api_key_env": "AZURE_OPENAI_API_KEY",
+      "max_tokens_param": "max_completion_tokens",
+      "unsupported_params": ["top_k", "reasoning_effort"],
+      "models": [
+        {
+          "id": "gpt-4.1-mini",
+          "vision": true,
+          "input_price": 0.4,
+          "output_price": 1.6
+        }
+      ]
+    },
+    {
       "id": "gemini",
       "label": "Google Gemini (OpenAI compatible endpoint)",
       "free_tier": "Yes. A free tier through Google AI Studio, limited by requests per minute and per day. Google may use free tier requests to improve its models.",

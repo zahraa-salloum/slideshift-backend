@@ -90,8 +90,8 @@ def preview_scene(page: str, beat: int) -> str:
 
 def _suggest(run: dict, approved: dict, prompt: str):
     provider = config.get_provider(run["provider"])
-    if provider["id"] != "gemini":
-        raise RevisionError("Prompt revisions need a chapter generated with Gemini.")
+    if provider["id"] not in config.VIDEO_STRUCTURED_PROVIDERS:
+        raise RevisionError("Prompt revisions need a chapter generated with a supported live model.")
     result = call_llm(
         provider, run["model"],
         "Select and order the given checked claim sentences to address the request. Copy sentences exactly. "
@@ -119,8 +119,8 @@ def edit_options(run: dict, chapter: dict, folder: Path) -> list[dict]:
 
 def _suggest_visual(run: dict, scene: dict, evidence: list[dict], options: dict, instruction: str):
     provider = config.get_provider(run["provider"])
-    if provider["id"] != "gemini":
-        raise RevisionError("Visual suggestions need a chapter generated with Gemini.")
+    if provider["id"] not in config.VIDEO_STRUCTURED_PROVIDERS:
+        raise RevisionError("Visual suggestions need a chapter generated with a supported live model.")
     result = call_llm(
         provider, run["model"],
         "Propose a visual edit for this existing educational scene. Use only the figure IDs and equations "
@@ -139,7 +139,7 @@ def _suggest_visual(run: dict, scene: dict, evidence: list[dict], options: dict,
         raw, _ = replies.read_object(result.text)
         return video_scene_edit.VisualEdit.model_validate(raw), (result.input_tokens, result.output_tokens)
     except ValueError as error:
-        raise RevisionError("Gemini did not return an edit supported by the renderer.") from error
+        raise RevisionError("The model did not return an edit supported by the renderer.") from error
 
 
 def build(run: dict, chapter: dict, source_folder: Path, output: Path,

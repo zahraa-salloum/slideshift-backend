@@ -1,5 +1,9 @@
 # Decision log
 
+## 2026-12-04, Azure OpenAI text provider
+
+The server can select Azure OpenAI for text and video planning using the OpenAI compatible endpoint and a separate key. The approved model identifier is the deployment name. The request keeps the scene schema and uses the Azure completion token parameter. Unsupported reasoning controls are omitted. Video planning and review apply the same source checks for both live providers. Image and voice choices are configured separately.
+
 ## 2026-12-01, product ownership and acceptance
 
 The product owner assigned PDF to Slides to Codex and Gemini and Educational Video to Claude. The existing successful behavior is the regression floor. Shared changes require impact assessment across product consumers. Real browser and live model evidence is required for release acceptance.

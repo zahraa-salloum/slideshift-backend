@@ -231,7 +231,7 @@ def _openai_params(provider: dict, knobs: dict) -> dict:
     for key in ("temperature", "top_p", "top_k", "seed", "frequency_penalty", "presence_penalty"):
         if knobs.get(key) is not None and key not in unsupported:
             params[key] = knobs[key]
-    if knobs.get("effort"):
+    if knobs.get("effort") and "reasoning_effort" not in unsupported:
         params["reasoning_effort"] = knobs["effort"]
     if knobs.get("json_mode") and knobs.get("output_mode") == "template" and knobs.get("slides_per_call") == 1:
         params["response_format"] = {"type": "json_object"}

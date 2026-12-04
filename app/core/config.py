@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=80 * 1024 * 1024, ge=1_048_576, le=80 * 1024 * 1024)
 
     # Pipeline. Lecturers never see the model name. "mock" is the offline fake model.
-    pipeline_provider: Literal["mock", "gemini"] = "mock"
+    pipeline_provider: Literal["mock", "gemini", "azure_openai"] = "mock"
     pipeline_model: str = "mock-model"
     # Image model for "New picture with AI" on a figure. "mock" draws offline, for free.
     image_provider: Literal["mock", "gemini"] = "mock"
