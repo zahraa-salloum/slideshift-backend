@@ -216,13 +216,21 @@ def response_schema(model: type[BaseModel]) -> dict:
     return clean(model.model_json_schema())
 
 
-def _call(ask, system, data, mode, model, attempts):
+def _call(ask, system, data, mode, model, attempts, tries: int = 2):
+    # 24000 tokens: at high effort the thinking used most of 8192 and the reply was cut mid string, so the whole
+    # chapter stopped ("Unterminated string", backprop part 1, 4 December 2026). A reply that still can not be
+    # read is asked for once more.
     result = ask(system, json.dumps(data, ensure_ascii=False),
-                 {"mode": mode, "effort": "high", "response_schema": response_schema(model)})
+                 {"mode": mode, "effort": "high", "response_schema": response_schema(model), "max_tokens": 24000})
     from .llm import lifecycle
     attempts.append({"kind": mode, "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
                      "latency": result.latency, "raw": result.text[:20_000], **lifecycle(result), "checks": {}})
-    root, _ = replies.read_object(result.text)
+    try:
+        root, _ = replies.read_object(result.text)
+    except ValueError:
+        if tries > 1:
+            return _call(ask, system, data, mode, model, attempts, tries - 1)
+        raise
     root = replies.unescape_literal(root)        # row R118: Greek letters written as escape codes
     structure = model.model_validate(root)
     attempts[-1]["checks"]["schema"] = "pass"
