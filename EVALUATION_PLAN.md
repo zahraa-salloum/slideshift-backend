@@ -377,7 +377,7 @@ changes the same PDF gave 36 slides (the original output), then 29, 22 and 21 (r
 
 ## Limitations
 
-* **Three decks, all from engineering and computing courses** at one university. D1 is from the
+* **Three decks, all from engineering and computing courses** at two universities. D1 is from the
   same course as `ch03S.pdf`, which was used before the evaluation (row 437).
 * **One model**, Gemini 3.5 Flash Lite, the product default. Another model may differ.
 * **The lecturer who rated the runs is a developer of SlideShift**, and rated by deck and mode,
