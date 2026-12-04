@@ -46,7 +46,15 @@ class LabPipeline:
         from pipeline import config, pipeline
 
         state: dict[str, Any] | None = pipeline.get_run(run_id)
-        if state is not None and state.get("status") == "running":
+        # A run its worker never finished has no price either: its tokens are priced the same way,
+        # so a stopped run still counts what it spent (row 471).
+        interrupted = (
+            state is not None
+            and state.get("status") == "error"
+            and not (state.get("summary") or {}).get("cost")
+            and bool(state.get("spent"))
+        )
+        if state is not None and (state.get("status") == "running" or interrupted):
             # The pipeline prices a run when it ends. Price the tokens used so far as well: every
             # model call adds to "spent" as it ends (pipeline.spend), the figures read first and the
             # parts of a lecture too (row 308). Results are the fallback for a run started before.

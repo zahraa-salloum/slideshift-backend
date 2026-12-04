@@ -138,8 +138,10 @@ decides.
 * **Generated pictures are read for words only.** OCR confirms each word is the slide's; it can not
   tell whether an arrow points the right way or a drawing is correct.
 * **Video narration in an injected deck** has not been run live (case 1).
-* **Still to run live:** injection in Video mode (case 1), a missing key (case 6) and stopping the
-  worker mid run (case 33). Each has a test. Case 27 ran live on 4 December 2026 and found row 469.
+* **Still to run live:** injection in Video mode (case 1). It has a test. Cases 6, 27 and 33 ran
+  live on 4 December 2026 and each found a fault, fixed with a test: an admin message shown to a
+  lecturer (row 470), a tab still saving after a logout (row 469), and the spending of a stopped
+  run not counted against the lecturer's limit (row 471).
 * **Logging out ends the sessions on other devices too.** Their access tokens are refused, and the
   web client renews them once with its own session, so the lecturer stays signed in there. A
   client that does not renew would ask for a new sign in.

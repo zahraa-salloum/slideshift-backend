@@ -1,5 +1,6 @@
 """Reading a run's progress and asking it to stop. Execution is in app/worker.py."""
 
+import re
 import uuid
 from typing import Any, get_args
 
@@ -84,6 +85,21 @@ def slide_states(run: Run, known: dict[str, str] | None = None) -> list[RunSlide
     return out
 
 
+# A provider whose key is missing stops the run before any model call. Its message is written for
+# the admin (provider, key name, .env). The admin errors page keeps it; a lecturer never sees the
+# model or its keys (THREAT_MODEL.md, row 470).
+_NOT_SET_UP = re.compile(r"Provider '[^']*' is not set up\.")
+NOT_SET_UP_FOR_LECTURER = (
+    "The AI service is not set up on this server yet. Your administrator has to add its key, then "
+    "you can start the run again. Nothing was charged."
+)
+
+
+def for_lecturer(text: str) -> str:
+    """The run's message as a lecturer may read it."""
+    return NOT_SET_UP_FOR_LECTURER if _NOT_SET_UP.search(text or "") else text
+
+
 def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
     slides = slide_states(run, known)
     count = {state: sum(1 for s in slides if s.state == state) for state in get_args(SlideState)}
@@ -98,13 +114,13 @@ def to_out(run: Run, known: dict[str, str] | None = None) -> RunOut:
         status=run.status,
         done=int(run.progress.get("done", 0)),
         total=int(run.progress.get("total", len(slides))),
-        message=str(run.progress.get("message", "")),
+        message=for_lecturer(str(run.progress.get("message", ""))),
         slides=slides,
         passed=count["pass"],
         review=count["review"],
         failed=count["fail"],
         cost_usd=run.cost_usd,
-        error=run.error,
+        error=for_lecturer(run.error),
         created_at=run.created_at,
         started_at=run.started_at,
         finished_at=run.finished_at,

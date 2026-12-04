@@ -120,8 +120,31 @@ class Worker:
                 if resumable(run):
                     self.requeue(run)
                 else:
-                    await self.finish(db, run, RunStatus.FAILED, STALE_MESSAGE, None)
+                    spent = await self.spent_before_stopping(run)
+                    await self.finish(db, run, RunStatus.FAILED, STALE_MESSAGE, spent)
             await db.commit()
+
+    async def spent_before_stopping(self, run: Run) -> dict[str, Any] | None:
+        """What a run spent before its worker stopped, priced from the pipeline's record, so it
+        counts on the run, the lecturer's monthly limit and the admin costs (row 471)."""
+        if not run.pipeline_run_id:
+            return None
+        try:
+            state = await asyncio.to_thread(self.runner.poll, run.pipeline_run_id)
+        except Exception:
+            logger.exception("stale_run_cost_unread", extra={"run_id": str(run.id)})
+            return None
+        if not state or not state.get("cost"):
+            return None
+        spent = state.get("spent") or {}
+        return {
+            "summary": {
+                **(state.get("summary") or {}),
+                "cost": state["cost"],
+                "input_tokens": int(spent.get("input_tokens") or 0),
+                "output_tokens": int(spent.get("output_tokens") or 0),
+            }
+        }
 
     def requeue(self, run: Run) -> None:
         """Queue a stopped video run again. The next worker resumes its pipeline run (execute)."""

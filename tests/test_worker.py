@@ -261,6 +261,41 @@ async def test_runs_of_a_dead_worker_are_failed(
     assert project.status is ProjectStatus.FAILED
 
 
+async def test_a_dead_workers_run_keeps_what_it_spent(
+    client: httpx.AsyncClient,
+    auth: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    fast: Settings,
+) -> None:
+    """Failure case 33, run live on 4 December 2026 (row 471): the worker was stopped after the
+    model calls of a run, and the failed run showed $0.00. The tokens spent were in the pipeline's
+    record but never reached the run, the lecturer's monthly limit or the admin costs."""
+    created = await queued_run(client, auth)
+    async with session_factory() as db:
+        run = await db.get(Run, uuid.UUID(created["run_id"]))
+        assert run is not None
+        run.status = RunStatus.RUNNING
+        run.pipeline_run_id = "abcdef123456"
+        run.heartbeat_at = datetime.now(UTC) - timedelta(hours=1)
+        await db.commit()
+    interrupted = {
+        "status": "error",
+        "cost": 0.0123,
+        "spent": {"input_tokens": 1281, "output_tokens": 248},
+        "summary": {},
+    }
+    await Worker(session_factory, fast, FakeRunner([interrupted])).run_once()
+    run, _ = await load(session_factory, created["run_id"])
+    assert run.status is RunStatus.FAILED
+    assert run.error == STALE_MESSAGE
+    assert run.cost_usd == Decimal("0.0123")
+    async with session_factory() as db:
+        events = (await db.execute(select(UsageEvent))).scalars().all()
+    assert [(e.input_tokens, e.output_tokens, e.cost_usd) for e in events] == [
+        (1281, 248, Decimal("0.0123"))
+    ]
+
+
 async def _stopped_video_run(
     factory: async_sessionmaker[AsyncSession], run_id: str, resumes: int = 0
 ) -> None:
