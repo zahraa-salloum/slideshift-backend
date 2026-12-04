@@ -164,6 +164,9 @@ def generate(context: dict, knobs: dict, system: str, user_text: str) -> str:
         from .video import mock_reply as video_reply      # the narration script of a chapter (video.py)
         salt = seed if seed is not None else time.time_ns()
         return video_reply(context, sloppy, random.Random(f"{salt}-video-{context.get('attempt', 0)}"))
+    if context.get("mode") in ("video_svg_author", "video_svg_review"):
+        from .svg_scene import mock_reply as svg_reply        # a drawn scene and its grade (svg_scene)
+        return svg_reply(context)
     if context.get("mode") == "video_critic":
         from .video_critic import mock_reply as critic_reply    # the scores of a chapter's scenes
         return critic_reply(context)

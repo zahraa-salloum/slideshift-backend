@@ -348,8 +348,9 @@ def safe_code(section: dict | None, title: str, figures: list[str]) -> str:
     """The safe scene of a beat (row R39): the heading, then the section's lines stacked in pages that
     fit, then each figure alone. No motion but fading in and out, so nothing can overlap or leave the
     stage. `section` must be the book version (video.book_section), so every line is the book's."""
-    heading = (section or {}).get("heading") or title
-    items = [text for text in (_items(section) if section else []) if _drawn_equation_ok(text)]
+    # Notation as printed, never as code: the backprop safe pages read "\Theta₂1^(2)" (run 86f40f558427).
+    heading = board_math.readable((section or {}).get("heading") or title)
+    items = [board_math.readable(text) for text in (_items(section) if section else []) if _drawn_equation_ok(text)]
     lines = ["const p = panel(0);",
              f"const t = LINES(p, {js_string(heading)}, {{x: 240, y: 118, w: 1240, h: 112, size: 52, weight: 700, fill: COL.task}});",
              "show(t, 0, .3);",

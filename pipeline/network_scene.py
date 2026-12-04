@@ -23,10 +23,20 @@ import re
 NETWORK = "feedforward_net"
 VERSION = 1
 MAX_NODES = 8
+# The network's colours in the video (Razan, 3 December 2026: the video is not held to the slide theme): the goal of a
+# step, the backward pass, and one colour per product of a sum. Sent with each scene; the colour check allows them.
+COLORS = {"goal": "#16a34a", "back": "#2563eb"}
+PAIRS = ["#ea580c", "#7c3aed", "#0891b2", "#db2777"]
 LEAD = 0.2            # seconds an event appears before the word that names it
 PROMPT = ("The screen draws the network from the source: nodes for each layer and the weights between them. Name the "
           "node or weight you are computing, and say each value when it is found, so the drawing can light it up. "
-          "Go forward layer by layer, then back from the error to the weight being updated.")
+          "Go forward layer by layer, then back from the error to the weight being updated. "
+          "Explain every equation step by step and tie each number to the figure: say which weight multiplies which "
+          "input, and keep coming back to the network. For each beat, think about what a student needs on screen to "
+          "follow the step and add to its \"scene\": \"givens\", the known values this step uses, each as a short "
+          "\"name = value\" from the approved claims (for example \"y = 0.03\", \"α = 0.01\", \"sigmoid\"), and "
+          "\"goal\", the one node or weight this step finds, written as the source writes it (for example "
+          "\"a_1^(2)\" or \"Θ_22^(1)\"). The screen lists the givens and circles the goal in green.")
 
 _SUBS = str.maketrans("₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹⁽⁾−", "01234567890123456789()-")
 _Q = r"(?<![A-Za-z])([ΘθaAzZ])(\d{1,2})\((\d)\)"
@@ -76,9 +86,15 @@ def _result(statement: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------- recognize
-def recognize(review: dict) -> dict:
-    """The network the approved claims describe, or {} when they do not describe one."""
-    approved = review.get("approved") or {}
+EARLIER = "earlier:"
+
+
+def recognize(review: dict, earlier: dict | None = None) -> dict:
+    """The network the approved claims describe, or {} when they do not describe one. `earlier`: the approved claims
+    of the earlier parts of a chapter split in parts. The backprop exercise was split in 3 parts and parts 2 and 3,
+    the backward pass, had no forward formula: no network, and their maths was shown as cards of raw notation
+    (run cf28a551126c, 1 to 3 of 5). Their ids are prefixed, so a beat of this part never cites them."""
+    approved = {**{EARLIER + cid: claim for cid, claim in (earlier or {}).items()}, **(review.get("approved") or {})}
     order = list(approved)
     items = _expand(approved)
     forward = {}                   # (layer, i) -> {"claim", "terms": [(j, source layer)]}
@@ -149,6 +165,10 @@ def recognize(review: dict) -> dict:
         lhs, _, rhs = text.partition("=")
         left = _quantities(lhs)
         kind = claim.get("kind")
+        if kind == "calculation" and "∂" in lhs and len(text.split("=")) == 2:
+            kind = "relationship"          # "(∂a1(3))/(∂z1(3)) = 0.116775", a derivative given by its value (run cf28a551126c)
+        if kind == "calculation" and (not pending or pending[0] == "gradient") and re.search(r"\bupdat", text, re.I):
+            pending = ("update", "", "")   # "Compute the updated parameter value 0.3 - 0.01(0.049241) = 0.30049"
         if kind == "relationship" and "∂" in text:
             pairs = re.findall(r"∂\s*\(?\s*([A-Za-zΘ]+\d{0,2}(?:\(\d\))?)\s*\)?\s*/\s*\(?\s*∂\s*" + _Q, text)
             path = []
@@ -184,10 +204,13 @@ def recognize(review: dict) -> dict:
                     path.append(element(k, idx, layer))
             path = [p for n, p in enumerate(path) if p not in path[:n]]
             if path:
-                net["events"][cid] = {"action": "backward", "path": path}
+                net["events"][cid] = {"action": "backward", "path": path, "name": _pretty(claim["statement"].split("=")[0])}
+                given = text.split("=")
+                if len(given) == 2 and re.fullmatch(r"\s*" + _NUMBER + r"\s*", given[1]):
+                    net["events"][cid]["value"] = float(given[1])    # '(∂a1(3))/(∂z1(3)) = 0.116775'
                 last_edge = next((p["edge"] for p in reversed(path) if "edge" in p), last_edge)
             target = next((q for q in _quantities(lhs) if q[0] == "w"), None)
-            pending = ("gradient", target)
+            pending = ("gradient", target, cid if path else "")
             continue
         if kind == "relationship" and len(left) == 1 and left[0][0] == "w" and re.search(r"α|alpha|-", rhs) \
                 and (_quantities(rhs) and _quantities(rhs)[0][0] == "w" or re.match(r"\s*" + _NUMBER + r"\s*-", rhs)):
@@ -260,7 +283,9 @@ def recognize(review: dict) -> dict:
             net["values"]["error"] = value
             net["events"][cid] = {**net["events"][pending[2]], "value": value}
         elif what in ("update", "gradient"):
-            m = re.match(r"\s*(" + _NUMBER + r")\s*-", _worked(claim["statement"]))
+            m = re.match(r"\s*(" + _NUMBER + r")\s*-", _worked(claim["statement"])) or (
+                re.search(r"(?<![\w.])(" + _NUMBER + r")\s*-\s*\(?\s*" + _NUMBER + r"\s*[*(]", _worked(claim["statement"]))
+                if what == "update" else None)
             target = pending[1] if what == "update" else (
                 net.get("aliases", {}).get(f"{pending[1][1]}({pending[1][2]})") if pending[1] else "")
             if what == "gradient" and pending[1] and not target and exists("w", pending[1][1], pending[1][2]):
@@ -296,6 +321,12 @@ def recognize(review: dict) -> dict:
                 if m2 and edge(int(m2.group(3)), int(m2.group(2)), int(m2.group(1))) != target:
                     net.setdefault("sheet_names", {})[target] = "Θ" + name
                 net["updates"] = {**net.get("updates", {}), target: value}
+            elif what == "gradient" and len(pending) > 2 and pending[2] in net["events"] and (
+                    "∂" in lhs or not _quantities(lhs)):
+                # A worked step of the chain rule ('0.865 - 0.03 = 0.835') is shown on its gradient's path with
+                # its value, never as a lone number in a box (backprop exercise, Razan, 3 December 2026).
+                net["events"][cid] = {**net["events"][pending[2]], "value": value,
+                                      "name": _pretty(lhs) if "∂" in lhs else ""}
         if printed and printed != _result(claim["statement"]) or claim.get("correction"):
             net["printed"][cid] = (claim.get("correction") or {}).get("printed", printed)
         pending = None if what in ("forward", "activate", "error", "update") else pending
@@ -307,6 +338,27 @@ def recognize(review: dict) -> dict:
     return net
 
 
+_SUBSCRIPT = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+_SUPERSCRIPT = str.maketrans("0123456789()", "⁰¹²³⁴⁵⁶⁷⁸⁹⁽⁾")
+
+
+def _pretty(text: str) -> str:
+    """A derivative as printed: '(∂J / ∂a_1^(3))' -> '∂J/∂a₁⁽³⁾', '(∂ Z₂⁽²⁾)/(∂ θ₂₂⁽¹⁾)' -> '∂Z₂⁽²⁾/∂θ₂₂⁽¹⁾'."""
+    text = str(text)
+    if "∂" not in text or "/" not in text:
+        return ""
+    text = text[max(0, text.index("∂") - 1):]                     # the derivative, not the sentence before it
+    text = re.sub(r"\s+", "", text).replace("(∂", "∂").replace("))", ")")
+    # The normal form 'a1(3)' of a_1^(3): its index and layer as printed.
+    text = re.sub(r"([A-Za-zΘθ])(\d{1,2})\((\d)\)", lambda m: m.group(1) + m.group(2).translate(_SUBSCRIPT)
+                  + f"({m.group(3)})".translate(_SUPERSCRIPT), text)
+    # Indices first, then stray brackets: '∂J/∂θ₂₂^(1' was shown when the bracket went first (run b81899c6e165).
+    text = re.sub(r"_\{?(\d+)\}?", lambda m: m.group(1).translate(_SUBSCRIPT), text)
+    text = re.sub(r"\^\{?\((\d+)\)?\}?", lambda m: f"({m.group(1)})".translate(_SUPERSCRIPT), text)
+    text = re.sub(r"\)/", "/", text).rstrip(")") if text.count("(") < text.count(")") else text
+    return text.replace("Theta", "Θ")[:40]
+
+
 _PRODUCT = r"\(\s*(" + _NUMBER + r")\s*\*\s*(" + _NUMBER + r")\s*\)"
 
 
@@ -316,12 +368,38 @@ def _worked(statement: str) -> str:
     return parts[-2] if len(parts) >= 2 else parts[0]
 
 
+_WORDED = re.compile(r"^.*?\b(?:for|of)\s+([A-Za-zΘθ][^\s=]*)\s+(?:is|equals)\s+(.+=.+)$", re.S)
+_LEADING = re.compile(r"^(?:[A-Za-z]+\s+)+?(?:is|as|gives)\s+(?=[A-Za-zΘθ][^\s=]*\s*=)")
+# 'Evaluating the activation derivative yields (0.505) * (1 - 0.505) = 0.25' -> '(0.505) * (1 - 0.505) = 0.25'
+_LEADING_NUMBERS = re.compile(r"^[A-Za-z0-9 ,]+?\b(?:yields|as|is|gives)\s+(?=[-−(]?\s*\d)")
+# A derivative in a sentence (run 6ec93f3ddbcf): its own symbol and what it equals.
+_DERIVATIVE = re.compile(r"^.*?(\(?∂[^=/]*?/\s*\(?∂\s*\S+?\)?)\s*(?:is equal to|is evaluated as|equals|is|=)\s*(.+)$")
+
+
+def _unworded(statement: str) -> str:
+    """A step written as a sentence, as its equation: 'The numeric calculation for Z_1^(2) is (0.5 * 0.1) + ...
+    = 0.48' -> 'Z_1^(2) = (0.5 * 0.1) + ... = 0.48', 'The numeric evaluation is a_2^(2) = 0.505' -> 'a_2^(2) = 0.505'.
+    Run 7aec2cdef4b6 worded every forward step so, withheld the formulas, and no part had its network."""
+    text = " ".join(str(statement).split()).rstrip(".")
+    if re.search(r"\bupdat", text, re.I):
+        return text                     # the word marks the update step (recognize), the numbers are found in it
+    if m := _DERIVATIVE.match(text):    # '... is evaluated as (∂J / ∂a_1^(3)) = ...', '(∂a)/(∂z) is equal to 0.1'
+        return f"{m.group(1)} = {m.group(2)}"
+    if m := _WORDED.match(text):
+        return f"{m.group(1)} = {m.group(2)}"
+    if m := re.match(r"^.*?\b(error|cost|loss)\b.*?\b(?:is|equals)\s+(.+=.+)$", text, re.I):
+        return f"Error = {m.group(2)}"  # 'The computed error calculation is (1/2) * ... = 0.4175' (run 86f40f558427)
+    text = _LEADING.sub("", text)
+    return _LEADING_NUMBERS.sub("", text) if "=" in text else text
+
+
 def _expand(approved: dict) -> list[tuple[str, dict]]:
     """Each claim, and before a worked calculation ('Z1(2) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48') the relationship
     it works out. Some plans state only the calculations; the products then stand for the weights in order, which
     recognize() accepts only when every factor is the value of its node."""
     items = []
     for cid, claim in approved.items():
+        claim = {**claim, "statement": _unworded(claim.get("statement", ""))}
         parts = normal(claim.get("statement", "")).split("=")
         # A worked step ends in its number, whatever its label: run 32984bad8051 called "Z_1^(2) = ... = (0.5 * 0.1)
         # + (0.1 * 0.3) + 0.4 = 0.48" a relationship, and the network had no weights.
@@ -373,22 +451,35 @@ def plan(net: dict, beat: dict, clip: dict, review: dict, cue) -> dict:
         events.append({**event, "claim": cid, "printed": printed, "at": at})
     structure = any(re.search(r"\b(network|configuration|layer|neuron)\b", review["approved"][cid].get("statement", ""), re.I)
                     for cid in ids)
-    if not events and not structure:
+    chosen = beat.get("scene") or {}
+    goal, goal_label = goal_of(net, chosen.get("goal"))
+    if not goal and events:                     # the model named none: the step's own node or weight
+        last = events[-1]
+        goal = last.get("node") or last.get("edge") or ""
+        goal_label = pretty_element(goal)
+    givens = givens_of(net, review, chosen.get("givens"))
+    if not events and not structure and not chosen.get("goal"):
         return {}
     known = _known(net, before)
-    equation = ""
+    equation, symbolic = "", ""
     for cid in sorted(ids, key=net["order"].index):          # the beat's last worked step, corrected when wrong
         claim = review["approved"][cid]
         if claim.get("kind") == "calculation":
             fix = claim.get("correction") or {}
             worked = f"{fix['expression']} = {fix['correct']}" if fix.get("expression") else \
                 f"{_worked(claim['statement']).strip()} = {_result(claim['statement'])}"
-            # Numbers only: the shared maths renderer drew 'Z_1^(2)' as Z squared and broke '∂Z1(3)/∂a2(2)'; the
-            # drawing above already names the node or weight.
-            if not re.search(r"[A-Za-zΘθσ∂]", worked.replace("e^", "").replace("e(", "")):
+            # A power of e stays a power: "1 + e(-0.48)" was printed as e times -0.48 (run ea36e814d2e9).
+            worked = re.sub(r"\be\s*\(", "e^(", worked)
+            if not re.search(r"[A-Za-zΘθσ∂]", worked.replace("e^", "")):
                 equation = worked
+        elif claim.get("kind") == "relationship" and "=" in claim.get("statement", ""):
+            # The formula of a step with no worked numbers (∂J/∂a₁⁽³⁾ = a₁⁽³⁾ − y): board_math typesets the layer
+            # indices and derivatives since 3 December 2026. Before, these beats showed no equation at all.
+            symbolic = claim["statement"]
+    equation = equation or symbolic
     return {"version": VERSION, "system": NETWORK, "sizes": net["sizes"], "step": events[0]["action"] if events else "structure",
-            "equation": equation,
+            "equation": equation, "goal": goal, "goal_label": goal_label, "givens": givens,
+            "bias": dict(net.get("bias") or {}), "colors": {**COLORS, "pairs": list(PAIRS)},
             "weights": {e: v for e, v in net["weights"].items() if e in known["weights"]},
             "values": {n: v for n, v in net["values"].items() if n in known["values"]},
             "updated": {e: v for e, v in known["updated"].items()},
@@ -396,6 +487,70 @@ def plan(net: dict, beat: dict, clip: dict, review: dict, cue) -> dict:
             "events": events, "source_refs": net["source_refs"],
             "timing": "static state" if not events else
             ("word timings" if all(e["at"] is not None for e in events) else "estimated staging")}
+
+
+_SUB_DIGITS = "₀₁₂₃₄₅₆₇₈₉"
+_SUP_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+MAX_GIVENS = 5
+
+
+def _sub(n: int | str) -> str:
+    return "".join(_SUB_DIGITS[int(d)] for d in str(n))
+
+
+def _sup(n: int | str) -> str:
+    return "⁽" + "".join(_SUP_DIGITS[int(d)] for d in str(n)) + "⁾"
+
+
+def pretty_element(element: str) -> str:
+    """L2N1 -> a₁⁽²⁾, L1:2-2 -> Θ₂₂⁽¹⁾ (into node 2 from node 2), as the sheet writes them."""
+    if m := re.fullmatch(r"L(\d+)N(\d+)", element or ""):
+        return "a" + _sub(m.group(2)) + _sup(m.group(1))
+    if m := re.fullmatch(r"L(\d+):(\d+)-(\d+)", element or ""):
+        return "Θ" + _sub(m.group(3)) + _sub(m.group(2)) + _sup(m.group(1))
+    return ""
+
+
+def goal_of(net: dict, text) -> tuple[str, str]:
+    """The node or weight the model says a step finds ("Θ_22^(1)", "a_1^(2)"), when the network has it."""
+    found = _quantities(normal(str(text or "")))
+    if len(found) != 1:
+        return "", ""
+    kind, index, layer = found[0]
+    elements = _elements(net)
+    if kind == "w":
+        element = (net.get("aliases") or {}).get(f"{index}({layer})") or edge(layer, index % 10, index // 10)
+        if element not in elements:
+            # The sheet's own name for a weight it numbers the other way round (its Θ21(2) is the line from a₂⁽²⁾
+            # to the output): the only other line those two indices can name.
+            element = edge(layer, index // 10, index % 10)
+        label = "Θ" + _sub(index) + _sup(layer)            # as the sheet writes it
+    elif kind in "az":
+        element = node(layer, index)
+        label = kind + _sub(index) + _sup(layer)
+    else:
+        return "", ""
+    return (element, label) if element in elements else ("", "")
+
+
+def givens_of(net: dict, review: dict, items) -> list[str]:
+    """The known values a step starts from, as the model chose them ("y = 0.03", "α = 0.01"). Each is kept only when
+    it is short, plain (no ^, _ or backslash) and every number in it is an approved number."""
+    approved = {n for claim in (review.get("approved") or {}).values() for n in _numbers(claim)} | set(net["numbers"])
+    kept = []
+    for item in items if isinstance(items, list) else []:
+        text = " ".join(str(item).split())
+        if not (3 <= len(text) <= 30) or re.search(r"[\^_\\{}<>]", text):
+            continue
+        numbers = [float(n) for n in re.findall(_NUMBER, text.replace("−", "-"))]
+        words = re.sub(_NUMBER, "", text)
+        if not numbers and not re.search(r"sigmoid|σ", words, re.I):
+            continue
+        if numbers and not re.search(r"[A-Za-zα-ωΑ-Ω∂]", words):
+            continue                    # a bare "0.835": a given is shown with its name (run b81899c6e165)
+        if all(any(math.isclose(n, a, rel_tol=1e-9, abs_tol=1e-12) for a in approved) or n in (0, 1, 2) for n in numbers):
+            kept.append(text)
+    return list(dict.fromkeys(kept))[:MAX_GIVENS]
 
 
 def _short(value: float) -> str:

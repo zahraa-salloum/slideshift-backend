@@ -637,6 +637,41 @@ KNOBS: list[dict[str, Any]] = [
                    ["off", "No score and no second plan."]],
     },
     {
+        "key": "video_parallel_chapters", "group": "Video", "label": "Chapters made at once",
+        "type": "int", "min": 1, "max": 4, "step": 1, "default": 3,
+        "help": "How many chapters (or parts of a long chapter) are made at the same time, each with its own browser. "
+                "A later part of a split chapter waits only for the source review of the parts before it.",
+        "expect": [["3", "A 3 part chapter in about the time of its longest part (backprop: 14.7 minutes one after "
+                         "another)."],
+                   ["1", "One after another, as before. Fewest calls at the same moment."]],
+    },
+    {
+        "key": "video_svg_scenes", "group": "Video", "label": "Drawn scenes (model SVG)",
+        "type": "bool", "default": False,
+        "help": "For Illustrated explainer. Each section is drawn once by a model as an SVG that builds up while the "
+                "voice speaks (svg_scene.py). Code keeps only plain shapes and the theme colours, then measures it: "
+                "covered, overlapping, cut or small labels, arrows without a head, words not in the lecture. A second "
+                "model grades the frame (4.5 of 5 to pass). One redraw, otherwise the section keeps its own scene.",
+        "expect": [["on", "Clearer scenes (BMEN test: 5 of 6 sections accepted, about 4.0 by eye against 2.2 to 2.5 "
+                           "for the code drawn ones). Two to four calls a section, under a cent each."],
+                   ["off", "The scenes the director and code draw, as before."]],
+    },
+    {
+        "key": "video_svg_model", "group": "Video", "label": "Drawn scene model",
+        "type": "text", "default": "models/gemini-3.8-flash",
+        "help": "The model that draws a scene as SVG. Gemini 3.5 Flash Lite scored 3.1 and 3.3 on a BMEN section that "
+                "3.8 Flash drew at 4.67. Empty: the run's model.",
+        "expect": [["models/gemini-3.8-flash", "Tested on BMEN 610: 5 of 6 sections accepted."]],
+    },
+    {
+        "key": "video_svg_review_model", "group": "Video", "label": "Drawn scene reviewer",
+        "type": "text", "default": "models/gemini-3.6-flash",
+        "help": "The model that grades a drawn scene. Keep it different from the drawing model: the gas exchange "
+                "demo graded its own drawing 4.37 with a label covered. It is lenient (4.75 with 'no problems' where "
+                "code found a line through a label), so code checks decide first.",
+        "expect": [["models/gemini-3.6-flash", "A different model from the one that draws."]],
+    },
+    {
         "key": "video_director_model", "group": "Video", "label": "Visual director model",
         "type": "text", "default": "",
         "help": "The model of the director call, from the same provider. Empty: the run's model. Its plan matters "

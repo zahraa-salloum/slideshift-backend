@@ -638,12 +638,29 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     const sub = n => String(n).split('').map(d => SUB[+d]).join('');
     const sup = n => '⁽' + String(n).split('').map(d => SUP[+d]).join('') + '⁾';
     const fmt = v => String(v);          // exactly the source's number (or its recomputed value), never rounded
+    // The video's own colours, not the slide theme (Razan, 3 December 2026): the goal in green, the backward pass
+    // in blue, and each product of the equation in its own colour on the figure (weight and input together).
+    const C = scene.colors || {}, GOAL = C.goal || COL.good, BACK = C.back || COL.whole, PAIRS = C.pairs || [COL.task];
+    const givens = scene.givens || [], hasPanel = givens.length > 0 || !!scene.goal_label;
     // A card behind the network: the stage check measures what is drawn, and thin lines alone covered 21%.
-    mk('rect', {x: 150, y: 165, width: 1300, height: scene.math ? 640 : 630, rx: 22, fill: COL.board,
-      stroke: COL.faint, 'stroke-width': 2}, g);
+    mk('rect', {x: hasPanel ? 70 : 150, y: 165, width: hasPanel ? 1110 : 1300, height: scene.math ? 640 : 630, rx: 22,
+      fill: COL.board, stroke: COL.faint, 'stroke-width': 2}, g);
     const ui = mk('g', {'data-role': 'ui'}, g);         // the renderer's own words, not claims about the book
     const uiLabel = (text, x, y, size, fill, anchor = 'middle') => T(ui, text, {x, y, size, fill, anchor, weight: 650});
-    const x0 = 300, x1 = 1300, top = 250, bottom = scene.math ? 560 : 650;
+    const x0 = hasPanel ? 200 : 300, x1 = hasPanel ? 1050 : 1300, top = 250, bottom = scene.math ? 560 : 650;
+    const mid = (x0 + x1) / 2;
+    if (hasPanel) {
+      // "Given" and "Find": what the step starts from and what it is after, chosen by the model, checked by the server.
+      mk('rect', {x: 1210, y: 165, width: 330, height: 120 + 46 * givens.length + (scene.goal_label ? 96 : 0), rx: 22,
+        fill: COL.board, stroke: COL.faint, 'stroke-width': 2}, g);
+      uiLabel('Given', 1240, 215, 28, COL.dim, 'start');
+      givens.forEach((text, k) => T(g, text, {x: 1240, y: 265 + 46 * k, size: 27, fill: COL.chalk, anchor: 'start', weight: 650}));
+      if (scene.goal_label) {
+        const y = 265 + 46 * givens.length + 24;
+        uiLabel('Find', 1240, y, 28, GOAL, 'start');
+        T(g, scene.goal_label, {x: 1240, y: y + 48, size: 30, fill: GOAL, anchor: 'start', weight: 750});
+      }
+    }
     const pos = {};
     for (let l = 0; l < L; l++) {
       uiLabel(l === 0 ? 'Input layer' : l === L - 1 ? 'Output layer' : (L > 3 ? 'Hidden layer ' + l : 'Hidden layer'),
@@ -662,6 +679,11 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       const crossing = sizes[l] > 1 && sizes[l + 1] > 1 && ay !== by;
       const t = crossing ? (by > ay ? .25 : .75) : .5, wx = ax + (bx - ax) * t, wy = ay + (by - ay) * t - 14;
       weightText[id] = label('', wx, wy, 21, COL.dim);
+      // A halo in the card's colour: a weight's name never sits on a line it crosses (run ea36e814d2e9).
+      weightText[id].setAttribute('stroke', COL.board);
+      weightText[id].setAttribute('stroke-width', 7);
+      weightText[id].setAttribute('paint-order', 'stroke');
+      weightText[id].setAttribute('stroke-linejoin', 'round');
       const ux = ax - bx, uy = ay - by, n = Math.hypot(ux, uy) || 1, px = ax + (bx - ax) * .6, py = ay + (by - ay) * .6;
       const dx = ux / n * 18, dy = uy / n * 18;
       // The arrow head points back toward the earlier layer: a gradient flows from the error to the weights.
@@ -679,10 +701,28 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       label('a' + sub(m[2]) + sup(m[1]), x, y + 10, 28);
       values[id] = label('', x, y + 76, 22, COL.chalk);
     }
-    const status = uiLabel('', 800, scene.math ? 650 : 720, 30, COL.task);
-    const note = uiLabel('', 800, scene.math ? 690 : 760, 23, COL.bad);
-    uiLabel('Schematic. Values from the source.', 1440, 860, 18, COL.dim, 'end');
-    if (scene.math) show(SS_MATHCARD(g, scene.math, {y: 760, size: 38}), .14, .32);
+    // The goal of the step: a green ring around its node, or its weight's line and name in green.
+    if (scene.goal && pos[scene.goal]) {
+      const [x, y] = pos[scene.goal];
+      mk('circle', {cx: x, cy: y, r: 58, fill: 'none', stroke: GOAL, 'stroke-width': 6, 'stroke-dasharray': '12 8'}, g);
+    } else if (scene.goal && edges[scene.goal]) {
+      // A weight to find: a wide green band under its line, so the line's own colour still shows each step.
+      const band = edges[scene.goal].cloneNode();
+      band.setAttribute('stroke', GOAL); band.setAttribute('stroke-width', 22); band.setAttribute('opacity', .35);
+      edges[scene.goal].parentNode.insertBefore(band, edges[scene.goal]);
+    }
+    const status = uiLabel('', mid, scene.math ? 650 : 720, 30, COL.task);
+    const note = uiLabel('', mid, scene.math ? 690 : 760, 23, COL.bad);
+    // One product of the forward sum: the weight and the input it multiplies, in the same colour.
+    const factor = (id) => {
+      const m = id.match(/L(\d+):(\d+)-(\d+)/), src = 'L' + m[1] + 'N' + m[2];
+      return {edge: id, node: src, weight: scene.weights[id], input: m[1] === '1' ? null : src + 'a'};
+    };
+    if (scene.math) {
+      // Centred under the network: a group of its own holds the shift, the card's own transform is animated.
+      const holder = mk('g', {transform: hasPanel ? `translate(${mid - 800} 0)` : ''}, g);
+      show(SS_MATHCARD(holder, scene.math, {y: 760, size: 38}), .14, .32);
+    }
     const scheduled = scene.events.map((event, i) => ({...event,
       at: Math.min(D - .1, event.at ?? D * (.15 + .7 * i / Math.max(1, scene.events.length - 1)))}));
     for (let k = 1; k < scheduled.length; k++) scheduled[k].at = Math.max(scheduled[k].at, scheduled[k - 1].at);
@@ -703,14 +743,31 @@ function SS_SEMANTIC(panelGroup, scene, D) {
         weightText[id].textContent = weightLabel(id, id in (scene.updated || {}) ? scene.updated[id] : scene.weights[id]);
       }
       for (const id in circles) on(circles[id], COL.dim, 4);
-      let say = '', warn = '', last = '';
+      for (const id in values) values[id].setAttribute('fill', COL.chalk);
+      let say = '', warn = '', last = '', products = null;
       for (const event of scheduled) {
         if (seconds < event.at) break;
         last = event.action;
         const v = event.value;
+        products = null;
         if (event.action === 'forward') {
-          event.edges.forEach(id => on(edges[id], COL.task, 7));
           on(circles[event.node], COL.task, 9);
+          // Each product of the sum lights up in turn on the figure: the weight's line and name and the input's
+          // node and value in one colour, the same colour as that product written under the network.
+          const step = Math.min(1.2, Math.max(.4, (D - event.at) / (event.edges.length + 1)));
+          products = [];
+          event.edges.forEach((id, k) => {
+            if (seconds < event.at + k * step) { on(edges[id], COL.task, 5); return; }
+            const f = factor(id), color = PAIRS[k % PAIRS.length];
+            const input = f.input ? known[f.input] : known[f.node];
+            on(edges[id], color, 8);
+            weightText[id].setAttribute('fill', color);
+            on(circles[f.node], color, 8);
+            values[f.node].setAttribute('fill', color);
+            if (f.weight !== undefined && input !== undefined) products.push([fmt(f.weight) + ' × ' + fmt(input), color]);
+          });
+          if (products.length && scene.bias && scene.bias[event.node] !== undefined
+              && seconds >= event.at + event.edges.length * step) products.push([fmt(scene.bias[event.node]), COL.chalk]);
           if (v != null) known[event.node] = v;
           say = 'Forward pass: weighted sum into this node' + (v != null ? ' = ' + fmt(v) : '');
         } else if (event.action === 'activate') {
@@ -723,14 +780,16 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           say = 'Error' + (v != null ? ' = ' + fmt(v) : '');
         } else if (event.action === 'backward') {
           event.path.forEach(p => {
-            if (p.node) on(circles[p.node], COL.whole, 9);
+            if (p.node) on(circles[p.node], BACK, 9);
             if (p.edge) {
-              on(edges[p.edge], COL.whole, 7);
+              on(edges[p.edge], BACK, 7);
               edges[p.edge].setAttribute('stroke-dasharray', '14 9');
               backArrow[p.edge].setAttribute('opacity', 1);
             }
           });
-          say = 'Backward pass: the gradient flows back from the error';
+          say = event.name || v != null
+            ? 'Backward pass: ' + (event.name || 'chain rule step') + (v != null ? ' = ' + fmt(v) : '')
+            : 'Backward pass: the gradient flows back from the error';
         } else if (event.action === 'update') {
           on(edges[event.edge], COL.good, 8);
           weightText[event.edge].textContent = theta(event.edge) + ': ' + fmt(event.old) + ' → ' + fmt(v);
@@ -739,11 +798,23 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           const called = (scene.sheet_names || {})[event.edge];
           if (called) warn = 'The sheet writes ' + sheetName(called) + ' for this weight.';
         }
-        if (event.printed) warn = (warn && event.action === 'update' ? warn + ' ' : '') +
+        // "Recomputed, it is undefined" (run ea36e814d2e9): a correction is told only with its value.
+        if (event.printed && v != null && String(event.printed) !== fmt(v)) warn = (warn && event.action === 'update' ? warn + ' ' : '') +
           'The source prints ' + event.printed + '. Recomputed, it is ' + fmt(v) + '.';
       }
       for (const id in values) values[id].textContent = nodeText(id, known);
-      status.textContent = say || (scene.events.length ? '' : 'The network of this exercise');
+      status.replaceChildren();
+      if (products && products.length) {
+        // The sum written with each product in its figure's colour: 0.5 × 0.1 + 0.1 × 0.3 + 0.4
+        products.forEach(([text, color], k) => {
+          const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+          span.setAttribute('fill', color);
+          span.textContent = (k ? (text.startsWith('-') ? '  −  ' : '  +  ') : 'z = ') + (k && text.startsWith('-') ? text.slice(1) : text);
+          status.appendChild(span);
+        });
+      } else {
+        status.textContent = say || (scene.events.length ? '' : 'The network of this exercise');
+      }
       note.textContent = warn;
       g.dataset.network = sizes.join('-');
       g.dataset.networkAction = last;

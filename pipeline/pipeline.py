@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import traceback
 import uuid
@@ -40,6 +41,7 @@ SHAPES_FOR_IMAGE = 4      # with "auto" input, a slide with this many drawn shap
 RUNS: dict[str, dict] = {}
 _CANCELLED: set[str] = set()
 _LOCK = threading.Lock()
+EARLIER_WAIT_SECONDS = 900     # a later part waits at most this long for the review of the parts before it
 
 
 # ------------------------------------------------------------------ storage
@@ -1457,6 +1459,16 @@ def _video_progress(run: dict, index: int, **values: object) -> None:
     run["video"]["chapters"][index].update(values)
 
 
+
+def _approved_claims(folder: Path) -> dict:
+    """The approved claims of a chapter's source review (education_plan.json), {} when it has none. Prefixed with
+    the folder, so claims of two earlier parts never share an id."""
+    try:
+        plan = json.loads((folder / "education_plan.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {f"{folder.name}:{cid}": claim for cid, claim in (plan.get("approved") or {}).items() if isinstance(claim, dict)}
+
 def _failure_details(error: Exception, stage: str) -> dict:
     frames = traceback.extract_tb(error.__traceback__)
     last = frames[-1] if frames else None
@@ -1483,11 +1495,27 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
         # A chapter cut off half way may have stored its lesson already: it is made again from the start.
         run["results"] = [r for r in run["results"] if r.get("repeat") != repeat or r.get("slide") in done]
         run["progress"]["done"] = len([r for r in run["results"] if r.get("repeat") == repeat])
-    for index, chapter in enumerate(chapters):
+    # Chapters are made side by side (knob video_parallel_chapters), each with its own browser: one after another,
+    # the 3 parts of the backprop exercise took 14.7 minutes (run 7aec2cdef4b6, 3 December 2026). A later part of
+    # a split chapter waits only for the source review of the parts before it, whose network it keeps.
+    reviewed = {chapter["number"]: threading.Event() for chapter in chapters}
+    for chapter in chapters:
+        if chapter["number"] in done:
+            reviewed[chapter["number"]].set()
+
+    def earlier_claims(chapter: dict):
+        """The approved claims of the earlier parts of a split chapter (network_scene), read when needed."""
+        def wait() -> dict:
+            claims: dict = {}
+            for number in range(chapter["number"] - chapter.get("part", 1) + 1, chapter["number"]):
+                reviewed[number].wait(EARLIER_WAIT_SECONDS)
+                claims.update(_approved_claims(_run_dir(run["id"]) / "chapters" / f"ch{number:02d}"))
+            return claims
+        return wait
+
+    def make(index: int, chapter: dict, browser: LayoutChecker) -> None:
         if run["id"] in _CANCELLED:
             raise InterruptedError
-        if chapter["number"] in done:
-            continue
         part = [slide for slide in slides if chapter["first"] <= slide.number <= chapter["last"]]
         with _LOCK:
             run["progress"]["message"] = f"Chapter {chapter['number']} of {len(chapters)}: planning the lesson"
@@ -1512,7 +1540,7 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                                 note=f"The chapter could not be planned ({error or 'the plan could not be read'}), "
                                      "so no video was made.")
             _save(run)
-            continue
+            return
         # The lesson's own checks do not stop the video: what the video says and shows is checked against
         # the book again, beat by beat (narration_source, stage). Gemini's lesson plans reworded a line or
         # added "Slide 25" and every chapter of a 77 slide deck made no video (run 07dd30801b71). Their
@@ -1527,6 +1555,8 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
             with _LOCK:
                 run["progress"]["message"] = f"Chapter {chapter['number']} of {len(chapters)}: {words[name]}"
                 _video_progress(run, index, stage=name)
+            if name == "script":                    # the source review is written: later parts may read it
+                reviewed[chapter["number"]].set()
 
         def ask(system: str, user: str, context: dict) -> LLMResult:
             # The visual director may use its own model and a low thinking effort (row R45): Gemini
@@ -1536,6 +1566,8 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
             if schema := context.get("response_schema"):
                 call_knobs = {**call_knobs, "video_response_schema": schema, "video_schema_name": context["mode"],
                               "max_tokens": max(call_knobs["max_tokens"], 8192)}
+            if context.get("max_tokens"):                      # a drawn SVG scene needs a long reply (svg_scene)
+                call_knobs = {**call_knobs, "max_tokens": max(call_knobs["max_tokens"], int(context["max_tokens"]))}
             pictures = list(context.get("images") or [])      # the scene critic looks at frames (row R48)
             if model == run["model"]:
                 return _ask(run, provider, model, system, user, pictures, call_knobs, context, None)
@@ -1561,7 +1593,8 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                                         use_source_plan=provider.get("id") == "gemini"
                                         and knobs.get("video_animation") == "illustrated",
                                         next_title=next((c["title"] for c in chapters
-                                                         if c["number"] == chapter["number"] + 1), ""))
+                                                         if c["number"] == chapter["number"] + 1), ""),
+                                        earlier_claims=earlier_claims(chapter))
         except InterruptedError:
             raise
         except Exception as error:
@@ -1608,6 +1641,31 @@ def _process_video(run: dict, deck: Deck, provider: dict, theme: Theme, slides: 
                     run["video"]["chapters"][index]["scene_model_error"] = f"{type(error).__name__}: {str(error)[:200]}"
                 _save(run)
 
+
+    def made(index: int, chapter: dict, browser: LayoutChecker) -> None:
+        try:
+            make(index, chapter, browser)
+        finally:
+            reviewed[chapter["number"]].set()     # a failed part never keeps the next one waiting
+
+    def own_browser(index: int, chapter: dict) -> None:
+        with LayoutChecker() as own:              # a Playwright browser serves only the thread that opened it
+            made(index, chapter, own)
+
+    todo = [(index, chapter) for index, chapter in enumerate(chapters) if chapter["number"] not in done]
+    workers = max(1, min(int(knobs.get("video_parallel_chapters") or 1), len(todo)))
+    if not (isinstance(browser, LayoutChecker) and browser.available):
+        workers = 1                               # no browser, or one given by the caller: keep it, one at a time
+    if workers == 1:
+        for index, chapter in todo:
+            made(index, chapter, browser)
+        return
+    with ThreadPoolExecutor(max_workers=workers) as pool:   # in order: part 1 always starts before part 2
+        for future in [pool.submit(own_browser, index, chapter) for index, chapter in todo]:
+            future.result()
+    with _LOCK:                                   # chapters finish in any order: stored in chapter order
+        run["results"].sort(key=lambda entry: (entry.get("repeat", 0), entry.get("slide", 0)))
+    _save(run)
 
 # -------------------------------------------------------------------- tools
 def tools_on(knobs: dict) -> bool:

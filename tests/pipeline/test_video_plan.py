@@ -123,7 +123,7 @@ def test_the_verified_plan_is_used_before_narration_and_rendering(tmp_path):
                                 stage=events.append, use_source_plan=True)
     assert events[:5] == ["plan", "video_understanding", "video_verify", "script", "video_script"]
     assert result["has_player"], result["checks"]
-    assert result["beats"][0]["scene"] == scene
+    assert result["beats"][0]["scene"] == {**scene, "givens": [], "goal": ""}   # givens and goal: network steps
     assert (tmp_path / "education_plan.json").exists()
     assert any(item["name"] == "education_review" and item["status"] == "pass" for item in result["checks"])
 

@@ -153,7 +153,7 @@ def fit(chapters: list[dict], deck: Deck, minutes: int = MAX_MINUTES) -> list[di
             total = sum(words.get(p, 0) for p in part)
             title = chapter["title"] if len(parts) == 1 else f"{chapter['title'][:100]} (part {k} of {len(parts)})"
             out.append({**chapter, "title": title, "first": part[0], "last": part[-1],
-                        "minutes": round(min(total / WORDS_PER_MINUTE, 60), 1), "split": len(parts) > 1})
+                        "minutes": round(min(total / WORDS_PER_MINUTE, 60), 1), "split": len(parts) > 1, "part": k})
     for number, chapter in enumerate(out, 1):
         chapter["number"] = number
     return out

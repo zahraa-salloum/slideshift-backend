@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from . import video_subject
+from . import board_math, video_subject, video_svg
 from . import chapters as chapter_limits, claim_evidence, config, illustration, network_scene, visual_scene, operation_words, sync_check, icons, illustrated_video, math_scenes, images, lesson, storyboard, video_critic, video_art, video_director, video_measure as measure, video_visuals, web_video_art, prompts, readable, replies, semantic_scenes, tts, vector_scenes, video_code, video_plan, video_render
 from .checks.animation import empty_stage, PROBE_JS, check_frames, labels
 from .checks.closeness import number_set, numbers as numbers_in
@@ -40,6 +40,9 @@ from .lesson_render import render_lesson
 from .schemas import Theme
 
 FILES = ("video.html", "video.srt", "video.mp4", "script.json", "animation.json", "measure.json", "education_plan.json", "semantic-scenes.json")
+# A mathematical chapter: no model drawn scene and no generated picture. Its equations are shown by code, worked
+# step by step on the board and, for a network, on the network itself.
+MATH_KNOBS = {"video_svg_scenes": False, "video_ai_images": False, "video_online_art": False}
 MAX_MARK_ACTIONS = 12
 MAX_PHRASE_CHARS = 80
 MAX_EXPLAIN_CHARS = 400
@@ -1727,7 +1730,10 @@ def critic_pass(beats: list[dict], media: list[dict], scenes: dict, render_page,
     for n, score in scores.items():
         scenes.setdefault(n, {"scene": "not recorded", "extras": []}).update(
             quality_first=score["score"], quality=score["score"])
-    weak = sorted(n for n, score in scores.items() if score["score"] <= video_critic.WEAK)
+    # The network rebuilt from the approved formulas is never planned again: run 6ec93f3ddbcf swapped it for cards.
+    weak = sorted(n for n, score in scores.items() if score["score"] <= video_critic.WEAK
+                  and not (str((scenes.get(n) or {}).get("scene", "")).startswith("semantic")
+                           and not (scenes.get(n) or {}).get("safe")))
     replanned: list[int] = []
     retained: set[int] = set()
     rescored = {}
@@ -1831,13 +1837,21 @@ def printed_text(deck_dir: Path | None, slides: list) -> list[str]:
 def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Theme, knobs: dict, sources: dict,
                  browser, ask: Callable[[str, str, dict], object],
                  stage: Callable[[str], None] = lambda name: None, *, number: int = 1,
-                 deck_dir: Path | None = None, next_title: str = "", use_source_plan: bool = False) -> dict:
+                 deck_dir: Path | None = None, next_title: str = "", use_source_plan: bool = False,
+                 earlier_claims: dict | Callable[[], dict] | None = None) -> dict:
     """Script, voice, animation, checks and files of one chapter whose lesson passed its checks.
     Returns the chapter's video record. Raises LLMError when the model can not be reached.
     `stage(name)` is told when "script", "voice", "animation" and "video" start, for the progress page."""
-    values = values_of(knobs)
     source_texts = lesson.source_texts(slides, knobs["include_notes"]) + printed_text(deck_dir, slides)
-    if math_scenes.looks_mathematical(" ".join(source_texts)):
+    mathematical = math_scenes.looks_mathematical(" ".join(source_texts))
+    if mathematical:
+        # Maths is explained step by step by code, on the diagram and the board (Razan, 3 December 2026: "for math
+        # we will not be generating images, only for illustration"). The model drawings of the backprop exercise
+        # wrote Z_1^(2) as code and replaced the network; the first version, the network lighting up step by
+        # step, was the best.
+        knobs = {**knobs, **MATH_KNOBS}
+    values = values_of(knobs)
+    if mathematical:
         slide_text = {slide.number: slide.source_texts(knobs["include_notes"]) for slide in slides}
         values["density_support"] = {
             n: math_narration.rectangular_support([line for page in section.get("source_slides", [])
@@ -1888,8 +1902,18 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
     values["art_choices"] = art_choices
     if illustrated and content:
         entries, _ = video_plan.source_entries(slides, knobs["include_notes"])
-        mechanism = semantic_scenes.source_system(entries, content)
+        if callable(earlier_claims):             # the parts before it may still be under review
+            earlier_claims = earlier_claims()
+        mechanism = semantic_scenes.source_system(entries, content, earlier_claims)
         values["semantic_system"] = mechanism
+        if mechanism and earlier_claims:
+            # The network of an earlier part shows its values: approved claims of the same chapter.
+            source_texts += [claim["statement"] for claim in earlier_claims.values() if claim.get("statement")]
+            # A value an earlier part corrected (0.505 printed, 0.5055 worked out) is checked content here too: run
+            # 6ec93f3ddbcf showed it on the carried network and the number check blanked 2 beats of part 2.
+            source_texts += [f"{(claim.get('correction') or {}).get('expression', '')} = {claim['correction']['correct']}"
+                             for claim in earlier_claims.values()
+                             if isinstance(claim.get("correction"), dict) and claim["correction"].get("correct")]
     page_html = lesson_page(spec, slides, theme, knobs, sources)
     best, attempts = write_script(spec, title, source_texts, page_html, values, ask, knobs.get("repair_loops", 1))
     best = read_failing_beats(best, spec, slides, title, source_texts, page_html, values, knobs["include_notes"])
@@ -1945,7 +1969,7 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
             section = _section(spec, beat["section"]) or {}
             media.append({"audio": speech.audio, "extension": speech.extension, "voice": speech.duration,
                           "length": round(speech.duration + video_render.HOLD, 3),
-                          "title": ((beat.get("scene") or {}).get("title") or section.get("heading") or title)[:80],
+                          "title": board_math.readable((beat.get("scene") or {}).get("title") or section.get("heading") or title)[:80],
                           "marks": video_render.mark_times(say, explain, speech.words),
                           "cues": _book_cues(beat_cues(speech.words, spoken(say), explain, speech.duration), beat),
                           "words": speech.words, "estimated_timing": speech.estimated_timing})
@@ -2377,6 +2401,10 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
                 clip["comprehension"] = values["comprehension"]
                 clip["length"] = round(clip["voice"] + max(video_render.HOLD, clip["comprehension"]), 3)
     named = set().union(*[math_scenes.colors(d[0]["math"]) for d in drawn.values() if d[0].get("math")]) if illustrated else set()
+    if any(scene.get("system") == semantic_scenes.NETWORK for scene in semantic.values()):
+        # The network's own named colours (goal, backward pass, factor pairs) are allowed; every other colour still
+        # has to be a theme colour. Without this the colour check blanked 7 backprop beats (run 86f40f558427).
+        named |= set(network_scene.COLORS.values()) | set(network_scene.PAIRS)
     critic = None
     if illustrated and drawing and knobs.get("video_director", True) and knobs.get("video_critic", True):
         def replan_weak(only, notes, left):
@@ -2390,6 +2418,16 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         critic = critic_pass(beats, media, scenes, render_page, browser, ask, knobs, record, replan_weak,
                              fallbacks, safe)
         attempts = attempts + critic.pop("attempts")
+    svg_check = None
+    if illustrated and knobs.get("video_svg_scenes") and drawing:
+        # Each weak section drawn once by the model as SVG, kept only when code and a second model accept it
+        # (svg_scene). After the critic: a beat it scored 2 or less is weak, whatever drew it (backprop run
+        # 1b8f2f13af16: equation cards scored 1 and 2 and were not drawn, as they were not icons).
+        drawn_svg = video_svg.draw_sections(spec, beats, slides, media, figures, fallbacks, scenes, theme, knobs, ask,
+                                            browser)
+        svg_check = drawn_svg["check"]
+        record["svg_scenes"] = drawn_svg["sections"]
+        attempts = attempts + [_attempt(result, mode, []) for mode, result in drawn_svg["results"]]
     probe = measure_stage()
     stage_result = stage_check(probe, len(beats), source_texts, values["strictness"], theme, reason, set(codes),
                                density=illustrated, extra_colors=named)
@@ -2440,7 +2478,8 @@ def make_chapter(folder: Path, title: str, spec: dict, slides: list, theme: Them
         probe = measure_stage()
         stage_result = stage_check(probe, len(beats), source_texts, values["strictness"], theme, reason, set(codes),
                                    density=illustrated, extra_colors=named)
-    record["checks"] = best["checks"] + [animation_check(used, made["fallback"], values["animation"])]
+    record["checks"] = best["checks"] + [animation_check(used, made["fallback"], values["animation"])] + (
+        [svg_check] if svg_check else [])
     if illustrated:
         drawn_math = sorted(n for n in drawn if drawn[n][0].get("math") and not scenes[n].get("safe"))
         record["checks"].append({

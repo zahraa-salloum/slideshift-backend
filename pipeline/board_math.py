@@ -206,7 +206,7 @@ def _operand_left(text: str, end: int) -> int:
             while i > 0 and re.match(r"[\w\\_^]", text[i - 1]):
                 i -= 1
             continue
-        if re.match(r"[\w.\\_^]", text[i - 1]):
+        if re.match(r"[\w.\\_^∂]", text[i - 1]):
             i -= 1
             continue
         break
@@ -239,7 +239,7 @@ def _operand_right(text: str, start: int) -> int:
             if depth == 0:
                 return i
         return i
-    while i < len(text) and (re.match(r"[\w.\\^_]", text[i]) or text[i] in "{}[]"):
+    while i < len(text) and (re.match(r"[\w.\\^_∂]", text[i]) or text[i] in "{}[]"):
         if text[i] in "{[":
             open_c = text[i]
             close_c = "}" if open_c == "{" else "]"
@@ -438,8 +438,23 @@ def _normalize_eval_bars(text: str) -> str:
     return text
 
 
+_SUB_RUN = re.compile(r"(?<=[A-Za-zα-ωΑ-Ωϑ])([₀-₉ₐₑₒₓₕₖₗₘₙₚₛₜ]+)")
+_SUPER_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+# A layer index written as a bracketed power: a_1^(3), Θ_12^(2), θ₂₂⁽¹⁾. It keeps its brackets, or a1^(3) reads as
+# a cube. Before, "a_1^(3)" became "a_{1}^{}(3)" and the backprop video printed a1(3) (run 3b88bf833fbd).
+_LAYER = re.compile(r"([A-Za-zα-ωΑ-Ωϑ]_\{[^{}]*\})\s*\^\s*\(\s*(\d{1,2})\s*\)")
+
+
+def _layer_notation(text: str) -> str:
+    """Unicode indices and layer superscripts in one written form: θ₂₂⁽¹⁾ -> θ_{22}^{(1)}, a_1^(3) -> a_{1}^{(3)}."""
+    text = _SUB_RUN.sub(lambda m: "_{" + m.group(1).translate(_SUB_DIGITS) + "}", text)
+    text = re.sub(r"⁽([⁰¹²³⁴⁵⁶⁷⁸⁹]+)⁾", lambda m: "^(" + m.group(1).translate(_SUPER_DIGITS) + ")", text)
+    text = re.sub(r"([A-Za-zα-ωΑ-Ωϑ])_([A-Za-z0-9]+)(?=\s*\^\s*\(\s*\d{1,2}\s*\))", r"\1_{\2}", text)
+    return _LAYER.sub(lambda m: m.group(1) + "^{(" + m.group(2) + ")}", text)
+
+
 def to_latex(plain: str) -> str:
-    text = " ".join(str(plain).split()).translate(_SUB_DIGITS)
+    text = _layer_notation(" ".join(str(plain).split())).translate(_SUB_DIGITS)
     # Strip surrounding $...$ if a model emitted inline LaTeX delimiters.
     if text.startswith("$") and text.endswith("$") and len(text) >= 3:
         text = text.strip("$").strip()
@@ -857,6 +872,22 @@ def plain_text(text: str) -> str:
                   lambda m: small(m.group(1) or m.group(2), _SUB_TEXT) or m.group(0), str(text))
     return re.sub(r"(?<=[A-Za-z0-9)])\^(?:\{([^}]*)\}|([-−]?[A-Za-z0-9]+))",
                   lambda m: small(m.group(1) or m.group(2), _SUP_TEXT) or m.group(0), text)
+
+
+_GREEK_WORDS = {"theta": "θ", "Theta": "Θ", "alpha": "α", "sigma": "σ", "partial": "∂", "eta": "η", "delta": "δ",
+                "Delta": "Δ", "lambda": "λ", "times": "×", "cdot": "·"}
+
+
+def readable(text: str) -> str:
+    """A heading or line of plain text with its notation as printed: "\\Theta_21^(2)" -> Θ₂₁⁽²⁾, "a_1^(3)" -> a₁⁽³⁾,
+    "0.01 * 0.00219" -> 0.01 × 0.00219. The backprop video's headings and text pages read "a₁^(3)" and
+    "\\Theta₂1^(2)" (run 86f40f558427)."""
+    text = re.sub(r"\\([A-Za-z]+)\s?", lambda m: _GREEK_WORDS.get(m.group(1), m.group(0)), str(text))
+    text = re.sub(r"(?<=[A-Za-zα-ωΑ-Ω₀-₉])_\{?(\d{1,3})\}?", lambda m: "".join(_SUB_TEXT[c] for c in m.group(1)), text)
+    text = re.sub(r"(?<=[₀-₉])(\d+)", lambda m: "".join(_SUB_TEXT[c] for c in m.group(1)), text)   # θ₂1 -> θ₂₁
+    text = re.sub(r"\^\{?\((\d{1,2})\)\}?", lambda m: "⁽" + "".join(_SUP_TEXT[c] for c in m.group(1)) + "⁾", text)
+    text = re.sub(r"(?<=[\d)])\s*\*\s*(?=[\d(])", " × ", text)
+    return plain_text(text)
 
 
 def incomplete_equation(text: str) -> bool:

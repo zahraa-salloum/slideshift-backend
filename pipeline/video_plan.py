@@ -9,7 +9,7 @@ import unicodedata
 from collections import Counter
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from . import illustrated_video, replies
 from .checks import equations, math_narration
@@ -61,6 +61,13 @@ class Verdict(PlanObject):
     printed: str = Field(default="", max_length=60)
     table: Table | None = None
 
+    @field_validator("printed", mode="before")
+    @classmethod
+    def _a_value_only(cls, value):
+        # A formula in place of the printed value stopped the whole backprop part 3 (run ea36e814d2e9): a printed
+        # value is short, anything longer is not one and is left out, not a reason to drop every claim.
+        return value if not isinstance(value, str) or len(value) <= 60 else ""
+
 
 class Verification(PlanObject):
     claims: list[Verdict] = Field(min_length=1)
@@ -72,6 +79,11 @@ class Scene(PlanObject):
     claim_ids: list[str] = Field(max_length=8)
     visual_purpose: str = Field(min_length=1, max_length=230)
     transition: Literal["cut", "continue", "compare"]
+    # For a worked exercise on a drawn system (the backprop network): the known values this step starts from and the
+    # quantity it finds. The model reasons about them; code keeps only approved numbers and existing nodes or weights
+    # (network_scene.givens_of, goal_of), then shows them as "Given" and a green "Find".
+    givens: list[str] = Field(default_factory=list, max_length=6)
+    goal: str = Field(default="", max_length=40)
 
 
 class ScriptBeat(PlanObject):
@@ -95,7 +107,10 @@ the problem and method of each exercise. Give each claim a unique short ID and c
 it. Prefer evidence on the section pages. When the source text continues across a page boundary, a directly
 supporting entry on the adjacent page is allowed. Set kind relationship for a symbolic formula and include the
 formula in the statement. Set kind calculation for a numeric worked result, one
-result per claim, with the expression that produces it in the statement (never several results in one claim);
+result per claim, with the expression that produces it in the statement (never several results in one claim).
+Write a formula or calculation as an equation that starts with the quantity it finds, as the source writes it, never
+as a sentence: "Z_1^(2) = (0.5 * 0.1) + (0.1 * 0.3) + 0.4 = 0.48", "∂J/∂a_1^(3) = 0.865 - 0.03 = 0.835",
+"Error = (1/2) * (0.865 - 0.03)^2 = 0.4175", not "The computed partial derivative calculation is 0.865 - 0.03 = 0.835";
 set kind distribution for a joint probability table. Use a fact claim for the method or question when the
 source result is unclear. Recover meaning from tables, equations and diagrams. Preserve terms, assumptions and the printed
 values here; the next stage independently checks them. Do not invent missing evidence or write narration or code."""
@@ -471,6 +486,18 @@ def _source_values(texts: list[str]) -> list[float]:
     return values
 
 
+def rounded_right(printed: str, expression: str) -> bool:
+    """The printed value is the expression's value rounded to the decimals it shows (0.505 for 0.50549...)."""
+    written = (printed or "").strip()
+    if not re.fullmatch(r"-?\d+(?:\.\d+)?", written):
+        return False
+    exact = _value(expression)
+    if exact is None:
+        return False
+    decimals = len(written.partition(".")[2])
+    return abs(exact - float(written)) <= 0.5 * 10 ** -decimals + 1e-12
+
+
 def correction_problem(calculation: Calculation, source: list[str]) -> str:
     """A recomputed calculation that replaces a wrong printed result must itself be right, and every operand must be
     a value the chapter's source prints (compared by value: "(1/2)" gives 0.5, row R95)."""
@@ -512,6 +539,13 @@ def check_claim(claim: Claim, section: int, source: dict, verdict: Verdict) -> t
             return None, f"{verdict.reason} {problem}"
         printed = verdict.printed or next(
             (n for n in re.findall(r"-?\d+\.\d+", claim.statement) if n not in verdict.calculation.expression), "")
+        if rounded_right(printed, verdict.calculation.expression):
+            # The lecture rounded, it did not slip: 1/(1 + e^-0.022) = 0.50549... is 0.505 to the three decimals it
+            # prints. The review "corrected" 0.505, 0.25 and 0.199978 and the video called the lecture wrong (run
+            # ea36e814d2e9). Code redoes the arithmetic; only a value wrong at its own precision is corrected.
+            return {"section": section, **claim.model_dump(), "kind": "calculation",
+                    "calculation": {**verdict.calculation.model_dump(), "result": printed}, "table": None,
+                    "rounded": True}, ""
         return {"section": section, **claim.model_dump(), "kind": "calculation",
                 "calculation": verdict.calculation.model_dump(), "table": None,
                 "correction": {"printed": printed, "correct": verdict.calculation.result,

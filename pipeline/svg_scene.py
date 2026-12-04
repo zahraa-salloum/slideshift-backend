@@ -49,11 +49,16 @@ builds up while the voice speaks. You choose the composition. No example is give
 
 Rules that code checks, and a drawing that breaks one is not shown:
 - Only facts, names and numbers from the source. A label uses the source's own words.
-- Every label is at least 24 px, fully inside the 1600 by 900 frame, and touches no other label, line, arrow or dot.
+- Every label is at least 28 px (a title 40 px), fully inside the 1600 by 900 frame, and touches no other label,
+  line, arrow or dot. Leave 40 px of space around each label.
+- Leave the top left corner (x under 320, y under 120) empty, shapes too: the video puts its chapter badge there.
 - A movement or direction is an arrow with a visible arrowhead (a <marker> on marker-end).
 - Few words: labels, not paragraphs. At most 40 words of text in the whole scene.
 - Use only these colours: {colors}.
+- Maths is written as printed, never as code: indices and layer numbers in Unicode (Z₁⁽²⁾, θ₂₂⁽¹⁾, e⁻⁰·⁴⁸),
+  × for a product, a − b for a minus. A label with ^, _, * or a backslash is refused.
 
+Keep the SVG short: no comments, whole number coordinates, at most 60 elements.
 Return one complete SVG only: width="1600" height="900" viewBox="0 0 1600 900". Put a one sentence design
 rationale in <desc>. Put the scene in two to four top level groups <g id="reveal-1"> ... <g id="reveal-4">, added
 in order as the narration goes on. A title may sit outside them. Only plain shapes, text and markers: no style
@@ -170,7 +175,9 @@ def clean(raw: str, colors: dict[str, str]) -> tuple[ET.Element, list[str]]:
     root = copy(source)
     if root is None or _local(root.tag) != "svg":
         raise ValueError("the drawing is not an SVG")
-    for name, value in (("width", str(WIDTH)), ("height", str(HEIGHT)), ("viewBox", f"0 0 {WIDTH} {HEIGHT}")):
+    # Shown as a picture in the video, the drawing does not see the page's font: it is set here, by code.
+    for name, value in (("width", str(WIDTH)), ("height", str(HEIGHT)), ("viewBox", f"0 0 {WIDTH} {HEIGHT}"),
+                        ("font-family", "'Segoe UI', Arial, sans-serif")):
         root.set(name, value)
     reveals(root)
     return root, changes
@@ -287,6 +294,11 @@ MEASURE_JS = r"""
     if (!shape || (paint === 'none' && getComputedStyle(shape).stroke === 'none'))
       out.problems.push('an arrow has no visible head');
   }
+  // The video's chapter badge sits in the top left corner: a label there is hidden under it (BMEN run 33dd7d21f830).
+  for (const [t, b] of boxes) if (b.x < 320 && b.y < 120) out.problems.push(`"${name(t)}" sits under the chapter badge in the top left corner`);
+  for (const s of shapes) { if (s.closest('defs, marker')) continue; const sb = box(s);
+    if (sb.width * sb.height < 0.8 * 1600 * 900 && sb.x < 300 && sb.y < 100 && sb.x + sb.width > 60 && sb.y + sb.height > 40) {
+      out.problems.push('a shape runs behind the chapter badge in the top left corner'); break; } }
   out.words = texts.map(t => t.textContent).join(' ').split(/\s+/).filter(Boolean).length;
   return out;
 }
@@ -300,6 +312,8 @@ def page(svg: str) -> str:
 
 def measure(browser, root: ET.Element) -> tuple[dict, bytes]:
     """(what the browser measured on the finished frame, a PNG of it). `browser` is a LayoutChecker."""
+    if not hasattr(browser, "_fresh_page"):
+        raise RuntimeError("this browser can not measure a drawing")   # the section keeps its own scene
     tab = browser._fresh_page()
     try:
         tab.set_viewport_size({"width": WIDTH, "height": HEIGHT})
@@ -311,9 +325,17 @@ def measure(browser, root: ET.Element) -> tuple[dict, bytes]:
     return found, shot
 
 
+RAW_MATH = re.compile(r"[\^_\\]|\w\s*\*\s*[\w(]|\)\s*\*")
+
+
 def code_problems(found: dict, source: str) -> list[str]:
     problems = list(dict.fromkeys(found.get("problems") or []))
     problems += word_check(found.get("labels") or [], source)
+    raw = [label for label in found.get("labels") or [] if RAW_MATH.search(str(label))]
+    if raw:
+        # The backprop drawings read "Z_1^(2) = 0.48" and "1/(1 + e^(-0.48))" (run 6ec93f3ddbcf).
+        problems.append("maths written as code in " + ", ".join(f'"{label[:40]}"' for label in raw[:3])
+                        + ": write Z₁⁽²⁾, e⁻⁰·⁴⁸ and × as printed")
     if (found.get("words") or 0) > 60:
         problems.append(f"the scene holds {found['words']} words of text: it is read, not seen")
     return problems
@@ -333,6 +355,16 @@ def grade(reply: str) -> dict:
     blockers = [str(b)[:300] for b in data.get("blockers") or [] if str(b).strip()]
     return {**{n: float(data[n]) for n in WEIGHTS}, "blockers": blockers,
             "problem": str(data.get("problem") or "")[:600], "score": round(total, 2)}
+
+
+def mock_reply(context: dict) -> str:
+    """The offline model: a plain two step scene with no labels, graded 4.6 with no blocker."""
+    if context.get("mode") == "video_svg_review":
+        return json.dumps({name: 4.6 for name in WEIGHTS} | {"blockers": [], "problem": ""})
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">'
+            '<desc>Offline test scene.</desc><g id="reveal-1"><rect x="200" y="300" width="400" height="300" '
+            'fill="#FFFFFF" stroke="#222222" stroke-width="4"/></g><g id="reveal-2"><circle cx="1100" cy="450" '
+            'r="150" fill="#FFFFFF" stroke="#222222" stroke-width="4"/></g></svg>')
 
 
 @dataclass
@@ -371,38 +403,99 @@ class Scene:
         return next((a for a in reversed(self.attempts) if a.accepted), None)
 
 
+REDRAW = ("The lecture's own figure is attached. Redraw that same diagram faithfully as the scene: the same "
+          "parts, labels, arrows and directions, nothing added that it does not show, cleaner and in these colours.")
+
+
+@dataclass
+class Job:
+    """One scene to draw: the lecture's lines, the narration, and its plain figures to redraw (with their words)."""
+    source: str
+    narration: str
+    pictures: list = field(default_factory=list)
+    figure_text: str = ""
+
+
+WORKERS = 4      # model calls at once; the browser measures one drawing at a time
+
+
 def draw(source: str, narration: str, colors: dict[str, str], author, reviewer, browser,
-         tries: int = 2) -> Scene:
-    """Draw, check and grade one scene, at most `tries` drawings. `author(system, user)` and
-    `reviewer(system, user, png)` return (reply text, cost)."""
-    allowed = palette(colors)
-    system = AUTHOR.replace("{colors}", ", ".join(allowed))
-    attempts: list[Attempt] = []
-    for number in range(1, tries + 1):
-        attempt = Attempt(number)
-        attempts.append(attempt)
-        user: dict = {"source": source, "narration": narration}
+         tries: int = 2, pictures: list[bytes] = (), figure_text: str = "") -> Scene:
+    """Draw, check and grade one scene (see draw_many)."""
+    return draw_many([Job(source, narration, list(pictures), figure_text)], colors, author, reviewer, browser,
+                     tries)[0]
+
+
+def draw_many(jobs: list[Job], colors: dict[str, str], author, reviewer, browser, tries: int = 2,
+              workers: int = WORKERS) -> list[Scene]:
+    """Draw, check and grade every scene, at most `tries` drawings each, in rounds: the drawings of every open scene
+    are asked for at once, code measures them one by one (one browser), the ones code passed are graded at once,
+    and only the refused ones are drawn again. Sections drawn one after another took 15 minutes for a BMEN chapter.
+    `author(system, user, pictures)` and `reviewer(system, user, png)` return (reply text, cost). With pictures (the
+    lecture's plain figures) the author redraws them, and the words printed in them count as the lecture's words."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    system = AUTHOR.replace("{colors}", ", ".join(palette(colors)))
+    scenes = [Scene([]) for _ in jobs]
+
+    def prompt(index: int, number: int) -> str:
+        job = jobs[index]
+        user: dict = {"source": job.source, "narration": job.narration}
+        if job.pictures:
+            user |= {"figure": REDRAW, "words_in_the_figure": job.figure_text[:2000]}
         if number > 1:
-            previous = attempts[-2]
-            user |= {"your_previous_svg": previous.svg,
-                     "what_was_wrong": previous.feedback(),
+            previous = scenes[index].attempts[-1]
+            user |= {"your_previous_svg": previous.svg, "what_was_wrong": previous.feedback(),
                      "instruction": "Fix every point. Choose the design yourself, and start over if that is better."}
+        return json.dumps(user, ensure_ascii=False)
+
+    def write(task: tuple[int, int]) -> tuple[Attempt, str]:
+        index, number = task
+        attempt, reply = Attempt(number), ""
         try:
-            reply, cost = author(system, json.dumps(user, ensure_ascii=False))
-            attempt.cost += cost
-            if "</svg>" not in reply:            # a reply cut short (seen twice in 12 BMEN drawings): ask once more
-                reply, cost = author(system, json.dumps(user, ensure_ascii=False))
+            for _ in range(2):            # a reply cut short (seen twice in 12 BMEN drawings): ask once more
+                reply, cost = author(system, prompt(index, number), list(jobs[index].pictures))
                 attempt.cost += cost
-            root, attempt.changes = clean(reply, colors)
-            attempt.svg = markup(root)
-            found, attempt.png = measure(browser, root)
-            attempt.problems = code_problems(found, source + " " + narration)
-            review, cost = reviewer(REVIEWER, json.dumps({"source": source, "narration": narration},
-                                                         ensure_ascii=False), attempt.png)
+                if "</svg>" in reply:
+                    break
+        except Exception as error:  # noqa: BLE001 - one section's failed call keeps that section's own scene
+            attempt.error = f"the drawing call failed ({str(error)[:200]})"
+        return attempt, reply
+
+    def review(task: tuple[int, Attempt]) -> None:
+        index, attempt = task
+        job = jobs[index]
+        source = job.source + (f"\nWords in the lecture's figure: {job.figure_text}" if job.figure_text else "")
+        try:
+            text, cost = reviewer(REVIEWER, json.dumps({"source": source, "narration": job.narration},
+                                                       ensure_ascii=False), attempt.png)
             attempt.cost += cost
-            attempt.review = grade(review)
-        except ValueError as error:
-            attempt.error = str(error)[:300]
-        if attempt.accepted:
-            break
-    return Scene(attempts)
+            attempt.review = grade(text)
+        except Exception as error:  # noqa: BLE001 - no grade: the drawing is not accepted
+            attempt.error = f"the grading failed ({str(error)[:200]})"
+
+    open_ = list(range(len(jobs)))
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        for number in range(1, tries + 1):
+            if not open_:
+                break
+            written = list(pool.map(write, [(index, number) for index in open_]))
+            graded = []
+            for index, (attempt, reply) in zip(open_, written):
+                scenes[index].attempts.append(attempt)
+                if attempt.error:
+                    continue
+                job = jobs[index]
+                try:
+                    root, attempt.changes = clean(reply, colors)
+                    attempt.svg = markup(root)
+                    found, attempt.png = measure(browser, root)
+                except (ValueError, RuntimeError) as error:
+                    attempt.error = str(error)[:300]
+                    continue
+                attempt.problems = code_problems(found, " ".join((job.source, job.narration, job.figure_text)))
+                if not attempt.problems:              # code refused it: no grading call, the redraw hears why
+                    graded.append((index, attempt))
+            list(pool.map(review, graded))
+            open_ = [index for index in open_ if not scenes[index].attempts[-1].accepted]
+    return scenes

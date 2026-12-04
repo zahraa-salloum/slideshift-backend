@@ -8,6 +8,11 @@ EEG timeline) those calls were about 70% of the chapter's cost, and the drawn sc
 
 So for biology code changes the chapter's video settings (whatever the wizard sent) to:
 * no drawing planner, no visual director, storyboard or critic, no AI images and no online lookups;
+* a section with no picture of its own is drawn as one model SVG scene checked by code and a second model
+  (video_svg). Without it a text slide fell back to an icon found by its words, a code window for "Neural
+  Interfaces", a compass for "selective permeability", and the judges gave 44 of 48 BMEN 610 beats 1 of 5
+  (Razan, 3 December 2026). A plain diagram of the slide is redrawn from its own picture; a complex
+  illustration (shading, a photograph, a detailed textbook drawing) is kept as it is (video_svg.complex_picture);
 * at most two explanations in the model's own words for the chapter;
 * each slide whose diagram is drawn with shapes that could not be cut out (figures.not_cut_out) shows the slide
   itself, its rendered picture, as the book figure of its sections, on every beat that narrates it.
@@ -35,6 +40,7 @@ BIOLOGY_KNOBS = {
     "video_online_art": False,
     "video_visuals": "few",
     "video_max_explanations": 2,
+    "video_svg_scenes": True,         # text slides drawn as one checked SVG scene a section, under a cent each
 }
 
 SLIDE_PICTURE_NOTE = "the slide itself, because its diagram is drawn with shapes that could not be cut out"

@@ -112,6 +112,9 @@ def video_run(tmp_path, monkeypatch, script=None, browser=None, code=None, befor
         if context.get("mode") == "video_storyboard":
             from pipeline.storyboard import mock_reply as storyboard_reply
             return LLMResult(text=storyboard_reply(context), input_tokens=4, output_tokens=4)
+        if context.get("mode") in ("video_svg_author", "video_svg_review"):
+            from pipeline.svg_scene import mock_reply as svg_reply
+            return LLMResult(text=svg_reply(context), input_tokens=4, output_tokens=4)
         numbers = [s["number"] for s in context["slides"]]
         return LLMResult(text=json.dumps(plan_for(numbers)), input_tokens=10, output_tokens=10)
 

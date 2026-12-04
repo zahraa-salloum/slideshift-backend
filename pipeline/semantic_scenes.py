@@ -47,9 +47,10 @@ def _text(value: str) -> str:
     return " ".join(spoken(value).replace("−", "-").casefold().split())
 
 
-def source_system(entries: dict, review: dict) -> dict:
-    """Recognize one system supported by entries cited in the approved content review."""
-    if net := network_scene.recognize(review):       # phase 5: a network rebuilt from its formulas and values
+def source_system(entries: dict, review: dict, earlier: dict | None = None) -> dict:
+    """Recognize one system supported by entries cited in the approved content review. `earlier`: the approved
+    claims of the earlier parts of the same chapter, so a backward pass part keeps its network."""
+    if net := network_scene.recognize(review, earlier):  # phase 5: a network rebuilt from its formulas and values
         return net
     approved_refs = {ref for claim in review["approved"].values() for ref in claim["sources"]}
     evidence = {ref: _text(row["text"]) for ref, row in entries.items()
