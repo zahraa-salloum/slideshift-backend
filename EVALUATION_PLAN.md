@@ -366,6 +366,24 @@ pages: 4 slides, none failed (3 need review for text moved to the notes), $0.17 
 changes the same PDF gave 36 slides (the original output), then 29, 22 and 21 (runs 270a061f1d17,
 2165cfcb578b, 1a26e525339a). Rows 444 to 448 of `FAILURE_MATRIX.md`.
 
+### Decks we never tuned on (4 December 2026)
+
+To get closer to held-out evidence at no extra cost, `scripts/untouched_report.py` takes the real runs on
+decks that were run once and whose file name and topic words appear in no failure matrix, evaluation or design
+document, evaluation spec or commit message, so no prompt, check or setting was changed for them. Each is that
+deck's first and only run. The table is in `evaluation/PDF_VIDEO_UNTOUCHED.md`.
+
+| Set | Units | Passed | Needs review | Failed |
+|---|---|---|---|---|
+| PDF to Slides, 8 untouched decks (physics, mathematics, EE lab, biomedical slides, 3 research papers) | 266 slides | 87 (32.7%) | 165 (62.0%) | 14 (5.3%) |
+| PDF to Slides, December development runs | 654 slides | 35.0% | 60.4% | 4.6% |
+| Video, 1 untouched deck (an epilepsy research paper) | 3 chapters | 2 | 1 | 0 |
+
+The untouched decks fail about as often as the development runs (5.3% against 4.6%), so the development numbers
+were not flattered by tuning. They cost $0.009 per passed slide, and the checks refused 16 generated pictures.
+Only one video deck passes the rule, so the video row is an example, not a rate. The decks were chosen after the
+runs by this rule, not before them, several runs used late November code, and no lecturer rated them.
+
 ### Limitations of these runs
 
 * Development runs on decks we tuned on (BMEN 610, the C0 to C2 LLM decks, the anatomy decks, the
