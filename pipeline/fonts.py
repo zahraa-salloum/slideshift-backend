@@ -72,3 +72,40 @@ def font_css(name: str) -> str:
         faces.append(f'@font-face{{font-family:"{name}";font-style:normal;font-weight:{weight};'
                      f'font-display:block;src:url(data:font/woff2;base64,{data}) format("woff2")}}')
     return "".join(faces) + f'html,body{{font-family:"{name}",{fallback}}}'
+
+
+def _faces(name: str) -> str:
+    prefix, _ = FONTS[name]
+    return "".join(
+        f'@font-face{{font-family:"{name}";font-style:normal;font-weight:{weight};font-display:block;'
+        f'src:url(data:font/woff2;base64,{base64.b64encode((FOLDER / f"{prefix}-latin-{weight}-normal.woff2").read_bytes()).decode("ascii")}) format("woff2")}}'
+        for weight in WEIGHTS)
+
+
+# PDF to Slides gives each kind of text its own font, so a student sees at once what a line is
+# (Razan, 4 December 2026: one font for everything read as a page of notes). The lecturer's font
+# stays the font of the text. Titles take a font of the other kind (a serif over a sans text, a sans
+# over a serif text), and labels (card names, column names, table headers, step numbers) a third.
+SERIF_TITLES = "Merriweather"
+SANS_TITLES = "Plus Jakarta Sans"
+LABELS = "IBM Plex Sans"
+SERIF_BODY = frozenset({"Source Serif 4", "Merriweather", "Times New Roman", "Cambria", "Georgia"})
+
+
+def type_roles(body: str) -> tuple[str, str]:
+    """The title font and the label font that go with the text font `body`."""
+    title = SANS_TITLES if body in SERIF_BODY else SERIF_TITLES
+    label = LABELS if body != LABELS else SANS_TITLES
+    return title, label
+
+
+def roles_css(body: str) -> str:
+    """The CSS of the type roles: after font_css, so the text keeps the lecturer's font."""
+    title, label = type_roles(body)
+    titles = f'"{title}",{FONTS[title][1]}'
+    labels = f'"{label}",{FONTS[label][1]}'
+    return (_faces(title) + _faces(label)
+            + f"h1{{font-family:{titles};font-weight:700;letter-spacing:-0.01em}}"
+            + f"ul.cards>li>.head,.col h2,th,ol>li::before,.cover-header,.bridge{{font-family:{labels}}}"
+            + "th{letter-spacing:.02em}"
+            + "b.term{font-weight:700;color:var(--primary)}")

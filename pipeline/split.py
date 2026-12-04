@@ -32,7 +32,8 @@ from .llm import LLMError, LLMResult
 from .schemas import Deck, Figure, Item, SlideIR, SlideSpec
 
 MAX_LINES = 14            # a page with more lines than this is dense whatever its word count
-PART_WORDS = 165          # healthy teaching slide target: coherent grouped steps, never sparse micro-slides
+PART_WORDS = 75           # a teaching slide read at a large size: 165 made slides of small text (Razan,
+                          # 4 December 2026, row 479); with 3 to 8 lines a slide is still never a micro-slide
 STOP = set("the a an of and or to in on at for with is are was were be this that these those it its as by from "
            "into than then each".split())
 
@@ -68,7 +69,7 @@ The page again:
 Ask = Callable[[str, str, dict], LLMResult]
 # Fits(title, line texts, figure ids) -> whether that slide fits at a readable size, measured in the browser.
 Fits = Callable[[str, list[str], list[str]], bool]
-DEFAULT_LIMIT = 150      # the PDF to slides mode splits pages with more words than this (run_settings)
+DEFAULT_LIMIT = 90       # the PDF to slides mode splits pages with more words than this (run_settings, row 479)
 MAX_HALVING = 3          # split only overflowing parts, with a hard depth limit per input slide
 WHOLE_PDF_MAX_PAGES = 10 # review the whole PDF at once up to this many pages for a cohesive deck outline
 
@@ -173,11 +174,30 @@ def estimate(deck: Deck, number: int, limit: int) -> int:
     return max(2, math.ceil(sum(words(line["text"]) for line in lines) / PART_WORDS))
 
 
+MAX_TITLE_WORDS = 12
+
+
 def _usable_title(title: str) -> bool:
     text = str(title or "").strip()
     if not text or re.search(r"\.(?:pdf|pptx?)$", text, re.I):
         return False
+    # A sentence is not a title: "4. Generated pictures are read by OCR. A picture with a word ..." was one
+    # (Razan's document, run 3ae743a6645f, slide 4, row 480).
+    count = len(text.split())
+    if count > MAX_TITLE_WORDS or (re.match(r"\d+[.)]\s", text) and count > 6):
+        return False
     return bool(re.search(r"[A-Za-z]{3,}", text))
+
+
+_TOKEN = re.compile(r"[a-z0-9.$%]+")
+
+
+def _words_already_placed(figure: Figure, placed_words: set[str]) -> bool:
+    """A drawn crop whose own words are lines already on the page's slides, such as a table rebuilt as a
+    table: left off, not given a slide of its own titled "Slide" (Razan's document, run f3cf561fe836,
+    slide 13 repeated slide 12's table, row 477)."""
+    tokens = set(_TOKEN.findall(" ".join(figure.labels).casefold()))
+    return figure.drawn and len(tokens) >= 6 and len(tokens & placed_words) >= 0.8 * len(tokens)
 
 
 def _fallback_title(row: dict, text: dict[str, str], page_title: str, figures: dict | None = None) -> str:
@@ -243,15 +263,36 @@ def check(planned: list[dict], lines: list[dict], page_title: str, limit: int,
             findings.append(f"Slide {k + 1} ({row['title'][:40]}) has {count} words, at most {limit}: split it.")
         if not _usable_title(row["title"]) or not _title_on_page(row["title"], page):
             row["title"] = _fallback_title(row, text, page_title, figures)
+    placed_words = {word for row in rows for i in row["lines"] for word in _TOKEN.findall(text.get(i, "").casefold())}
+    # A crop whose words the plan placed as lines, on this slide or another, is shown once, as those lines: a
+    # table crop sat small under the text of slide 15 and again rebuilt on slide 16 (run 3ae743a6645f, row 480).
+    for row in rows:
+        row["figures"] = [figure_id for figure_id in row["figures"] if not (
+            figures and figure_id in figures and _words_already_placed(figures[figure_id][1], placed_words))]
     used_figures = {figure_id for row in rows for figure_id in row["figures"]}
     for figure_id in figures or {}:
-        if figure_id in used_figures:
+        if figure_id in used_figures or _words_already_placed(figures[figure_id][1], placed_words):
             continue
         findings.append(f"Figure {figure_id} is on no slide: show it beside its related lines.")
         title = _fallback_title({"lines": [], "figures": [figure_id]}, text, page_title, figures)
         rows.append({"title": title, "lines": [], "figures": [figure_id], "picture": ""})
     rows = [row for row in rows if row["lines"] or row["figures"]]
     rows.sort(key=lambda r: min((order[i] for i in r["lines"]), default=len(order)))
+    # No title found: the slide continues the last slide with lines from its figure's page ("Slide" on a
+    # figure of its own, row 480). A figure's slide is sorted last, so the slide before it was the deck's
+    # last one: "Cost Breakdown (cont.)" over the backprop figure (run 5a81794c7cae, slides 6 and 11).
+    def page_of(line_id: str) -> str:
+        return line_id.split(".", 1)[0]
+
+    for k, row in enumerate(rows):
+        if row["title"] != "Slide":
+            continue
+        pages = {str(figures[f][0]) for f in row["figures"] if figures and f in figures}
+        same = [other for other in rows if other is not row and other["title"] != "Slide"
+                and any(page_of(i) in pages for i in other["lines"])]
+        before = same[-1] if same else (rows[k - 1] if k and rows[k - 1]["title"] != "Slide" else None)
+        if before is not None:
+            row["title"] = before["title"].removesuffix(" (cont.)") + " (cont.)"
     # Never mix two different Exercise/Problem headers on the same split slide: split cleanly at each new Exercise header!
     ex_hdr = re.compile(r"^\s*(?:exercise|problem)\s+(\d+)\b", re.IGNORECASE)
     isolated_rows: list[dict] = []

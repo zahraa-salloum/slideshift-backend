@@ -7,12 +7,13 @@ below, so the model has no way to change either.
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from html import escape
 
 from .config import SLIDE_HEIGHT, SLIDE_WIDTH
 from .diagram_render import SLIDE_PRINT, page_assets
 from .figures import figure_html, on_fixed_slides
-from .fonts import font_css
+from .fonts import font_css, roles_css
 from .logo import slide_parts as logo_parts
 from . import board_math, icons, smart
 from .schemas import Item, SlideSpec, Theme
@@ -108,6 +109,9 @@ ol.own>li::before{content:none}
 .source-figure-focus .col h2{border-top-width:3px;margin-bottom:8px;padding-top:6px}
 .source-figure-focus .col li{margin-bottom:0.33em}
 .source-figure-focus .caption.under{margin-top:12px}
+/* PDF to Slides: the picture carries the slide, its short lead in a dotted box under it. */
+.caption.picture-note{align-self:center;margin:16px 0 0 0;padding:10px 18px;border:2px dotted var(--primary);border-radius:10px;
+  background:var(--primary-soft);max-width:100%%;box-sizing:border-box}
 /* A presentation's visual carries the slide (visual_progress, presentation): it takes three fifths of it. */
 .withfig.hero{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:32px;min-height:500px}
 .withfig.hero.left{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
@@ -199,6 +203,19 @@ TWO_COLUMN_ITEMS = 12
 TWO_COLUMN_CHARS = 40
 
 
+# PDF to Slides (render_slide roles): the name of a point, before its colon, is bold.
+_TERMS: ContextVar[bool] = ContextVar("render_terms", default=False)
+TERM = re.compile(r"^([^:]{2,48}):\s+(\S.*)$", re.DOTALL)
+
+
+def _point(text: str) -> str:
+    """A point's text. With the type roles on, "Name: detail" has its name in bold."""
+    found = TERM.match(text) if _TERMS.get() else None
+    if found is None or "$" in found.group(1) or len(found.group(1).split()) > 6:
+        return board_math.inline_html(text)
+    return f'<b class="term">{board_math.inline_html(found.group(1))}:</b> {board_math.inline_html(found.group(2))}'
+
+
 def _list(items: list[Item], tag: str = "ul") -> str:
     parts = []
     two = (tag == "ul" and len(items) >= TWO_COLUMN_ITEMS
@@ -211,7 +228,7 @@ def _list(items: list[Item], tag: str = "ul") -> str:
         sub = ""
         if item.sub:
             sub = '<ul class="sub">' + "".join(f"<li>{board_math.inline_html(entry)}</li>" for entry in item.sub) + "</ul>"
-        parts.append(f"<li{cls}>{board_math.inline_html(item.text)}{sub}</li>")
+        parts.append(f"<li{cls}>{_point(item.text)}{sub}</li>")
     cls = ' class="two"' if two else ""
     return f"<{tag}{cls}>{''.join(parts)}</{tag}>"
 
@@ -390,8 +407,11 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
         # Wide figures go under the content and take the rest of the slide.
         columns, rows = figure_grid(shown, figure_room(spec))
         grid = f"grid-template-columns:repeat({columns},minmax(0,1fr));grid-template-rows:repeat({rows},minmax(0,1fr))"
-        return (f'<div class="strip"></div><div class="content below{_untitled(spec)}">{_heading(spec)}{content}'
-                f'<div class="figs" style="{grid}">{pictures}</div></div>'), script
+        figs = f'<div class="figs" style="{grid}">{pictures}</div>'
+        # A picture that shows the points has its short note under it (pdf_layout.picture_tells).
+        body = f"{figs}{content}" if spec.picture_note else f"{content}{figs}"
+        return (f'<div class="strip"></div><div class="content below{_untitled(spec)}">{_heading(spec)}{body}'
+                f'</div>'), script
     if pictures:
         side = "side many" if len(set(spec.figures)) > 1 else "side"
         sizes = _side_heights(spec.figures, figures) if side == "side many" else ""
@@ -607,6 +627,9 @@ def _content(spec: SlideSpec) -> tuple[str, str]:
         return smart.html(spec), ""
 
     if spec.layout == "figure":
+        if spec.picture_note and spec.text:
+            # The picture shows the points: its lead is a short note under it (pdf_layout.picture_tells).
+            return f'<p class="caption picture-note">{_lines(spec.text)}</p>', ""
         return caption, ""
 
     # quiz, as on a printed page: the options lettered, then the answer and why
@@ -638,14 +661,15 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
                  scale: float = 1.0, min_font_px: int = 14, figures: dict[str, dict] | None = None,
                  footer: str = "", template: str = "classic", template_css: str | None = None,
                  logo: str = "", logo_place: str = "none", font_name: str = "",
-                 as_cover: bool | None = None, cover_logo: str = "") -> str:
+                 as_cover: bool | None = None, cover_logo: str = "", roles: bool = False) -> str:
     """Build the full HTML document for one slide. `figures` are the pictures from figures.sources().
     `footer` is the course's footer text (knob footer_text), written on the left of the footer; the
     slide number is always on the right. `template` is the slide template (knob slide_template,
     templates.py): a layer of CSS over this stylesheet, so its layouts and checks stay the same.
     `template_css` is that layer itself, when the run kept it (knob slide_template_css), so a run
     looks the same even if its template is changed or withdrawn later. `logo` is the course logo as a PNG
-    data URI (knob logo) and `logo_place` where it goes (knob logo_place, logo.PLACES)."""
+    data URI (knob logo) and `logo_place` where it goes (knob logo_place, logo.PLACES). `roles` (PDF to
+    Slides): titles, labels and text each in their own font, and the name of a point in bold."""
     font = f"{BASE_FONT_PX * scale:.2f}".rstrip("0").rstrip(".")
     css = CSS % {"w": SLIDE_WIDTH, "h": SLIDE_HEIGHT, "font": font, "foot": max(14, min_font_px),
                  "below": SLIDE_HEIGHT - 14}
@@ -679,7 +703,11 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     if not cover and logo_place in ("top_right", "cover_top_right") and len(spec.title.strip()) > 64:
         logo_place = "footer"
     cover_logo_html, foot_logo, foot_left = logo_parts(logo, logo_place, cover, cover_logo)
-    inner, script = _body(spec, figures or {}, cover_logo_html, number, cover)
+    token = _TERMS.set(roles)
+    try:
+        inner, script = _body(spec, figures or {}, cover_logo_html, number, cover)
+    finally:
+        _TERMS.reset(token)
     if spec.layout in smart.DIAGRAMS:
         css += smart.CSS
     elif spec.layout in ("bullets", "cards") and '<svg class="icon"' in inner:
@@ -688,6 +716,14 @@ def render_slide(spec: SlideSpec, theme: Theme, number: int, total: int,
     css += diagram_css + (STATIC_DIAGRAMS if diagram_css else "")
     # The course or project font (knob font), built into the page: last, so it is the one used.
     css += font_css(font_name)
+    if roles:
+        css += roles_css(font_name)
+        if spec.layout not in smart.DIAGRAMS:
+            # The slide's lead line in the dotted box of a picture's note (Razan liked it on slide 7): on a
+            # slide with no diagram it marks what the slide is about.
+            css += (".caption.lead,.content>p.caption:not(.under):not(.picture-note){display:block;width:fit-content;"
+                    "max-width:100%;box-sizing:border-box;padding:10px 18px;border:2px dotted var(--primary);"
+                    "border-radius:10px;background:var(--primary-soft)}")
     script += diagram_script
     page_class = "pageno cover-pageno" if cover else "pageno"
     course_class = "foot-course cover-pageno" if cover else "foot-course"

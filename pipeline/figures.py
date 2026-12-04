@@ -363,6 +363,19 @@ def _blank_pictures(page: pymupdf.Page, xrefs: set[int]) -> None:
                           text=pymupdf.PDF_REDACT_TEXT_NONE)
 
 
+def trim_png(png: bytes) -> tuple[bytes, int, int]:
+    """A generated picture without its empty border, and its new size. The image models leave wide white
+    margins, so the picture was drawn small in its place (Razan, 4 December 2026, row 478)."""
+    from PIL import Image
+    import io
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, image.width, image.height, image.tobytes(), False)
+    data, width, height, box = _trimmed(pixmap)
+    if (box[2] - box[0]) * (box[3] - box[1]) > 0.97 * image.width * image.height:
+        return png, image.width, image.height          # nothing worth trimming: the picture as it came
+    return data, width, height
+
+
 def _trimmed(pixmap: pymupdf.Pixmap) -> tuple[bytes, int, int, tuple[int, int, int, int]]:
     """The picture as PNG without its empty border (the color of its corners), and the kept box in
     pixels (left, top, right, bottom). Clearing the slide's text from a picture's area leaves white."""

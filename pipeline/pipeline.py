@@ -29,7 +29,7 @@ from .checks import LayoutChecker, diagram_trouble, has_overflow, run_checks, vi
 from .checks.structure import nest_items
 from .llm import LLMError, LLMResult, call_llm, call_with_tools
 from .render import counted_steps, fit_scales, render_slide
-from .schemas import NO_FIGURE_LAYOUTS, Deck, RunRequest, SlideElement, SlideIR, SlideSpec, Theme
+from .schemas import NO_FIGURE_LAYOUTS, Deck, Paragraph, RunRequest, SlideElement, SlideIR, SlideSpec, Theme
 from .tools import Toolbox
 
 _MARKER = re.compile(r"^\s*=+\s*SLIDE\s+(\d+)\s*=+\s*$", re.IGNORECASE | re.MULTILINE)
@@ -489,7 +489,8 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
                                 footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                                 template_css=knobs.get("slide_template_css") or None,
                                 logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                                font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
+                                font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""),
+                                roles=pdf_slides)
         render_failures[:] = [{**item, "slide": slide.number} for item in board_math.pop_render_log()]
         return rendered
 
@@ -606,6 +607,13 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             if knobs.get("_presentation"):
                 from .visual_progress import picture_only
                 spec = picture_only(spec, slide)
+            if pdf_slides:
+                # A page's "Figure N." caption is not a point, a picture that shows the points carries
+                # the slide, and a picture beside text gets the larger side (pdf_layout).
+                from . import pdf_layout
+                spec = pdf_layout.drop_captions(spec)
+                spec = pdf_layout.picture_tells(spec, slide)
+                spec = pdf_layout.larger_picture(spec, slide)
             html = render_template(spec)
     else:
         html, found = parse_raw_html(chunk)
@@ -679,6 +687,9 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
     return outcome
 
 
+MIN_CROP_WORDS = 6      # a crop with fewer words is a label or a logo, not the slide said twice (row 480)
+
+
 def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR, *,
                                 preserve_source_drawings: bool = False) -> set[str]:
     """Remove cropped PDF equation/table screenshots from spec.figures when the slide already renders
@@ -693,6 +704,9 @@ def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR, *,
         spec.text,
         *(it if isinstance(it, str) else f"{it.text} {' '.join(it.sub)}" for it in spec.items),
         *(c for row in spec.rows for c in row),
+        # The two columns too: the cost table sat under the same costs in two columns (row 480).
+        *(part for column in (spec.left, spec.right) if column
+          for part in (column.heading, *(f"{it.text} {' '.join(it.sub)}" for it in column.items))),
     ]).casefold()
     spec_tokens = set(re.findall(r"[a-z0-9.]+", spec_blob))
     has_math_items = bool(re.search(r"[=∫∑≤≥≠]|/[0-9a-z(]", spec_blob))
@@ -714,6 +728,19 @@ def _suppress_duplicate_figures(spec: SlideSpec, slide: SlideIR, *,
                 suppressed.add(fid)
                 continue
         # Case 1: Native table already rendered and figure is a plain-table crop or mislabeled table chart.
+        # A crop whose words are the table's own cells is that table, whatever kept the source drawings:
+        # Razan's document showed its review table twice, the page's crop under the rebuilt table
+        # (run ff28de1a4a70, slides 6 and 13).
+        if has_native_table and label_tokens and len(label_tokens & spec_tokens) / len(label_tokens) >= 0.8:
+            suppressed.add(fid)
+            continue
+        # The same for any slide of PDF to Slides: a crop of at least six words whose words are all on the
+        # slide already is the slide said twice (the cost table under the same costs as points, run
+        # f3cf561fe836 slide 14, row 477).
+        if (preserve_source_drawings and not fig.vision_kind and len(label_tokens) >= MIN_CROP_WORDS
+                and len(label_tokens & spec_tokens) / len(label_tokens) >= 0.8):
+            suppressed.add(fid)
+            continue
         if has_native_table and (
             (not preserve_source_drawings and not fig.vision_kind)
             or fig.vision_kind == "calculation"
@@ -788,7 +815,7 @@ def auto_nest(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: di
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None,
                            logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
+                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""), roles=_academic_pdf_slides(knobs))
     timings = {"render": round(time.perf_counter() - started, 4)}
     checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                     theme.colors(), knobs, browser, outline, timings, _tables(slide),
@@ -817,7 +844,7 @@ def auto_fit(outcome: dict, slide: SlideIR, total: int, theme: Theme, knobs: dic
                            footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                            template_css=knobs.get("slide_template_css") or None,
                            logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""))
+                           font_name=knobs.get("font", ""), cover_logo=knobs.get("cover_logo", ""), roles=_academic_pdf_slides(knobs))
         timings["render"] = round(timings.get("render", 0) + time.perf_counter() - started, 4)
         checks, screenshot = run_checks(html, slide.source_texts(knobs["include_notes"], set(spec.figures)),
                                         theme.colors(), knobs, browser, slide.outline(), timings,
@@ -1964,7 +1991,7 @@ def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
             spec = SlideSpec(layout="bullets", title=title, items=texts, figures=figure_ids)
             html = render_slide(spec, theme, 1, 1, scale, knobs["min_font_px"], page_figures,
                                 template=knobs.get("slide_template", "classic"),
-                                template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""))
+                                template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""), roles=_academic_pdf_slides(knobs))
             data, _, blocked = browser.measure(html, knobs["min_font_px"])
             return not has_overflow(check_layout(data, blocked))
 
@@ -2245,6 +2272,76 @@ def _academic_pdf_slides(knobs: dict) -> bool:
     return knobs.get("output_mode") == "template" and knobs.get("enhancement") == "pdf_enhance"
 
 
+def _source_title(run: dict, number: int) -> str:
+    """The title of the PDF page that slide `number` was planned from, or "" when the deck was not split."""
+    record = run.get("split") or {}
+    page = next((p for p, slides in (record.get("became") or {}).items() if number in slides), None)
+    source = config.DECKS_DIR / str(record.get("source_deck_id") or "") / "deck.json"
+    if page is None or not record.get("source_deck_id") or not source.exists():
+        return ""
+    original = Deck.model_validate_json(source.read_text(encoding="utf-8"))
+    return next((slide.title for slide in original.slides if str(slide.number) == str(page)), "")
+
+
+def _cover_on_its_own(run: dict, deck: Deck, selected: list[SlideIR]) -> tuple[Deck, SlideIR]:
+    """A document's own cover keeps the document's title and only its cover lines. The plan of Razan's
+    document titled the cover "The Problem: PDFs vs. Teaching" and put the problem's paragraph under it, where
+    the cover showed it nowhere (run 5a81794c7cae, row 481): the title is the PDF page's own, and the lines
+    after the cover's become the next slide, under the plan's title."""
+    from . import identity
+
+    first = selected[0]
+    title = _source_title(run, first.number)
+    paragraphs = [paragraph for element in first.elements if element.kind == "text"
+                  for paragraph in (element.paragraphs or [Paragraph(text=line) for line in element.text.splitlines()])
+                  if paragraph.text.strip()]
+    keep = identity.cover_length([" ".join(p.text.split()) for p in paragraphs])
+    if not title and keep >= len(paragraphs):
+        return deck, first
+    cover_title = title or first.title
+    cover = first.model_copy(update={"title": cover_title, "figures": [], "elements": [
+        SlideElement(id="opening-title", kind="title", text=cover_title),
+        *([SlideElement(id="opening-lines", kind="text", text="\n".join(p.text for p in paragraphs[:keep]),
+                        paragraphs=paragraphs[:keep])] if keep else []),
+        *[element for element in first.elements if element.kind == "notes"]]})
+    rest = paragraphs[keep:]
+    if not rest:
+        slides = [cover if slide.number == first.number else slide for slide in deck.slides]
+        updated = deck.model_copy(update={"slides": slides})
+        (config.DECKS_DIR / deck.id / "deck.json").write_text(updated.model_dump_json(), encoding="utf-8")
+        return updated, cover
+    # The cover's content becomes a slide of its own after it, and every later slide moves up by one.
+    content = first.model_copy(update={"number": first.number + 1, "elements": [
+        SlideElement(id="cover-content-title", kind="title", text=first.title),
+        SlideElement(id="cover-content", kind="text", text="\n".join(p.text for p in rest), paragraphs=rest)]})
+    shifted = [slide.model_copy(update={"number": slide.number + 1}) if slide.number > first.number else slide
+               for slide in deck.slides]
+    slides = [s for slide in shifted for s in ((cover, content) if slide.number == first.number else (slide,))]
+    updated = deck.model_copy(update={"id": uuid.uuid4().hex[:12], "slides": slides})
+    shutil.copytree(config.DECKS_DIR / deck.id, config.DECKS_DIR / updated.id)
+    (config.DECKS_DIR / updated.id / "deck.json").write_text(updated.model_dump_json(), encoding="utf-8")
+
+    def moved(numbers: list[int]) -> list[int]:
+        return sorted({n + 1 if n > first.number else n for n in numbers}
+                      | ({first.number + 1} if first.number in numbers else set()))
+
+    numbers = moved(run["slides"])
+    record = run.get("split") or {}
+    if record.get("became"):
+        record["became"] = {page: moved(nums) for page, nums in record["became"].items()}
+        for page in record.get("pages", []):
+            page["slides"] = moved(page.get("slides", []))
+    with _LOCK:
+        run.update(deck_id=updated.id, slides=numbers)
+        if record:
+            run["split"] = record
+        run["slide_input"] = {str(slide.number): slide_input(slide, run["knobs"]["input_mode"])
+                              for slide in updated.slides if slide.number in numbers}
+        run["progress"]["total"] = run["knobs"]["repeats"] * len(numbers)
+    _save(run)
+    return updated, cover
+
+
 def _opening_slide(run: dict, deck: Deck) -> Deck:
     """Reserve the first slide for a cover while leaving every source page in the lesson."""
     if deck.kind != "pdf":
@@ -2267,6 +2364,7 @@ def _opening_slide(run: dict, deck: Deck) -> Deck:
             with _LOCK:
                 run["knobs"]["footer_text"] = (named + footer[len(header):])[:120]
                 run["knobs"]["opening_header"] = named
+        deck, first = _cover_on_its_own(run, deck, selected)
         parts = identity.cover_parts(first)
         with _LOCK:
             run["opening_slide"] = {"number": first.number, "title": parts["title"],
@@ -2594,7 +2692,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                                         footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                                         template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""),
                                         logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
-                                        cover_logo=knobs.get("cover_logo", ""), as_cover=as_cover)
+                                        cover_logo=knobs.get("cover_logo", ""), as_cover=as_cover, roles=_academic_pdf_slides(knobs))
                     _, screenshot = run_checks(html, slide.source_texts(False), theme.colors(), knobs, browser, None)
                     _store_result(run, slide, repeat, {
                         "spec": spec.model_dump(),

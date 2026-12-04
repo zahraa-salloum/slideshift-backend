@@ -80,7 +80,8 @@ def test_a_deck_of_slides_is_not_touched():
 def test_a_powerpoint_slide_is_never_split():
     pptx = DECK.model_copy(update={"kind": "pptx"})
     assert not split.is_dense(pptx, 2, 120) and split.estimate(pptx, 2, 120) == 1
-    assert split.estimate(DECK, 2, 120) == 2 and split.estimate(DECK, 1, 120) == 1
+    # About 75 words a slide since row 479: the dense page is about 3 slides, not 2.
+    assert split.estimate(DECK, 2, 120) == 3 and split.estimate(DECK, 1, 120) == 1
 
 
 def test_the_explanation_of_a_split_slide_sees_only_that_slide():

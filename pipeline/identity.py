@@ -16,7 +16,8 @@ _UNIVERSITY = re.compile(r"\b(?:university|universit[eé]|college|institute|scho
 _TERM = re.compile(r"\b(?:fall|spring|summer|winter|autumn|semester|term)\b[^\n]{0,12}\b(?:19|20)\d\d\b", re.I)
 # Only the role word ignores case: with re.I on the whole pattern, "lecturer can" counted as a person.
 _PEOPLE = re.compile(r"\b(?i:dr\.|prof\.|professor|instructor|lecturer|presented by|by)\s+[A-Z]")
-_AND_NAMES = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)? and [A-Z][a-z]+ [A-Z][a-z]+")
+# "Razan Al Moughrabi, with Zahraa Salloum" names people too (Razan's document, 4 December 2026, row 481).
+_AND_NAMES = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)?,? (?:and|with|&) [A-Z][a-z]+ [A-Z][a-z]+")
 COVER_CUES = 2
 COVER_WORDS = 220            # a cover is short: past this it is a content page that happens to name the course
 _BOUNDARY = re.compile(r"^(?:chapter|part|section|module|unit|topic|t\s+o\s+p\s+i\s+c)\s+(?:\d[\d.]*|[ivxlcdm]+)(?=$|[\s:.\-–—])", re.I)
@@ -63,6 +64,32 @@ def is_title_page(slide: SlideIR) -> bool:
 COVER_LINE_WORDS = 14        # a tagline or an identity line is short; a sentence past this is content
 
 
+def _identity_line(line: str) -> bool:
+    return len(line.split()) <= COVER_LINE_WORDS and (
+        any(p.search(line) for p in (COURSE_CODE, _TERM, _PEOPLE, _AND_NAMES))
+        or (len(line.split()) <= 6 and bool(_UNIVERSITY.search(line))))
+
+
+def cover_length(lines: list[str]) -> int:
+    """How many of a cover page's first lines are the cover's own (its header, tagline, people, course,
+    university and term). The lines after them are content that a plan put on the cover's slide: "The
+    problem" and its paragraph went to the speaker notes under Razan's cover (run 5a81794c7cae, row 481)."""
+    header = next((line for line in lines[:2] if line.isupper() and len(line.split()) <= 5), "")
+    identity = tagline = False
+    for k, line in enumerate(lines):
+        if line == header:
+            continue
+        if _identity_line(line):
+            identity = True
+        elif identity or len(line.split()) > COVER_LINE_WORDS:
+            return k
+        elif not tagline and len(line.split()) >= 4:
+            tagline = True
+        else:
+            return k
+    return len(lines)
+
+
 def cover_parts(slide: SlideIR) -> dict:
     """{"title", "header", "subtitle"} of the document's own cover, in its own words: the short capitals line
     above or under the title as the header ("FINAL PROJECT DEFENSE"), the tagline before the identity lines,
@@ -81,10 +108,7 @@ def cover_parts(slide: SlideIR) -> dict:
             continue
         # A university line is short ("American University of Beirut"): the tagline "An agentic workspace for
         # transforming university teaching material" is not one.
-        cue = len(line.split()) <= COVER_LINE_WORDS and (
-            any(p.search(line) for p in (COURSE_CODE, _TERM, _PEOPLE, _AND_NAMES))
-            or (len(line.split()) <= 6 and bool(_UNIVERSITY.search(line))))
-        if cue:
+        if _identity_line(line):
             identity.append(line)
         elif identity:
             break                              # the cover's block ended: what follows is the page's content

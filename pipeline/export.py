@@ -98,6 +98,7 @@ def thank_you_page(run: dict, count: int) -> str | None:
                         footer=knobs.get("footer_text", ""), template=knobs.get("slide_template", "classic"),
                         template_css=knobs.get("slide_template_css") or None, logo=knobs.get("logo", ""),
                         logo_place=knobs.get("logo_place", "none"), font_name=knobs.get("font", ""),
+                        roles=pipeline._academic_pdf_slides(knobs),
                         as_cover=True, cover_logo=knobs.get("cover_logo", ""))
 
 

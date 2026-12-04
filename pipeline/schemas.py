@@ -348,6 +348,9 @@ class SlideSpec(BaseModel):
     # The lecturer removed every text but the title in Edit text: the slide is kept with only
     # its title, so what the layout needs no longer applies. Set by code (text_edits), never by the model.
     emptied: bool = False
+    # PDF to Slides: the picture shows the slide's points, so its lead is a short note in a dotted box
+    # under it (pdf_layout.picture_tells). Set by code only.
+    picture_note: bool = False
     # The timed builds of an explained slide (explain_scene.plan): set by code only.
     builds: dict = Field(default_factory=dict)
     # Presentation role assigned by the PDF planner.

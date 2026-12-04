@@ -805,7 +805,8 @@ PICTURE_TELLS_SHARE = 0.7       # the picture shows this share of the slide's wo
 
 
 def read_words(png: bytes) -> list[str]:
-    """The words a picture shows (OCR), lower case, for picture_only. Empty when OCR is not available."""
+    """The words a picture shows (OCR), lower case, for picture_only and pdf_layout.picture_tells. Empty when
+    OCR is not available."""
     from . import ocr
     try:
         lines = ocr.read_bytes(png)
@@ -1630,13 +1631,15 @@ def enrich(
 
         fig_id = f"s{slide.number}p1"
         file_name = f"figure_{fig_id}.png"
+        from .figures import trim_png
+        png, width, height = trim_png(png)          # no white margin around the picture (row 478)
         (publish_folder() / file_name).write_bytes(png)
         slide.figures.append(Figure(
             id=fig_id,
             file=file_name,
             width=width,
             height=height,
-            picture_words=read_words(png) if presentation else [],
+            picture_words=read_words(png),   # also for a document: pdf_layout.picture_tells
             drawn=True,
             vision_kind="illustration" if used_mode in ("illustrate", "infographic")
                         else (ref_fig.vision_kind if ref_fig and ref_fig.vision_kind else "circuit"),
@@ -1712,10 +1715,12 @@ def enrich(
             continue
         fig_id = f"s{slide.number}p1"
         file_name = f"figure_{fig_id}.png"
+        from .figures import trim_png
+        png, width, height = trim_png(png)          # no white margin around the picture (row 478)
         (publish_folder() / file_name).write_bytes(png)
         slide.figures.append(Figure(
             id=fig_id, file=file_name, width=width, height=height, drawn=True, vision_kind="illustration",
-            picture_words=read_words(png) if presentation else [],
+            picture_words=read_words(png),   # also for a document: pdf_layout.picture_tells
             vision_name=credit or f"Visual for {slide.title}", vision_place=picture_place,
             vision_caption=credit or "AI image",
         ))

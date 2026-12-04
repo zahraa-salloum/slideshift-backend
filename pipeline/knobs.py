@@ -796,9 +796,9 @@ KNOBS: list[dict[str, Any]] = [
         "key": "split_dense_words", "group": "Template slides", "label": "Split PDF pages with more words than",
         "type": "int", "min": 0, "max": 1000, "step": 10, "default": 0,
         "help": "Template mode, PDF only (a PowerPoint slide always stays one slide), not creative. Off in Slides "
-                "mode (one slide per page); the PDF to slides mode sets 150. A PDF page with "
+                "mode (one slide per page); the PDF to slides mode sets 90. A PDF page with "
                 "more words than this (or more than 14 lines) is too full for one slide, as the pages of a book or "
-                "of lecture notes are. One model call per such page plans its slides, each filled to about 120 "
+                "of lecture notes are. One model call per such page plans its slides, each filled to about 75 "
                 "words, and code checks that every line is on one of them. Every planned slide, and every other "
                 "page, is then measured in the browser: one that does not fit at a readable size is cut in two "
                 "by code (split.py). 0: never split.",
