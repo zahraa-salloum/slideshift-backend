@@ -257,11 +257,41 @@ def _call_openai(provider: dict, model: str, system: str, user_text: str, images
     return _send_openai(provider, body, modes, len(system) + len(user_text), params)
 
 
+# Keys whose credit or quota ran out in this process: not tried again until the app restarts.
+_SPENT_TEXT_KEYS: set[str] = set()
+
+
+def _out_of_credit(error: "LLMError") -> bool:
+    """No credit left on the key (HTTP 402) or its quota used up: another key can still answer."""
+    text = str(error).lower()
+    return text.startswith("http 402") or any(word in text for word in ("quota", "billing", "credits", "depleted"))
+
+
 def _send_openai(provider: dict, body: dict, modes: list[str], prompt_chars: int, params: dict) -> LLMResult:
-    """Send `body`, trying `modes` in order, with retries. Raises LLMError when nothing worked."""
+    """Send `body` with the provider's key, then, when that key has no credit or quota left or is rate limited,
+    with each free key in providers.json free_key_envs (Gemini_API_1, Gemini_API_2). Razan, 4 December 2026: the
+    paid Gemini key ran out of credit and every text call failed, while the two free keys still worked."""
+    keys = [k for k in [provider.get("api_key") or "", *(provider.get("free_keys") or [])]
+            if k not in _SPENT_TEXT_KEYS]
+    keys = list(dict.fromkeys(keys)) or [provider.get("api_key") or ""]
+    for n, key in enumerate(keys):
+        try:
+            return _send_openai_key(provider, key, body, list(modes), prompt_chars, params)
+        except LLMError as error:
+            last = n == len(keys) - 1
+            if last or not (_out_of_credit(error) or error.error_type == "rate_limit"):
+                raise
+            if _out_of_credit(error):
+                _SPENT_TEXT_KEYS.add(key)
+    raise LLMError("No key could answer", "provider_error")      # not reached: the last key raises
+
+
+def _send_openai_key(provider: dict, key: str, body: dict, modes: list[str], prompt_chars: int,
+                     params: dict) -> LLMResult:
+    """Send `body` with one key, trying `modes` in order, with retries. Raises LLMError when nothing worked."""
     headers = {"Content-Type": "application/json"}
-    if provider.get("api_key"):
-        headers["Authorization"] = f"Bearer {provider['api_key']}"
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     url = provider["base_url"] + "/chat/completions"
     last_error, last_type = "", "provider_error"
     attempt = 0
