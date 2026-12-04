@@ -46,15 +46,58 @@ def is_cover(slide: SlideIR) -> bool:
 
 
 def is_divider(slide: SlideIR) -> bool:
-    """A short section label, with at most one tagline and no worked material."""
-    if not _BOUNDARY.match(slide.title.strip()) or slide.worked_stage:
-        return False
-    if any(element.kind == "table" for element in slide.elements):
-        return False
+    """An explicitly labeled divider, even without access to the source page shape."""
+    return divider_subtitle(slide, slide_shaped=False) is not None
+
+
+def _title_and_body(slide: SlideIR) -> tuple[str, list[str]]:
     title = " ".join(slide.title.split())
     lines = [" ".join(line.split()) for line in slide.source_texts(False)]
-    subtitles = [line for line in lines if line and line != title]
-    return len(title.split()) <= 14 and len(subtitles) <= 1 and all(len(line.split()) <= 16 for line in subtitles)
+    return title, list(dict.fromkeys(line for line in lines if line and line != title))
+
+
+def _has_structured_body(slide: SlideIR) -> bool:
+    return bool(slide.worked_stage) or any(
+        element.kind == "table" or any(paragraph.bullet for paragraph in element.paragraphs)
+        for element in slide.elements
+    )
+
+
+def _short_heading(line: str, limit: int) -> bool:
+    return (len(line.split()) <= limit and not line.endswith((".", "?", "!"))
+            and not any(mark in line for mark in ("=", "→")))
+
+
+def divider_subtitle(slide: SlideIR, *, slide_shaped: bool) -> str | None:
+    """A source section break. An unnumbered heading needs the shape of an authored slide."""
+    title, body = _title_and_body(slide)
+    if not title or _has_structured_body(slide) or not _short_heading(title, 16):
+        return None
+    for figure in slide.figures:
+        if figure.logo or figure.cover or figure.scan:
+            continue
+        if not figure.labels and not figure.vision_kind and figure.width >= 6 * max(figure.height, 1):
+            continue  # a thin decorative rule or banner
+        return None
+    labeled = bool(_BOUNDARY.match(title) or any(_BOUNDARY.fullmatch(line) for line in body))
+    if (not labeled and not slide_shaped) or len(body) > 1:
+        return None
+    if any(not _short_heading(line, 14 if labeled else 8) for line in body):
+        return None
+    return "\n".join(body)
+
+
+def compact_cover(slide: SlideIR, *, slide_shaped: bool) -> bool:
+    """Recognize a stand-alone cover whose complete source text fits the title layout."""
+    title, body = _title_and_body(slide)
+    if not title or _has_structured_body(slide):
+        return False
+    if is_cover(slide):
+        return len(body) <= 9 and all(_identity_line(line) or _short_heading(line, 22) for line in body)
+    return (slide_shaped and not any(not (figure.logo or figure.cover or figure.scan)
+                                    for figure in slide.figures)
+            and len(body) <= 1 and _short_heading(title, 24)
+            and all(_short_heading(line, 10) for line in body))
 
 
 def is_title_page(slide: SlideIR) -> bool:
@@ -90,14 +133,17 @@ def cover_length(lines: list[str]) -> int:
     return len(lines)
 
 
-def cover_parts(slide: SlideIR) -> dict:
+def cover_parts(slide: SlideIR, *, keep_all: bool = False) -> dict:
     """{"title", "header", "subtitle"} of the document's own cover, in its own words: the short capitals line
     above or under the title as the header ("FINAL PROJECT DEFENSE"), the tagline before the identity lines,
     then the people, the course, the university and the term. Shown as a list, the defense cover read as 15
     bullets (Razan, 3 December 2026); the rest of the page goes to the speaker notes (export.deck_notes)."""
     lines = [" ".join(line.split()) for line in slide.source_texts(False) if line.strip()]
     title = " ".join((slide.title or (lines[0] if lines else "")).split())
-    rest = [line for line in lines if line != title]
+    rest = list(dict.fromkeys(line for line in lines if line != title))
+    if keep_all:
+        header = next((line for line in rest[:2] if line.isupper() and len(line.split()) <= 10), "")
+        return {"title": title, "header": header, "subtitle": "\n".join(line for line in rest if line != header)}
     topic = next((line for line in rest[:2] if _BOUNDARY.fullmatch(line)), "")
     if topic and sum(len(line.split()) for line in rest) <= 48:
         return {"title": title[:120], "header": topic, "subtitle": "\n".join(line for line in rest if line != topic)}

@@ -406,6 +406,7 @@ def parse_template(chunk: str, allowed: list[str], source_figures: list[str] | N
         problems = [f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}" for item in error.errors()[:6]]
         return None, ["The JSON does not match the slide schema. " + "; ".join(problems)]
     spec.source_figure_focus = False
+    spec.title_art = False
     if source_figures and spec.layout == "figure" and not spec.figures:
         spec.figures = source_figures.copy()
     problems = spec.problems(allowed)
@@ -1963,7 +1964,8 @@ def split_on(knobs: dict) -> bool:
 FIT_SCALE = 0.85    # a split slide must fit with its text at 85% of the template's size (auto fit goes lower)
 
 
-def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
+def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme, *,
+                 protected_pages: set[int] | None = None) -> Deck:
     """Pages that hold more than a slide can show are planned into several slides by the model and checked
     by code (split.py). The run is then about the new deck; a deck with no dense page is kept as it is."""
     from . import split
@@ -1996,7 +1998,8 @@ def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme) -> Deck:
             return not has_overflow(check_layout(data, blocked))
 
         new, record = split.split(deck, run["slides"], int(knobs["split_dense_words"]), ask, fits,
-                                  worked_examples=teaching, pedagogy=run.get("pedagogical_plan") if teaching else None)
+                                  worked_examples=teaching, pedagogy=run.get("pedagogical_plan") if teaching else None,
+                                  protected_pages=protected_pages)
     if new is None:
         return deck
     numbers = [slide.number for slide in new.slides]
@@ -2052,7 +2055,8 @@ def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: The
     updated, report = visual_progress.enrich(deck, theme, ask, image_provider, image_model,
                                              allowed_categories=allowed_categories,
                                              teaching_slides=[number for number in run["slides"]
-                                                              if number != (run.get("opening_slide") or {}).get("number")]
+                                                              if number != (run.get("opening_slide") or {}).get("number")
+                                                              and number not in run.get("section_dividers", {})]
                                              if teaching else None,
                                              pedagogy=run.get("pedagogical_plan") if teaching else None,
                                              visual_limit=remaining_visuals,
@@ -2326,7 +2330,8 @@ def _cover_on_its_own(run: dict, deck: Deck, selected: list[SlideIR]) -> tuple[D
                       | ({first.number + 1} if first.number in numbers else set()))
 
     numbers = moved(run["slides"])
-    record = run.get("split") or {}
+    record = run.get("split") or {"source_deck_id": deck.id, "pages": [],
+                                  "became": {str(number): [number] for number in run["slides"]}}
     if record.get("became"):
         record["became"] = {page: moved(nums) for page, nums in record["became"].items()}
         for page in record.get("pages", []):
@@ -2342,7 +2347,27 @@ def _cover_on_its_own(run: dict, deck: Deck, selected: list[SlideIR]) -> tuple[D
     return updated, cover
 
 
-def _opening_slide(run: dict, deck: Deck) -> Deck:
+def _pdf_title_pages(deck: Deck, numbers: list[int]) -> tuple[bool, dict[int, str]]:
+    """Classify original PDF pages before any model can re-title or split them."""
+    from . import identity, split
+
+    selected = set(numbers)
+    cover = False
+    dividers = {}
+    for slide in deck.slides:
+        if slide.number not in selected:
+            continue
+        shaped = split.slide_shaped(deck, slide.number)
+        if slide.number == 1 and identity.compact_cover(slide, slide_shaped=shaped):
+            cover = True
+            continue
+        subtitle = identity.divider_subtitle(slide, slide_shaped=shaped)
+        if subtitle is not None:
+            dividers[slide.number] = subtitle
+    return cover, dividers
+
+
+def _opening_slide(run: dict, deck: Deck, *, source_cover: bool = False) -> Deck:
     """Reserve the first slide for a cover while leaving every source page in the lesson."""
     if deck.kind != "pdf":
         return deck
@@ -2350,10 +2375,10 @@ def _opening_slide(run: dict, deck: Deck) -> Deck:
     selected = [slide for slide in deck.slides if slide.number in chosen]
     if not selected:
         return deck
-    from . import identity
+    from . import identity, split
 
     first = selected[0]
-    if identity.is_cover(first):
+    if source_cover or identity.is_cover(first):
         # The document opens with its own cover (title, course, authors, university): a second, generic cover
         # before it repeated the introduction with the project's course (defense PDF, 3 December 2026).
         named = identity.course_code(first)
@@ -2364,12 +2389,20 @@ def _opening_slide(run: dict, deck: Deck) -> Deck:
             with _LOCK:
                 run["knobs"]["footer_text"] = (named + footer[len(header):])[:120]
                 run["knobs"]["opening_header"] = named
-        deck, first = _cover_on_its_own(run, deck, selected)
-        parts = identity.cover_parts(first)
+        if not source_cover:
+            deck, first = _cover_on_its_own(run, deck, selected)
+        parts = identity.cover_parts(first, keep_all=source_cover)
         with _LOCK:
             run["opening_slide"] = {"number": first.number, "title": parts["title"],
-                                    "header": parts["header"] or named or header, "subtitle": parts["subtitle"],
+                                    "header": parts["header"] if source_cover else parts["header"] or named or header,
+                                    "subtitle": parts["subtitle"],
                                     "own_cover": True}
+        return deck
+    # An authored first slide can open with content, such as a chapter heading and a quotation.
+    # Keep that page in the content flow without inserting a second opening from the file name.
+    became = (run.get("split") or {}).get("became") or {}
+    if (_academic_pdf_slides(run["knobs"]) and first.number == 1 and first.title
+            and (not became or first.number in became.get("1", [])) and split.slide_shaped(deck, first.number)):
         return deck
     title = " ".join((run.get("label") or Path(deck.name).stem or "Lecture").split())[:120]
     header = (run["knobs"].get("opening_header") or
@@ -2505,7 +2538,8 @@ def _attach_edu_visuals(run: dict, deck: Deck, theme: Theme, provider: dict | No
         pedagogy=run.get("pedagogical_plan"),
         vis_config=eff_vis,
         selected_slides=[number for number in run["slides"]
-                         if number != (run.get("opening_slide") or {}).get("number")],
+                         if number != (run.get("opening_slide") or {}).get("number")
+                         and number not in run.get("section_dividers", {})],
         source_verified_visuals=use_scientific_plan,
         visual_ask=ask,
     )
@@ -2598,10 +2632,21 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
         if creative_on(knobs):
             deck = _plan_creative(run, deck, provider)
         elif split_on(knobs) or _academic_pdf_slides(knobs):
+            source_cover, source_dividers = (
+                _pdf_title_pages(deck, run["slides"]) if _academic_pdf_slides(knobs) else (False, {})
+            )
+            protected_pages = set(source_dividers)
+            if source_cover:
+                protected_pages.add(1)
             if split_on(knobs):
-                deck = _split_dense(run, deck, provider, theme)
+                deck = _split_dense(run, deck, provider, theme, protected_pages=protected_pages)
                 _check_cancelled(run["id"])
-            deck = _opening_slide(run, deck)
+            deck = _opening_slide(run, deck, source_cover=source_cover)
+            became = (run.get("split") or {}).get("became") or {}
+            run["section_dividers"] = {
+                number: subtitle for page, subtitle in source_dividers.items()
+                for number in became.get(str(page), [page])
+            }
             deck = _attach_edu_visuals(run, deck, theme, provider)
             _check_cancelled(run["id"])
             eff_vis_mode = (((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}).get("visual_mode", "smart_auto")
@@ -2647,11 +2692,17 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
     opening = run.get("opening_slide")
     title_pages = {}
     if opening_enabled:
+        visualization = ((run.get("generation_config") or {}).get("effective_config") or {}).get("visualization") or {}
+        title_art = _academic_pdf_slides(knobs) and visualization.get("visual_mode") not in ("source_only", "none")
+        dividers = run.get("section_dividers", {})
         for slide in slides:
             if opening and slide.number == opening["number"]:
-                title_pages[slide.number] = SlideSpec(layout="title", title=opening["title"],
+                title_pages[slide.number] = SlideSpec(layout="title", title=opening["title"], title_art=title_art,
                                                      text=opening["header"], subtitle=opening.get("subtitle", ""))
-            elif identity.is_divider(slide) and all(figure.logo or figure.cover for figure in slide.figures):
+            elif slide.number in dividers:
+                title_pages[slide.number] = SlideSpec(layout="title", title=" ".join(slide.title.split()),
+                                                     subtitle=dividers[slide.number], title_art=title_art)
+            elif not _academic_pdf_slides(knobs) and identity.is_divider(slide):
                 title = " ".join(slide.title.split())
                 subtitle = next((" ".join(line.split()) for line in slide.source_texts(False)
                                  if " ".join(line.split()) != title), "")
@@ -2666,9 +2717,9 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
             if model_reads_figures(knobs):
                 run["diagrams"] = []          # filled by read_figure, only for the figures the model asks for
             else:
-                _rebuild_figures(run, deck, provider, slides, figures)
+                _rebuild_figures(run, deck, provider, author_slides, figures)
         if replaces_pictures(knobs) and figures and not run.get("diagrams"):
-            _sort_pictures(run, deck, provider, slides, figures)
+            _sort_pictures(run, deck, provider, author_slides, figures)
         browser_started = time.perf_counter()
         with LayoutChecker() as browser:
             with _LOCK:
@@ -2693,13 +2744,14 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                                         template_css=knobs.get("slide_template_css") or None, font_name=knobs.get("font", ""),
                                         logo=knobs.get("logo", ""), logo_place=knobs.get("logo_place", "none"),
                                         cover_logo=knobs.get("cover_logo", ""), as_cover=as_cover, roles=_academic_pdf_slides(knobs))
-                    _, screenshot = run_checks(html, slide.source_texts(False), theme.colors(), knobs, browser, None)
+                    title_checks, screenshot = run_checks(html, slide.source_texts(False), theme.colors(), knobs, browser, None)
                     _store_result(run, slide, repeat, {
                         "spec": spec.model_dump(),
                         "raw": "",
                         "html": html,
                         "screenshot": screenshot,
-                        "checks": [],
+                        "checks": [check for check in title_checks if check["name"] in ("colors", "layout")]
+                        if _academic_pdf_slides(knobs) else [],
                     }, [])
                 for batch in batches:
                     if run["id"] in _CANCELLED:
@@ -2822,8 +2874,9 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                     subject_profile=run.get("subject_profile"),
                 )
                 repair_rep = None
-                if review["critical_issues"] and provider["type"] != "mock":
-                    by_num_slides = {s.number: s for s in slides}
+                repairable = [issue for issue in review["critical_issues"] if issue["slide"] not in title_pages]
+                if repairable and provider["type"] != "mock":
+                    by_num_slides = {s.number: s for s in author_slides}
                     def _repair_one(snum: int, slide_issues: list[dict], attempt: int) -> dict:
                         sl = by_num_slides.get(snum)
                         if sl is None:
@@ -2844,7 +2897,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                             return {"resolved": False, "remaining_issues": after_det, "regressed": True}
                         return {"resolved": len(after_det) == 0, "remaining_issues": after_det, "regressed": False}
 
-                    repair_rep = independent_review.bounded_repair_loop(review["critical_issues"], _repair_one)
+                    repair_rep = independent_review.bounded_repair_loop(repairable, _repair_one)
                     if repair_rep["total_repair_attempts"] > 0:
                         with _LOCK:
                             run["scientific_audit"] = scientific_verify.verify_generated_slides(
@@ -2858,7 +2911,10 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                             )
                             run["scientific_audit"]["quality_score"] = run["quality_score"]
 
-            unresolved_crit = (repair_rep["unresolved_critical_issues"] if repair_rep else review["critical_issues"])
+            unresolved_crit = review["critical_issues"]
+            if repair_rep:
+                unresolved_crit = [issue for issue in unresolved_crit if issue["slide"] in title_pages]
+                unresolved_crit += repair_rep["unresolved_critical_issues"]
             effective_rev = {**review, "critical_issues": unresolved_crit}
             with _LOCK:
                 run["quality_score"] = scientific_verify.compute_quality_score(

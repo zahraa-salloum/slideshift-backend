@@ -53,3 +53,11 @@ Check the decoded image dimensions before using an opening scene image as cover 
 ## 2026-12-04, a targeted test caught a broken contract
 
 Video chapters were made one after another (14.7 minutes for the three backprop parts), so chapters were made at once, each thread opening its own browser because a Playwright browser serves only the thread that opened it. That broke a contract of the chapter maker: the browser the caller passes in is the one used. The full suite caught it before the push. Five tests failed: four in `tests/pipeline/test_video.py` (a wrong stage colour and a blank frame no longer failed the chapter, because a real browser replaced the test's fake one, and a run with no browser still produced an MP4) and one in `tests/pipeline/test_video_subject.py` (chapter order assumed). Decision: chapters run at once only when the run has its own working browser. A browser given by the caller, or none, is kept and chapters run one at a time. After the fix the same five pass, the 29 tests of the maths video, video plan and evaluation fixes pass, and real runs keep the speed up because the worker owns its browser. Failure matrix row 467.
+
+## 2026-12-04 PDF title pages
+
+Identify the document cover and section dividers on the original PDF pages after
+text recovery. Protect compact title pages from splitting and exclude their
+output slide numbers from content visual generation. The title layout can add a
+theme colored icon or a decorative waveform when illustrations are enabled.
+The waveform has no axes, values or clinical meaning.

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 from functools import lru_cache
 from html import escape
@@ -104,6 +105,29 @@ def pick(name: str, text: str) -> str:
         if words & {_stem(part) for part in found.split("-")}:
             return found
     return ""
+
+
+_SIGNAL_TITLE = re.compile(r"\b(?:eeg|ecg|ekg|electroencephalogra\w*|electrocardiogra\w*|waveform\w*|signal\w*)\b", re.I)
+
+
+def title_mark(title: str) -> str:
+    if _SIGNAL_TITLE.search(title):
+        return "activity"
+    return pick("", title) or "book-2"
+
+
+def cover_trace(title: str) -> str:
+    """A decorative line for signal topics. It has no axes, data or clinical meaning."""
+    if not _SIGNAL_TITLE.search(title):
+        return ""
+    points = []
+    for x in range(0, 961, 4):
+        strength = 2.5 + 23 * math.exp(-((x - 715) / 92) ** 2)
+        y = 32 + strength * math.sin(x * 0.38) + 1.8 * math.sin(x * 0.17)
+        points.append(f"{x},{y:.1f}")
+    return ('<svg class="cover-trace" aria-hidden="true" viewBox="0 0 960 64" preserveAspectRatio="none">'
+            '<polyline fill="none" stroke="var(--accent)" stroke-opacity=".55" stroke-width="2" '
+            f'points="{" ".join(points)}"/></svg>')
 
 
 def data_uri(name: str, color: str) -> str | None:

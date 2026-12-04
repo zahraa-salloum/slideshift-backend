@@ -375,6 +375,22 @@ changes the same PDF gave 36 slides (the original output), then 29, 22 and 21 (r
 * A held-out run of these two modes (3 decks, 3 repeats each) would cost about $3 to $5 with
   pictures, more than the budget left.
 
+## PDF cover and section divider regression
+
+Run the four page research presentation fixture with the mock provider.
+The finished deck contains one cover, two section dividers and one content
+slide, in source order. The three title pages used zero model calls and
+passed the Edge color and layout checks. The PowerPoint export contains
+all four slides and retains the artwork on each title page.
+
+Use the first four pages of the chapter 1 lecture as a second check. Its
+original first page includes a quotation. The previous output inserted a
+generic cover and exported five slides. The current output exports four
+slides and opens with the original chapter heading and quotation.
+
+These are local mock provider and PowerPoint file checks. Live model and
+production interface verification are pending.
+
 ## Limitations
 
 * **Three decks, all from engineering and computing courses** at two universities. D1 is from the

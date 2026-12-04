@@ -92,6 +92,7 @@ ol.own>li::before{content:none}
 .cover h1{color:var(--background);font-size:2.4em}
 .cover .subtitle{white-space:pre-line}
 .cover .title-icon{display:block;width:42px;height:42px;flex:none;margin:0 0 14px;color:inherit}
+.cover .cover-trace{display:block;width:100%%;height:66px;flex:none;margin-top:20px}
 .cover-header{font-size:.72em;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:18px}
 .cover .rule{margin:22px 0}
 /* A title slide after the first is a section divider (row 289): not a second cover. No big logo, the
@@ -392,9 +393,11 @@ def _body(spec: SlideSpec, figures: dict[str, dict], cover_logo: str = "", numbe
         subtitle = f'<div class="subtitle">{board_math.inline_html(spec.subtitle)}</div>' if spec.subtitle else ""
         kind = "cover" if (is_cover(spec, number) if cover is None else cover) else "cover section"
         header = f'<div class="cover-header">{escape(spec.text)}</div>' if kind == "cover" and spec.text else ""
-        icon = icons.inline_svg(icons.pick("", spec.title), "title-icon")
+        trace = icons.cover_trace(spec.title) if spec.title_art and kind == "cover" else ""
+        mark = icons.title_mark(spec.title) if spec.title_art else icons.pick("", spec.title)
+        icon = icons.inline_svg(mark, "title-icon") if not trace else ""
         return (f'<div class="{kind}">{cover_logo}{header}{icon}<h1>{board_math.inline_html(spec.title)}</h1>'
-                f'<div class="rule"></div>{subtitle}</div>'), ""
+                f'<div class="rule"></div>{subtitle}{trace}</div>'), ""
     if spec.layout == "explained":
         # Explain with an animation: the figure sits inside the explanation, with its circles over it.
         html = explained_html(spec, figure_html(spec.figures, on_fixed_slides(figures)))

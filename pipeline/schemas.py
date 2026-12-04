@@ -343,6 +343,8 @@ class SlideSpec(BaseModel):
     answer_index: int = 0
     explanation: str = ""
     figures: list[str] = Field(default_factory=list)     # ids of the slide's figures, placed by code
+    # Decorative artwork for a PDF cover or divider, assigned by the pipeline.
+    title_art: bool = False
     # Code-selected placement for a source picture that was too small in the default layout.
     source_figure_focus: bool = False
     # The lecturer removed every text but the title in Edit text: the slide is kept with only

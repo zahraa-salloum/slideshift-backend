@@ -723,13 +723,15 @@ def worked_spec(slide: SlideIR, allowed: list[str]) -> SlideSpec | None:
 
 
 def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | None = None, *,
-          worked_examples: bool = False, pedagogy: dict | None = None) -> tuple[Deck | None, dict]:
+          worked_examples: bool = False, pedagogy: dict | None = None,
+          protected_pages: set[int] | None = None) -> tuple[Deck | None, dict]:
     """(the new deck, or None when no page needs it; the record for run["split"]). Reviews the whole PDF
     holistically when 2 to WHOLE_PDF_MAX_PAGES dense pages are selected; otherwise plans per page."""
     from .pedagogical_planner import lesson_focus
 
     if is_pdf(deck):
         strip_boilerplate(deck, numbers)
+    protected = protected_pages or set()
     presentation = (pedagogy or {}).get("archetype") == "project_presentation"
     if presentation:
         # A presentation keeps one slide per page: the slide shows its main points beside a big visual and the
@@ -738,20 +740,25 @@ def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | Non
         return None, {}
 
     selected = [slide for slide in deck.slides if slide.number in numbers]
+    content = [slide for slide in selected if slide.number not in protected]
     plans: dict[int, list[dict]] = {}
     pages: list[dict] = []
     if worked_examples and limit > 0 and is_pdf(deck):
-        for slide in selected:
+        for slide in content:
             rows = [] if slide_shaped(deck, slide.number) else _worked_page(deck, slide)
             if not rows:
                 continue
             plans[slide.number] = rows
             pages.append({"page": slide.number, "calls": 0, "input_tokens": 0, "output_tokens": 0,
                           "status": "worked exercise from the source", "findings": [], "error": "", "cut_to_fit": 0})
-    remaining = [slide for slide in selected if slide.number not in plans]
+    remaining = [slide for slide in content if slide.number not in plans]
     dense_pages = [slide for slide in remaining if is_dense(deck, slide.number, limit)]
     whole_plans = {}
-    if len(dense_pages) >= 2 and is_pdf(deck) and len(remaining) <= WHOLE_PDF_MAX_PAGES and not any(slide_shaped(deck, s.number) for s in remaining):
+    # The whole-document planner can mix adjacent pages. Keep section breaks between their own content.
+    crosses_divider = bool(remaining) and any(remaining[0].number < number < remaining[-1].number
+                                               for number in protected)
+    if (len(dense_pages) >= 2 and is_pdf(deck) and len(remaining) <= WHOLE_PDF_MAX_PAGES
+            and not crosses_divider and not any(slide_shaped(deck, s.number) for s in remaining)):
         whole_plans, whole_records = plan_deck(
             deck, [slide.number for slide in remaining], limit, ask, fits,
             teaching_focus=lesson_focus(pedagogy, remaining),
