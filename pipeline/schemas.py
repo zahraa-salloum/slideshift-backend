@@ -89,6 +89,8 @@ class Figure(BaseModel):
     # The words read (OCR) in a generated presentation visual, lower case: when they hold the words the slide
     # would show, the slide shows only its title and the picture (visual_progress.picture_only).
     picture_words: list[str] = Field(default_factory=list)
+    # The slide's own sentence that a new picture explains, shown under it (visual_progress.explain_pictures).
+    explain: str = ""
 
 
 class SlideIR(BaseModel):

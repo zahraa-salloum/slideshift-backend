@@ -615,7 +615,10 @@ def page_check(html: str, figures: dict[str, dict] | None) -> dict | None:
     generated, so it passes and the summary says the page has one. None when figures were not
     rebuilt in this run. `figures` are the sources after rebuild().
     """
-    records = [figure["record"] for figure in (figures or {}).values() if figure.get("record")]
+    # A crop or background record of a figure never rebuilt has no "figure" or "status": crop failed with a
+    # KeyError on every PDF to Slides figure (4 December 2026).
+    records = [figure["record"] for figure in (figures or {}).values()
+               if figure.get("record") and "figure" in figure["record"] and "status" in figure["record"]]
     if not records:
         return None
     shown = {figure_id for figure_id, _ in _ON_PAGE.findall(html)}

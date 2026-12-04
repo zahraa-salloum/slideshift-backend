@@ -169,7 +169,11 @@ teaching graphic: an architecture with named parts, a pipeline with icons, a con
 process with stages, a "how it works" picture. Give image_prompt (what the graphic shows, its layout and icons,
 in one or two sentences, no colours) and labels: 2 to 8 short labels copied word for word from THIS slide, the
 only words the graphic may contain. Code checks the finished picture and refuses any other word. Never an
-equation, a number that is not on the slide, or a sentence. Example:
+equation, a number that is not on the slide, or a sentence. The graphic must TEACH the slide's idea, not decorate
+it: show what happens, in what order and why (arrows that carry an action, each part labelled where it is, a before
+and after), so a student who looks only at the picture learns the relationship. Never icons alone, a stock scene,
+or a picture that only repeats the title. A picture never replaces the slide's own points, equations or tables:
+it goes beside them. Example:
 {"slide": 4, "mode": "infographic", "image_prompt": "A left to right pipeline of five rounded cards with simple
 icons: text goes in, is split into tokens, becomes vectors, passes through the model, and a word comes out.",
 "labels": ["Input Text", "Tokenization", "Embedding", "LLM Core", "Output Text"]}
@@ -181,7 +185,8 @@ real figure from a free, credited source; when none fits, the slide keeps its te
 never be invented.
 
 When a slide compares numbers (results, rates, costs, counts, times) across two or more items, use chart: the
-numbers become bars a reader compares at a glance. Give title, unit (optional), categories (the items compared,
+numbers become bars a reader compares at a glance. Every value of one chart has the SAME unit: never put counts,
+seconds and dollars on one chart (draw the most important measure only). Give title, unit (optional), categories (the items compared,
 copied from the slide), and series: one or two named rows of values in the same order as the categories. Every
 value must be a number printed on THIS slide; code refuses the chart if one is not. Example:
 {"slide": 9, "mode": "chart", "title": "Slides passing every check", "unit": "%",
@@ -647,10 +652,21 @@ def _formula_structure_svg(kind: str, theme: Theme) -> tuple[str, int, int]:
 # The owner's reference decks (C0 to C2) teach with generated graphics: an LLM pipeline of icon cards, a prompting
 # hub, a context window flow (Razan, 2 December 2026). An infographic may carry only labels copied from its slide;
 # OCR reads the finished picture and refuses any other word, so the picture can not add or misspell a fact.
+WIDEST = 1.6     # width over height: a wider picture is a strip that takes the slide's width (Razan, 5 December 2026)
+
+
+def too_wide(generated) -> str:
+    """Why a generated picture is refused for its shape, or "": a long horizontal strip."""
+    width, height = int(getattr(generated, "width", 0) or 0), int(getattr(generated, "height", 0) or 0)
+    return "the picture is a wide strip, compose it square" if height and width > WIDEST * height else ""
+
+
 def infographic_prompt(entry: dict, title: str, theme: Theme) -> str:
     labels = "; ".join(f'"{label}"' for label in entry["labels"])
     return (f"A clean, modern educational infographic for a university lecture slide about {title.strip()[:100]}. "
-            f"{entry['image_prompt']} Flat vector style with simple line icons, rounded cards, clear arrows, "
+            f"{entry['image_prompt']} Compose it in a square frame (1:1), arranged top to bottom or as a grid, "
+            "never a long horizontal strip. "
+            "Flat vector style with simple line icons, rounded cards, clear arrows, "
             # Colourful like the lecturer's C1 deck: a teaching graphic need not match the slide template (Razan,
             # 2 December 2026).
             "generous white space, a pure white background, and a bright, friendly palette of several colours "
@@ -832,12 +848,21 @@ def _spec_words(spec: SlideSpec) -> list[str]:
     return [word for text in texts for word in _WORD.findall(text.lower()) if word not in _PLAIN]
 
 
+AI_PICTURE = re.compile(r"^s\d+p\d+$")      # a picture or chart this run added, not a figure of the source
+
+
 def picture_only(spec: SlideSpec, slide: SlideIR) -> SlideSpec:
     """A presentation slide whose one visual already shows the words the slide would show keeps only its title
     and the picture, full width; the words go to the speaker notes (export.deck_notes). Code decides it from
     the words read in the picture, never the model (Razan, 3 December 2026)."""
     figures = [f for f in slide.figures if f.id in spec.figures]
     if len(figures) != 1 or not figures[0].picture_words or spec.layout in ("title", "quiz", "figure"):
+        return spec
+    from .checks.text_source import is_protected
+    if AI_PICTURE.match(figures[0].id) or any(is_protected(t) for t in slide.source_texts(False)):
+        # A new picture's labels are copied from the slide, so it always "shows the words": the 9 steps of a
+        # pipeline slide went to the notes behind a picture of 4 boxes (run 6791877c8e82). Only a figure of the
+        # source may carry the slide alone.
         return spec
     words = _spec_words(spec)
     if len(words) < 3:
@@ -1258,6 +1283,7 @@ def enrich(
     visual_limit: int | None = None,
     cover_all: bool = False,
     presentation: bool = False,
+    balanced: bool = False,
 ) -> tuple[Deck, dict]:
     """Plan and generate progressive explanatory visuals for figure-less slides using whole-deck memory.
     PDF teaching runs publish a derived deck so settings and assets stay isolated across runs.
@@ -1294,20 +1320,15 @@ def enrich(
     presentation = presentation and teaching and bool(image_provider and image_model) and (
         allowed_categories is None or bool({"educational_illustrations", "progressive_explanations"} & allowed_categories))
     if presentation:
-        # A presentation is shown, not read: like the lecturer's C0 to C2 decks, every content slide gets a big
-        # visual. The PDF's own pictures (small flow charts and screenshots drawn for print) are replaced by new
-        # ones (Razan, 3 December 2026); the cover, a scanned page and our own code drawn visuals stay.
+        # A presentation is shown, not read: every content slide WITHOUT a figure of its own gets a big visual.
+        # The PDF's own figures are never removed: replacing them (3 December) swapped the real network figures
+        # of a defense PDF for a generic AI network and its 9 step pipeline for a picture of 4 boxes (run
+        # 6791877c8e82, Razan, 4 December 2026).
         cover_all = True
-        deck = deck.model_copy(deep=True)
-        for slide in deck.slides:
-            if slide.number not in reference_numbers:
-                continue
-            gone = [f for f in slide.figures if not (f.cover or f.scan or f.slot or f.vision_kind == "edu_visual")]
-            if gone:
-                removed_figures[slide.number] = [f.id for f in gone]
-                slide.figures = [f for f in slide.figures if f not in gone]
-        report["removed_source_figures"] = {str(k): v for k, v in removed_figures.items()}
-    picture_place = "hero" if presentation else "below"
+        report["removed_source_figures"] = {}
+    # "Keep my content": the picture sits beside the text at half the slide, never larger: a hero picture (3/5)
+    # squeezed the page's text into a narrow column (run a5e8e35747a1, slide 2, Razan, 5 December 2026).
+    picture_place = "right" if balanced else "hero" if presentation else "below"
     # With images, a plan of 24 slides each with an infographic ran past the reply limit and lost the whole first
     # chunk (C2 run d5de9282c5d7, slides 2 to 25): 12 slides a call.
     size = 12 if image_provider and image_model else MAX_SLIDES
@@ -1633,7 +1654,7 @@ def enrich(
                 allowed_lines = [slide.title or "", *(line for near in output.slides            # this title first
                                                       if abs(near.number - slide.number) <= SECTION_REACH
                                                       for line in (near.title or "", *near.source_texts(False)))]
-                problem = infographic_problem(generated.png, entry["labels"], allowed_lines)
+                problem = too_wide(generated) or infographic_problem(generated.png, entry["labels"], allowed_lines)
                 if problem and ai_images_used < image_cap:
                     # Misspellings ("Langage", "contetent") refused 6 of 12 in run d5de9282c5d7: one more try, told.
                     again = image_gen.generate(image_provider, image_model, infographic_prompt(entry, slide.title or "", theme)
@@ -1733,7 +1754,8 @@ def enrich(
             report.setdefault("sourced", 0)
             report["sourced"] += 1
         elif len(labels) >= 2 and ai_images_used < image_cap:
-            kind = ("a clear, modern presentation graphic (icons, cards and arrows) of how these parts relate"
+            kind = ("a clear teaching diagram that shows how these parts relate and in what order, with arrows that "
+                    "carry the action and each part labelled where it is (not decoration)"
                     if presentation else
                     "a clear, labelled biological or anatomical illustration of the structure or process"
                     if subject in LIFE_SCIENCES else "a clear teaching diagram of how these parts relate")
@@ -1755,7 +1777,7 @@ def enrich(
                     break
                 ai_images_used += 1
                 report["cost"] = round(report["cost"] + (generated.cost or 0.0), 6)
-                problem = infographic_problem(generated.png, labels, allowed_lines)
+                problem = too_wide(generated) or infographic_problem(generated.png, labels, allowed_lines)
                 if not problem:
                     png, width, height = generated.png, generated.width, generated.height
                     report.setdefault("infographics", 0)
@@ -1784,7 +1806,28 @@ def enrich(
         report["filled"] += 1
         changed = True
 
+    if changed and balanced:
+        explain_pictures(output)
     if changed:
         publish_folder()
         (folder / "deck.json").write_text(output.model_dump_json(), encoding="utf-8")
     return (output if changed else deck), report
+
+
+EXPLAIN_WORDS = 25
+
+
+def explain_pictures(deck: Deck) -> None:
+    """Each new picture gets the slide's own sentence it shows best, written under it: the sentence of at most
+    EXPLAIN_WORDS words with the most of the picture's words (Razan, 5 December 2026: "put explanation beneath
+    them"). Code chooses it from the source, so the text checks pass and nothing is invented."""
+    for slide in deck.slides:
+        lines = [" ".join(line.split()) for line in slide.source_texts(False)]
+        lines = [line for line in lines if 3 <= len(line.split()) <= EXPLAIN_WORDS and " | " not in line
+                 and line.casefold() != (slide.title or "").strip().casefold()]
+        for figure in slide.figures:
+            if not AI_PICTURE.match(figure.id) or figure.explain or not lines:
+                continue
+            seen = set(figure.picture_words)
+            best = max(lines, key=lambda line: (sum(w in seen for w in re.findall(r"[a-z]+", line.lower())), -len(line)))
+            figure.explain = best

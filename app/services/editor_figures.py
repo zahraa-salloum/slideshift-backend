@@ -336,6 +336,8 @@ def figure_file(state: dict[str, Any], figure_id: str, version: str) -> tuple[by
         if owner.slot:
             raise NotFoundError("This place has no picture of its own.", code="figure_not_found")
         path = Path(str(config.DECKS_DIR)) / context["deck_id"] / owner.file
+        if path.suffix == ".svg":       # a chart PDF to Slides drew from the slide's numbers
+            return path.read_bytes(), "image/svg+xml"
         return _without_background(state, figure_id, version, path.read_bytes()), "image/png"
     if version == "diagram":
         diagram = (context["sources"].get(figure_id) or {}).get("diagram")

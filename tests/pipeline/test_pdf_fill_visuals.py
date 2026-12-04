@@ -44,7 +44,7 @@ def _run(monkeypatch, tmp_path, plan_text: str, cover_all: bool):
     def fake_generate(provider, model, prompt, png):
         calls.append(prompt)
         labels = [part.strip('" ') for part in prompt.split("spelled exactly, each once:")[1].split(".")[0].split(";")]
-        return image_gen.ImageResult(png=_png(labels[:3]), width=1200, height=300, latency=0, cost=0.034)
+        return image_gen.ImageResult(png=_png(labels[:3]), width=900, height=800, latency=0, cost=0.034)
 
     monkeypatch.setattr(image_gen, "generate", fake_generate)
     monkeypatch.setattr(commons_images, "lookup_many", lambda phrase: [])

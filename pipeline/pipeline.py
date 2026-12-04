@@ -530,7 +530,10 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             # A presentation's picture slide is kept: its words are in the speaker notes. Turned back into the
             # page's lines as bullets, the threats slide of the defense showed 15 broken bullets beside its picture
             # (run fb4d7f708f86, 3 December 2026).
-            picture_slide = knobs.get("_presentation") and spec.layout == "figure" and spec.figures
+            # "Keep my content": a picture never stands for the page's text (slide 2 of run 0a89555df3b7 showed
+            # only a new picture and lost the problem statement).
+            picture_slide = (knobs.get("_presentation") and spec.layout == "figure" and spec.figures
+                             and not keep_content(knobs))
             if spec.layout in ("title", "figure") and not picture_slide:
                 src_lines = [t for t in slide.source_texts(False) if t.strip() and t.strip().casefold() != (spec.title or "").strip().casefold()]
                 src_words = sum(len(re.findall(r"\w+", t)) for t in src_lines)
@@ -605,7 +608,7 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
             suppressed_figs |= _suppress_duplicate_figures(
                 spec, slide, preserve_source_drawings=knobs.get("enhancement") == "pdf_enhance",
             )
-            if knobs.get("_presentation"):
+            if knobs.get("_presentation") and not keep_content(knobs):
                 from .visual_progress import picture_only
                 spec = picture_only(spec, slide)
             if pdf_slides:
@@ -613,8 +616,10 @@ def evaluate(chunk: str | None, slide: SlideIR, total: int, theme: Theme, knobs:
                 # the slide, and a picture beside text gets the larger side (pdf_layout).
                 from . import pdf_layout
                 spec = pdf_layout.drop_captions(spec)
-                spec = pdf_layout.picture_tells(spec, slide)
-                spec = pdf_layout.larger_picture(spec, slide)
+                if not keep_content(knobs):
+                    spec = pdf_layout.picture_tells(spec, slide)
+                if not (keep_content(knobs) and any(visual_progress_ai(f) for f in spec.figures)):
+                    spec = pdf_layout.larger_picture(spec, slide)
             html = render_template(spec)
     else:
         html, found = parse_raw_html(chunk)
@@ -1999,7 +2004,7 @@ def _split_dense(run: dict, deck: Deck, provider: dict, theme: Theme, *,
 
         new, record = split.split(deck, run["slides"], int(knobs["split_dense_words"]), ask, fits,
                                   worked_examples=teaching, pedagogy=run.get("pedagogical_plan") if teaching else None,
-                                  protected_pages=protected_pages)
+                                  protected_pages=protected_pages, keep_figures_apart=keep_content(knobs))
     if new is None:
         return deck
     numbers = [slide.number for slide in new.slides]
@@ -2062,7 +2067,8 @@ def _enrich_visual_progression(run: dict, deck: Deck, provider: dict, theme: The
                                              visual_limit=remaining_visuals,
                                              # "More visuals" (visual_rich): every content slide gets one.
                                              cover_all=visualization.get("visual_density") == "visual_rich",
-                                             presentation=bool(knobs.get("_presentation")))
+                                             presentation=bool(knobs.get("_presentation")),
+                                             balanced=keep_content(knobs))
     with _LOCK:
         run["deck_id"] = updated.id
         run["visual_progress"] = report
@@ -2276,6 +2282,29 @@ def _academic_pdf_slides(knobs: dict) -> bool:
     return knobs.get("output_mode") == "template" and knobs.get("enhancement") == "pdf_enhance"
 
 
+# "Add teaching aids": the slides teach, not only decorate (Razan, 4 December 2026: "colourful but not educational").
+EDUCATIONAL_GUIDANCE = (
+    "Teach every concept, do not only list it: state the idea in plain words first, then why it matters or what it "
+    "is used for, then the source's own example, equation or figure that shows it. Explain each symbol of an "
+    "equation the first time it appears, and show a calculation step by step. Keep every equation, calculation, "
+    "table and figure of the source. A slide that only names things without explaining them is not finished.")
+
+
+def visual_progress_ai(figure_id: str) -> bool:
+    """A picture or chart this run added (s12p1), not a figure of the source."""
+    from .visual_progress import AI_PICTURE
+    return bool(AI_PICTURE.match(figure_id))
+
+
+def keep_content(knobs: dict) -> bool:
+    """PDF to Slides "Keep my content, add visuals" (and "Use only my file"): the words are checked against the
+    file only, so every point of the source stays on its slide and a new picture is added beside the text, never
+    in its place. A picture that "showed" the points replaced them, and a 9 step pipeline became a picture of 4
+    boxes (run 6791877c8e82, Razan, 4 December 2026)."""
+    academic = (knobs.get("generation_config") or {}).get("academic") or {}
+    return _academic_pdf_slides(knobs) and academic.get("verification_level") == "source_only"
+
+
 def _source_title(run: dict, number: int) -> str:
     """The title of the PDF page that slide `number` was planned from, or "" when the deck was not split."""
     record = run.get("split") or {}
@@ -2407,9 +2436,17 @@ def _opening_slide(run: dict, deck: Deck, *, source_cover: bool = False) -> Deck
     title = " ".join((run.get("label") or Path(deck.name).stem or "Lecture").split())[:120]
     header = (run["knobs"].get("opening_header") or
               (run.get("subject_profile") or {}).get("subject_label") or "Lecture")[:120]
+    # The first page opens with a byline (course, term, authors) before its content: the byline belongs on the
+    # cover, not on the first content slide (run 0a89555df3b7, slide 2, Razan, 5 December 2026).
+    byline = identity.byline_elements(first)
+    subtitle = "\n".join(" ".join(line.split()) for element in byline for line in element.text.splitlines()
+                         if line.strip())
     cover = SlideIR(number=1, title=title, elements=[SlideElement(id="opening-title", kind="title", text=title)])
     numbering = {slide.number: index for index, slide in enumerate(selected, start=2)}
     content = [slide.model_copy(update={"number": numbering[slide.number]}) for slide in selected]
+    if byline:
+        gone = {element.id for element in byline}
+        content[0] = content[0].model_copy(update={"elements": [e for e in content[0].elements if e.id not in gone]})
     updated = deck.model_copy(update={"id": uuid.uuid4().hex[:12], "slides": [cover, *content]})
     from_folder = config.DECKS_DIR / deck.id
     to_folder = config.DECKS_DIR / updated.id
@@ -2424,7 +2461,7 @@ def _opening_slide(run: dict, deck: Deck, *, source_cover: bool = False) -> Deck
     numbers = [slide.number for slide in updated.slides]
     with _LOCK:
         run.update(deck_id=updated.id, slides=numbers, split=record,
-                   opening_slide={"number": 1, "title": title, "header": header},
+                   opening_slide={"number": 1, "title": title, "header": header, "subtitle": subtitle},
                    slide_input={str(slide.number): slide_input(slide, run["knobs"]["input_mode"]) for slide in content})
         run["progress"]["total"] = run["knobs"]["repeats"] * len(numbers)
     _save(run)
@@ -2498,8 +2535,22 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
     if plan.get("archetype") == "project_presentation":
         # A defense or a report keeps the authors' words: the lecture guidance asked for teaching steps, and the
         # teaching prose check then failed four slides that kept the authors' sentences (run 2165cfcb578b).
-        guidance = "This document presents the authors' own project or study, already as a presentation. Keep its order, its wording, its numbers and its figures. One clear message per slide; do not rewrite it as a lecture, add teaching steps, or explain what the authors did not write. It is shown to an audience, so the visual carries the slide: show the slide's main message and at most four short points of about ten words, in the authors' words, and leave out the rest (code moves it to the speaker notes, word for word; never mention the notes on the slide). Keep a table only when it is the slide's result and has at most five rows."
+        guidance = "This document presents the authors' own project or study, already as a presentation. Keep its order, its wording, its numbers and its figures. One clear message per slide; do not rewrite it as a lecture, add teaching steps, or explain what the authors did not write. It is shown to an audience, so the visual carries the slide: show the slide's main message and at most four short points of about ten words, in the authors' words, and leave out the rest (code moves it to the speaker notes, word for word; never mention the notes on the slide). Always keep every equation, calculation and table of the page on its slide."
+        if keep_content(knobs):
+            guidance = guidance.replace(
+                "show the slide's main message and at most four short points of about ten words, in the authors' "
+                "words, and leave out the rest (code moves it to the speaker notes, word for word; never mention the "
+                "notes on the slide). Always keep every equation, calculation and table of the page on its slide.",
+                "summarise the page for teaching, in the authors' words: one short lead statement and at most four or "
+                "five short points of at most fifteen words, as cards, SmartArt (process for ordered steps, blocks for "
+                "parts, timeline, hub, matrix), two_column for a comparison or a callout for one key statement. Never a "
+                "chunk of text. Keep EVERY equation, calculation, number and table exactly. A new picture goes beside "
+                "the text, never in its place. A page's figures may be on a slide of their own right after it: then do "
+                "not describe them again.")
         knobs["_presentation"] = True
+    if _academic_pdf_slides(knobs) and not keep_content(knobs) and not knobs.get("_presentation") and (
+            (knobs.get("generation_config") or {}).get("academic") or {}).get("additional_examples"):
+        guidance += "\n" + EDUCATIONAL_GUIDANCE
     with _LOCK:
         run["pedagogical_plan"] = plan
         if guidance:

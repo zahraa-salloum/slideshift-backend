@@ -342,6 +342,22 @@ def list_numbers(html: str) -> set[str]:
     return found
 
 
+_MATH_SIGN = re.compile(r"[=≈≤≥≠∑∫√∂±×÷∝∞→⇒]|\b(?:d|∂)[a-zA-Z]\s*/\s*(?:d|∂)[a-zA-Z]")
+PROTECTED_MAX_WORDS = 30
+
+
+def is_protected(text: str) -> bool:
+    """A source line that may be reworded around but never left out: a table row ("a | b | c") or a line of
+    maths (an equation, a calculation, a derivative). Maths and tables of a lecture PDF were dropped as "concise
+    distillation", or moved to the speaker notes (Razan, 4 December 2026)."""
+    text = " ".join(str(text).split())
+    if not text:
+        return False
+    if " | " in text:
+        return True
+    return bool(_MATH_SIGN.search(text)) and len(text.split()) <= PROTECTED_MAX_WORDS
+
+
 def check_text(html: str, source_texts: list[str], strictness: float, ui_words: list[str],
                allowed_texts: list[str] | None = None, blank: bool = False) -> list[dict]:
     """Return two check results: added text and lost text. Lost text also carries the closeness score.
@@ -380,11 +396,15 @@ def check_text(html: str, source_texts: list[str], strictness: float, ui_words: 
             present = len(src_tokens)   # on the page with other spacing, such as an equation
         kept += present
         if present / len(src_tokens) < strictness:
-            lost.append({
+            finding = {
                 "kind": "lost_text",
                 "detail": f'"{text[:160]}" from the source is missing or changed '
                           f"({present / len(src_tokens):.0%} of its words survive).",
-            })
+            }
+            if is_protected(text):
+                finding["protected"] = True
+                finding["detail"] += " Equations, calculations and table rows must stay on the slide."
+            lost.append(finding)
     recall = kept / total if total else 1.0
     # Numbers inside sentences. A number standing alone is the old slide's page number, or is
     # already reported above as a lost block.

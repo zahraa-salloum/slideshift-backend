@@ -1,5 +1,6 @@
-"""A presentation is shown, not read: every content slide gets a big visual, the PDF's own pictures are replaced,
-and the text the slide leaves out goes to the speaker notes (defense PDF, Razan, 3 December 2026)."""
+"""A presentation is shown, not read: every content slide without a figure of its own gets a big visual, and the
+text the slide leaves out goes to the speaker notes (defense PDF, Razan, 3 December 2026). The PDF's own figures
+are kept: replacing them swapped real figures for generic AI pictures (run 6791877c8e82, Razan, 4 December 2026)."""
 from __future__ import annotations
 
 import io
@@ -48,7 +49,7 @@ def _run(monkeypatch, tmp_path, presentation: bool):
     def fake_generate(provider, model, prompt, png):
         prompts.append(prompt)
         labels = [part.strip('" ') for part in prompt.split("spelled exactly, each once:")[1].split(".")[0].split(";")]
-        return image_gen.ImageResult(png=_png(labels), width=1200, height=300, latency=0, cost=0.034)
+        return image_gen.ImageResult(png=_png(labels), width=900, height=800, latency=0, cost=0.034)
 
     monkeypatch.setattr(image_gen, "generate", fake_generate)
     monkeypatch.setattr(commons_images, "lookup_many", lambda phrase: (_ for _ in ()).throw(AssertionError(phrase)))
@@ -58,14 +59,36 @@ def _run(monkeypatch, tmp_path, presentation: bool):
     return out, report, prompts
 
 
-def test_the_pdf_picture_is_replaced_by_a_big_visual_and_the_cover_is_left_alone(monkeypatch, tmp_path):
+def test_a_presentation_keeps_the_pdf_figure_and_the_cover_is_left_alone(monkeypatch, tmp_path):
     out, report, prompts = _run(monkeypatch, tmp_path, presentation=True)
     slides = {slide.number: slide for slide in out.slides}
-    assert report["removed_source_figures"] == {"2": ["s2f1"]}
-    assert [f.vision_place for f in slides[2].figures] == ["hero"]
+    assert report["removed_source_figures"] == {}
+    assert [f.id for f in slides[2].figures] == ["s2f1"]            # the PDF's own figure stays
     assert not slides[1].figures                                   # the cover keeps its own layout
+    assert not prompts                                             # no new picture over a slide with a figure
+
+
+def test_a_presentation_slide_without_a_figure_gets_a_teaching_visual(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "DECKS_DIR", tmp_path)
+    bare = WORKFLOW.model_copy(update={"figures": []}, deep=True)
+    deck = Deck(id="d1", name="defense.pdf", kind="pdf", slides=[COVER.model_copy(deep=True), bare])
+    (tmp_path / "d1").mkdir()
+    prompts = []
+
+    def fake_generate(provider, model, prompt, png):
+        prompts.append(prompt)
+        labels = [part.strip('" ') for part in prompt.split("spelled exactly, each once:")[1].split(".")[0].split(";")]
+        return image_gen.ImageResult(png=_png(labels), width=900, height=800, latency=0, cost=0.034)
+
+    monkeypatch.setattr(image_gen, "generate", fake_generate)
+    monkeypatch.setattr(commons_images, "lookup_many", lambda phrase: (_ for _ in ()).throw(AssertionError(phrase)))
+    out, report = vp.enrich(deck, Theme(), lambda s, u, c: LLMResult(text='{"schema_version": 1, "visuals": []}'),
+                            {"type": "fake"}, "image-model", teaching_slides=[1, 2], pedagogy={"subject": "computer_science"},
+                            presentation=True)
+    slides = {slide.number: slide for slide in out.slides}
+    assert [f.vision_place for f in slides[2].figures] == ["hero"]
     assert {row["slide"] for row in report["slides"]} == {2}
-    assert "presentation graphic" in prompts[0]
+    assert "teaching diagram" in prompts[0] and "not decoration" in prompts[0]
     assert out.id != "d1" and (tmp_path / out.id / "deck.json").exists()   # the source deck is untouched
 
 
@@ -110,20 +133,31 @@ def test_the_document_s_own_cover_is_drawn_as_a_cover_in_its_own_words():
     assert not identity._PEOPLE.search("a lecturer can inspect")      # "lecturer can" is not a person
 
 
-def test_a_picture_that_shows_the_slide_s_words_stands_alone():
+def test_a_source_figure_that_shows_the_slide_s_words_stands_alone():
+    picture = Figure(id="s2f1", file="f.png", width=1200, height=600, drawn=True, vision_place="hero",
+                     picture_words=["select", "material", "plan", "screens", "render", "deliver", "lesson"])
+    slide = _slide(2, "Interactive Lecture", ["Select material", "Plan screens", "Render and deliver the lesson"],
+                   [picture])
+    told = SlideSpec(layout="bullets", title="Interactive Lecture", figures=["s2f1"],
+                     items=[{"text": "Select material"}, {"text": "Plan screens"}, {"text": "Render and deliver the lesson"}])
+    alone = vp.picture_only(told, slide)
+    assert alone.layout == "figure" and alone.emptied and not alone.items and alone.figures == ["s2f1"]
+    figures = {"s2f1": {"src": "data:image/png;base64,AA==", "alt": "x", "width": 1200, "height": 600,
+                        "vision_place": "hero", "drawn": True}}
+    assert render.picture_place(alone, figures, 2) == "below"
+    more = told.model_copy(update={"items": [*told.items, {"text": "Students navigate at their own pace on phones"}]})
+    assert vp.picture_only(more, slide).layout == "bullets"           # the picture does not hold these words
+
+
+def test_a_new_ai_picture_never_takes_the_slide_s_words():
+    """A new picture's labels are copied from the slide, so it always "shows" them (run 6791877c8e82)."""
     picture = Figure(id="s2p1", file="f.png", width=1200, height=600, drawn=True, vision_place="hero",
                      picture_words=["select", "material", "plan", "screens", "render", "deliver", "lesson"])
     slide = _slide(2, "Interactive Lecture", ["Select material", "Plan screens", "Render and deliver the lesson"],
                    [picture])
     told = SlideSpec(layout="bullets", title="Interactive Lecture", figures=["s2p1"],
                      items=[{"text": "Select material"}, {"text": "Plan screens"}, {"text": "Render and deliver the lesson"}])
-    alone = vp.picture_only(told, slide)
-    assert alone.layout == "figure" and alone.emptied and not alone.items and alone.figures == ["s2p1"]
-    figures = {"s2p1": {"src": "data:image/png;base64,AA==", "alt": "x", "width": 1200, "height": 600,
-                        "vision_place": "hero", "drawn": True}}
-    assert render.picture_place(alone, figures, 2) == "below"
-    more = told.model_copy(update={"items": [*told.items, {"text": "Students navigate at their own pace on phones"}]})
-    assert vp.picture_only(more, slide).layout == "bullets"           # the picture does not hold these words
+    assert vp.picture_only(told, slide).layout == "bullets"
 
 
 def test_a_title_written_over_two_lines_in_the_picture_is_refused(monkeypatch):

@@ -747,9 +747,86 @@ def worked_spec(slide: SlideIR, allowed: list[str]) -> SlideSpec | None:
     return None
 
 
+FIGURE_APART_WORDS = 60    # a presentation page with more words than this beside its figures gets a figure slide
+
+
+def figures_apart(deck: Deck, numbers: list[int], protected: set[int]) -> dict[int, list[dict]]:
+    """A presentation kept whole ("Keep my content"): a page whose figures share it with a table or more than
+    FIGURE_APART_WORDS words becomes two slides, its text (as the model lays it out) and then its figures alone, at
+    full size. Kept on one slide, the 9 step pipeline and its diagram overflowed and two charts under a table were
+    cut off (run 0a89555df3b7, Razan, 5 December 2026)."""
+    plans: dict[int, list[dict]] = {}
+    for slide in deck.slides:
+        if slide.number not in numbers or slide.number in protected:
+            continue
+        lines = page_lines(deck, slide.number)
+        page_words = {word for line in lines for word in _TOKEN.findall(line["text"].casefold())}
+        # A table cut out as a picture is already the page's table: shown again it repeated the review and the
+        # cost tables on a slide of their own (run a5e8e35747a1, slides 6 and 15).
+        own = [f for f in slide.figures if not (f.cover or f.logo or f.slot) and not _table_picture(f, page_words)]
+        # A table cut out as a picture whose words are not on the page is the page's table: it stays with the text
+        # (the review table of run 285795486bb0, page 3); charts and diagrams go to their own slide.
+        tables = [f.id for f in own if _table_like(f)]
+        figures = [f.id for f in own if f.id not in tables]
+        if not figures or not lines:
+            continue
+        table = bool(tables) or any(line.get("kind") == "table" for line in lines)
+        if not table and sum(words(line["text"]) for line in lines) <= FIGURE_APART_WORDS:
+            continue
+        # The labels of a diagram are read as lines of the page too ("1 Read the PDF CODE"): they are on the
+        # figure's slide, so the text slide leaves them out (run a5e8e35747a1, slides 3 and 7). Read from every
+        # diagram: figure recovery marks the same diagram drawn in one run and an illustration in the next.
+        labels = {word for f in own if f.id in figures for word in _TOKEN.findall(" ".join(f.labels).casefold())}
+        text = [line for line in lines if not _diagram_label(line["text"], labels)] or lines
+        # Steps the diagram already names ("1. CODE Read the PDF. The PDF is read...") are the diagram: the page
+        # becomes the diagram, large, with the lines it does not show (Razan: "keep the image instead").
+        named = [line for line in text if _named_step(line["text"], labels)]
+        if len(named) >= 3 and len(named) >= 0.6 * sum(bool(STEP.match(line["text"])) for line in text):
+            rest = [line["id"] for line in text if line not in named]
+            plans[slide.number] = [{"title": slide.title, "lines": rest, "figures": figures, "picture": ""}]
+            continue
+        plans[slide.number] = [{"title": slide.title, "lines": [line["id"] for line in text], "figures": tables,
+                                "picture": ""},
+                               {"title": slide.title, "lines": [], "figures": figures, "picture": ""}]
+    return plans
+
+
+def _table_like(figure: Figure) -> bool:
+    """A crop drawn with lines and words but no picture kind: a table cut out as a picture."""
+    return figure.drawn and not figure.vision_kind and len(figure.labels) >= 2
+
+
+STEP = re.compile(r"^\s*\d{1,2}[.)]\s+")
+
+
+def _named_step(text: str, labels: set[str]) -> bool:
+    """A numbered step whose name (up to its first full stop) is written in the diagram."""
+    if not labels or not STEP.match(text):
+        return False
+    name = STEP.sub("", text).split(".")[0]
+    tokens = _TOKEN.findall(name.casefold())
+    return bool(tokens) and len(tokens) <= DIAGRAM_LABEL_WORDS and all(token in labels for token in tokens)
+
+
+DIAGRAM_LABEL_WORDS = 8
+
+
+def _table_picture(figure: Figure, page_words: set[str]) -> bool:
+    """A drawn crop that is no diagram (no vision kind) and whose words are on the page: a table's picture."""
+    tokens = set(_TOKEN.findall(" ".join(figure.labels).casefold()))
+    return (figure.drawn and not figure.vision_kind and len(tokens) >= 2
+            and len(tokens & page_words) >= 0.8 * len(tokens))
+
+
+def _diagram_label(text: str, labels: set[str]) -> bool:
+    """A short line made only of a drawn diagram's own words."""
+    tokens = _TOKEN.findall(text.casefold())
+    return bool(tokens) and len(tokens) <= DIAGRAM_LABEL_WORDS and all(token in labels for token in tokens)
+
+
 def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | None = None, *,
           worked_examples: bool = False, pedagogy: dict | None = None,
-          protected_pages: set[int] | None = None) -> tuple[Deck | None, dict]:
+          protected_pages: set[int] | None = None, keep_figures_apart: bool = False) -> tuple[Deck | None, dict]:
     """(the new deck, or None when no page needs it; the record for run["split"]). Reviews the whole PDF
     holistically when 2 to WHOLE_PDF_MAX_PAGES dense pages are selected; otherwise plans per page."""
     from .pedagogical_planner import lesson_focus
@@ -762,7 +839,14 @@ def split(deck: Deck, numbers: list[int], limit: int, ask: Ask, fits: Fits | Non
         # A presentation keeps one slide per page: the slide shows its main points beside a big visual and the
         # rest goes to the speaker notes word for word (export.deck_notes). Two long pages made the whole PDF
         # planner split all four selected pages into eight "(cont.)" slides (run a35f8619016d, 3 December 2026).
-        return None, {}
+        apart = figures_apart(deck, numbers, protected) if keep_figures_apart else {}
+        if not apart:
+            return None, {}
+        new, became = derive(deck, numbers, apart)
+        pages = [{"page": n, "calls": 0, "input_tokens": 0, "output_tokens": 0, "status": "figures on their own slide",
+                  "findings": [], "error": "", "cut_to_fit": 0, "slides": became.get(n, [])} for n in apart]
+        return new, {"source_deck_id": deck.id, "limit": limit, "pages": pages,
+                     "became": {str(k): v for k, v in became.items()}, "input_tokens": 0, "output_tokens": 0}
 
     selected = [slide for slide in deck.slides if slide.number in numbers]
     content = [slide for slide in selected if slide.number not in protected]

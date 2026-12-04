@@ -23,6 +23,26 @@ COVER_WORDS = 220            # a cover is short: past this it is a content page 
 _BOUNDARY = re.compile(r"^(?:chapter|part|section|module|unit|topic|t\s+o\s+p\s+i\s+c)\s+(?:\d[\d.]*|[ivxlcdm]+)(?=$|[\s:.\-–—])", re.I)
 
 
+BYLINE_WORDS = 40
+
+
+def byline_elements(slide: SlideIR) -> list:
+    """The text elements right under the page's title that only name the course, the term, the university or the
+    authors ("SlideShift, EECE 503P/798S Agentic Systems, Fall 2026" / "Razan Al Moughrabi, with Zahraa Salloum"),
+    before any content. Every line of such an element must be one of those."""
+    cues = (COURSE_CODE, _UNIVERSITY, _TERM, _PEOPLE, _AND_NAMES)
+    found = []
+    for element in slide.elements:
+        if element.kind == "title":
+            continue
+        lines = [line for line in element.text.splitlines() if line.strip()]
+        if (element.kind != "text" or not lines or len(element.text.split()) > BYLINE_WORDS
+                or not all(any(cue.search(line) for cue in cues) for line in lines)):
+            break
+        found.append(element)
+    return found
+
+
 def course_code(slide: SlideIR) -> str:
     """The first course code the page names, as written ("EECE 503P / 798S"), or ""."""
     text = " ".join([slide.title or "", *slide.source_texts(False)])

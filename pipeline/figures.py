@@ -1115,6 +1115,8 @@ def sources(deck_dir: Path, slides: list[SlideIR]) -> dict[str, dict]:
                 found[figure.id]["credit"] = figure.vision_caption
             elif figure.vision_caption == AI_IMAGE_LABEL:
                 found[figure.id]["ai_image"] = True
+            if figure.explain:
+                found[figure.id]["explain"] = figure.explain
     return found
 
 
@@ -1209,6 +1211,9 @@ def figure_html(ids: list[str], known: dict[str, dict]) -> str:
 
             # Small and medium are the lecturer's sizes (figure_size, row 248); large is the default.
             size = f' data-size="{figure["size"]}"' if figure.get("size") in ("small", "medium") else ""
+            # The slide's own sentence the picture explains, under it (visual_progress.explain_pictures).
+            if figure.get("explain"):
+                label += f'<figcaption class="fig-explain">{escape(figure["explain"])}</figcaption>'
             parts.append(f'<figure class="fig" data-figure="{escape(figure_id)}"{size}>'
                          f'<img src="{escape(figure["src"])}" alt="{escape(figure["alt"])}" '
                          f'width="{int(figure["width"])}" height="{int(figure["height"])}">{label}</figure>')

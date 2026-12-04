@@ -552,6 +552,18 @@ def _check_flat(run: dict, action: dict) -> None:
         raise EditError(str(error)) from None
 
 
+def _not_a_chart(run: dict, figure_id: str, version: str) -> None:
+    """Refuse to crop a chart PDF to Slides drew from the slide's numbers (an SVG): it has no pixels to cut,
+    and a crop of it failed with "The picture could not be read"."""
+    if version != "original":
+        return
+    _, slides, _, _ = _context(run)
+    owner = next((item for slide in slides for item in slide.figures if item.id == figure_id), None)
+    if owner is not None and str(owner.file or "").endswith(".svg"):
+        raise EditError("This chart is drawn from the slide's numbers, so it can not be cropped. "
+                        "Change its size or its place instead.")
+
+
 def _crop_box(value) -> list[float]:
     """A crop box from the editor: four numbers from 0 to 1, left < right and top < bottom, keeping at
     least MIN_CROP of each side. Anything else is refused before the run is touched."""
@@ -1016,10 +1028,12 @@ def add(run_id: str, action: dict) -> dict:
         if not isinstance(action.get("figure"), str) or not CROP_VERSION.match(str(action.get("version") or "")):
             raise EditError("Name the figure and the picture to crop: the original or one new picture.")
         clean.update(figure=action["figure"][:40], version=action["version"], box=_crop_box(action.get("box")))
+        _not_a_chart(run, clean["figure"], clean["version"])
     elif clean["action"] == "figure_background":
         if not isinstance(action.get("figure"), str) or not CROP_VERSION.match(str(action.get("version") or ""))                 or not isinstance(action.get("remove"), bool):
             raise EditError("Name the figure, the picture, and whether its background is removed.")
         clean.update(figure=action["figure"][:40], version=action["version"], remove=action["remove"])
+        _not_a_chart(run, clean["figure"], clean["version"])
         if clean["remove"]:
             _check_flat(run, clean)          # refused here with its reason, before anything is written
     else:

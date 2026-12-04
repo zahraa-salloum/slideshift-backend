@@ -71,6 +71,9 @@ def picture_tells(spec: SlideSpec, slide: SlideIR) -> SlideSpec:
     the picture's own labels, said again). Otherwise the slide is unchanged."""
     if spec.layout not in TEXT_LAYOUTS or len(spec.items) < MIN_POINTS:
         return spec
+    from .checks.text_source import is_protected
+    if any(is_protected(item.text) or any(is_protected(sub) for sub in item.sub or []) for item in spec.items):
+        return spec               # an equation or a table row is never left to a picture (Razan, 4 December 2026)
     placed = [figure for figure in slide.figures if figure.id in spec.figures]
     if len(placed) != 1:
         return spec

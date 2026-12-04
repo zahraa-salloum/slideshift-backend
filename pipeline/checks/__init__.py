@@ -26,8 +26,9 @@ def _moved_to_notes(text_checks: list[dict], html: str, source_texts: list[str])
         return
     gone = off_page(html, source_texts)
     in_notes = {number for block in gone for number in numbers(block)}
-    moved = [f for f in lost["findings"] if f.get("kind") == "lost_text"]
-    kept = [f for f in lost["findings"] if f.get("kind") != "lost_text"
+    # An equation or a table row is never "moved": it stays on the slide (text_source.is_protected).
+    moved = [f for f in lost["findings"] if f.get("kind") == "lost_text" and not f.get("protected")]
+    kept = [f for f in lost["findings"] if (f.get("kind") != "lost_text" or f.get("protected"))
             and not (f.get("kind") == "lost_number" and _finding_number(f) in in_notes)]
     if not moved and len(kept) == len(lost["findings"]):
         return
@@ -83,7 +84,10 @@ def run_checks(html: str, source_texts: list[str], theme: dict[str, str], knobs:
         # failures, while turning prose-rephrasing/condensation differences into soft warnings.
         for chk in text_checks:
             if chk["status"] == "fail":
-                has_bad_num = any(f.get("kind") == "changed_number" for f in chk.get("findings") or [])
+                # A lost equation or table row stays a failure too, so the repair or the source fallback puts it
+                # back: a dropped equation is not a concise rewording (Razan, 4 December 2026).
+                has_bad_num = any(f.get("kind") == "changed_number" or f.get("protected")
+                                  for f in chk.get("findings") or [])
                 if not has_bad_num:
                     chk["status"] = "warn"
     results = [
