@@ -649,17 +649,40 @@ function SS_SEMANTIC(panelGroup, scene, D) {
     const uiLabel = (text, x, y, size, fill, anchor = 'middle') => T(ui, text, {x, y, size, fill, anchor, weight: 650});
     const x0 = hasPanel ? 200 : 300, x1 = hasPanel ? 1050 : 1300, top = 250, bottom = scene.math ? 560 : 650;
     const mid = (x0 + x1) / 2;
+    // One line of maths (MathML, as the card under the network) or of text, never wider than maxW: a long given
+    // ran outside its box as plain text (Razan, backprop part 3, 4 December 2026). Returns the height it takes.
+    const fitLine = (parent, mathml, text, x, top, maxW, size, color, weight) => {
+      if (mathml) {
+        const fo = mk('foreignObject', {x, y: top, width: 1000, height: 300}, parent);
+        const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+        div.style.cssText = `font: 400 ${size}px 'Cambria Math', Cambria, serif; color: ${color}; width: max-content; white-space: nowrap`;
+        div.innerHTML = mathml;
+        fo.appendChild(div);
+        let w = div.offsetWidth || maxW, h = div.offsetHeight || size * 1.4;
+        if (w > maxW) {
+          div.style.fontSize = Math.max(14, Math.floor(size * maxW / w)) + 'px';
+          w = div.offsetWidth || maxW; h = div.offsetHeight || size * 1.4;
+        }
+        fo.setAttribute('width', w + 4); fo.setAttribute('height', h + 4);
+        return h;
+      }
+      const t = T(parent, text, {x, y: top + size, size, fill: color, anchor: 'start', weight});
+      const length = t.getComputedTextLength ? t.getComputedTextLength() : 0;
+      if (length > maxW) t.setAttribute('font-size', Math.max(14, Math.floor(size * maxW / length)));
+      return size * 1.3;
+    };
     if (hasPanel) {
       // "Given" and "Find": what the step starts from and what it is after, chosen by the model, checked by the server.
-      mk('rect', {x: 1210, y: 165, width: 330, height: 120 + 46 * givens.length + (scene.goal_label ? 96 : 0), rx: 22,
+      const box = mk('rect', {x: 1210, y: 165, width: 330, height: 200, rx: 22,
         fill: COL.board, stroke: COL.faint, 'stroke-width': 2}, g);
       uiLabel('Given', 1240, 215, 28, COL.dim, 'start');
-      givens.forEach((text, k) => T(g, text, {x: 1240, y: 265 + 46 * k, size: 27, fill: COL.chalk, anchor: 'start', weight: 650}));
+      let y = 236;
+      givens.forEach((text, k) => { y += fitLine(g, (scene.givens_math || [])[k], text, 1240, y, 270, 27, COL.chalk, 650) + 12; });
       if (scene.goal_label) {
-        const y = 265 + 46 * givens.length + 24;
-        uiLabel('Find', 1240, y, 28, GOAL, 'start');
-        T(g, scene.goal_label, {x: 1240, y: y + 48, size: 30, fill: GOAL, anchor: 'start', weight: 750});
+        uiLabel('Find', 1240, y + 34, 28, GOAL, 'start');
+        y += fitLine(g, scene.goal_math, scene.goal_label, 1240, y + 48, 270, 30, GOAL, 750) + 48;
       }
+      box.setAttribute('height', Math.max(150, y - 165 + 28));
     }
     const pos = {};
     for (let l = 0; l < L; l++) {
@@ -712,6 +735,15 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       edges[scene.goal].parentNode.insertBefore(band, edges[scene.goal]);
     }
     const status = uiLabel('', mid, scene.math ? 650 : 720, 30, COL.task);
+    // The same line when it names maths ("Backward pass: ∂J/∂Θ₂₁⁽²⁾ = 0.049241"): its expression typeset like the card.
+    const statusFo = mk('foreignObject', {x: mid - 560, y: (scene.math ? 650 : 720) - 56, width: 1120, height: 96}, ui);
+    const statusDiv = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+    statusDiv.style.cssText = `display: flex; align-items: center; justify-content: center; gap: 10px; height: 96px; ` +
+      `font: 650 30px ${UI}; color: ${COL.task}; white-space: nowrap`;
+    statusFo.appendChild(statusDiv);
+    const thetaMath = id => { const m = id.match(/L(\d+):(\d+)-(\d+)/);
+      return `<math><msubsup><mi>Θ</mi><mn>${m[3]}${m[2]}</mn><mn>(${m[1]})</mn></msubsup></math>`; };
+    const mathSpan = ml => `<span style="font: 400 34px 'Cambria Math', Cambria, serif">${ml}</span>`;
     const note = uiLabel('', mid, scene.math ? 690 : 760, 23, COL.bad);
     // One product of the forward sum: the weight and the input it multiplies, in the same colour.
     const factor = (id) => {
@@ -744,7 +776,7 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       }
       for (const id in circles) on(circles[id], COL.dim, 4);
       for (const id in values) values[id].setAttribute('fill', COL.chalk);
-      let say = '', warn = '', last = '', products = null;
+      let say = '', warn = '', last = '', products = null, sayMath = '';
       for (const event of scheduled) {
         if (seconds < event.at) break;
         last = event.action;
@@ -790,11 +822,15 @@ function SS_SEMANTIC(panelGroup, scene, D) {
           say = event.name || v != null
             ? 'Backward pass: ' + (event.name || 'chain rule step') + (v != null ? ' = ' + fmt(v) : '')
             : 'Backward pass: the gradient flows back from the error';
+          sayMath = event.name_math ? '<span>Backward pass:</span>' + mathSpan(event.name_math) +
+            (v != null ? mathSpan(`<math><mo>=</mo><mn>${fmt(v)}</mn></math>`) : '') : '';
         } else if (event.action === 'update') {
           on(edges[event.edge], COL.good, 8);
           weightText[event.edge].textContent = theta(event.edge) + ': ' + fmt(event.old) + ' → ' + fmt(v);
           weightText[event.edge].setAttribute('fill', COL.good);
           say = 'Weight update: ' + theta(event.edge) + ' = ' + fmt(event.old) + ' → ' + fmt(v);
+          sayMath = '<span>Weight update:</span>' + mathSpan(thetaMath(event.edge)) +
+            mathSpan(`<math><mo>=</mo><mn>${fmt(event.old)}</mn><mo>→</mo><mn>${fmt(v)}</mn></math>`);
           const called = (scene.sheet_names || {})[event.edge];
           if (called) warn = 'The sheet writes ' + sheetName(called) + ' for this weight.';
         }
@@ -804,6 +840,8 @@ function SS_SEMANTIC(panelGroup, scene, D) {
       }
       for (const id in values) values[id].textContent = nodeText(id, known);
       status.replaceChildren();
+      statusDiv.innerHTML = products && products.length ? '' : sayMath;
+      if (sayMath && !(products && products.length)) say = '';
       if (products && products.length) {
         // The sum written with each product in its figure's colour: 0.5 × 0.1 + 0.1 × 0.3 + 0.4
         products.forEach(([text, color], k) => {

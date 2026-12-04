@@ -227,11 +227,27 @@ def _timing(cues: list[float | None], still: bool) -> str:
     return "word timings" if all(at is not None for at in cues) else "estimated staging"
 
 
+def typeset(text: str) -> str:
+    """A short label of the network scene as MathML, or "" to keep it as text: a label with a word in it
+    ("activation = sigmoid", "actual output = 0.03") would be typeset as a row of italic letters."""
+    if not text or re.search(r"[A-Za-z]{4,}", text):
+        return ""
+    return board_math.mathml(text) or ""
+
+
 def render(heading: str, scene: dict) -> str:
     """Serialize trusted data. Only the fixed renderer can choose graphics or positions."""
     data = scene
     if scene["system"] == NETWORK and scene.get("equation"):
         data = {**scene, "math": board_math.mathml(scene["equation"]) or board_math.inline_html(scene["equation"])}
+    if scene["system"] == NETWORK:
+        # The givens, the goal and each backward step's name typeset as maths, like the card under the network:
+        # as plain text "(∂ J)/(∂ a₁⁽²⁾) = 0.835" ran outside the Given box (Razan, backprop part 3, 4 December 2026).
+        data = {**data,
+                "givens_math": [typeset(given) for given in scene.get("givens") or []],
+                "goal_math": typeset(scene.get("goal_label") or ""),
+                "events": [{**event, "name_math": typeset(event["name"])} if event.get("name") else event
+                           for event in scene.get("events") or []]}
     if scene["system"] == SERIES:
         starts_here = scene["step"] in ("setup", "switch")
         eq = scene["initial_equation"] if starts_here else scene["equation"]
