@@ -9,6 +9,31 @@ A lecturer uploads an old lecture deck and gets new slides (Slides) or an intera
 (Interactive lecture) in the course's look, with the deck's own content: nothing lost, nothing made
 up, readable, ready to present after a review in the editor.
 
+### Who faces this and how often
+
+* **The time it costs.** Faculty at the University of British Columbia reported 79 hours of
+  preparing for class per course in a term in 2023, up from 77 in 2018
+  ([UBC CTLT, 2023 workload highlights](https://ctlt.ubc.ca/?p=39021)). Faculty at Iowa State
+  reported 13.3 hours a week on teaching, preparation and grading included
+  ([Iowa State, 2019](https://www.inside.iastate.edu/article/2019/11/14/faculty)). No survey we found
+  separates the time spent on slides from the rest of preparation, so we do not claim a share.
+* **A deadline that makes old decks a problem for every course.** The US Department of Justice's
+  ADA Title II rule (2024) requires the web content of public universities, course materials such
+  as PDFs in the learning platform included, to meet WCAG 2.1 AA. In April 2026 the deadline was
+  moved to 26 April 2027 for large institutions and 2028 for small ones
+  ([EDUCAUSE Review, June 2026](https://er.educause.edu/articles/2026/6/doj-and-hhs-extend-web-accessibility-deadlines-to-2027-2028)).
+  A deck exported as a PDF years ago usually has no reading order, no text alternatives and no
+  checked contrast. SlideShift's pages are HTML with the theme's contrast checked by code
+  (`pipeline/palettes.py`), though we have not audited them against all of WCAG 2.1 AA.
+* **The case we start from.** The course instructor showed three failures on a deck he generated
+  with a chatbot: the brand red was not the course red, the footer held text that was not on the
+  slide, and diagrams overlapped. On our 3 held out decks the model writing the page itself (the
+  baseline) failed 255 of 258 slides, mostly on the same kinds of fault (colours 30 to 39 slides of
+  49 in D1, structure, the footer in D2).
+* **What we have not measured.** How many lecturers at one university would use this, and how
+  often they rebuild a deck. The reviewers of the live site are asked how often they update their
+  decks and how long it takes (`evaluation/REVIEW_FORM.md`).
+
 ## Cases
 
 * **3 held-out decks**, chosen before any run and never used to tune prompts, checks or settings.
@@ -27,6 +52,25 @@ up, readable, ready to present after a review in the editor.
 
 The three should differ: for example one text heavy, one with figures or tables, one with
 equations or code.
+
+### Were the held out decks easy ones?
+
+A check for biased selection, made after the evaluation from saved pages only (no model call):
+the same text checks of today, on the Slides pages of the held out decks and on every other Slides
+run of the development machine (18 runs, 15 decks we did not choose for the evaluation, see the
+same checks on decks outside the evaluation).
+
+| Decks | Slides | Text checks failed |
+|---|---|---|
+| Held out (D1 to D3, 9 runs) | 258 | 25 (9.7%) |
+| Development decks (18 runs) | 369 | 41 (11.1%) |
+
+The held out decks fail about as often as the decks we worked with every day, so they were not
+chosen easy. Both groups are decks of engineering and computing courses: a deck of another field
+may differ, which is why the reviewers are asked to bring their own (`evaluation/REVIEW_FORM.md`).
+Access, tools and budgets were equal by design: the same model, theme, checks and budget per call
+for SlideShift and the baseline. The baseline has no repair calls, so it is compared by cost per
+passed slide, not per run.
 
 ## Fixed conditions
 
