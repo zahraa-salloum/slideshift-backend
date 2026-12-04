@@ -155,6 +155,16 @@ lectures, and 27% of the Slides spending going to slides that still failed.
 6. **Every run was accepted** by the lecturer as Small edits: usable after a review in the editor,
    which marks every failed or flagged slide.
 
+### How sure these numbers are
+
+`evaluation/RESULTS.md` (section Uncertainty) gives 95% intervals by a two stage bootstrap: decks
+drawn with replacement, then the repeats of each drawn deck, because slides of one deck pass or fail
+together. Slides passed 70.9% (53.8% to 79.6%), Interactive lecture 47.3% (38.7% to 53.8%), the
+baseline 0%. Slides beat the baseline by 70.9 points on the same deck and repeat (53.8 to 79.6).
+The intervals are wide because there are 3 decks, but even the low end of every interval is far
+above the baseline: the main finding holds whichever deck is drawn. Which mode passes more slides
+is settled, while the exact pass rate on a new deck is known only to within about 15 points.
+
 ## Error analysis
 
 Every failed slide of the 18 product runs (33 slide runs in Slides, 30 in lectures) was read from
@@ -228,6 +238,33 @@ on these saved pages stays the same, and the checks are more often right. Two ga
 here, because they change what the model sees or how a page is drawn: "mod" drawn as one word
 (row 442; slides 31, 35 and 36 still read "mod5" on their old pages) and the power joined to its
 base before the model writes the slide (row 443). Only new runs on D1 measure them.
+
+### The same checks on decks outside the evaluation
+
+To test the fixes on more cases than the slides they came from, the same replay ran on every other
+finished Slides run on the development machine: 18 runs, 369 slides, 15 decks (probability,
+electronics, meeting notes, course decks), 4 December 2026. No model is called.
+
+| Checks | Text checks failed (369 slides) | Recovered | Newly failing |
+|---|---|---|---|
+| As when each run was made | 40 | | |
+| Today's checks (rows 441 to 443 and 457) | 41 | 2 (run d41c463c5010, slides 5 and 11) | 3 (run 064145d0a694 slides 2 and 3, run 1da44d3f07da slide 23) |
+
+What each one was, read from the saved page and the slide's source:
+
+* **Recovered, both check faults.** Electronics slides 5 and 11 typeset the source's equations as
+  fractions ("i_B = i_C / β" drawn as a fraction), and the old check read the drawn fraction as other
+  words. The page was right, and now passes.
+* **Newly failing, two wrong pages now caught.** Probability slides 2 and 3: the model wrote broken
+  notation ("^𝐶²_2 ^{= 0.02777", "P(^𝑋_𝑌^{= 1)}"), which students would read as nonsense. The old
+  number rule passed it.
+* **Newly failing, one deck fault.** Meeting slide 23: the deck's text layer joins two words
+  ("5 classclassification") and the model split them again. The page is readable, and the check is
+  right that it differs from the source text. Row 468, open.
+
+So on decks the fixes were not made from, they recover 2 right slides, catch 2 wrong ones and flag
+1 harmless difference: the remaining text check failure rate is 41 of 369 slides (11%), and the
+checks are more often right than before.
 * Model mistakes stay failures the lecturer reviews: the checks find them; they do not fix the
   model.
 

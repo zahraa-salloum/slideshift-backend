@@ -49,3 +49,7 @@ The API adds the opening when it serves a saved interactive player or an HTML do
 ## 2026-12-03, sharp and relevant opening artwork
 
 Check the decoded image dimensions before using an opening scene image as cover art. When the chapter has no usable image, use a related vector selected from the existing illustration vocabulary or keep the title alone. The desktop Video page gives the interactive player its actual viewport so the player applies just one scaling transform.
+
+## 2026-12-04, a targeted test caught a broken contract
+
+Video chapters were made one after another (14.7 minutes for the three backprop parts), so chapters were made at once, each thread opening its own browser because a Playwright browser serves only the thread that opened it. That broke a contract of the chapter maker: the browser the caller passes in is the one used. The full suite caught it before the push. Five tests failed: four in `tests/pipeline/test_video.py` (a wrong stage colour and a blank frame no longer failed the chapter, because a real browser replaced the test's fake one, and a run with no browser still produced an MP4) and one in `tests/pipeline/test_video_subject.py` (chapter order assumed). Decision: chapters run at once only when the run has its own working browser. A browser given by the caller, or none, is kept and chapters run one at a time. After the fix the same five pass, the 29 tests of the maths video, video plan and evaluation fixes pass, and real runs keep the speed up because the worker owns its browser. Failure matrix row 467.

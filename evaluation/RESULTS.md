@@ -26,6 +26,20 @@ Counted as the project page shows them (pipeline_runner.slide_states). A slide f
 | D3 | Interactive lecture | 46%, 42%, 42% | 0.026, 0.035, 0.028 | 47, 87, 53 | Small edits, Small edits, Small edits |
 | D3 | Baseline (raw HTML, no repairs) | 0%, 0%, 0% | 0.056, 0.054, 0.056 | 81, 88, 86 | -, -, - |
 
+## Uncertainty
+
+95% intervals by a two stage bootstrap (10,000 draws, seed 503): the 3 decks drawn with replacement, then the repeats of each drawn deck. The deck is the unit because slides of one deck pass or fail together. With 3 decks these intervals are wide on purpose: they say how much a fourth deck could move the result.
+
+| Measure | Estimate | 95% interval |
+|---|---|---|
+| Slides: slides passed | 70.9% | 53.8% to 79.6% |
+| Slides: slides not failed (passed or flagged) | 87.2% | 81.4% to 98.3% |
+| Interactive lecture: slides passed | 47.3% | 38.7% to 53.8% |
+| Interactive lecture: slides not failed (passed or flagged) | 88.4% | 81.9% to 100.0% |
+| Baseline (raw HTML, no repairs): slides passed | 0.0% | 0.0% to 0.0% |
+| Baseline (raw HTML, no repairs): slides not failed (passed or flagged) | 1.2% | 0.0% to 2.1% |
+| Slides minus the baseline, same deck and repeat | +70.9% | +53.8% to +79.6% |
+
 ## Every run
 
 | Deck | Mode | Repeat | Run | Slides | Passed | Needs review | Failed | Checks failed (slides) | Cost ($) | Time (s) | Rating |

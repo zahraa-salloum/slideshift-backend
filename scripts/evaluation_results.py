@@ -2,6 +2,7 @@
 
     uv run python scripts/evaluation_results.py
     uv run python scripts/evaluation_results.py --traces    # from evaluation/traces only
+    uv run python scripts/evaluation_results.py --traces --out other.md   # RESULTS.md untouched
 
 Reads each run's own record and writes evaluation/RESULTS.md. A slide is counted as the project page
 shows it (pipeline_runner.slide_states): passed, needs review or failed. No model is called.
@@ -14,8 +15,10 @@ repository alone.
 
 import csv
 import json
+import random
 import statistics
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -83,6 +86,34 @@ def spread(values: list[float]) -> str:
     return f"{mean:.2f} (min {min(values):.2f}, max {max(values):.2f}, sd {sd:.2f})"
 
 
+def interval(
+    group: list[tuple[dict, dict]], value: Callable[[dict], tuple[float, float]], draws: int = 10000
+) -> tuple[float, float, float]:
+    """A 95% interval by a two stage bootstrap: decks drawn with replacement, then the repeats of
+    each drawn deck. Slides of one deck are not independent, so the deck is what is resampled.
+    value(numbers) gives (numerator, denominator) for one run. A fixed seed keeps RESULTS.md
+    reproducible."""
+    get = value
+    decks: dict[str, list[tuple[float, float]]] = {}
+    for row, n in group:
+        decks.setdefault(row["deck"], []).append(get(n))
+    names = sorted(decks)
+    rng = random.Random(503)  # noqa: S311 (a fixed seed for a statistic, not for security)
+    estimates = []
+    for _ in range(draws):
+        top = bottom = 0.0
+        for deck in rng.choices(names, k=len(names)):
+            for a, b in rng.choices(decks[deck], k=len(decks[deck])):
+                top += a
+                bottom += b
+        estimates.append(top / bottom if bottom else 0.0)
+    estimates.sort()
+    all_top = sum(get(n)[0] for _, n in group)
+    all_bottom = sum(get(n)[1] for _, n in group)
+    point = all_top / all_bottom if all_bottom else 0.0
+    return point, estimates[int(0.025 * draws)], estimates[int(0.975 * draws) - 1]
+
+
 def accepted(row: dict, numbers: dict) -> bool | None:
     rating = row["rating"].strip().lower()
     if not rating:
@@ -103,6 +134,7 @@ def record_path(run_id: str, traces_only: bool) -> Path | None:
 
 def main(arguments: list[str]) -> None:
     traces_only = "--traces" in arguments
+    out = Path(arguments[arguments.index("--out") + 1]) if "--out" in arguments else OUT
     rows = [row for row in csv.DictReader(SHEET.open(encoding="utf-8")) if row["run_id"].strip()]
     if not rows:
         raise SystemExit(f"No run ids in {SHEET} yet.")
@@ -188,6 +220,49 @@ def main(arguments: list[str]) -> None:
     lines.append("")
 
     lines += [
+        "## Uncertainty",
+        "",
+        "95% intervals by a two stage bootstrap (10,000 draws, seed 503): the 3 decks drawn "
+        "with replacement, then the repeats of each drawn deck. The deck is the unit because "
+        "slides of one deck pass or fail together. With 3 decks these intervals are wide on "
+        "purpose: they say how much a fourth deck could move the result.",
+        "",
+        "| Measure | Estimate | 95% interval |",
+        "|---|---|---|",
+    ]
+    by_mode = {mode: [(row, n) for row, n in measured if row["mode"] == mode] for mode in MODES}
+    for mode, label in MODES.items():
+        if by_mode[mode]:
+            point, low, high = interval(by_mode[mode], lambda n: (n["passed"], n["slides"]))
+            lines.append(f"| {label}: slides passed | {point:.1%} | {low:.1%} to {high:.1%} |")
+            point, low, high = interval(
+                by_mode[mode], lambda n: (n["passed"] + n["review"], n["slides"])
+            )
+            lines.append(
+                f"| {label}: slides not failed (passed or flagged) | {point:.1%} | "
+                f"{low:.1%} to {high:.1%} |"
+            )
+    if by_mode["slides"] and by_mode["baseline"]:
+        base = {(row["deck"], row["repeat"]): n for row, n in by_mode["baseline"]}
+        paired = [
+            (
+                row,
+                {
+                    "gain": n["passed"] - base[(row["deck"], row["repeat"])]["passed"],
+                    "slides": n["slides"],
+                },
+            )
+            for row, n in by_mode["slides"]
+            if (row["deck"], row["repeat"]) in base
+        ]
+        point, low, high = interval(paired, lambda n: (n["gain"], n["slides"]))
+        lines.append(
+            f"| Slides minus the baseline, same deck and repeat | {point:+.1%} | "
+            f"{low:+.1%} to {high:+.1%} |"
+        )
+    lines.append("")
+
+    lines += [
         "## Every run",
         "",
         "| Deck | Mode | Repeat | Run | Slides | Passed | Needs review | Failed "
@@ -207,8 +282,8 @@ def main(arguments: list[str]) -> None:
             f"{n['seconds']:.0f} | {row['rating'] or '-'} |"
         )
     lines.append("")
-    OUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Wrote {OUT.relative_to(ROOT)} from {len(measured)} runs.")
+    out.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Wrote {out} from {len(measured)} runs.")
 
 
 if __name__ == "__main__":
