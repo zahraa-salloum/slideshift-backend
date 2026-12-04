@@ -78,6 +78,7 @@ run with Gemini, named by its run id. The failure cases and their results are in
 | Guessing a file URL | Another account's figure, export or page | Pages and files need a page token for that project. | `test_figure_files_need_the_page_token`, `test_page_tokens_do_not_open_other_projects` (case 28) | Built and tested |
 | Admin actions by a lecturer | Publishing a template, changing models or roles | Every `/admin` request needs the admin role, checked on the server; admin changes are logged with the admin's id. | `test_only_admins`, `test_only_admins_reach_templates`, `test_role_changes` (case 26) | Built and tested |
 | Stolen or forged tokens | A token signed with another key, `alg: none`, an expired token | Short access tokens (15 minutes) checked for issuer, audience, type and version. | `test_tokens_signed_with_other_keys_or_alg_none_are_rejected`, `test_expired_token_is_rejected` (case 27) | Built and tested |
+| A tab left open after logging out | The lecturer logs out in one tab, another tab (or someone at the same computer) keeps the page open | A logout ends the session's refresh tokens and raises the account's token version, so every access token issued before it is refused at once. Found live on 4 December 2026: before the fix, the other tab read and saved for up to 15 minutes (row 469). | `test_logout_in_one_tab_ends_the_access_token_another_tab_holds`, live: `scripts/live_logout_check.py` (case 27) gives 401 for reading and saving after the logout | Built and tested, live |
 | A stolen refresh token | An old refresh cookie used again | Every refresh replaces the token; a reused one revokes the whole login family. The cookie is HttpOnly, SameSite=Strict, limited to `/auth`, and only its hash is stored. | `test_refresh_rotates_and_detects_reuse`, `test_an_ended_session_can_not_be_renewed_inside_the_grace_window`, `test_logout_revokes_session_and_clears_cookie` | Built and tested |
 | Forged requests | A site posting to the refresh endpoint with the lecturer's cookie | SameSite=Strict, a custom header and a matching `Origin`; a CORS allow list of one origin; trusted hosts. | `test_refresh_requires_csrf_header_and_origin`, `test_cors_only_allows_the_web_client`, `test_unknown_host_is_rejected` | Built and tested |
 | Password guessing and account discovery | Trying passwords, testing which emails have accounts | Argon2id hashes; rate limits on log in, sign up and reset; the same answer and time for unknown emails; reset links single use, 30 minutes, in the URL fragment. | `test_login_is_rate_limited`, `test_login_success_and_uniform_failures`, `test_forgot_password_does_not_reveal_accounts`, `test_new_reset_link_invalidates_older_one` | Built and tested |
@@ -137,5 +138,8 @@ decides.
 * **Generated pictures are read for words only.** OCR confirms each word is the slide's; it can not
   tell whether an arrow points the right way or a drawing is correct.
 * **Video narration in an injected deck** has not been run live (case 1).
-* **Still to run live:** injection in Video mode (case 1), a missing key (case 6), editing after
-  logging out in another tab (case 27), and stopping the worker mid run (case 33). Each has a test.
+* **Still to run live:** injection in Video mode (case 1), a missing key (case 6) and stopping the
+  worker mid run (case 33). Each has a test. Case 27 ran live on 4 December 2026 and found row 469.
+* **Logging out ends the sessions on other devices too.** Their access tokens are refused, and the
+  web client renews them once with its own session, so the lecturer stays signed in there. A
+  client that does not renew would ask for a new sign in.

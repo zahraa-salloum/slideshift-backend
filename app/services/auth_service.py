@@ -126,6 +126,13 @@ class AuthService:
         token = result.scalar_one_or_none()
         if token:
             await self._revoke_family(token.family_id, datetime.now(UTC))
+            # End the access tokens too: another tab of the same browser holds one that would
+            # otherwise read and save for up to 15 minutes after the logout (row 469). Other
+            # devices keep their own session and renew their access token on the next call.
+            user = await self.db.get(User, token.user_id)
+            if user is not None:
+                user.token_version += 1
+            logger.info("logged_out", extra={"user_id": str(token.user_id)})
 
     async def request_password_reset(self, email: str) -> None:
         """Always behaves the same whether or not the account exists."""

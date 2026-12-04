@@ -255,6 +255,26 @@ async def test_logout_revokes_session_and_clears_cookie(client: httpx.AsyncClien
     assert again.status_code == 401
 
 
+async def test_logout_in_one_tab_ends_the_access_token_another_tab_holds(
+    client: httpx.AsyncClient,
+) -> None:
+    """Failure case 27, found live on 4 December 2026 (row 469): after a logout, a second tab's
+    access token still read and saved for up to 15 minutes. A logout now ends every access token
+    issued before it, and the other tab gets 401 and nothing is saved."""
+    other_tab = bearer(await signup(client))
+    project_list = await client.get("/projects", headers=other_tab)
+    assert project_list.status_code == 200
+    assert (await client.post("/auth/logout", headers=CSRF)).status_code == 204
+    assert (await client.get("/projects", headers=other_tab)).status_code == 401
+    assert (await client.get("/me", headers=other_tab)).status_code == 401
+    # Signing in again works: the lecturer is not locked out.
+    again = await client.post(
+        "/auth/login", json={"email": "zahraa@mail.aub.edu", "password": PASSWORD}
+    )
+    assert again.status_code == 200
+    assert (await client.get("/me", headers=bearer(again.json()))).status_code == 200
+
+
 async def test_forgot_password_does_not_reveal_accounts(
     client: httpx.AsyncClient, mailer: MemoryMailer
 ) -> None:
