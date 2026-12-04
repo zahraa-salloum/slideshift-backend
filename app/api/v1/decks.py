@@ -42,6 +42,7 @@ async def upload_deck(
         file.file,
         settings.max_upload_bytes,
         slides_only=mode in (ProjectMode.SLIDES, ProjectMode.LESSON),
+        pdf_only=mode is ProjectMode.PDF_SLIDES,
     )
     return _with_token(deck, user.id, settings)
 

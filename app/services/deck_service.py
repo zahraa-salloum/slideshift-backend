@@ -234,12 +234,15 @@ class DeckService:
         self.owner_id = owner_id
 
     async def upload(
-        self, filename: str | None, source: BinaryIO, max_bytes: int, slides_only: bool = False
+        self, filename: str | None, source: BinaryIO, max_bytes: int, slides_only: bool = False,
+        *, pdf_only: bool = False,
     ) -> DeckOut:
         """`slides_only`: the deck is for slides or an interactive lecture, so a PDF of pages is
         refused."""
         name = clean_name(filename)
         kind = deck_kind(name)
+        if pdf_only and kind is not DeckKind.PDF:
+            raise DeckError("Choose a PDF for PDF to Slides.", code="pdf_required")
         storage_id = uuid.uuid4().hex[:12]
         folder = decks_dir() / storage_id
         folder.mkdir(parents=True)

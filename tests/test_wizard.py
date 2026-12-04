@@ -83,6 +83,20 @@ async def test_upload_reads_slides_without_calling_a_model(
     assert (stored[0] / "source.pdf").exists()
 
 
+async def test_pdf_to_slides_rejects_powerpoint_before_storage(
+    client: httpx.AsyncClient, auth: dict[str, str], storage: Path
+) -> None:
+    response = await client.post(
+        "/decks",
+        headers=auth,
+        files={"file": ("deck.pptx", b"unused data", "application/octet-stream")},
+        data={"consent": "true", "mode": "pdf_slides"},
+    )
+    assert response.status_code == 400, response.text
+    assert response.json()["code"] == "pdf_required"
+    assert list((storage / "decks").iterdir()) == []
+
+
 async def test_upload_requires_consent(client: httpx.AsyncClient, auth: dict[str, str]) -> None:
     response = await upload(client, auth, make_pdf(["A"]), consent="false")
     assert response.json()["code"] == "consent_required"
