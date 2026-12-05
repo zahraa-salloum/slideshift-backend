@@ -4,6 +4,14 @@ The API behind SlideShift. It turns outdated lecture slides into clean slides an
 
 Course 503N / 798S Agentic Systems, Fall 2026. Zahraa Salloum and Razan Al Moughrabi.
 
+## Links
+
+* Backend (this repository): https://github.com/zahraa-salloum/slideshift-backend
+* Frontend (the Angular web app): https://github.com/zahraa-salloum/slideshift-frontend
+* Technical report: `SlideShift_Technical_Report.docx` in the frontend repository, https://github.com/zahraa-salloum/slideshift-frontend/blob/main/SlideShift_Technical_Report.docx
+* SlideShift lab (where the pipeline was built and its settings measured): https://github.com/zahraa-salloum/slideshift-lab
+* Figma design: https://www.figma.com/design/jD4CyCuAAI0oDQA3Ooa2mX/SlideShift?node-id=1-2&t=bo8apRD9RkFA6NqV-1
+
 ## Run it
 
 You need Python 3.11, [uv](https://docs.astral.sh/uv/) and Docker Desktop. To upload PowerPoint
