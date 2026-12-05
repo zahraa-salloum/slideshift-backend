@@ -19,6 +19,7 @@ and citations survive browser refreshes, logouts, and exports.
 from __future__ import annotations
 
 import ast
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import operator
@@ -345,9 +346,9 @@ def _check_stated_si_units(line: str) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 # 4. Complete Arithmetic Chain & Physical Law Invariant Verifiers
 # ---------------------------------------------------------------------------
-_EQ_EXTRACT_RE = re.compile(
-    r"([A-Za-zα-ωΑ-Ω][A-Za-z0-9_^{}()\[\]]*\s*=\s*[^\n;]{4,110})"
-)
+_EQ_LHS = r"[A-Za-zα-ωΑ-Ω][\w^]*(?:\([^()\n]{1,64}\)|\{[^{}\n]{1,64}\}|\[[^\[\]\n]{1,64}\])*"
+_EQ_EXTRACT_RE = re.compile(rf"(?<!\w)({_EQ_LHS}\s*=\s*(?:(?!,\s*{_EQ_LHS}\s*=)[^\n;]){{1,260}})")
+_EQ_PROSE_TAIL = re.compile(r"(?:,?\s+(?:where|which|in the|after|from the)\b|\.\s+(?=[A-Z][a-z]))", re.I)
 _BROKEN_LN_TEXT_RE = re.compile(
     r"\b(ln|log(?:_10|_\{10\})?)\s*\(\s*(\[[^\]]+\](?:_\{?[A-Za-z0-9]+\}?)?)\s*\)\s*/\s*(\[[^\]]+\](?:_\{?[A-Za-z0-9]+\}?)?)"
 )
@@ -359,6 +360,14 @@ def _symbolic_equation(text: str) -> bool:
     if re.search(r"\b[A-Za-z]{3,}\s+[A-Za-z]{3,}\b", rhs) and not re.search(r"[0-9/^*×_]", rhs):
         return False
     return bool(re.search(r"[\dα-ωΑ-Ω/^*_+\-]", text))
+
+
+def _equations(text: str):
+    """Extract assignments without discarding function arguments or trailing teaching prose."""
+    for match in _EQ_EXTRACT_RE.finditer(text):
+        equation = _EQ_PROSE_TAIL.split(match[1], maxsplit=1)[0].strip().rstrip(".,")
+        if equation:
+            yield equation
 
 # Left-anchored complete numeric expression `num op num [op num ...] = num` (will NOT clip `0.5 * 2 * 9` into `2 * 9`!)
 _FULL_ARITH_CHAIN_RE = re.compile(
@@ -550,7 +559,7 @@ def _llm_verify_slides(
     cache_key = hashlib.sha256(f"{_LLM_PROMPT_HASH}\x1f{user_prompt}".encode("utf-8")).hexdigest()
     try:
         from . import claim_evidence
-        cached = claim_evidence.cache_get("acad_llm_v2", cache_key)
+        cached = None if source_review else claim_evidence.cache_get("acad_llm_v2", cache_key)
         if isinstance(cached, dict):
             return cached
     except Exception:
@@ -565,7 +574,8 @@ def _llm_verify_slides(
                     for key in ("issues", "source_support") if isinstance(parsed.get(key), list)}
         try:
             from . import claim_evidence
-            claim_evidence.cache_put("acad_llm_v2", cache_key, findings, 30)
+            if not source_review:
+                claim_evidence.cache_put("acad_llm_v2", cache_key, {"issues": findings.get("issues", [])}, 30)
         except Exception:
             pass
         return findings
@@ -864,6 +874,11 @@ def _normalized_source(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
+def _verbatim_source_text(text: str) -> str:
+    """Normalize whitespace while preserving significant case, subscripts and superscripts."""
+    return " " + " ".join(unicodedata.normalize("NFC", text).split()) + " "
+
+
 def _representative_claim(spec: dict[str, Any], flagged: set[str]) -> str:
     if spec.get("layout") == "title":
         return ""
@@ -871,7 +886,7 @@ def _representative_claim(spec: dict[str, Any], flagged: set[str]) -> str:
         count = len(re.findall(r"\b[\w'-]+\b", line))
         if (line not in flagged and count >= 7 and not line.endswith((":", "?"))
                 and (count >= 12 or line.endswith(".")) and not re.search(r"\b[\w.+-]+@[\w.-]+\.\w+", line)
-                and not any(_symbolic_equation(match[1]) for match in _EQ_EXTRACT_RE.finditer(line))):
+                and not any(_symbolic_equation(equation) for equation in _equations(line))):
             return line
     return ""
 
@@ -896,30 +911,82 @@ def _reviewed_source_quotes(findings: list[dict], candidates: dict[int, tuple[st
 def normalize_approval(items: list[dict]) -> None:
     """Legacy reports marked informational evidence gaps as awaiting a user decision."""
     for item in items:
-        if item.get("approval_status") == "pending" and not item.get("proposed_correction"):
+        if (item.get("approval_status") == "pending" and not item.get("proposed_correction")
+                and not item.get("requires_review")):
             item["approval_status"] = "not_needed"
+
+
+def _primary_arxiv_abstract(reference: dict) -> dict | None:
+    """Retrieve the abstract of a paper already identified by the reviewed reference catalog."""
+    from lxml import etree, html
+
+    match = re.fullmatch(r"https://arxiv\.org/abs/(\d{4}\.\d{4,5}(?:v\d+)?)", reference.get("url") or "")
+    if not match:
+        return None
+    url = f"https://arxiv.org/abs/{match[1]}"
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "SlideShift Academic Review"})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            page = html.fromstring(response.read(512_000))
+        abstract = page.xpath('//blockquote[contains(concat(" ", normalize-space(@class), " "), " abstract ")]')
+        if not abstract:
+            return None
+        passage = " ".join(abstract[0].text_content().strip().removeprefix("Abstract:").split())
+        if not passage:
+            return None
+        return {"url": url, "title": reference["title"], "abstract": passage, "source": "arXiv",
+                "doi": reference.get("doi") or "", "year": reference.get("year")}
+    except (OSError, ValueError, KeyError, etree.LxmlError):
+        return None
 
 
 def _check_published_claims(items: list[dict], ask: Callable[[str, str], str], limit: int) -> tuple[int, int]:
     """Only a checked quote from a retrieved abstract can support a claim externally."""
     from . import claim_evidence
 
-    candidates = [item for item in items if item["item_type"] == "claim"
-                  and item["verification_status"] == "unverified"
-                  and claim_evidence.searchable(item["current_generated"])][:limit]
-    found = {}
-    to_judge = []
-    for item in candidates:
+    candidates = []
+    queries = {}
+    for item in items:
         statement = item["current_generated"]
+        if (item["item_type"] != "claim" or item["verification_status"] != "unverified"
+                or not claim_evidence.searchable(statement)):
+            continue
+        query = claim_evidence.query_for(statement)
+        if len(query.split()) < 3:
+            continue
+        if query not in queries and len(queries) >= limit:
+            continue
+        queries.setdefault(query, []).append(item["id"])
+        candidates.append(item)
+    if not queries:
+        return 0, 0
+
+    def lookup(query: str) -> tuple[list[dict], list[str]]:
         try:
-            papers, failures = claim_evidence.retrieve(claim_evidence.query_for(statement))
+            return claim_evidence.retrieve(query)
         except Exception:
-            papers, failures = [], list(claim_evidence.INDEXES)
-        found[item["id"]] = (papers, failures)
+            return [], [name for name, _ in claim_evidence.INDEXES]
+
+    with ThreadPoolExecutor(max_workers=min(3, len(queries))) as pool:
+        found = dict(zip(queries, pool.map(lookup, queries)))
+    query_by_id = {item_id: query for query, ids in queries.items() for item_id in ids}
+    to_judge = []
+    primary_cache: dict[str, dict | None] = {}
+    papers_by_id = {}
+    for item in candidates:
+        papers, _ = found[query_by_id[item["id"]]]
+        lead = next((ref for ref in item["references"] if (ref.get("url") or "").startswith("https://arxiv.org/abs/")), None)
+        if lead and not any(paper["url"] == lead["url"] for paper in papers):
+            url = lead["url"]
+            if url not in primary_cache:
+                primary_cache[url] = _primary_arxiv_abstract(lead)
+            if primary := primary_cache[url]:
+                papers = [primary, *papers]
+        papers_by_id[item["id"]] = papers
         abstracts = [{"n": index, "title": paper["title"], "abstract": paper["abstract"][:1800]}
                      for index, paper in enumerate(papers, start=1) if paper.get("abstract")]
         if abstracts:
-            to_judge.append({"id": item["id"], "claim": statement, "papers": abstracts})
+            to_judge.append({"id": item["id"], "claim": item["current_generated"], "papers": abstracts})
     judgments = {}
     if to_judge:
         try:
@@ -930,7 +997,8 @@ def _check_published_claims(items: list[dict], ask: Callable[[str, str], str], l
             pass
     for item in candidates:
         item_id = item["id"]
-        papers, failures = found[item_id]
+        papers = papers_by_id[item_id]
+        _, failures = found[query_by_id[item_id]]
         evidence = claim_evidence.assess(item_id, papers, judgments.get(item_id), failures, item["current_generated"])
         if evidence["status"] == "pass":
             item["verification_status"] = "externally_supported"
@@ -938,11 +1006,14 @@ def _check_published_claims(items: list[dict], ask: Callable[[str, str], str], l
             item["scientific_verification"] = {"status": "checked", "detail": evidence["note"]}
             item["limitations"] = ["Supported by the cited abstract for this wording."]
         elif evidence["status"] == "fail":
+            item["verification_status"] = "potential_error"
+            item["severity"] = "warning"
             item["reason"] = evidence["note"]
+            item["scientific_verification"] = {"status": "error_detected", "detail": evidence["note"]}
         for reference in evidence["references"]:
             item["references"] = [old for old in item["references"] if old.get("url") != reference.get("url")]
             item["references"].append(reference)
-    return len(found), sum(bool(papers) for papers, _ in found.values())
+    return len(queries), sum(any(papers_by_id[item_id] for item_id in ids) for ids in queries.values())
 
 
 def compute_summary(items: list[dict[str, Any]]) -> dict[str, int]:
@@ -968,7 +1039,8 @@ def compute_summary(items: list[dict[str, Any]]) -> dict[str, int]:
         "unclear_explanations": sum(1 for i in items if i.get("verification_status") == "unclear"),
         "unverified_claims": sum(1 for i in items if i.get("verification_status") == "unverified"),
         "pending_user_decisions": sum(
-            1 for i in items if i.get("approval_status") == "pending" and bool(i.get("proposed_correction"))
+            1 for i in items if i.get("approval_status") == "pending"
+            and (i.get("proposed_correction") or i.get("requires_review"))
         ),
         "accepted_corrections": sum(
             1 for i in items
@@ -998,6 +1070,7 @@ def run_academic_verification(
     source_deck: Deck | None = None,
     page_to_slides: dict | None = None,
     document_ir: dict | None = None,
+    collect_slide_sources: bool = False,
 ) -> dict[str, Any]:
     """Execute Academic & Scientific Equation Verification on generated slides.
 
@@ -1110,8 +1183,7 @@ def run_academic_verification(
             for line in gen_lines:
                 if (snum, line) in flagged_slide_lines:
                     continue
-                for m in _EQ_EXTRACT_RE.finditer(line):
-                    eq = m.group(1).strip()
+                for eq in _equations(line):
                     if len(eq) < 6 or eq in seen_eqs or not _symbolic_equation(eq):
                         continue
                     seen_eqs.add(eq)
@@ -1178,9 +1250,8 @@ def run_academic_verification(
                     refs = _maybe_refs(f"{slide_titles[snum]} equation {eq[:50]}") if level == "deep_scientific" else []
                     source_eq = next(
                         (
-                            source.group(1).strip()
-                            for source in _EQ_EXTRACT_RE.finditer("\n".join(src_lines))
-                            if " ".join(source.group(1).split()) == " ".join(eq.split())
+                            source for source in _equations("\n".join(original_lines or src_lines))
+                            if " ".join(source.split()) == " ".join(eq.split())
                         ),
                         None,
                     )
@@ -1220,8 +1291,14 @@ def run_academic_verification(
                         "proposed_html_eq": "",
                         "reason": (
                             "Equation matches the source expression."
+                            if source_verified and (source_eq or clean_eq)
+                            else "The arithmetic was checked using the values on the slide."
                             if source_verified
                             else "The equation could not be confirmed against the source."
+                        ),
+                        "source_evidence": (
+                            {"page": page_by_slide.get(snum, snum), "quote": clean_eq or source_eq}
+                            if source_verified and (clean_eq or source_eq) else None
                         ),
                         "math_verification": math,
                         "dimensional_verification": {"status": "not_checked", "detail": "A unit check requires variable definitions."},
@@ -1458,7 +1535,10 @@ def run_academic_verification(
             refs = _public_model_references(title_str, sample_claim) if level != "source_only" else []
             if not refs and level == "deep_scientific":
                 refs = _maybe_refs(f"{title_str} {sample_claim[:70]}")
-            exact = _normalized_source(sample_claim) in _normalized_source(source)
+            exact = (
+                _verbatim_source_text(sample_claim) in _verbatim_source_text(source)
+                if collect_slide_sources else _normalized_source(sample_claim) in _normalized_source(source)
+            )
             quote = sample_claim if exact else source_quotes.get(snum, "")
             in_src = bool(quote)
             items.append({
@@ -1488,13 +1568,39 @@ def run_academic_verification(
                 "limitations": ["Retrieved reference metadata does not establish claim validity."] if refs else [],
             })
 
+    if collect_slide_sources:
+        recorded = {(item["slide"], _verbatim_source_text(item["original_source"])) for item in items}
+        for number, spec in sorted(slide_specs.items()):
+            source = _verbatim_source_text(slide_src_text[number])
+            page = page_by_slide.get(number, number)
+            for line in _spec_texts(spec, include_headings=False):
+                normalized = _verbatim_source_text(line)
+                if ((number, normalized) in recorded or len(normalized.split()) < 5
+                        or normalized not in source):
+                    continue
+                recorded.add((number, normalized))
+                items.append({
+                    "id": f"source_s{number}_{len(items)+1}",
+                    "slide": number,
+                    "item_type": "claim",
+                    "severity": "info",
+                    "verification_status": "source_supported",
+                    "approval_status": "not_needed",
+                    "original_source": line,
+                    "current_generated": line,
+                    "proposed_correction": "",
+                    "reason": "The statement appears in the uploaded source.",
+                    "source_evidence": {"page": page, "quote": line},
+                    "references": [],
+                })
+
     for item in items:
         item["source_page"] = page_by_slide.get(item["slide"], item["slide"])
 
     if allow_external and effective_ask is not None and max_ext_queries > ext_queries_used:
         if progress_cb:
             progress_cb("Checking scholarly evidence for unresolved factual claims")
-        queries, successes = _check_published_claims(items, effective_ask, min(2, max_ext_queries - ext_queries_used))
+        queries, successes = _check_published_claims(items, effective_ask, max_ext_queries - ext_queries_used)
         ext_queries_used += queries
         ext_successes += successes
         ext_failures += queries - successes
@@ -1502,6 +1608,16 @@ def run_academic_verification(
     slide_figures = {slide.number: list(getattr(slide, "figures", None) or []) for slide in deck.slides}
     academic_sources.relabel(items, slide_src_text, slide_figures, page_by_slide)
     items.extend(academic_sources.figure_items(results, deck, page_by_slide, outside=allow_external))
+    if level != "source_only" and cfg.get("manual_evidence_retrieval") is True:
+        for item in items:
+            status = item.get("verification_status")
+            is_added_figure = item.get("figure_origin") in ("credited", "generated")
+            if status == "ai_explanation" or is_added_figure:
+                item["requires_review"] = True
+                item["approval_status"] = "pending"
+                item["severity"] = "warning"
+                if is_added_figure:
+                    item["reason"] += " Check that the visual supports this slide before using it."
 
     # Include any scientific_audit source_issues not already represented
     for f in ((audit or {}).get("findings") or []) if knowledge else []:
@@ -1552,6 +1668,7 @@ def run_academic_verification(
         "config": {
             "verification_level": level,
             "external_evidence_retrieval": allow_external,
+            "manual_evidence_retrieval": level != "source_only" and cfg.get("manual_evidence_retrieval") is True,
             "scientific_factual_verification": check_factual,
             "mathematical_equation_verification": check_math,
             "scientific_constants_units": check_consts,

@@ -62,6 +62,7 @@ class AcademicVerificationControl(BaseModel):
     scientific_illustration_verification: bool = True
     outdated_information_detection: bool = True
     external_evidence_retrieval: bool = True
+    manual_evidence_retrieval: bool = False
     supplementary_explanations: bool = False
     additional_examples: bool = False
     research_enrichment: bool = False
@@ -426,6 +427,7 @@ def resolve_config(
     # 3. Academic & Scientific Verification resolution (source_only strictly disables external search)
     if eff.academic.verification_level == "source_only":
         eff.academic.external_evidence_retrieval = False
+        eff.academic.manual_evidence_retrieval = False
         eff.academic.research_enrichment = False
     # Independent of the verification level: it was an `elif`, so source-only verification kept every
     # visual category even with visuals set to source only or none.

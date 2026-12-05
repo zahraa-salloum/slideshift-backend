@@ -54,6 +54,14 @@ Check the decoded image dimensions before using an opening scene image as cover 
 
 Video chapters were made one after another (14.7 minutes for the three backprop parts), so chapters were made at once, each thread opening its own browser because a Playwright browser serves only the thread that opened it. That broke a contract of the chapter maker: the browser the caller passes in is the one used. The full suite caught it before the push. Five tests failed: four in `tests/pipeline/test_video.py` (a wrong stage colour and a blank frame no longer failed the chapter, because a real browser replaced the test's fake one, and a run with no browser still produced an MP4) and one in `tests/pipeline/test_video_subject.py` (chapter order assumed). Decision: chapters run at once only when the run has its own working browser. A browser given by the caller, or none, is kept and chapters run one at a time. After the fix the same five pass, the 29 tests of the maths video, video plan and evaluation fixes pass, and real runs keep the speed up because the worker owns its browser. Failure matrix row 467.
 
+## 2026-12-04 PDF to Slides source review
+
+PDF to Slides offers the uploaded file alone by default and teaching aids as
+an opt in. Illustration density is independent of the verification level.
+The editor shows recorded claim evidence beside the slide and opens the
+academic review queue on pending decisions. Outside scholarly lookup runs
+only when requested and results remain related leads until supported.
+
 ## 2026-12-04 PDF title pages
 
 Identify the document cover and section dividers on the original PDF pages after

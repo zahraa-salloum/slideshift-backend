@@ -384,6 +384,46 @@ were not flattered by tuning. They cost $0.009 per passed slide, and the checks 
 Only one video deck passes the rule, so the video row is an example, not a rate. The decks were chosen after the
 runs by this rule, not before them, several runs used late November code, and no lecturer rated them.
 
+### One decision traced: who draws the maths of a video (3 December 2026)
+
+The case: the EECE693 backpropagation exercise (deck `48b40f25950b`, a solved exercise on a 2 layer
+network), made into a video of 3 parts. Every run below used the same deck, model and voice.
+
+**The decision and its boundary.** The model reads the exercise and decides what each beat shows:
+which quantities are given, which one the beat finds, and which step of the calculation it
+explains (`givens` and `goal` in each beat's scene). Code decides how it looks: it draws the
+network, places the Given panel and the green goal ring, colours each pair of factors on the
+figure and typesets the equation. Code also refuses what the model may not decide: a given with no
+name or with raw notation (`^`, `_`, `\`), a number not approved by the source review, a colour
+outside the theme and the network's own colours. The lecturer approves the chapter before
+students see it (it waits as Needs review).
+
+**The simpler design, on the same case.** Letting the model draw each maths beat itself as SVG
+(run `6ec93f3ddbcf`): the drawings wrote Z_1^(2) as code and replaced the network on screen, so a
+student lost the figure the numbers belong to (row 463). Rules alone were tried as well: the
+first runs placed a fixed network and fixed cards, and the backward parts (2 and 3) had no network
+at all, because the rule that builds it needs the forward pass, which is in part 1.
+
+| Run | Design | Beats on the network | Time | Model cost |
+|---|---|---|---|---|
+| `cf28a551126c` | Network rebuilt by rule, per part | 8 of 20 (part 1 only, parts 2 and 3 cards of raw notation) | 694 s | $0.045 |
+| `6ec93f3ddbcf` | The model draws weak beats as SVG | network planned for 15 of 16, drawn over by the model's pictures | 752 s | $0.105 |
+| `b81899c6e165` | The model chooses givens and goal, code draws and checks; later parts carry the approved claims of earlier parts | **25 of 25** | 332 s | $0.044 |
+
+**What changed the outcome, from the traces.** Each part's run record holds the review's approved
+claims and each beat's scene. In `cf28a551126c` part 2 had no forward claims, so no network could
+be built (row 461). Carrying the approved claims of earlier parts gave parts 2 and 3 their network.
+The traces also showed the review "correcting" values the lecture rounded right (0.505, 0.25,
+0.199978): code now redoes the arithmetic, keeps a value right at its own decimals and corrects
+only a real slip (row 464). Rows 461 to 466, tests in `tests/pipeline/test_backprop_parts.py`.
+
+**Why this boundary.** The model is good at the reading (which quantity a step finds, which
+numbers it uses) and bad at drawing maths it can not see rendered. Code is exact at placement,
+colours and typesetting and can check every number against the source. A person decides whether
+students see it.
+
+### The limiting condition varied: chapters one at a time or at once
+
 ### Limitations of these runs
 
 * Development runs on decks we tuned on (BMEN 610, the C0 to C2 LLM decks, the anatomy decks, the
@@ -392,6 +432,33 @@ runs by this rule, not before them, several runs used late November code, and no
 * Video minutes were not recorded before December, so cost per minute is for December only.
 * A held-out run of these two modes (3 decks, 3 repeats each) would cost about $3 to $5 with
   pictures, more than the budget left.
+
+## Academic fidelity and enrichment
+
+Evaluate PDF to Slides on three fresh excerpts: a worked calculation, a
+figure or table, and a clean lecture. Freeze the commit and model and run
+each excerpt with Use only my file and Add teaching aids. Two reviewers
+independently inspect the exported slides and their Sources view.
+
+* Before generation, list the essential claims, equations, conditions and
+  figures with their source pages. Report how many survive with their meaning intact.
+* For each substantive addition, record the slide, claim or visual, exact
+  evidence, whether review was requested, and whether the addition helped.
+  Recompute derivations. Check whether a cited passage actually supports the
+  claim and whether figures depict the correct study, quantities and units.
+* Report unflagged unsupported or incorrect additions and how many exports
+  contain them. The pilot target is zero critical unflagged errors. Include
+  a credited figure from the wrong study as a negative control.
+* Measure how long reviewers take to find the supporting passage and how
+  many serious problems they miss. Compare the two presets using the same
+  excerpts and report the reviewers' disagreements and counts.
+* Confirm both presets make zero automatic scholarly search requests. For
+  an explicit search, check that related references remain leads until
+  their content supports the claim.
+
+Keep the seeded academic verification results as a separate benchmark for
+detecting errors already present in uploads. Record this pilot as planned
+until reviewers have scored the new exports.
 
 ## PDF cover and section divider regression
 
@@ -408,6 +475,64 @@ slides and opens with the original chapter heading and quotation.
 
 These are local mock provider and PowerPoint file checks. Live model and
 production interface verification are pending.
+
+### Outside reviewer walkthrough in a sandbox
+
+On 4 December 2026 an AI reviewer followed the workflow of a new lecturer
+in the Angular wizard and editor. The sandbox used backend commit
+`e45549c`, frontend commit `77a9fb5`, Edge 158.0.4370.45, a
+fresh SQLite database, Smart Auto visuals and the local mock model. A test account and course
+were prepared before sign in. The reviewer then uploaded, generated,
+inspected and downloaded the deck through the browser. The new four page
+acoustics PDF contains a cover with a course heading and a subtitle, one
+labeled section divider, one teaching slide and one unlabeled divider.
+
+| Check | Result |
+| --- | --- |
+| Pages uploaded, slides in the editor and slides reopened in PowerPoint | 4, 4 and 4 in the original order |
+| Section dividers | Pages 2 and 4 both became title slides with an outline icon. Page 2 kept Part I. |
+| Teaching content | Page 3 kept all three instructions, including the ten second recording duration. |
+| Opening cover | Page 1 kept its title and both lines. It appeared as a bullet slide and showed no cover artwork. The editor marked all four slides as passed. |
+| Time | 1.94 seconds to upload, 105.77 seconds from Start to the editor and 35.47 seconds to download. |
+| Model cost | USD 0.00 |
+
+The AI reviewer rated this sample usable after a small visual edit. The
+opening slide was the most noticeable issue in both the editor and the
+PowerPoint. The reviewer found no factual change in these four slides.
+Editing time was not measured. The open cover issue is in failure matrix
+row 492. Run `09814a209338` is recorded with the source PDF, editor
+screenshots, PowerPoint and rendered export. This walkthrough gives local
+interface and export evidence. Human reviewer ratings and results with
+a live model are pending.
+
+### Live visual test with one research figure
+
+On 4 December 2026 an AI reviewer uploaded only page 3 of Wang and
+Mengoni's EEG paper (DOI `10.1186/s40708-022-00159-3`). The page contains
+one source figure, the electrode placement map. The reviewer used the
+Angular wizard and editor in an isolated deployment at backend commit
+`e45549c` and frontend commit `77a9fb5`. The run used
+Fully illustrated mode with external scholarly lookup disabled, Gemini
+`models/gemini-3.5-flash-lite` for text and `gemini-2.5-flash-image` for images. The
+sandbox allowed one live image generation attempt.
+
+| Check | Observed result |
+| --- | --- |
+| Input and export | One source page became 13 slides in the editor and in the reopened PowerPoint. |
+| Original figure | The electrode map appeared on slide 5 with all 21 labels visible in their source positions. |
+| Image generation | Gemini generated one comparison graphic from text. It used the label “Noise Immunity,” which overstates the paper's wording, and repeated labels in the middle. |
+| Image placement | The generated graphic stayed out of the deck. The visual trace records an additional attempt blocked by the sandbox limit, so the run does not show what a second image would produce. |
+| Review outcome | 5 slides passed and 8 were marked Needs review in the editor. Delivery was marked degraded. |
+| Unflagged wording change | Slide 4 says nonunipolar references are “Not affected by common noise.” The paper says they are less affected by noise. The editor marked slide 4 as passed. See failure matrix row 493. |
+| Time | 11.67 seconds for upload, 211.41 seconds from Start to the editor and 40.22 seconds to download. |
+| Recorded cost estimate | USD 0.070 total, including USD 0.039 for the image. |
+
+The reviewer rated this as a draft that needs review before teaching.
+Slides 10 and 11 refer to figures on other pages. Slide 13 keeps an
+incomplete sentence at the page boundary. Run
+`dc35fa78fe6c` was saved with the original figure, generated graphic,
+browser screenshots, PowerPoint and rendered export. This is one AI
+review of a selected paper page. Human reviewer feedback remains pending.
 
 ## Limitations
 

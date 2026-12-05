@@ -346,6 +346,58 @@ async def test_manual_reverification_respects_the_recorded_external_search_setti
         search.assert_not_called()
 
 
+def test_pdf_slide_source_evidence_records_multiple_claims_without_search():
+    source_statements = [
+        "The original worksheet includes two separate experiments.",
+        "The second experiment resets the initial measurement.",
+    ]
+    source = SimpleNamespace(slides=[SimpleNamespace(
+        number=4, source_texts=lambda _: [*source_statements, "The solution contains 10 mM glucose."],
+    )])
+    generated = [*source_statements, "The solution contains 10 mm glucose."]
+    results = [{"slide": 1, "spec": {"items": [{"text": line} for line in generated]}}]
+    with patch("pipeline.academic_verify.retrieve_external_evidence") as search:
+        report = run_academic_verification(
+            _sample_deck(), results, {"verification_level": "source_only"},
+            source_deck=source, page_to_slides={4: [1]}, collect_slide_sources=True,
+        )
+    search.assert_not_called()
+    assert [item["source_evidence"] for item in report["items"]] == [
+        {"page": 4, "quote": line} for line in source_statements
+    ]
+
+
+@pytest.mark.asyncio
+async def test_manual_evidence_adds_a_lead_without_approving_the_claim(tmp_path):
+    from app.services.academic_review_service import AcademicReviewService
+
+    service = AcademicReviewService(None, None)
+    run = {"id": "qa_run", "deck_id": "qa_deck"}
+    item = {
+        "id": "claim", "item_type": "claim", "current_generated": "Claim in the output.",
+        "verification_status": "ai_explanation", "approval_status": "pending", "references": [],
+        "requires_review": True,
+    }
+    save_verification(tmp_path, {
+        "config": {"verification_level": "smart_academic", "external_evidence_retrieval": False,
+                   "manual_evidence_retrieval": True},
+        "items": [item],
+    })
+    with (
+        patch.object(service, "_load_owned_run", return_value=(None, None, tmp_path, run)),
+        patch("pipeline.academic_verify.retrieve_external_evidence", return_value=(
+            [{"url": "https://example.org/article", "title": "Related result"}], "ok",
+        )) as search,
+    ):
+        review = await service.reverify_item(uuid.uuid4(), "claim")
+
+    search.assert_called_once_with("Claim in the output.", 3)
+    assert review["external_queries_executed"] == 1
+    assert review["items"][0]["references"][0]["stance"] == "related"
+    assert review["items"][0]["approval_status"] == "pending"
+    assert review["summary"]["pending_user_decisions"] == 1
+
+
 @pytest.mark.asyncio
 async def test_accepting_stale_proposal_leaves_the_slide_and_approval_record_intact(tmp_path):
     from app.core.errors import ConflictError
@@ -454,8 +506,12 @@ def test_academic_review_excludes_course_metadata_and_verbal_equations(tmp_path)
     assert [item["approval_status"] for item in load_verification(tmp_path)["items"]] == ["not_needed", "pending"]
 
 
-@pytest.mark.parametrize("quoted_evidence_is_real", [True, False])
-def test_smart_academic_checks_published_excerpts_when_enabled(monkeypatch, quoted_evidence_is_real):
+@pytest.mark.parametrize(("verdict", "quoted_evidence_is_real", "expected"), [
+    ("supports", True, "externally_supported"),
+    ("supports", False, "ai_explanation"),
+    ("contradicts", True, "potential_error"),
+])
+def test_smart_academic_checks_published_excerpts_when_enabled(monkeypatch, verdict, quoted_evidence_is_real, expected):
     from pipeline import claim_evidence
 
     source = "The controller measures the temperature and adjusts the heater output to match the target temperature."
@@ -464,16 +520,44 @@ def test_smart_academic_checks_published_excerpts_when_enabled(monkeypatch, quot
     monkeypatch.setattr(claim_evidence, "retrieve", lambda _: ([paper], []))
     monkeypatch.setattr(claim_evidence, "cache_get", lambda *_: None)
     monkeypatch.setattr(claim_evidence, "cache_put", lambda *_: None)
-    slides = [{"slide": 1, "spec": {"title": "Temperature control", "items": [source]}}]
+    claim = source if verdict == "supports" else source.replace("heater output", "pump output")
+    slides = [{"slide": 1, "spec": {"title": "Temperature control", "items": [claim]}}]
 
     def ask(system, prompt):
         if system != claim_evidence.JUDGE:
             return '{"issues": [], "source_support": []}'
         candidate = json.loads(prompt)["claims"][0]
-        return json.dumps({"claims": [{"id": candidate["id"], "papers": [{"n": 1, "verdict": "supports",
+        return json.dumps({"claims": [{"id": candidate["id"], "papers": [{"n": 1, "verdict": verdict,
                             "quote": source if quoted_evidence_is_real else source.replace("heater", "valve")}]}]})
 
     report = run_academic_verification(_sample_deck(), slides, {"verification_level": "smart_academic"}, ask=ask)
     item = report["items"][0]
     assert report["external_queries_executed"] == 1
-    assert item["verification_status"] == ("externally_supported" if quoted_evidence_is_real else "ai_explanation")
+    assert item["verification_status"] == expected
+    assert item["approval_status"] == "not_needed"
+
+
+def test_known_primary_paper_retrieves_its_abstract_and_restricts_host(monkeypatch):
+    import io
+    from pipeline.academic_verify import _primary_arxiv_abstract
+
+    calls = []
+
+    def open_reference(request, **_):
+        calls.append(request.full_url)
+        return io.BytesIO(b'<blockquote class="abstract mathjax"><span>Abstract:</span> The paper reports its result here.</blockquote>')
+
+    monkeypatch.setattr("pipeline.academic_verify.urllib.request.urlopen", open_reference)
+    original = {"url": "https://arxiv.org/abs/1706.03762", "title": "Original paper", "year": 2017}
+    paper = _primary_arxiv_abstract(original)
+    assert paper["abstract"] == "The paper reports its result here."
+    assert _primary_arxiv_abstract({**original, "url": "https://example.com/abs/1706.03762"}) is None
+    assert calls == [original["url"]]
+
+
+def test_review_keeps_function_arguments_and_excludes_prose_from_equations():
+    from pipeline.academic_verify import _equations
+
+    line = "p(x, y) = x^2 + y^2, q(x, y) = x*y, where x and y are lengths."
+    assert list(_equations(line)) == ["p(x, y) = x^2 + y^2", "q(x, y) = x*y"]
+    assert list(_equations("The result is N = 6 in the original paper.")) == ["N = 6"]

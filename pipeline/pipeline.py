@@ -2548,6 +2548,18 @@ def _plan_pedagogy(run: dict, deck: Deck, provider: dict) -> dict | None:
                 "the text, never in its place. A page's figures may be on a slide of their own right after it: then do "
                 "not describe them again.")
         knobs["_presentation"] = True
+    elif _academic_pdf_slides(knobs):
+        academic = ((run.get("generation_config") or {}).get("effective_config") or {}).get("academic") or {}
+        if academic.get("verification_level") == "source_only":
+            guidance += (
+                "\nUse the uploaded material as the only source of claims and examples. Organize and "
+                "faithfully reword it while preserving its conditions, quantities, equations and conclusions."
+            )
+        elif academic.get("additional_examples"):
+            guidance += (
+                "\nUse a brief hypothetical example only where it helps teach the source concept. "
+                "Label it Example and keep it distinct from the source's data and conclusions."
+            )
     if _academic_pdf_slides(knobs) and not keep_content(knobs) and not knobs.get("_presentation") and (
             (knobs.get("generation_config") or {}).get("academic") or {}).get("additional_examples"):
         guidance += "\n" + EDUCATIONAL_GUIDANCE
@@ -3030,6 +3042,7 @@ def _execute(run: dict, deck: Deck, provider: dict, theme: Theme) -> None:
                 source_deck=raw_deck,
                 page_to_slides=(run.get("split") or {}).get("became"),
                 document_ir=run.get("document_ir"),
+                collect_slide_sources=_academic_pdf_slides(knobs),
             )
             from . import academic_sources
             academic_sources.keep_relevant_references(acad_report.get("items") or [], deck)
