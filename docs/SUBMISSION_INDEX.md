@@ -109,7 +109,7 @@ and each slide's state, with every free text replaced by a fingerprint. `RESULTS
 
 ## Evidence by rubric criterion
 
-Scores for each criterion, with what is still missing: [rubric assessment](RUBRIC_ASSESSMENT.md).
+Scores for each criterion, with what is still missing, from two AI reviews written separately: [Claude](RUBRIC_ASSESSMENT_CLAUDE.md) and Codex (`RUBRIC_ASSESSMENT_CODEX.md`).
 
 | # | Criterion | Evidence |
 | --- | --- | --- |

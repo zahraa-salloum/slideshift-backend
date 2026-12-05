@@ -1,12 +1,13 @@
-# SlideShift rubric assessment
+# SlideShift rubric assessment by Claude
 
 EECE 503P/798S, application path. Updated 5 December 2026 against backend `main`.
 
 **Provisional agent review: 60/65 raw, 50.8/55 agent points.** This replaces the review of 2 December
 (54/65, then 55/65 after the grading sprint). It scores the 13 criteria of the agent review only. The 35 team
 points, the 10 points of each individual defense and any engineering bonus are the instructor's. It was written
-by the team's AI assistant from the committed evidence, not by an independent reviewer, so each row also says
-what a reviewer would still find missing.
+by Claude (Opus 5.5), the team's AI assistant, from the committed evidence, not by an independent reviewer, so
+each row also says what a reviewer would still find missing. A second review by Codex is written separately,
+without reading this one, in `RUBRIC_ASSESSMENT_CODEX.md`.
 
 ## What changed since 2 December
 
