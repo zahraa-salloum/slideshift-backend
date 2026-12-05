@@ -6,6 +6,8 @@ Course 503N / 798S Agentic Systems, Fall 2026. Zahraa Salloum and Razan Al Mough
 
 ## Links
 
+* Live app on Azure: https://slideshift-review-1d199d19.austriaeast.cloudapp.azure.com/ (sign in with the lecturer account the team gives you, public sign up is closed)
+  * The live app needs a real Gemini API key on the server to generate: `GEMINI_API_KEY` in the server `.env`, with `SLIDESHIFT_PIPELINE_PROVIDER=gemini` and `SLIDESHIFT_PIPELINE_MODEL=models/gemini-3.5-flash-lite`. Without it the server uses the offline mock model, which only checks the setup.
 * Backend (this repository): https://github.com/zahraa-salloum/slideshift-backend
 * Frontend (the Angular web app): https://github.com/zahraa-salloum/slideshift-frontend
 * Technical report: `SlideShift_Technical_Report.docx` in the frontend repository, https://github.com/zahraa-salloum/slideshift-frontend/blob/main/SlideShift_Technical_Report.docx
