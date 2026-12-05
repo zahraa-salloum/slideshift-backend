@@ -109,6 +109,8 @@ and each slide's state, with every free text replaced by a fingerprint. `RESULTS
 
 ## Evidence by rubric criterion
 
+Scores for each criterion, with what is still missing: [rubric assessment](RUBRIC_ASSESSMENT.md).
+
 | # | Criterion | Evidence |
 | --- | --- | --- |
 | 1 | User and workflow | [Product vision](PRODUCT_VISION.md), [the task and the user](../EVALUATION_PLAN.md#the-task-and-the-user), [who faces this and how often](../EVALUATION_PLAN.md#who-faces-this-and-how-often): preparation time surveys, the ADA Title II accessibility deadline for course materials, the instructor's own three failures |

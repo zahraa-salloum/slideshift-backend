@@ -424,6 +424,12 @@ students see it.
 
 ### The limiting condition varied: chapters one at a time or at once
 
+Video chapters were first made one after another: 14.7 minutes for the three parts of the backprop
+exercise. Making them at once, each in its own thread with its own browser, broke a contract of the
+chapter maker, and a targeted test caught it before the push (`docs/DECISION_LOG.md`, 4 December 2026,
+row 467). Chapters now run at once only when the run owns its browser. The time of the three parts made
+at once was not recorded, so the speed up is not measured here.
+
 ### Limitations of these runs
 
 * Development runs on decks we tuned on (BMEN 610, the C0 to C2 LLM decks, the anatomy decks, the
