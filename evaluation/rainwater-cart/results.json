@@ -1,0 +1,120 @@
+{
+  "provider": "gemini",
+  "model": "models/gemini-3.5-flash-lite",
+  "results": [
+    {
+      "case": "rainwater",
+      "mode": "baseline",
+      "job": "5aa57830-1e6d-4d1b-afe7-da1b31442198",
+      "pipeline_run": "d3b7cfe1f41b",
+      "status": "done",
+      "delivery": "degraded",
+      "failed_slide_checks": [
+        {
+          "slide": 2,
+          "check": "structure",
+          "summary": "1 split"
+        }
+      ],
+      "summary": {
+        "slides": 2,
+        "passed": 1,
+        "failed": 1,
+        "wall_seconds": 45.47,
+        "cost": 0.004077,
+        "calls": 4
+      },
+      "download_status": 200,
+      "package_passed": true,
+      "reopen_error": "",
+      "reopened": true,
+      "pages": 2,
+      "anchor_groups": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "case": "rainwater",
+      "mode": "treatment",
+      "job": "2af748ca-c9ee-47e2-b80d-77be8c6ed831",
+      "pipeline_run": "e0c7ec81c56b",
+      "status": "done",
+      "delivery": "success",
+      "failed_slide_checks": [],
+      "summary": {
+        "slides": 2,
+        "passed": 2,
+        "failed": 0,
+        "wall_seconds": 19.4,
+        "cost": 0.004783,
+        "calls": 3
+      },
+      "download_status": 200,
+      "package_passed": true,
+      "reopen_error": "",
+      "reopened": true,
+      "pages": 2,
+      "anchor_groups": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "case": "cart",
+      "mode": "baseline",
+      "job": "719ba8ce-a219-4d15-9c89-308c36d0a8c9",
+      "pipeline_run": "5aad16ef6646",
+      "status": "done",
+      "delivery": "success",
+      "failed_slide_checks": [],
+      "summary": {
+        "slides": 2,
+        "passed": 2,
+        "failed": 0,
+        "wall_seconds": 15.62,
+        "cost": 0.004413,
+        "calls": 4
+      },
+      "download_status": 200,
+      "package_passed": true,
+      "reopen_error": "",
+      "reopened": true,
+      "pages": 2,
+      "anchor_groups": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "case": "cart",
+      "mode": "treatment",
+      "job": "47c9a0bc-3262-4683-a69d-5991697516d2",
+      "pipeline_run": "6f5d9f6b4d44",
+      "status": "done",
+      "delivery": "degraded",
+      "failed_slide_checks": [],
+      "summary": {
+        "slides": 2,
+        "passed": 2,
+        "failed": 0,
+        "wall_seconds": 15.88,
+        "cost": 0.004896,
+        "calls": 3
+      },
+      "download_status": 200,
+      "package_passed": true,
+      "reopen_error": "",
+      "reopened": true,
+      "pages": 2,
+      "anchor_groups": [
+        true,
+        true,
+        true
+      ]
+    }
+  ]
+}
